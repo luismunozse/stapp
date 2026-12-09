@@ -17,6 +17,12 @@ export interface SendResult {
   messageId?: string
   error?: string
   provider?: WhatsAppProvider
+  /**
+   * true = el intento llegó al proveedor (Evolution/Meta). Los rechazos previos
+   * (teléfono inválido, config incompleta) no lo traen: no dicen nada sobre la
+   * salud de la sesión y el health check no los cuenta (lib/whatsapp/health.ts).
+   */
+  llegoAlProveedor?: boolean
 }
 
 interface ConfigRow {
@@ -95,7 +101,7 @@ export async function sendWhatsAppText(
       apiKey: platform.apiKey,
     }
     const result = await evoSendText(creds, to, text, countryCode)
-    return { ...result, provider: "evolution" }
+    return { ...result, provider: "evolution", llegoAlProveedor: true }
   }
 
   const config = await loadConfig(organizationId)
@@ -119,7 +125,7 @@ export async function sendWhatsAppText(
       return { success: false, error: "Evolution API incompleta (URL/instancia/api key)", provider }
     }
     const result = await evoSendText(creds, to, text, countryCode)
-    return { ...result, provider }
+    return { ...result, provider, llegoAlProveedor: true }
   }
 
   // Meta default
@@ -128,7 +134,7 @@ export async function sendWhatsAppText(
   }
   const accessToken = decrypt(config.access_token_encrypted)
   const result = await metaSendText(config.phone_number_id, accessToken, to, text, countryCode)
-  return { ...result, provider }
+  return { ...result, provider, llegoAlProveedor: true }
 }
 
 /**

@@ -217,7 +217,15 @@ export async function sendNotificationDirect(params: NotificationParams) {
           estado: result.success ? "ENVIADO" : "FALLIDO",
           destinatario: context.cliente.telefono,
           contenido: fallbackText,
-          metadata: JSON.stringify({ messageId: result.messageId, viaApi: true, provider: result.provider, senderScope: sender.scope }),
+          // llegoAlProveedor + senderScope: lo que lee el health check para no contar
+          // como sesión caída un teléfono inválido ni un fallo de otra instancia.
+          metadata: JSON.stringify({
+            messageId: result.messageId,
+            viaApi: true,
+            provider: result.provider,
+            senderScope: sender.scope,
+            llegoAlProveedor: result.llegoAlProveedor === true,
+          }),
           error_message: result.error || null,
         })
         if (logError) {

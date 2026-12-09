@@ -17,6 +17,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { sendEmail } from "@/lib/email"
 import { getPlatformEvolutionConfig } from "@/lib/whatsapp/platform-config"
 import { fetchInstances } from "@/lib/whatsapp/providers/evolution"
+import { fetchAllRows } from "@/lib/fetch-all-rows"
 
 /** Servicio monitoreado en platform_health_state. */
 const SERVICE = "evolution"
@@ -57,25 +58,54 @@ interface FilaInstancia {
 }
 
 /**
+ * Un log sirve como prueba sobre la sesión CENTRAL sólo si el intento llegó al
+ * proveedor por esa instancia. Quedan afuera:
+ *  - los rechazados antes de enviar (teléfono inválido, config incompleta):
+ *    tres clientes mal cargados apagaban el WhatsApp de un taller sano;
+ *  - los que salieron por la instancia de una sucursal;
+ *  - los logs sin esa metadata (otros flujos, o anteriores a este campo).
+ * `metadata` es el JSON que escribe lib/notifications/send-direct.ts.
+ */
+export function esIntentoDeInstanciaCentral(metadata: unknown): boolean {
+  let meta: unknown = metadata
+  if (typeof metadata === "string") {
+    try {
+      meta = JSON.parse(metadata)
+    } catch {
+      return false
+    }
+  }
+  if (!meta || typeof meta !== "object") return false
+  const m = meta as { senderScope?: unknown; llegoAlProveedor?: unknown }
+  return m.llegoAlProveedor === true && m.senderScope !== "sucursal"
+}
+
+/**
  * Orgs cuyos envíos por WhatsApp vienen fallando en bloque: prueba de que la
  * sesión no sirve, sin importar lo que reporte Evolution. Es la única fuente que
  * no puede mentir, porque son nuestros propios intentos reales.
  *
- * Sólo se aplica a la instancia central: `notification_logs` no guarda
- * `sucursal_id`, así que no se puede atribuir un fallo a una sucursal puntual.
+ * Sólo se aplica a la instancia central, y sólo con intentos que llegaron al
+ * proveedor por ella (ver esIntentoDeInstanciaCentral).
  */
 async function orgsConEnviosFallando(ahora: Date): Promise<Set<string>> {
   const desde = new Date(ahora.getTime() - VENTANA_ZOMBI_MS).toISOString()
 
-  const { data } = await supabaseAdmin
-    .from("notification_logs")
-    .select("organization_id, estado")
-    .eq("canal", "WHATSAPP")
-    .in("estado", ["ENVIADO", "FALLIDO"])
-    .gte("created_at", desde)
+  let logs: { organization_id: string; estado: string; metadata: unknown }[]
+  try {
+    // Paginado: un select suelto se trunca en silencio a 1000 filas.
+    logs = await fetchAllRows("notification_logs", "id, organization_id, estado, metadata", (q) =>
+      q.eq("canal", "WHATSAPP").in("estado", ["ENVIADO", "FALLIDO"]).gte("created_at", desde)
+    )
+  } catch (err) {
+    // Sin la evidencia no se declara zombi a nadie: mejor no detectar que apagar.
+    console.error("whatsapp-health: no se pudieron leer los envios recientes", err)
+    return new Set()
+  }
 
   const conteo = new Map<string, { total: number; fallidos: number }>()
-  for (const l of data ?? []) {
+  for (const l of logs) {
+    if (!esIntentoDeInstanciaCentral(l.metadata)) continue
     const c = conteo.get(l.organization_id) ?? { total: 0, fallidos: 0 }
     c.total++
     if (l.estado === "FALLIDO") c.fallidos++
@@ -278,7 +308,7 @@ export async function runWhatsAppHealthCheck(ahora: Date = new Date()): Promise<
 
       // Sesión zombi: Evolution dice `open` pero nuestros envíos fallan en
       // bloque. Le creemos a nuestros intentos, no al status. Sólo para la
-      // instancia central: notification_logs no guarda sucursal_id.
+      // instancia central, con los intentos que salieron por ella.
       const esZombi =
         info.state === "open" && fila.tabla === "whatsapp_config" && zombis.has(fila.organizationId)
       if (esZombi) zombisDetectados++
