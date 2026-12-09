@@ -112,6 +112,25 @@ function buildUpdateFields(data: LeadUpsertData): Record<string, string | number
 
 const CONTACT_FIELDS = ["nombre", "email", "telefono", "empresa"] as const
 
+/** Columnas de `leads` que escribe buildUpdateFields. */
+const CAMPOS_LEAD = [
+  "nombre", "email", "telefono", "empresa", "interes", "plan_interes", "score",
+  "cantidad_tecnicos", "ciudad", "sistema_actual", "urgencia", "resumen_conversacion",
+] as const
+
+/** De `nuevos`, solo lo que en `actual` está vacío (null, undefined o ""). */
+export function soloCamposVacios(
+  nuevos: Record<string, string | number | null>,
+  actual: Record<string, unknown>
+): Record<string, string | number | null> {
+  const out: Record<string, string | number | null> = {}
+  for (const [campo, valor] of Object.entries(nuevos)) {
+    const previo = actual[campo]
+    if (previo === null || previo === undefined || previo === "") out[campo] = valor
+  }
+  return out
+}
+
 function hasContactField(fields: Record<string, unknown>): boolean {
   return CONTACT_FIELDS.some((f) => fields[f])
 }
@@ -186,33 +205,38 @@ export async function upsertLeadFromConversation(
     return { leadId: updated.id, created: false, updated: true, notified: newContact }
   }
 
-  let existingLead: { id: string; score: number | null } | null = null
+  // Lead que ya existía y NO es de esta conversación: se lo encontró solo
+  // porque alguien escribió su email o su teléfono. Este camino lo alcanza un
+  // endpoint público (capture-lead), así que quien conoce el email de un lead
+  // no puede pisarle el nombre, el teléfono, el score ni las notas: solo se
+  // completan los campos que el lead tiene vacíos.
+  type LeadExistente = { id: string } & Record<string, unknown>
+  const columnas = ["id", ...CAMPOS_LEAD].join(", ")
+  let existingLead: LeadExistente | null = null
   if (updateFields.email) {
     const { data: byEmail } = await supabaseAdmin
       .from("leads")
-      .select("id, score")
+      .select(columnas)
       .eq("email", updateFields.email)
       .limit(1)
       .maybeSingle()
-    existingLead = byEmail as { id: string; score: number | null } | null
+    existingLead = byEmail as LeadExistente | null
   }
   if (!existingLead && updateFields.telefono) {
     const { data: byPhone } = await supabaseAdmin
       .from("leads")
-      .select("id, score")
+      .select(columnas)
       .eq("telefono", updateFields.telefono)
       .limit(1)
       .maybeSingle()
-    existingLead = byPhone as { id: string; score: number | null } | null
+    existingLead = byPhone as LeadExistente | null
   }
 
   if (existingLead) {
-    const previousScore = existingLead.score ?? null
-    const finalUpdate: Record<string, string | number | boolean | null> = { ...updateFields }
-    if (newScore !== null && previousScore !== null && newScore >= 80 && previousScore < 80) {
-      finalUpdate.visto = false
+    const finalUpdate = soloCamposVacios(updateFields, existingLead)
+    if (Object.keys(finalUpdate).length > 0) {
+      await supabaseAdmin.from("leads").update(finalUpdate).eq("id", existingLead.id)
     }
-    await supabaseAdmin.from("leads").update(finalUpdate).eq("id", existingLead.id)
     await supabaseAdmin
       .from("chatbot_conversaciones")
       .update({ lead_id: existingLead.id, lead_capturado: true })

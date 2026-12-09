@@ -3,16 +3,31 @@ import { headers } from "next/headers"
 import { z } from "zod"
 import { supabaseAdmin } from "@/lib/supabase"
 import { upsertLeadFromConversation } from "@/lib/chatbot/upsert-lead"
+import { rateLimitDb } from "@/lib/rate-limit-db"
+
+// Endpoint público: cada pedido puede crear una conversación, un lead y un mail
+// al equipo. Mismo esquema de topes por IP que /api/chatbot.
+const TOPE_IP_CORTO = { max: 5, windowSeconds: 10 * 60 }
+const TOPE_IP_DIA = { max: 20, windowSeconds: 24 * 60 * 60 }
+
+function clientIp(h: Headers): string {
+  return (
+    h.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+    h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    h.get("x-real-ip")?.trim() ||
+    "unknown"
+  )
+}
 
 const leadCaptureSchema = z.object({
-  sessionId: z.string().min(1, "Session ID es requerido"),
-  conversacionId: z.string().optional(),
-  nombre: z.string().optional(),
-  email: z.string().email("Email inválido").optional(),
-  telefono: z.string().optional(),
-  empresa: z.string().optional(),
-  interes: z.string().optional(),
-  planInteres: z.string().optional(),
+  sessionId: z.string().min(1, "Session ID es requerido").max(200),
+  conversacionId: z.string().max(200).optional(),
+  nombre: z.string().max(120).optional(),
+  email: z.string().email("Email inválido").max(254).optional(),
+  telefono: z.string().max(40).optional(),
+  empresa: z.string().max(200).optional(),
+  interes: z.string().max(500).optional(),
+  planInteres: z.string().max(100).optional(),
   fuente: z.enum(["form"]).optional(),
 })
 
@@ -46,6 +61,14 @@ async function resolveConversacionId(
 
 export async function POST(request: Request) {
   try {
+    const ip = clientIp(await headers())
+    const permitido =
+      (await rateLimitDb(`capture-lead:ip10m:${ip}`, TOPE_IP_CORTO.max, TOPE_IP_CORTO.windowSeconds)) &&
+      (await rateLimitDb(`capture-lead:ipdia:${ip}`, TOPE_IP_DIA.max, TOPE_IP_DIA.windowSeconds))
+    if (!permitido) {
+      return NextResponse.json({ error: "Demasiados intentos. Esperá un momento." }, { status: 429 })
+    }
+
     const body = await request.json()
     const data = leadCaptureSchema.parse(body)
 
