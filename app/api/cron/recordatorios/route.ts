@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server"
 import { supabaseAdmin } from "@/lib/supabase"
 import { queueNotification } from "@/lib/notifications/queue"
+import { notificacionSalio } from "@/lib/notifications/send-direct"
+import { tocaRecordatorioRetiro, type LogRecordatorio } from "@/lib/notifications/recordatorio-retiro"
+import { fetchAllRowsIn } from "@/lib/fetch-all-rows"
 import { requireCronAuth } from "@/lib/cron-auth"
 import { resolveTerminologia } from "@/lib/terminologia"
-import { HORA_RECORDATORIOS_LOCAL } from "@/lib/cron-config"
-import { DEFAULT_TIMEZONE, dayRangeUtc, getZonedParts, todayInTimeZone } from "@/lib/timezone"
+import { HORA_RECORDATORIOS_LOCAL, PRESUPUESTO_CRON_MS, enHorarioDeRecordatorios } from "@/lib/cron-config"
+import { DEFAULT_TIMEZONE, getZonedParts, todayInTimeZone } from "@/lib/timezone"
 
 // El glob general de vercel.json (app/api/**) deja 30 s; los cron van a 60 s.
 export const maxDuration = 60
@@ -16,8 +19,15 @@ export const maxDuration = 60
 //
 // Los cron de Vercel corren SIEMPRE en UTC, así que este endpoint se agenda
 // cada hora y decide por organización si le toca enviar: sólo procesa las orgs
-// donde ya son las HORA_RECORDATORIOS_LOCAL en SU zona horaria. Con `?force=1`
-// se saltea el filtro (lo usa la corrida manual del superadmin).
+// donde ya son las HORA_RECORDATORIOS_LOCAL (o más, hasta el fin del horario)
+// en SU zona horaria. Con `?force=1` se saltea el filtro (lo usa la corrida
+// manual del superadmin).
+//
+// Toda Argentina cae en la misma hora y la corrida es secuencial: no entra en
+// 60 s. Por eso corta sola al agotar PRESUPUESTO_CRON_MS y la corrida de la
+// hora siguiente retoma: lo ya intentado hoy no se repite (hay un log de hoy).
+//
+// Cuántas veces se le recuerda a una orden: lib/notifications/recordatorio-retiro.ts.
 
 /**
  * Zona horaria usable de la org. `configuracion` valida la tz contra Intl antes
@@ -43,6 +53,7 @@ export async function GET(request: Request) {
   try {
     const force = new URL(request.url).searchParams.get("force") === "1"
     const ahora = new Date()
+    const limite = Date.now() + PRESUPUESTO_CRON_MS
     // Obtener todas las organizaciones con sus configuraciones
     const { data: organizations } = await supabaseAdmin
       .from("organizations")
@@ -59,17 +70,25 @@ export async function GET(request: Request) {
     }
 
     let totalEnviados = 0
+    let totalSinEnvio = 0
     let totalErrores = 0
     let totalOrgsProcesadas = 0
+    let cortadoPorTiempo = false
 
     for (const org of organizations) {
       if (!org.notificaciones_email && !org.notificaciones_whatsapp) continue
 
       // Sólo enviar cuando en la zona horaria de la org ya son las 10 de la
-      // mañana. Sin este filtro, un único disparo a las 10:00 UTC le llega
-      // 04:00 a un taller en UTC-6.
+      // mañana (o después, para retomar lo que no entró en la corrida de las
+      // 10). Sin este filtro, un único disparo a las 10:00 UTC le llega 04:00
+      // a un taller en UTC-6.
       const zonaHoraria = resolverZonaHoraria(org.zona_horaria)
-      if (!force && getZonedParts(ahora, zonaHoraria).hour !== HORA_RECORDATORIOS_LOCAL) continue
+      if (!force && !enHorarioDeRecordatorios(getZonedParts(ahora, zonaHoraria).hour)) continue
+
+      if (Date.now() >= limite) {
+        cortadoPorTiempo = true
+        break
+      }
 
       totalOrgsProcesadas++
 
@@ -102,30 +121,49 @@ export async function GET(request: Request) {
           }[] | null
         }
 
-      if (!ordenesParaRecordar) continue
+      if (!ordenesParaRecordar || ordenesParaRecordar.length === 0) continue
 
-      // Inicio del día calendario de la org. `setHours(0,0,0,0)` usaba la tz del
-      // proceso (UTC en Vercel, otra en local), así que la ventana anti-duplicado
-      // no coincidía con el día del taller.
-      const { desde: todayStart } = dayRangeUtc(todayInTimeZone(zonaHoraria, ahora), zonaHoraria)
+      // Día calendario de la org (no el del proceso, que en Vercel es UTC): con
+      // él se decide "ya se intentó hoy" y el espaciado entre recordatorios.
+      const hoy = todayInTimeZone(zonaHoraria, ahora)
+
+      // Todos los recordatorios previos de estas órdenes, en una consulta
+      // paginada (antes era un count por orden).
+      const logsPorOrden = new Map<string, LogRecordatorio[]>()
+      try {
+        const logs = await fetchAllRowsIn<LogRecordatorio & { orden_id: string }>(
+          "notification_logs",
+          "id, orden_id, estado, created_at",
+          "orden_id",
+          ordenesParaRecordar.map((o) => o.id),
+          (q) => q.eq("organization_id", org.id).eq("tipo", "RECORDATORIO_RETIRO")
+        )
+        for (const log of logs) {
+          const lista = logsPorOrden.get(log.orden_id) ?? []
+          lista.push(log)
+          logsPorOrden.set(log.orden_id, lista)
+        }
+      } catch (err) {
+        // Sin el historial no se sabe a quién ya se le avisó: no se le manda a nadie.
+        console.error(`cron recordatorios: no se pudieron leer los logs de la org ${org.id}:`, err)
+        totalErrores++
+        continue
+      }
 
       for (const orden of ordenesParaRecordar) {
-        // Verificar que no se haya enviado recordatorio hoy
-        const { count } = await supabaseAdmin
-          .from("notification_logs")
-          .select("id", { count: "exact", head: true })
-          .eq("orden_id", orden.id)
-          .eq("tipo", "RECORDATORIO_RETIRO")
-          .gte("created_at", todayStart)
+        if (Date.now() >= limite) {
+          cortadoPorTiempo = true
+          break
+        }
 
-        // Saltar si ya se envio recordatorio hoy
-        if (count && count > 0) continue
+        // Tope y espaciado: como mucho 3 por orden, y nunca dos el mismo día.
+        if (!tocaRecordatorioRetiro(logsPorOrden.get(orden.id) ?? [], hoy, zonaHoraria)) continue
 
         // Saltar si cliente no tiene ningun canal de contacto
         if (!orden.clientes?.email && !orden.clientes?.telefono) continue
 
         try {
-          await queueNotification({
+          const resultado = await queueNotification({
             organizationId: org.id,
             sucursalId: orden.sucursal_id,
             ordenId: orden.id,
@@ -152,19 +190,26 @@ export async function GET(request: Request) {
               },
             },
           })
-          totalEnviados++
+          // Sólo cuenta como enviado lo que salió por algún canal.
+          if (notificacionSalio(resultado)) totalEnviados++
+          else totalSinEnvio++
         } catch (err) {
           console.error(`Error recordatorio orden ${orden.id}:`, err)
           totalErrores++
         }
       }
+
+      if (cortadoPorTiempo) break
     }
 
     return NextResponse.json({
       success: true,
       enviados: totalEnviados,
+      sinEnvio: totalSinEnvio,
       errores: totalErrores,
       orgsProcesadas: totalOrgsProcesadas,
+      // true = se acabó el presupuesto de tiempo; la próxima corrida retoma.
+      cortadoPorTiempo,
       horaLocalObjetivo: HORA_RECORDATORIOS_LOCAL,
       forzado: force,
       timestamp: ahora.toISOString(),
