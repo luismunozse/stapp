@@ -16,6 +16,8 @@ import {
   Plus, Pencil, Trash2, Loader2, Repeat, PlayCircle,
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { todayInTimeZone } from "@/lib/timezone"
+import { toast } from "sonner"
 
 interface Categoria {
   id: string
@@ -101,7 +103,7 @@ export default function GastosRecurrentesPage() {
     setMetodoPago("EFECTIVO")
     setFrecuencia("MENSUAL")
     setDiaDelMes("1")
-    setProximoVencimiento(new Date().toISOString().split("T")[0])
+    setProximoVencimiento(todayInTimeZone(timezone))
     setObservaciones("")
     setError("")
     setDialogOpen(true)
@@ -168,20 +170,36 @@ export default function GastosRecurrentesPage() {
     if (!deleteId) return
     setSaving(true)
     try {
-      await fetch(`/api/gastos-recurrentes/${deleteId}`, { method: "DELETE" })
+      // Un 4xx/5xx no rechaza el fetch: sin mirar res.ok el diálogo se cerraba
+      // como si se hubiera borrado y el gasto seguía generándose.
+      const res = await fetch(`/api/gastos-recurrentes/${deleteId}`, { method: "DELETE" })
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}))
+        throw new Error(d.error || "No se pudo eliminar el gasto recurrente")
+      }
       setDeleteId(null)
       fetchAll()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo eliminar el gasto recurrente")
     } finally {
       setSaving(false)
     }
   }
 
   const handleToggleActivo = async (g: Gasto) => {
-    await fetch(`/api/gastos-recurrentes/${g.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ activo: !g.activo }),
-    })
+    try {
+      const res = await fetch(`/api/gastos-recurrentes/${g.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activo: !g.activo }),
+      })
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}))
+        throw new Error(d.error || "No se pudo actualizar el gasto recurrente")
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo actualizar el gasto recurrente")
+    }
     fetchAll()
   }
 
@@ -192,7 +210,12 @@ export default function GastosRecurrentesPage() {
       const res = await fetch("/api/gastos-recurrentes/materializar", { method: "POST" })
       const data = await res.json()
       if (res.ok) {
-        if (data.generados === 0) {
+        const fallidos = Array.isArray(data.fallidos) ? data.fallidos.length : 0
+        if (fallidos > 0) {
+          setMaterializeMsg(
+            `Se generaron ${data.generados} gastos; ${fallidos} no se pudieron generar. Probá de nuevo.`
+          )
+        } else if (data.generados === 0) {
           setMaterializeMsg("No hay gastos vencidos para generar")
         } else {
           setMaterializeMsg(`✓ Se generaron ${data.generados} gastos vencidos`)
@@ -207,7 +230,8 @@ export default function GastosRecurrentesPage() {
     }
   }
 
-  const hoy = new Date().toISOString().split("T")[0]
+  // Día de la organización (el mismo "hoy" que usa el servidor al generar).
+  const hoy = todayInTimeZone(timezone)
   const hayVencidos = gastos.some((g) => g.activo && g.proximoVencimiento <= hoy)
 
   return (

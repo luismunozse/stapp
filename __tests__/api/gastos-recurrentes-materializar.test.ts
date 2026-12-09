@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import {
   mockAuthSuccess,
   mockAuthError,
@@ -100,7 +100,7 @@ describe("POST /api/gastos-recurrentes/materializar", () => {
     const sesionChain = createChainMock(null)
     const movChain = createChainMock({ id: "mov-1" })
     const updateChain = createChainMock(null)
-    updateChain.then = (resolve: any) => resolve({ data: null, error: null })
+    updateChain.then = (resolve: any) => resolve({ data: [{ id: "gr" }], error: null })
 
     vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
       if (table === "gastos_recurrentes") {
@@ -124,7 +124,7 @@ describe("POST /api/gastos-recurrentes/materializar", () => {
 
     const insertPayloads: any[] = []
     const updateChain = createChainMock(null)
-    updateChain.then = (resolve: any) => resolve({ data: null, error: null })
+    updateChain.then = (resolve: any) => resolve({ data: [{ id: "gr" }], error: null })
 
     vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
       if (table === "gastos_recurrentes") {
@@ -166,7 +166,7 @@ describe("POST /api/gastos-recurrentes/materializar", () => {
   function setupInsertCapture(results: Array<{ data: any; error: any }>) {
     const insertPayloads: any[] = []
     const updateChain = createChainMock(null)
-    updateChain.then = (resolve: any) => resolve({ data: null, error: null })
+    updateChain.then = (resolve: any) => resolve({ data: [{ id: "gr" }], error: null })
     const single = vi.fn()
     for (const r of results) single.mockResolvedValueOnce(r)
     single.mockResolvedValue({ data: { id: "mov-x" }, error: null })
@@ -223,5 +223,136 @@ describe("POST /api/gastos-recurrentes/materializar", () => {
     expect(payloads).toHaveLength(2)
     expect(payloads[1]).not.toHaveProperty("origen")
     expect(body.generados).toBe(1)
+  })
+})
+
+describe("POST /api/gastos-recurrentes/materializar — el vencimiento se toma antes de generar", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockAuthSuccess()
+    vi.mocked(sucursalParaEscritura).mockResolvedValue("suc-A")
+  })
+  afterEach(() => vi.useRealTimers())
+
+  /**
+   * `updates` responde, en orden, cada UPDATE de gastos_recurrentes (el que toma
+   * el vencimiento y, si el movimiento falla, el que lo devuelve).
+   */
+  function montar(opts: {
+    updates: Array<{ data: any; error: any }>
+    insert?: { data: any; error: any }
+    zona?: string
+  }) {
+    const updateCalls: Array<{ valores: any; filtros: Array<[string, unknown]> }> = []
+    const inserts: any[] = []
+    const lecturaVencidos = createChainMock([mockVencidos[0]])
+
+    vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
+      if (table === "organizations") {
+        return createChainMock(opts.zona ? { zona_horaria: opts.zona } : null) as any
+      }
+      if (table === "gastos_recurrentes") {
+        const chain: any = lecturaVencidos
+        chain.update = vi.fn().mockImplementation((valores: any) => {
+          const llamada = { valores, filtros: [] as Array<[string, unknown]> }
+          const respuesta = opts.updates[updateCalls.length] ?? { data: null, error: null }
+          updateCalls.push(llamada)
+          const u: any = {
+            eq: vi.fn().mockImplementation((col: string, val: unknown) => {
+              llamada.filtros.push([col, val])
+              return u
+            }),
+            select: vi.fn().mockImplementation(() => u),
+            then: (resolve: any) => resolve(respuesta),
+          }
+          return u
+        })
+        return chain
+      }
+      if (table === "sesiones_caja") return createChainMock(null) as any
+      if (table === "movimientos_caja") {
+        const chain: any = {
+          insert: vi.fn().mockImplementation((payload: any) => {
+            inserts.push(payload)
+            return chain
+          }),
+          single: vi.fn().mockResolvedValue(opts.insert ?? { data: { id: "mov-x" }, error: null }),
+        }
+        chain.select = vi.fn().mockReturnValue(chain)
+        return chain
+      }
+      return createChainMock(null) as any
+    })
+    return { updateCalls, inserts, lecturaVencidos }
+  }
+
+  it("avanza el vencimiento condicionado al valor leído y recién después crea el movimiento", async () => {
+    const { updateCalls, inserts } = montar({ updates: [{ data: [{ id: "gr-1" }], error: null }] })
+
+    const { body } = await parseResponse(await POST())
+
+    expect(updateCalls).toHaveLength(1)
+    expect(updateCalls[0].valores).toEqual({ ultimo_generado: "2024-01-01", proximo_vencimiento: "2024-02-01" })
+    expect(updateCalls[0].filtros).toEqual(
+      expect.arrayContaining([
+        ["id", "gr-1"],
+        ["proximo_vencimiento", "2024-01-01"],
+      ]),
+    )
+    expect(inserts).toHaveLength(1)
+    expect(body.generados).toBe(1)
+    expect(body.fallidos).toBeUndefined()
+  })
+
+  it("si otro pedido ya lo avanzó (0 filas) no genera el gasto otra vez", async () => {
+    const { inserts } = montar({ updates: [{ data: [], error: null }] })
+
+    const { status, body } = await parseResponse(await POST())
+
+    expect(status).toBe(200)
+    expect(inserts).toHaveLength(0)
+    expect(body.generados).toBe(0)
+  })
+
+  it("si el update falla no crea el movimiento y lo informa", async () => {
+    const { inserts } = montar({ updates: [{ data: null, error: { message: "boom" } }] })
+
+    const { body } = await parseResponse(await POST())
+
+    expect(inserts).toHaveLength(0)
+    expect(body.generados).toBe(0)
+    expect(body.fallidos).toEqual([{ id: "gr-1", concepto: "Alquiler" }])
+  })
+
+  it("si el movimiento no se puede crear devuelve el vencimiento a como estaba", async () => {
+    const { updateCalls } = montar({
+      updates: [
+        { data: [{ id: "gr-1" }], error: null },
+        { data: null, error: null },
+      ],
+      insert: { data: null, error: { code: "XX000", message: "fallo" } },
+    })
+
+    const { body } = await parseResponse(await POST())
+
+    expect(body.generados).toBe(0)
+    expect(body.fallidos).toEqual([{ id: "gr-1", concepto: "Alquiler" }])
+    expect(updateCalls).toHaveLength(2)
+    expect(updateCalls[1].valores).toMatchObject({ proximo_vencimiento: "2024-01-01" })
+    expect(updateCalls[1].filtros).toEqual(expect.arrayContaining([["proximo_vencimiento", "2024-02-01"]]))
+  })
+
+  it("'hoy' es el día de la organización: a las 22:00 de Argentina no genera lo de mañana", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    // 22:00 del 9/12 en Argentina = 01:00 UTC del 10/12.
+    vi.setSystemTime(new Date("2026-12-10T01:00:00.000Z"))
+    const { lecturaVencidos } = montar({
+      updates: [{ data: [{ id: "gr-1" }], error: null }],
+      zona: "America/Argentina/Buenos_Aires",
+    })
+
+    await POST()
+
+    expect(lecturaVencidos.lte).toHaveBeenCalledWith("proximo_vencimiento", "2026-12-09")
   })
 })
