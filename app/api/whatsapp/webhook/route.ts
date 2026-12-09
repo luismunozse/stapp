@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { createHmac, timingSafeEqual } from "crypto"
 import { supabaseAdmin } from "@/lib/supabase"
 import { transicionarOrden } from "@/lib/orden-transicion"
+import { esAfirmacionCorta, patronCandidatosTelefono, ultimos10Digitos } from "@/lib/whatsapp/respuesta-presupuesto"
 
 // GET: Verificación del webhook por Meta
 export async function GET(request: Request) {
@@ -124,36 +125,12 @@ async function processIncomingMessage(
   from: string,
   text: string
 ) {
-  // ── Fix 2: word-boundary affirmative matching ──────────────────────────
-  // Normalize: lowercase, strip diacritics, then tokenize on non-letter chars.
-  // A word is affirmative only when it is an EXACT token match, not a substring.
-  const normalized = text
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "") // strip combining diacritics (e.g. í → i)
-
-  const tokens = normalized.split(/[^a-z]+/).filter(Boolean)
-
-  // "sí" normalizes to "si" via NFD accent stripping above — no need to list both
-  const affirmativeWords = ["si", "dale", "ok", "aprobado", "acepto", "aprobar", "confirmo"]
-
-  // A token is affirmative only when it is an exact match AND neither of the
-  // two preceding tokens is a negation/hedging word.
-  // "casi" (= almost) is treated as a hedge. Checking a 2-token window handles
-  // "casi lo confirmo" (casi is 2 positions before confirmo).
-  const negationWords = ["no", "nunca", "jamas", "tampoco", "casi"]
-  const hasAffirmative = tokens.some((token, idx) => {
-    if (!affirmativeWords.includes(token)) return false
-    const window = tokens.slice(Math.max(0, idx - 2), idx)
-    if (window.some((t) => negationWords.includes(t))) return false
-    return true
-  })
-
-  if (!hasAffirmative) {
+  // Solo una afirmación corta que sea el mensaje ENTERO aprueba el presupuesto
+  // (regex anclada, lib/whatsapp/respuesta-presupuesto.ts). Una pregunta que
+  // contiene "si" ("y si no lo arreglo cuánto sale?") no es un sí.
+  if (!esAfirmacionCorta(text)) {
     return // Not an affirmative response
   }
-  // ────────────────────────────────────────────────────────────────────────
 
   // Buscar la organización por phone_number_id
   const { data: config } = await supabaseAdmin
@@ -164,30 +141,32 @@ async function processIncomingMessage(
 
   if (!config) return
 
-  // Limpiar número para buscar cliente
-  const cleanPhone = from.replace(/^54/, "").replace(/^15/, "")
+  // Match de teléfono por los últimos 10 dígitos de los dos lados. Meta manda
+  // los móviles argentinos como 549 + 10 dígitos: sacarle solo el "54" dejaba
+  // un 9 adelante y el cliente nunca aparecía.
+  const telefonoRemitente = ultimos10Digitos(from)
+  if (telefonoRemitente.length < 10) return
 
-  // ── Fix 3: ends-with phone match to reduce false collisions ─────────────
-  // Using ends-with (%cleanPhone) instead of contains (%cleanPhone%) so that
-  // "1100000000" doesn't match a number like "2211000000009". This is
-  // minimal and safe: stored phones are normalized without country prefix,
-  // so the subscriber's digits always appear at the END of the stored value.
-  const { data: clientes } = await supabaseAdmin
+  // Prefiltro en la base (tolera espacios y guiones) y match exacto acá.
+  const { data: candidatos } = await supabaseAdmin
     .from("clientes")
-    .select("id")
+    .select("id, telefono")
     .eq("organization_id", config.organization_id)
-    .or(`telefono.ilike.%${cleanPhone}`)
-    .limit(1)
-  // ────────────────────────────────────────────────────────────────────────
+    .ilike("telefono", patronCandidatosTelefono(telefonoRemitente))
+    .limit(200)
 
-  if (!clientes || clientes.length === 0) return
+  const clientes = (candidatos ?? []).filter(
+    (c: { id: string; telefono: string | null }) => ultimos10Digitos(c.telefono) === telefonoRemitente
+  )
+
+  if (clientes.length === 0) return
 
   // Buscar orden PRESUPUESTADA de este cliente
   const { data: orden } = await supabaseAdmin
     .from("ordenes_servicio")
     .select("id, numero_orden")
     .eq("organization_id", config.organization_id)
-    .eq("cliente_id", clientes[0].id)
+    .in("cliente_id", clientes.map((c: { id: string }) => c.id))
     .eq("estado", "PRESUPUESTADO")
     .order("fecha_ingreso", { ascending: false })
     .limit(1)
