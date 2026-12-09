@@ -53,19 +53,7 @@ import {
   type OrdenesSort,
 } from "@/lib/ordenes/filtros-url"
 
-const ESTADOS_FINALES = ["ENTREGADO", "ENTREGADO_SIN_REPARACION", "ENTREGADO_SIN_COBRO", "CANCELADO", "SIN_REPARACION", "SIN_FALLA_DETECTADA"]
-
-function isUrgente(orden: OrdenServicio): boolean {
-  if (!orden.fechaPrometida || ESTADOS_FINALES.includes(orden.estado)) return false
-  return new Date(orden.fechaPrometida) < new Date()
-}
-
-function isProximaAVencer(orden: OrdenServicio): boolean {
-  if (!orden.fechaPrometida || ESTADOS_FINALES.includes(orden.estado)) return false
-  const manana = new Date()
-  manana.setDate(manana.getDate() + 1)
-  return new Date(orden.fechaPrometida) >= new Date() && new Date(orden.fechaPrometida) <= manana
-}
+import { ordenVencida, ordenVenceHoy } from "@/lib/ordenes/vencimiento"
 
 // Fetcher para SWR
 const fetcher = (url: string) => fetch(url).then(res => res.json())
@@ -112,7 +100,11 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   const router = useRouter()
   const searchParams = useSearchParams()
   const pathname = usePathname()
-  const { formatPrice, formatDate } = useCurrency()
+  const { formatPrice, formatDate, timezone } = useCurrency()
+  // Vencimiento por día en la zona de la organización (no por instante: la fecha
+  // prometida se guarda a las 9:00 de Argentina).
+  const isUrgente = (orden: OrdenServicio) => ordenVencida(orden.fechaPrometida, orden.estado, timezone)
+  const isProximaAVencer = (orden: OrdenServicio) => ordenVenceHoy(orden.fechaPrometida, orden.estado, timezone)
   const { data: session } = useSession()
   // Quien no ve teléfonos tampoco busca por teléfono: no se le sugiere.
   const telefonoOculto = useTelefonoClienteOculto()

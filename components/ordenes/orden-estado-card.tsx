@@ -9,6 +9,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdow
 import { Clock, AlertTriangle, Timer, Pencil, ArrowRight, ChevronDown } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { todayInTimeZone } from "@/lib/timezone"
+import { ordenVencida } from "@/lib/ordenes/vencimiento"
 import { getTransicionesPosibles, ESTADO_LABELS } from "@/lib/orden-state-machine"
 import { siguienteEstado, type AccionEstado } from "@/lib/ordenes/siguiente-estado"
 import type { EstadoOrden } from "@/types"
@@ -74,7 +75,9 @@ export function OrdenEstadoCard({
   const accionPrincipal = accionPrincipalProp === undefined ? siguienteEstado(estado) : accionPrincipalProp
   const otrasTransiciones = transicionesPosibles.filter((t) => t !== accionPrincipal?.estado)
 
-  const fechaPrometidaVencida = fechaPrometida && new Date(fechaPrometida) < new Date() && estado !== "ENTREGADO" && estado !== "ENTREGADO_SIN_REPARACION" && estado !== "ENTREGADO_SIN_COBRO" && estado !== "CANCELADO" && estado !== "SIN_REPARACION"
+  // Por día en la zona de la organización: la fecha prometida se guarda a las
+  // 9:00 de Argentina y comparada por instante vencía esa misma mañana.
+  const fechaPrometidaVencida = ordenVencida(fechaPrometida, estado, timezone)
 
   const showElapsed = estado !== "ENTREGADO" && estado !== "ENTREGADO_SIN_REPARACION" && estado !== "ENTREGADO_SIN_COBRO" && estado !== "CANCELADO" && estado !== "SIN_REPARACION"
 

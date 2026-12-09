@@ -40,6 +40,10 @@ import { resolveOperador } from "@/lib/operadores"
 import { deletePracticeData } from "@/lib/onboarding/practica"
 import { danoInputSchema, validarDanosParaTipo, MAX_DANOS_POR_ORDEN, mensajeErrorDanos } from "@/lib/ordenes/danos"
 import { ESTADOS_ACTIVOS, COBRO_PENDIENTE_ESTADOS_COBRO, COBRO_PENDIENTE_ESTADOS_ORDEN } from "@/lib/ordenes/filtros-url"
+import { ESTADOS_SIN_VENCIMIENTO_IN, limitesHoyUtc } from "@/lib/ordenes/vencimiento"
+import { DEFAULT_TIMEZONE, dayRangeUtc } from "@/lib/timezone"
+
+const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/
 
 // Generar token público único
 function generatePublicToken(): string {
@@ -198,29 +202,40 @@ export async function GET(request: Request) {
       query = query.eq("cliente_id", clienteId)
     }
 
-    if (fechaDesde) {
-      query = query.gte("fecha_ingreso", `${fechaDesde}T00:00:00`)
+    // Los filtros de fecha y de vencimiento son días calendario de la ORGANIZACIÓN:
+    // `${fecha}T00:00:00` sin offset es medianoche UTC, y en UTC-3 dejaba afuera (o
+    // metía en el día siguiente) lo ingresado/entregado entre las 21 y las 24 h.
+    // La zona se lee solo si algún filtro la necesita.
+    const usaDiaDeLaOrg =
+      !!(fechaDesde || fechaHasta || fechaPrometidaDesde || fechaPrometidaHasta || fechaEntregaDesde || fechaEntregaHasta) ||
+      vencimiento === "vencidas" || vencimiento === "venceHoy"
+    let tz = DEFAULT_TIMEZONE
+    if (usaDiaDeLaOrg) {
+      const { data: orgTz } = await supabaseAdmin
+        .from("organizations")
+        .select("zona_horaria")
+        .eq("id", organizationId!)
+        .single()
+      tz = orgTz?.zona_horaria || DEFAULT_TIMEZONE
     }
+    // Una fecha que no es YYYY-MM-DD se ignora (antes PostgREST la rechazaba con un 500).
+    const inicioDelDia = (fecha: string) => (FECHA_RE.test(fecha) ? dayRangeUtc(fecha, tz).desde : null)
+    const finDelDia = (fecha: string) => (FECHA_RE.test(fecha) ? dayRangeUtc(fecha, tz).hasta : null)
 
-    if (fechaHasta) {
-      query = query.lte("fecha_ingreso", `${fechaHasta}T23:59:59`)
-    }
+    const ingresoDesde = inicioDelDia(fechaDesde)
+    if (ingresoDesde) query = query.gte("fecha_ingreso", ingresoDesde)
+    const ingresoHasta = finDelDia(fechaHasta)
+    if (ingresoHasta) query = query.lte("fecha_ingreso", ingresoHasta)
 
-    if (fechaPrometidaDesde) {
-      query = query.gte("fecha_prometida", `${fechaPrometidaDesde}T00:00:00`)
-    }
+    const prometidaDesde = inicioDelDia(fechaPrometidaDesde)
+    if (prometidaDesde) query = query.gte("fecha_prometida", prometidaDesde)
+    const prometidaHasta = finDelDia(fechaPrometidaHasta)
+    if (prometidaHasta) query = query.lte("fecha_prometida", prometidaHasta)
 
-    if (fechaPrometidaHasta) {
-      query = query.lte("fecha_prometida", `${fechaPrometidaHasta}T23:59:59`)
-    }
-
-    if (fechaEntregaDesde) {
-      query = query.gte("fecha_entrega", `${fechaEntregaDesde}T00:00:00`)
-    }
-
-    if (fechaEntregaHasta) {
-      query = query.lte("fecha_entrega", `${fechaEntregaHasta}T23:59:59`)
-    }
+    const entregaDesde = inicioDelDia(fechaEntregaDesde)
+    if (entregaDesde) query = query.gte("fecha_entrega", entregaDesde)
+    const entregaHasta = finDelDia(fechaEntregaHasta)
+    if (entregaHasta) query = query.lte("fecha_entrega", entregaHasta)
 
     if (tipoDispositivo) {
       query = query.eq("tipo_dispositivo", tipoDispositivo)
@@ -266,16 +281,17 @@ export async function GET(request: Request) {
       query = query.is("tecnico_id", null)
     }
 
+    // Misma regla que las etiquetas de la lista (lib/ordenes/vencimiento.ts): una
+    // orden vence cuando termina el día prometido en la zona de la organización,
+    // no a la hora en que quedó guardada la fecha (9:00 de Argentina).
     if (vencimiento === "vencidas") {
-      const now = new Date().toISOString()
-      query = query.lt("fecha_prometida", now)
-        .not("estado", "in", "(ENTREGADO,ENTREGADO_SIN_REPARACION,ENTREGADO_SIN_COBRO,CANCELADO,SIN_REPARACION,SIN_FALLA_DETECTADA)")
+      const { desde } = limitesHoyUtc(tz)
+      query = query.lt("fecha_prometida", desde)
+        .not("estado", "in", ESTADOS_SIN_VENCIMIENTO_IN)
     } else if (vencimiento === "venceHoy") {
-      const hoy = new Date()
-      const inicioHoy = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()).toISOString()
-      const finHoy = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate(), 23, 59, 59).toISOString()
-      query = query.gte("fecha_prometida", inicioHoy).lte("fecha_prometida", finHoy)
-        .not("estado", "in", "(ENTREGADO,ENTREGADO_SIN_REPARACION,ENTREGADO_SIN_COBRO,CANCELADO,SIN_REPARACION,SIN_FALLA_DETECTADA)")
+      const { desde, hasta } = limitesHoyUtc(tz)
+      query = query.gte("fecha_prometida", desde).lte("fecha_prometida", hasta)
+        .not("estado", "in", ESTADOS_SIN_VENCIMIENTO_IN)
     }
 
     if (search) {
