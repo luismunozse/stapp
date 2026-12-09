@@ -602,7 +602,10 @@ export function CotizacionPublica({ token }: { token: string }) {
             {(hasGlobalDiscount || hasIVA) && (
               <div className="flex justify-between text-sm text-muted-foreground">
                 <span>Subtotal</span>
-                <span>{fmt(data.subtotal + (data.iva || 0) + globalDiscountAmount)}</span>
+                {/* `subtotal` ya es la suma de los ítems antes del descuento global
+                    y del IVA (así lo guarda el servidor): Subtotal − Descuento +
+                    IVA = Total. */}
+                <span>{fmt(data.subtotal)}</span>
               </div>
             )}
             {hasGlobalDiscount && (
