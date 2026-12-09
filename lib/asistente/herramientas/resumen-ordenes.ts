@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { hasIngresosAccess, resolveVendedoresVenIngresos } from "@/lib/auth-utils"
 import { combinarOr } from "@/lib/sucursal-ordenes"
 import { fetchAllRows } from "@/lib/fetch-all-rows"
 import { COBRO_PENDIENTE_ESTADOS_COBRO, COBRO_PENDIENTE_ESTADOS_ORDEN } from "@/lib/ordenes/filtros-url"
@@ -23,7 +24,7 @@ export const resumenOrdenes: Herramienta = {
   definicion: {
     name: "resumen_ordenes",
     description:
-      "Métricas de órdenes de servicio: cuántas ingresaron y cuántas se entregaron en un período (con el total facturado de las entregadas), y la foto de hoy: órdenes abiertas por estado, atrasadas y saldo pendiente de cobro. Si no se indica período, toma el mes en curso hasta hoy. Usala para \"¿cómo venimos este mes?\", \"¿cuántas órdenes entraron esta semana?\" o \"¿cuánto falta cobrar?\".",
+      "Métricas de órdenes de servicio: cuántas ingresaron y cuántas se entregaron en un período (con el total facturado de las entregadas), y la foto de hoy: órdenes abiertas por estado, atrasadas y saldo pendiente de cobro. Los montos (facturado y saldo) solo se incluyen si quien pregunta puede ver ingresos; si vienen omitidos, decile que no tiene permiso para ver montos. Si no se indica período, toma el mes en curso hasta hoy. Usala para \"¿cómo venimos este mes?\", \"¿cuántas órdenes entraron esta semana?\" o \"¿cuánto falta cobrar?\".",
     input_schema: {
       type: "object",
       properties: {
@@ -45,6 +46,14 @@ export const resumenOrdenes: Herramienta = {
     const rangoDesde = dayRangeUtc(desde, ctx.zonaHoraria).desde
     const rangoHasta = dayRangeUtc(hasta, ctx.zonaHoraria).hasta
     const ahora = new Date()
+
+    // Mismo permiso que los reportes de ingresos: el ADMIN siempre, el VENDEDOR
+    // si la org no se lo apagó, el TECNICO nunca. Sin él salen solo los conteos.
+    const { role, organizationId } = ctx.actor
+    const verIngresos = hasIngresosAccess(
+      role,
+      role === "VENDEDOR" ? await resolveVendedoresVenIngresos(organizationId) : false
+    )
 
     const alcance = await alcanceListaOrdenes(ctx)
     // Cada consulta: organización + alcance de la lista + sus propios filtros.
@@ -85,15 +94,16 @@ export const resumenOrdenes: Herramienta = {
         enElPeriodo: {
           ingresadas: ingresadas.length,
           entregadas: entregadas.length,
-          facturadoEntregadas: facturado,
+          ...(verIngresos ? { facturadoEntregadas: facturado } : {}),
         },
         hoy: {
           abiertas: abiertas.length,
           abiertasPorEstado: porEstado,
           atrasadas,
           ordenesConSaldo: saldos.length,
-          saldoPendienteTotal: saldos.reduce((s, x) => s + x, 0),
+          ...(verIngresos ? { saldoPendienteTotal: saldos.reduce((s, x) => s + x, 0) } : {}),
         },
+        ...(verIngresos ? {} : { montosOmitidos: "Sin permiso para ver ingresos: no se informan montos." }),
       },
       filas: ingresadas.length + entregadas.length + abiertas.length + conDeuda.length,
     }
