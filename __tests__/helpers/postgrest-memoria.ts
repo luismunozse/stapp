@@ -169,7 +169,8 @@ function proyectar(fila: Fila, columnas: string): Fila {
   for (const item of partirNivel(columnas)) {
     if (item === "*") Object.assign(salida, fila)
     else if (item.includes("(")) {
-      const nombre = item.split("(")[0].split("!")[0]
+      // supabase-js strips the whitespace of a select: `facturas (id)` is the embed `facturas`.
+      const nombre = item.split("(")[0].split("!")[0].trim()
       const alias = nombre.includes(":") ? nombre.split(":")[0] : nombre
       if (alias in fila) salida[alias] = fila[alias]
     } else {
