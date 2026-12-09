@@ -165,7 +165,25 @@ describe("arcaDirectProvider.emitir", () => {
     await provider.emitir({ ...creds, cuitRepresentado: "30710955057" }, input)
 
     expect(keys).toEqual([
-      { organizationId: "org-1", cuit: "23944498389", service: "wsfe", production: false },
+      { organizationId: "org-1", cuit: "23944498389", service: "wsfe", production: false, soloOrganizacion: false },
+    ])
+  })
+
+  it("con certificado propio el ticket se busca solo en la organización", async () => {
+    const sdk = fakeSdk()
+    const keys: any[] = []
+    const provider = createArcaDirectProvider({
+      renewTicket: async (options: any) => {
+        keys.push(options.key)
+        return ticket
+      },
+      createArca: sdk.createArca,
+    })
+
+    await provider.emitir(creds, input)
+
+    expect(keys).toEqual([
+      { organizationId: "org-1", cuit: "23944498389", service: "wsfe", production: false, soloOrganizacion: true },
     ])
   })
 
@@ -1070,7 +1088,7 @@ describe("arcaDirectProvider — mismo ticket y contexto para consultar, último
 
     await operar(proveedor, { ...creds, cuitRepresentado: "30710955057" })
 
-    expect(keys).toEqual([{ organizationId: "org-1", cuit: "23944498389", service: "wsfe", production: false }])
+    expect(keys).toEqual([{ organizationId: "org-1", cuit: "23944498389", service: "wsfe", production: false, soloOrganizacion: false }])
   })
 
   it.each(operaciones)("%s le manda al SDK el CUIT representado y el ticket inyectado", async (_n, operar) => {

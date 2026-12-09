@@ -92,6 +92,7 @@ export async function POST() {
       cuit: resuelto.creds.cuit,
       service: WSAA_SERVICE_WSFE,
       production: resuelto.creds.production,
+      soloOrganizacion: !resuelto.creds.cuitRepresentado,
     })
     if (vence) {
       const renueva = new Date(vence).getTime() - WSAA_MARGIN_MS

@@ -320,6 +320,9 @@ export function createArcaDirectProvider(deps: ArcaDirectProviderDeps = {}): Arc
         cuit: creds.cuit,
         service: SERVICE,
         production: creds.production,
+        // Certificado propio: nunca el ticket de otra organización con el
+        // mismo CUIT. En delegación el certificado es el de STApp y se comparte.
+        soloOrganizacion: !creds.cuitRepresentado,
       },
       login: () =>
         wsaaLogin({

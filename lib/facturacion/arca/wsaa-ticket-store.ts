@@ -28,6 +28,16 @@ export interface WsaaTicketKey {
   cuit: string
   service: string
   production: boolean
+  /**
+   * Certificado PROPIO del taller (BYO): el ticket se lee solo de la fila de
+   * esta organización. Sin esto la búsqueda es por CUIT, y un taller que
+   * declarara el CUIT de otro reutilizaría el ticket que ese otro obtuvo con
+   * su certificado real, sin que AFIP llegue a validar el suyo.
+   *
+   * En delegación va en false/ausente: el certificado es el de STApp y un
+   * mismo ticket sirve a todas las organizaciones que delegaron.
+   */
+  soloOrganizacion?: boolean
 }
 
 export interface WsaaTicket {
@@ -78,19 +88,25 @@ interface RawRow {
 }
 
 /**
- * Busca por (cuit, service, production) SIN filtrar por organización: la
- * identidad del ticket es el certificado. En la práctica hay una sola fila por
- * certificado, porque solo el worker que gana el lease escribe; el `order` +
- * `limit` cubren el caso de filas heredadas del esquema anterior, donde cada
- * organización tenía la suya.
+ * En delegación busca por (cuit, service, production) SIN filtrar por
+ * organización: la identidad del ticket es el certificado de STApp, compartido.
+ * En la práctica hay una sola fila por certificado, porque solo el worker que
+ * gana el lease escribe; el `order` + `limit` cubren el caso de filas heredadas
+ * del esquema anterior, donde cada organización tenía la suya.
+ *
+ * Con `soloOrganizacion` (certificado propio) suma el filtro por organización:
+ * cada taller usa únicamente el ticket que consiguió con SU certificado.
  */
 async function selectRow(key: WsaaTicketKey): Promise<RawRow | null> {
-  const { data, error } = await supabaseAdmin
+  let query = supabaseAdmin
     .from("wsaa_tickets")
     .select("token_enc, sign_enc, expires_at, generated_at, ultimo_login_intento_at")
     .eq("cuit", key.cuit)
     .eq("service", key.service)
     .eq("production", key.production)
+  if (key.soloOrganizacion) query = query.eq("organization_id", key.organizationId)
+
+  const { data, error } = await query
     .order("expires_at", { ascending: false })
     .limit(1)
     .maybeSingle()
@@ -132,12 +148,15 @@ export async function readWsaaTicket(key: WsaaTicketKey): Promise<WsaaTicket | n
  * de romper el diagnóstico que lo consulta.
  */
 export async function leerVencimientoTicket(key: WsaaTicketKey): Promise<string | null> {
-  const { data, error } = await supabaseAdmin
+  let query = supabaseAdmin
     .from("wsaa_tickets")
     .select("expires_at")
     .eq("cuit", key.cuit)
     .eq("service", key.service)
     .eq("production", key.production)
+  if (key.soloOrganizacion) query = query.eq("organization_id", key.organizationId)
+
+  const { data, error } = await query
     .order("expires_at", { ascending: false })
     .limit(1)
     .maybeSingle()

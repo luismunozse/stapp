@@ -343,6 +343,31 @@ async function putArca(organizationId: string, body: any) {
     return NextResponse.json({ error: "No se pudo validar el certificado" }, { status: 400 })
   }
 
+  // El par cert/clave solo prueba que el archivo es coherente, no que AFIP lo
+  // haya emitido (eso se ve recién al pedir el ticket). Un CUIT que ya está
+  // conectado en otro taller no se acepta: es la señal más barata de que
+  // alguien está declarando un CUIT ajeno.
+  const { data: otroTaller, error: otroTallerError } = await supabaseAdmin
+    .from("facturacion_credenciales")
+    .select("organization_id")
+    .eq("cuit", validated.cuit)
+    .in("provider", ["arca", "arca_delegado"])
+    .neq("organization_id", organizationId)
+    .limit(1)
+
+  if (otroTallerError && !isMissingColumnError(otroTallerError)) {
+    return NextResponse.json({ error: "No se pudo validar el CUIT" }, { status: 500 })
+  }
+  if (otroTaller && otroTaller.length > 0) {
+    return NextResponse.json(
+      {
+        error: "Ese CUIT ya está conectado en otro taller. Si es tuyo, escribinos a soporte.",
+        code: "CUIT_EN_USO",
+      },
+      { status: 409 }
+    )
+  }
+
   const cond = condicionFiscal === "RESPONSABLE_INSCRIPTO" ? "RESPONSABLE_INSCRIPTO" : "MONOTRIBUTO"
 
   let certPemEnc: string
