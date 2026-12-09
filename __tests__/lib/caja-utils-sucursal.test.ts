@@ -21,6 +21,7 @@ function makeQueryChain(finalData: any[]) {
     gte: vi.fn().mockReturnThis(),
     lte: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
+    range: vi.fn().mockReturnThis(),
   }
   // Make thenable
   chain.then = (resolve: any) => resolve({ data: finalData, error: null })
