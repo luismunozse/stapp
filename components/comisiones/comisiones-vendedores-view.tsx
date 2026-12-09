@@ -110,7 +110,8 @@ export function ComisionesVendedoresView() {
   const qs = new URLSearchParams()
   if (vendedorId && vendedorId !== "all") qs.set("vendedorId", vendedorId)
   if (desde) qs.set("desde", desde)
-  if (hasta) qs.set("hasta", hasta + "T23:59:59")
+  // Días calendario: el servidor los acota en la zona de la organización.
+  if (hasta) qs.set("hasta", hasta)
   if (soloPendientes) qs.set("soloPendientes", "true")
 
   const { data, isLoading, error, mutate } = useSWR<ApiResp>(

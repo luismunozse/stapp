@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest"
 import { supabaseAdmin } from "@/lib/supabase"
 import { montarSupabaseEnMemoria } from "../helpers/supabase-memoria"
 import {
+  limitesFechaDevengo,
   readCommissionRows,
   readDocumentCommissionRows,
   summarizeByBeneficiary,
@@ -43,5 +44,44 @@ describe("commission rows reader", () => {
   it("maps the order-only columns and keeps NULL as null", () => {
     expect(toRow(fila({ base_tipo: "MANO_DE_OBRA", documento_monto: "850.00", motivo_sin_devengo: "SIN_REPARACION" }))).toMatchObject({ baseTipo: "MANO_DE_OBRA", documentoMonto: 850, motivoSinDevengo: "SIN_REPARACION" })
     expect(toRow(fila({}))).toMatchObject({ baseTipo: null, documentoMonto: null, motivoSinDevengo: null })
+  })
+})
+
+describe("commission rows — rango de fechas en la zona de la organización", () => {
+  const AR = "America/Argentina/Buenos_Aires"
+
+  it("limitesFechaDevengo acota días locales, con o sin hora pegada", () => {
+    expect(limitesFechaDevengo("2026-10-05", "2026-10-11", AR)).toEqual({
+      desde: "2026-10-05T03:00:00.000Z",
+      hasta: "2026-10-12T02:59:59.999Z",
+    })
+    // Los clientes viejos mandan "hasta" con T23:59:59 sin zona.
+    expect(limitesFechaDevengo(null, "2026-10-11T23:59:59", AR)).toEqual({
+      desde: null,
+      hasta: "2026-10-12T02:59:59.999Z",
+    })
+    expect(limitesFechaDevengo(undefined, undefined, AR)).toEqual({ desde: null, hasta: null })
+  })
+
+  it("una orden completada el domingo a las 22:00 de Argentina entra en esa semana", async () => {
+    montarSupabaseEnMemoria({
+      organizations: [{ id: "org-1", zona_horaria: AR }],
+      v_comisiones_devengadas: [
+        // Domingo 11/10 22:00 AR = lunes 12/10 01:00 UTC: antes quedaba afuera.
+        fila({ clave: "domingo-noche", fecha_devengo: "2026-10-12T01:00:00Z" }),
+        // Domingo 4/10 22:00 AR = lunes 5/10 01:00 UTC: antes entraba en la semana siguiente.
+        fila({ clave: "domingo-anterior", fecha_devengo: "2026-10-05T01:00:00Z" }),
+        fila({ clave: "lunes-temprano", fecha_devengo: "2026-10-05T03:30:00Z" }),
+      ],
+    })
+
+    const rows = await readCommissionRows({
+      organizationId: "org-1",
+      roles: ["TECNICO"],
+      desde: "2026-10-05",
+      hasta: "2026-10-11",
+    })
+
+    expect(rows.map((r) => r.clave).sort()).toEqual(["domingo-noche", "lunes-temprano"])
   })
 })
