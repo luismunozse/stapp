@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase"
 import { sendNewLeadNotification } from "@/lib/email"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 
 export interface LeadUpsertData {
   nombre?: string | null
@@ -116,14 +117,14 @@ function hasContactField(fields: Record<string, unknown>): boolean {
 }
 
 function notifyLead(data: LeadUpsertData, origen: string) {
-  sendNewLeadNotification({
+  despuesDeResponder(sendNewLeadNotification({
     nombre: data.nombre ?? undefined,
     email: data.email ?? undefined,
     telefono: data.telefono ?? undefined,
     empresa: data.empresa ?? undefined,
     interes: data.interes ?? undefined,
     origen,
-  }).catch((err) => console.error("[upsertLead] notify failed:", err))
+  }).catch((err) => console.error("[upsertLead] notify failed:", err)))
 }
 
 

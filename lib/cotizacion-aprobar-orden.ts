@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "./supabase"
 import { queueNotification } from "./notifications/queue"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { transicionarOrden } from "./orden-transicion"
 
 /**
@@ -107,7 +108,7 @@ export async function aplicarAprobacionCotizacionAOrden(
   const org = orden.organizations
   const cliente = orden.clientes
 
-  queueNotification({
+  despuesDeResponder(queueNotification({
     organizationId: orden.organization_id,
     sucursalId: orden.sucursal_id ?? null,
     ordenId: orden.id,
@@ -134,7 +135,7 @@ export async function aplicarAprobacionCotizacionAOrden(
         publicToken: orden.public_token,
       },
     },
-  }).catch((err) => console.error("Error sending notification:", err))
+  }).catch((err) => console.error("Error sending notification:", err)))
 
   return true
 }

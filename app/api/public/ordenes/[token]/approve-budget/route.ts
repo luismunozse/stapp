@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { supabaseAdmin, STORAGE_BUCKETS } from "@/lib/supabase"
 import { queueNotification } from "@/lib/notifications/queue"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { z } from "zod"
 import { getOrderByPublicToken } from "@/lib/public-token"
 import { transicionarOrden } from "@/lib/orden-transicion"
@@ -96,7 +97,7 @@ export async function POST(
     const org = orden.organizations as unknown as Record<string, unknown>
     const cliente = orden.clientes as unknown as Record<string, unknown>
 
-    queueNotification({
+    despuesDeResponder(queueNotification({
       organizationId: orden.organization_id,
       sucursalId: (orden as any).sucursal_id ?? null,
       ordenId: orden.id,
@@ -124,7 +125,7 @@ export async function POST(
           tecnicoId: orden.tecnico_id ?? null,
         },
       },
-    }).catch(err => console.error("Error sending notification:", err))
+    }).catch(err => console.error("Error sending notification:", err)))
 
     return NextResponse.json({
       message: "Presupuesto aprobado exitosamente",
