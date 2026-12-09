@@ -20,6 +20,27 @@ type NotificationType =
  */
 const SIN_AVISO_IN_APP: ReadonlySet<NotificationType> = new Set(["GARANTIA_POR_VENCER"])
 
+/**
+ * Tipos cuyo aviso in-app dice "se le avisó al cliente": si ningún canal salió
+ * (ni quedó pendiente de envío manual), el aviso al equipo sería mentira.
+ */
+const IN_APP_SOLO_SI_SALIO: ReadonlySet<NotificationType> = new Set(["RECORDATORIO_RETIRO"])
+
+/**
+ * Qué pasó con cada canal. null = no se intentó (canal apagado, sin dato de
+ * contacto, el cliente no acepta WhatsApp). PENDIENTE = WhatsApp sin API
+ * conectada: queda el link wa.me para que el taller lo mande a mano.
+ */
+export interface ResultadoNotificacion {
+  email: "ENVIADO" | "FALLIDO" | null
+  whatsapp: "ENVIADO" | "FALLIDO" | "PENDIENTE" | null
+}
+
+/** true si el aviso salió por algún canal o quedó listo para mandarlo a mano. */
+export function notificacionSalio(r: ResultadoNotificacion | null | undefined): boolean {
+  return r?.email === "ENVIADO" || r?.whatsapp === "ENVIADO" || r?.whatsapp === "PENDIENTE"
+}
+
 interface NotificationParams {
   organizationId: string
   sucursalId?: string | null
@@ -86,8 +107,9 @@ interface NotificationParams {
  * Enviar notificación directamente.
  * Se ejecuta como fire-and-forget desde las API routes.
  */
-export async function sendNotificationDirect(params: NotificationParams) {
+export async function sendNotificationDirect(params: NotificationParams): Promise<ResultadoNotificacion> {
   const { organizationId, sucursalId, ordenId, garantiaId, clienteId, tipo, context } = params
+  const resultado: ResultadoNotificacion = { email: null, whatsapp: null }
 
   // Obtener configuración de la organización
   const { data: orgConfig } = await supabaseAdmin
@@ -98,7 +120,7 @@ export async function sendNotificationDirect(params: NotificationParams) {
 
   if (!orgConfig) {
     console.error("sendNotificationDirect: Organization not found", organizationId)
-    return
+    return resultado
   }
 
   // Enviar email si está habilitado
@@ -112,6 +134,7 @@ export async function sendNotificationDirect(params: NotificationParams) {
         html,
         fromName: context.organizationName,
       })
+      resultado.email = "ENVIADO"
 
       // Un error silencioso aca no lanza excepcion: el correo ya salio, pero
       // la linea del timeline nunca se registra y no queda ningun otro
@@ -138,6 +161,7 @@ export async function sendNotificationDirect(params: NotificationParams) {
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : "Unknown error"
       console.error("sendNotificationDirect: Email error", errorMsg)
+      resultado.email = "FALLIDO"
       const { error: logError } = await supabaseAdmin.from("notification_logs").insert({
         organization_id: organizationId,
         orden_id: ordenId,
@@ -206,6 +230,7 @@ export async function sendNotificationDirect(params: NotificationParams) {
           fallbackText,
           sender.scope === "sucursal" ? { instanceNameOverride: sender.instanceName } : undefined
         )
+        resultado.whatsapp = result.success ? "ENVIADO" : "FALLIDO"
 
         const { error: logError } = await supabaseAdmin.from("notification_logs").insert({
           organization_id: organizationId,
@@ -260,17 +285,20 @@ export async function sendNotificationDirect(params: NotificationParams) {
           contenido: message,
           metadata: JSON.stringify({ whatsappUrl }),
         })
+        resultado.whatsapp = "PENDIENTE"
         if (logError) {
           console.error("sendNotificationDirect: no se pudo registrar el envio pendiente de WhatsApp", logError.message)
         }
       }
     } catch (error) {
       console.error("sendNotificationDirect: WhatsApp error", error)
+      if (resultado.whatsapp === null) resultado.whatsapp = "FALLIDO"
     }
   }
 
   // Crear notificaciones in-app
-  if (SIN_AVISO_IN_APP.has(tipo)) return
+  if (SIN_AVISO_IN_APP.has(tipo)) return resultado
+  if (IN_APP_SOLO_SI_SALIO.has(tipo) && !notificacionSalio(resultado)) return resultado
   try {
     const { data: users } = await supabaseAdmin
       .from("users")
@@ -309,6 +337,8 @@ export async function sendNotificationDirect(params: NotificationParams) {
   } catch (error) {
     console.error("sendNotificationDirect: In-app notification error", error)
   }
+
+  return resultado
 }
 
 // --- Generadores de contenido ---
