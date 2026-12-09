@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAdminOrVendedor, hasInventarioAccess, resolveVendedoresHabilitados } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { traerTodas } from "@/lib/supabase-paginar"
 
 // GET /api/proveedores/[id]/stats
 // KPIs detallados para la página del proveedor:
@@ -34,20 +35,25 @@ export async function GET(
       .single()
     const globalThreshold = org?.umbral_stock_bajo ?? 5
 
+    // Paginado: `.limit(10000)` no pasa del tope de 1000 filas de PostgREST.
     const [invRes, ocRes] = await Promise.all([
-      supabaseAdmin
-        .from("inventario")
-        .select("stock, stock_minimo, precio_compra, precio_venta")
-        .eq("organization_id", organizationId!)
-        .eq("proveedor_id", id)
-        .is("deleted_at", null)
-        .limit(10000),
-      supabaseAdmin
-        .from("ordenes_compra")
-        .select("estado, total, fecha_emision")
-        .eq("organization_id", organizationId!)
-        .eq("proveedor_id", id)
-        .limit(10000),
+      traerTodas<any>(() =>
+        supabaseAdmin
+          .from("inventario")
+          .select("stock, stock_minimo, precio_compra, precio_venta")
+          .eq("organization_id", organizationId!)
+          .eq("proveedor_id", id)
+          .is("deleted_at", null)
+          .order("id")
+      ),
+      traerTodas<any>(() =>
+        supabaseAdmin
+          .from("ordenes_compra")
+          .select("estado, total, fecha_emision")
+          .eq("organization_id", organizationId!)
+          .eq("proveedor_id", id)
+          .order("id")
+      ),
     ])
 
     if (invRes.error) throw invRes.error
@@ -57,7 +63,7 @@ export async function GET(
     let valorVentaStock = 0
     let itemsSinStock = 0
     let itemsBajoStock = 0
-    for (const r of invRes.data || []) {
+    for (const r of invRes.data) {
       const stock = Number(r.stock) || 0
       const pc = Number(r.precio_compra) || 0
       const pv = Number(r.precio_venta) || 0
@@ -70,7 +76,7 @@ export async function GET(
     let totalComprado = 0
     let ordenesAbiertas = 0
     let ultimaCompra: string | null = null
-    for (const oc of ocRes.data || []) {
+    for (const oc of ocRes.data) {
       if (oc.estado === "RECIBIDA" || oc.estado === "RECIBIDA_PARCIAL") {
         totalComprado += Number(oc.total) || 0
       }
@@ -98,12 +104,12 @@ export async function GET(
 
     return NextResponse.json(
       {
-        productosCount: invRes.data?.length || 0,
+        productosCount: invRes.data.length,
         valorCostoStock: canViewCost ? Math.round(valorCostoStock * 100) / 100 : null,
         valorVentaStock: Math.round(valorVentaStock * 100) / 100,
         itemsSinStock,
         itemsBajoStock,
-        ordenesCount: ocRes.data?.length || 0,
+        ordenesCount: ocRes.data.length,
         ordenesAbiertas,
         totalComprado: canViewCost ? Math.round(totalComprado * 100) / 100 : null,
         ultimaCompra,
