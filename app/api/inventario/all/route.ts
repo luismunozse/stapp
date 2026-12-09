@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { requireInventarioAccess } from "@/lib/auth-utils"
+import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
 import { isMissingColumnError } from "@/lib/db-errors"
@@ -49,7 +49,9 @@ async function borrarGruposSinHijos(organizationId: string): Promise<void> {
 // behavior of /api/inventario/bulk?action=delete.
 export async function DELETE(request: Request) {
   try {
-    const { error, organizationId, userId } = await requireInventarioAccess()
+    // Borrado físico de todo el inventario: solo ADMIN (un vendedor habilitado
+    // para inventario puede cargar y editar, no vaciarlo).
+    const { error, organizationId, userId } = await requireAdmin()
     if (error) return error
 
     const { data: allRows, error: listErr } = await supabaseAdmin

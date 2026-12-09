@@ -22,11 +22,20 @@ const bulkSchema = z.object({
 
 export async function PATCH(request: Request) {
   try {
-    const { error, organizationId, userId } = await requireInventarioAccess()
+    const { error, organizationId, userId, role } = await requireInventarioAccess()
     if (error) return error
 
     const body = await request.json()
     const { ids, action, payload } = bulkSchema.parse(body)
+
+    // El borrado físico es irreversible (se lleva movimientos e historial de
+    // precios por cascada): solo ADMIN. Archivar sigue abierto.
+    if (action === "delete" && role !== "ADMIN") {
+      return NextResponse.json(
+        { error: "Solo un administrador puede eliminar artículos. Podés archivarlos." },
+        { status: 403 }
+      )
+    }
 
     // Asegurar que TODOS los ids pertenecen a la organización del usuario.
     // Sin esto, un admin podría afectar items de otra org pasando ids ajenos.
