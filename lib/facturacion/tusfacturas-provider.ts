@@ -1,6 +1,7 @@
 import type { FacturacionProvider, FacturacionCredenciales, EmitirInput, ComprobanteResult, TipoComprobante } from "./types"
 import { deriveTipo } from "./derive"
 import { mensajeSeguroDeError } from "./errores"
+import { getZonedParts } from "@/lib/timezone"
 
 const ENDPOINT = "https://www.tusfacturas.app/app/api/v2/facturacion/nuevo"
 // AFIP IVA scheme codes by rate (confirm against spike output).
@@ -8,13 +9,21 @@ const AFIP_SCHEME: Record<number, string> = { 0: "03", 10.5: "04", 21: "05", 27:
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
+// Fecha del comprobante = día de Argentina (como la rama ARCA). Con la hora del
+// servidor (UTC), lo emitido después de las 21:00 salía fechado mañana.
 function ddmmyyyy(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0")
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`
+  const { year, month, day } = getZonedParts(d, "America/Argentina/Buenos_Aires")
+  return `${p(day)}/${p(month)}/${year}`
 }
 
-export function buildPayload(creds: FacturacionCredenciales, input: EmitirInput, tipo: TipoComprobante) {
-  const hoy = ddmmyyyy(new Date())
+export function buildPayload(
+  creds: FacturacionCredenciales,
+  input: EmitirInput,
+  tipo: TipoComprobante,
+  now: Date = new Date()
+) {
+  const hoy = ddmmyyyy(now)
   return {
     apitoken: creds.apitoken, apikey: creds.apikey, usertoken: creds.usertoken,
     cliente: {

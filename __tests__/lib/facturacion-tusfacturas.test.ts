@@ -11,6 +11,13 @@ const input: EmitirInput = {
 }
 
 describe("buildPayload", () => {
+  it("fecha el comprobante con el día de Argentina, no el del servidor (UTC)", () => {
+    // 22:30 del 9/12 en Argentina = 01:30 UTC del 10/12.
+    const p = buildPayload(creds, input, "C", new Date("2026-12-10T01:30:00.000Z"))
+    expect(p.comprobante.fecha).toBe("09/12/2026")
+    expect(p.comprobante.vencimiento).toBe("09/12/2026")
+  })
+
   it("includes auth, external_reference and Factura C for monotributo", () => {
     const p = buildPayload(creds, input, "C")
     expect(p.apitoken).toBe("a"); expect(p.apikey).toBe("k"); expect(p.usertoken).toBe("u")
