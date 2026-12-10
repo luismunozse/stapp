@@ -71,6 +71,28 @@ describe("POST /api/ordenes-compra/[id]/recibir — integridad", () => {
     expect((args as any).p_request_id).toBe("req-abc-123")
   })
 
+  it("un inventarioId null (línea desvinculada) viaja como sinVincular para no tocar stock", async () => {
+    mockAuthSuccess()
+    mockOCEnviada()
+
+    const [req, ctx] = recibirRequest({
+      ...BODY,
+      items: [
+        { itemId: "item-1", cantidadRecibida: 3, inventarioId: null },
+        { itemId: "item-2", cantidadRecibida: 1, inventarioId: "inv-9" },
+        { itemId: "item-3", cantidadRecibida: 2 },
+      ],
+    })
+    await POST(req, ctx)
+
+    const [, args] = vi.mocked(supabaseAdmin.rpc).mock.calls[0]
+    expect((args as any).p_items).toEqual([
+      { itemId: "item-1", cantidadRecibida: 3, sinVincular: true },
+      { itemId: "item-2", cantidadRecibida: 1, inventarioId: "inv-9" },
+      { itemId: "item-3", cantidadRecibida: 2 },
+    ])
+  })
+
   it("exige requestId: sin él un reintento no se puede distinguir de una segunda recepción", async () => {
     mockAuthSuccess()
     mockOCEnviada()

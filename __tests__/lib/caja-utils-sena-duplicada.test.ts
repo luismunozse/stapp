@@ -10,7 +10,7 @@ import { fetchMovimientosDia, OBS_COBRO_SENA, OBS_ESPEJO_SENA } from "@/lib/caja
 
 function chain(data: any[] | null, error: any = null) {
   const c: any = {}
-  for (const m of ["select", "eq", "neq", "gte", "lte", "order", "in", "not", "is"]) c[m] = vi.fn().mockReturnValue(c)
+  for (const m of ["select", "eq", "neq", "gte", "lte", "order", "range", "in", "not", "is"]) c[m] = vi.fn().mockReturnValue(c)
   c.then = (resolve: any, reject?: any) => Promise.resolve({ data, error }).then(resolve, reject)
   return c
 }
@@ -50,8 +50,9 @@ function montar(pagosParciales: any[], cobrosSena: any[] | null, cobrosSenaError
     if (table === "pagos_parciales") return chain(pagosParciales) as any
     if (table === "cobros_orden") {
       cobrosLlamadas++
-      // 1ra: cobros del día (vacío). 2da: búsqueda del cobro de la seña.
-      return (cobrosLlamadas === 1 ? chain([]) : cobrosSenaChain) as any
+      // 1ra: cobros del día. 2da: cobros anulados del día (las dos vacías; un error
+      // ahí corta el arqueo). 3ra: búsqueda del cobro de la seña.
+      return (cobrosLlamadas <= 2 ? chain([]) : cobrosSenaChain) as any
     }
     return chain([]) as any
   })

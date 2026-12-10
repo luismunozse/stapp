@@ -96,10 +96,20 @@ export async function PUT(
       .from("ordenes_compra")
       .update(updateData)
       .eq("id", id)
+      .eq("organization_id", organizationId!)
+      // Condicionado al estado leído: si alguien la recibió o canceló en el
+      // medio, este UPDATE no afecta filas en vez de pisar el estado nuevo.
+      .eq("estado", existing.estado)
       .select("*, proveedores:proveedor_id(id, nombre), users:created_by(id, nombre)")
-      .single()
+      .maybeSingle()
 
     if (updateError) throw updateError
+    if (!updated) {
+      return NextResponse.json(
+        { error: "La orden de compra cambió mientras la editabas. Recargá y volvé a intentar." },
+        { status: 409 }
+      )
+    }
 
     return NextResponse.json(formatOC(updated))
   } catch (error) {
@@ -139,11 +149,29 @@ export async function DELETE(
       )
     }
 
+    // Una OC cancelada después de recibir parte ya ingresó stock: borrarla se
+    // lleva las líneas por cascada y deja huérfanos los movimientos de compra.
+    const { data: recibidas, error: recibidasError } = await supabaseAdmin
+      .from("items_orden_compra")
+      .select("id")
+      .eq("orden_compra_id", id)
+      .gt("cantidad_recibida", 0)
+      .limit(1)
+
+    if (recibidasError) throw recibidasError
+    if (recibidas && recibidas.length > 0) {
+      return NextResponse.json(
+        { error: "No se puede eliminar: esta orden ya recibió mercadería" },
+        { status: 409 }
+      )
+    }
+
     const { error: deleteError } = await supabaseAdmin
       .from("ordenes_compra")
       .delete()
       .eq("id", id)
       .eq("organization_id", organizationId!)
+      .eq("estado", oc.estado)
 
     if (deleteError) throw deleteError
 

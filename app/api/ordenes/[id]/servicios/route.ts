@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAuth } from "@/lib/auth-utils"
 import { actorDeSesion, cargarOrdenEnAlcance } from "@/lib/ordenes/alcance"
+import { bloqueoLineasOrdenCerrada } from "@/lib/ordenes/lineas-orden-cerrada"
 import { supabaseAdmin } from "@/lib/supabase"
 import { rechazarItemsEnDivisa } from "@/lib/currency/bloqueo-divisa.server"
 import { z } from "zod"
@@ -50,8 +51,10 @@ export async function POST(
     // The order must belong to the org and be within the caller's scope. The RPC below
     // only knows the organization, so this is where a service line is kept off an order
     // of another branch.
-    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id" })
+    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id, estado" })
     if ("error" in cargada) return cargada.error
+    const cerrada = bloqueoLineasOrdenCerrada(cargada.orden.estado, autenticado.role)
+    if (cerrada) return cerrada
 
     // After the scope check, so a practice order of another branch is "not found" too.
     const practica = await rejectIfPractica(ordenId, organizationId!)
@@ -170,8 +173,10 @@ export async function DELETE(
     }
 
     // The order must belong to the org and be within the caller's scope
-    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id" })
+    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id, estado" })
     if ("error" in cargada) return cargada.error
+    const cerrada = bloqueoLineasOrdenCerrada(cargada.orden.estado, autenticado.role)
+    if (cerrada) return cerrada
 
     // Delete + suma + sincronización de costo_final en una única transacción,
     // con SELECT ... FOR UPDATE sobre la orden: ver migration 301.
@@ -242,8 +247,10 @@ export async function PATCH(
     }
 
     // The order must belong to the org and be within the caller's scope
-    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id" })
+    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id, estado" })
     if ("error" in cargada) return cargada.error
+    const cerrada = bloqueoLineasOrdenCerrada(cargada.orden.estado, autenticado.role)
+    if (cerrada) return cerrada
 
     // After the scope check, so a practice order of another branch is "not found" too.
     const practica = await rejectIfPractica(ordenId, organizationId!)

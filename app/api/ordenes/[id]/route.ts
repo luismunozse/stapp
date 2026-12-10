@@ -21,6 +21,10 @@ import { pendienteOrden, aplicadoNotasCreditoDeOrden, NOTAS_CREDITO_APLICADO_EMB
 // Estados que solo se alcanzan por POST /api/ordenes/[id]/entregar. Ese endpoint,
 // además de cambiar el estado, registra la fecha de entrega, las firmas, el cargo
 // del saldo pendiente a cuenta corriente y el consumo de las reservas de stock.
+// Estados en los que el monto que se cobra es costo_final (misma lista que
+// ESTADOS_COSTO_FINAL de lib/servicios/sincronizar-costo-final.ts).
+const ESTADOS_QUE_FIJAN_COSTO_FINAL: string[] = ["APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO", "REPARADO"]
+
 const ESTADOS_SOLO_VIA_ENTREGA = new Set([
   "ENTREGADO",
   "ENTREGADO_SIN_REPARACION",
@@ -494,6 +498,21 @@ export async function PUT(
       (orden.estado === "RECIBIDO" || orden.estado === "EN_DIAGNOSTICO")
     ) {
       updateData.estado = "PRESUPUESTADO"
+    }
+
+    // Al aprobar desde el panel, el presupuesto acordado pasa a ser el costo
+    // final (igual que la aprobación del cliente). Sin esto costo_final quedaba
+    // null y el monto vivía solo en `presupuesto`, que desde APROBADO ya no es
+    // el campo que se cobra.
+    if (
+      data.estado !== undefined &&
+      ESTADOS_QUE_FIJAN_COSTO_FINAL.includes(data.estado) &&
+      !ESTADOS_QUE_FIJAN_COSTO_FINAL.includes(orden.estado) &&
+      orden.costo_final == null &&
+      updateData.costo_final === undefined
+    ) {
+      const presupuestoVigente = Number(updateData.presupuesto ?? orden.presupuesto ?? 0)
+      if (presupuestoVigente > 0) updateData.costo_final = presupuestoVigente
     }
 
     // Setear fecha_completado la primera vez que llega a REPARADO o ENTREGADO

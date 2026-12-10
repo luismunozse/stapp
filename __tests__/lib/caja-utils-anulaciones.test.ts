@@ -20,6 +20,7 @@ function tabla(rows: Row[]) {
     const chain: any = {
       select: () => chain,
       order: () => chain,
+      range: () => chain,
       in: () => chain,
       eq: (c: string, v: any) => (filtros.push((r) => valor(r, c) === v), chain),
       neq: (c: string, v: any) => (filtros.push((r) => valor(r, c) !== v), chain),

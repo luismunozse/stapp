@@ -27,6 +27,8 @@ describe("GET /api/reportes/rentabilidad-tecnicos", () => {
   it("returns 400 when desde > hasta", async () => {
     mockAuthSuccess()
     vi.mocked(hasPlanFeature).mockResolvedValue(true)
+    // El rango se arma con la zona horaria de la organización
+    mockSupabaseFrom({ organizations: createChainMock({ zona_horaria: "America/Argentina/Buenos_Aires" }) })
     const res = await GET(req("?desde=2026-06-10&hasta=2026-06-01"))
     const { status } = await parseResponse(res)
     expect(status).toBe(400)

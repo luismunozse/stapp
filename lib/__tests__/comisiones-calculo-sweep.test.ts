@@ -16,6 +16,9 @@ const ROOTS = ['app', 'components', 'lib', 'hooks', 'contexts']
 
 // slice 4: reports switch to the definition
 const ALLOWED = new Set([
+  // Seller commission shared by estado-resultados and tendencia-financiera, so the two reports
+  // agree until they read the definition; leaves the list together with them.
+  'lib/reportes/comision-vendedor.ts',
   'app/api/reportes/estado-resultados/route.ts', // slice 4: reports switch to the definition
   'app/api/reportes/tendencia-financiera/route.ts', // slice 4: reports switch to the definition
   'app/api/reportes/rentabilidad/route.ts', // slice 4: reports switch to the definition

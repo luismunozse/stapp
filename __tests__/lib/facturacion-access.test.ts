@@ -28,12 +28,14 @@ describe("canEmitirFacturaElectronica", () => {
     ;(hasPlanFeature as any).mockResolvedValue(false)
     expect(await canEmitirFacturaElectronica("o1")).toBe(false)
   })
-  it("true when provider='tusfacturas' and all conditions hold", async () => {
+  // El proveedor externo anterior a ARCA ya no se ofrece: una fila vieja suya
+  // (o sin `provider`) no habilita la emisión.
+  it.each(["tusfacturas", null])("false when the row belongs to a retired provider (%s)", async (provider) => {
     ;(hasPlanFeature as any).mockResolvedValue(true)
     ;(supabaseAdmin.from as any)
       .mockReturnValueOnce(orgRow({ pais: "AR", facturacion_electronica_habilitada: true }))
-      .mockReturnValueOnce(credRow({ organization_id: "o1", provider: "tusfacturas" }))
-    expect(await canEmitirFacturaElectronica("o1")).toBe(true)
+      .mockReturnValueOnce(credRow({ organization_id: "o1", provider }))
+    expect(await canEmitirFacturaElectronica("o1")).toBe(false)
   })
   it("false when pais != AR", async () => {
     ;(hasPlanFeature as any).mockResolvedValue(true)
@@ -93,28 +95,18 @@ describe("canEmitirFacturaElectronica", () => {
     expect(await canEmitirFacturaElectronica("o1")).toBe(false)
   })
 
-  // Tier-A degradation (design ADR-13): migration 299 not applied yet ->
-  // fall back to the pre-299 existence-only check. Every row on that schema
-  // is implicitly tusfacturas (arca didn't exist before 299), so this stays
-  // an existence check, not a provider check.
-  it("degrades tier-A when migration 299 hasn't landed (42703 on provider) — existence-only, matches pre-299 behavior", async () => {
+  // Migración 299 sin aplicar: en ese esquema ARCA no existe como proveedor y
+  // el externo anterior ya no se ofrece, así que no hay con qué emitir.
+  it.each([
+    { code: "42703", message: "column facturacion_credenciales.provider does not exist" },
+    { code: "PGRST204", message: "schema cache" },
+  ])("fails closed when migration 299 hasn't landed ($code)", async (error) => {
     ;(hasPlanFeature as any).mockResolvedValue(true)
     ;(supabaseAdmin.from as any)
       .mockReturnValueOnce(orgRow({ pais: "AR", facturacion_electronica_habilitada: true }))
-      .mockReturnValueOnce(
-        credRowError({ code: "42703", message: "column facturacion_credenciales.provider does not exist" })
-      )
-      .mockReturnValueOnce(credRow({ organization_id: "o1" }))
-    expect(await canEmitirFacturaElectronica("o1")).toBe(true)
-  })
-
-  it("degrades tier-A to false when the fallback also finds no row", async () => {
-    ;(hasPlanFeature as any).mockResolvedValue(true)
-    ;(supabaseAdmin.from as any)
-      .mockReturnValueOnce(orgRow({ pais: "AR", facturacion_electronica_habilitada: true }))
-      .mockReturnValueOnce(credRowError({ code: "PGRST204", message: "schema cache" }))
-      .mockReturnValueOnce(credRow(null))
+      .mockReturnValueOnce(credRowError(error))
     expect(await canEmitirFacturaElectronica("o1")).toBe(false)
+    expect(supabaseAdmin.from).toHaveBeenCalledTimes(2)
   })
 
   /**

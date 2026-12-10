@@ -135,19 +135,9 @@ export function ConfiguracionForm({
   // Impar = guardado del toggle en vuelo; cambia al empezar y al terminar. Un
   // fetchConfig que arrancó antes trae el valor viejo y no debe pisar el toggle.
   const facturacionEpoch = useRef(0)
-  const [feApitoken, setFeApitoken] = useState("")
-  const [feApikey, setFeApikey] = useState("")
-  const [feUsertoken, setFeUsertoken] = useState("")
-  const [fePuntoVenta, setFePuntoVenta] = useState("1")
-  const [feCondicionFiscal, setFeCondicionFiscal] = useState<"MONOTRIBUTO" | "RESPONSABLE_INSCRIPTO">("MONOTRIBUTO")
-  const [feConectado, setFeConectado] = useState(false)
-  const [fePuntoVentaGuardado, setFePuntoVentaGuardado] = useState<number | null>(null)
-  const [feConectando, setFeConectando] = useState(false)
-  const [feMessage, setFeMessage] = useState<{ type: "success" | "error"; text: string } | null>(null)
-  // `provider` decide que formulario se muestra. Una fila existente de
-  // TusFacturas sigue viendo el suyo; todo lo demas (sin configurar o ya en
-  // ARCA) usa la carga de certificado.
-  const [feProvider, setFeProvider] = useState<"arca" | "arca_delegado" | "tusfacturas" | null>(null)
+  // `provider` decide que formulario se muestra: el certificado propio solo
+  // para quien ya lo tiene cargado; todo lo demas va por delegacion.
+  const [feProvider, setFeProvider] = useState<"arca" | "arca_delegado" | null>(null)
   const [feCuitPlataforma, setFeCuitPlataforma] = useState<string | null>(null)
   const [feEstadoDelegacion, setFeEstadoDelegacion] = useState<EstadoDelegacion>({
     conectado: false,
@@ -344,8 +334,8 @@ export function ConfiguracionForm({
       const res = await fetch("/api/facturacion-electronica/credenciales")
       if (res.ok) {
         const data = await res.json()
-        setFeConectado(!!data.conectado)
-        setFeProvider(data.provider ?? null)
+        // Un proveedor que no sea ARCA (fila vieja) se trata como sin configurar.
+        setFeProvider(data.provider === "arca" || data.provider === "arca_delegado" ? data.provider : null)
         setFeCuitPlataforma(data.cuitPlataforma ?? null)
         setFeEstadoDelegacion({
           conectado: data.provider === "arca_delegado" && !!data.conectado,
@@ -363,49 +353,9 @@ export function ConfiguracionForm({
           estado: data.estado ?? null,
           condicionFiscal: data.condicionFiscal ?? null,
         })
-        setFePuntoVentaGuardado(data.puntoVenta ?? null)
-        if (data.puntoVenta) setFePuntoVenta(String(data.puntoVenta))
-        if (data.condicionFiscal) setFeCondicionFiscal(data.condicionFiscal)
       }
     } catch (error) {
       console.error("Error fetching credenciales de facturación electrónica:", error)
-    }
-  }
-
-  const handleConectarFE = async () => {
-    setFeConectando(true)
-    setFeMessage(null)
-    try {
-      const res = await fetch("/api/facturacion-electronica/credenciales", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          apitoken: feApitoken,
-          apikey: feApikey,
-          usertoken: feUsertoken,
-          puntoVenta: fePuntoVenta,
-          condicionFiscal: feCondicionFiscal,
-        }),
-      })
-
-      if (res.ok) {
-        const data = await res.json()
-        setFeConectado(!!data.conectado)
-        setFePuntoVentaGuardado(data.puntoVenta ?? null)
-        if (data.condicionFiscal) setFeCondicionFiscal(data.condicionFiscal)
-        setFeApitoken("")
-        setFeApikey("")
-        setFeUsertoken("")
-        setFeMessage({ type: "success", text: "Conectado con AFIP/ARCA correctamente" })
-      } else {
-        const error = await res.json()
-        setFeMessage({ type: "error", text: error.error || "No se pudo conectar" })
-      }
-    } catch (error) {
-      console.error("Error conectando facturación electrónica:", error)
-      setFeMessage({ type: "error", text: "Error al conectar" })
-    } finally {
-      setFeConectando(false)
     }
   }
 
@@ -966,111 +916,7 @@ export function ConfiguracionForm({
 
                 {facturacionHabilitada && (
                   <div className="space-y-4 pt-2 border-t">
-                    {feProvider === "tusfacturas" ? (
-                      <>
-                    <p className="text-xs sm:text-sm text-muted-foreground">
-                      Ingresá tus credenciales para conectar la cuenta. Se guardan cifradas y no vuelven a mostrarse.
-                    </p>
-                    <div>
-                      <Label htmlFor="feApitoken" className="text-sm">API Token</Label>
-                      <Input
-                        id="feApitoken"
-                        type="password"
-                        value={feApitoken}
-                        onChange={(e) => setFeApitoken(e.target.value)}
-                        placeholder="••••••••"
-                        autoComplete="off"
-                        disabled={!allowEdit}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="feApikey" className="text-sm">API Key</Label>
-                      <Input
-                        id="feApikey"
-                        type="password"
-                        value={feApikey}
-                        onChange={(e) => setFeApikey(e.target.value)}
-                        placeholder="••••••••"
-                        autoComplete="off"
-                        disabled={!allowEdit}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="feUsertoken" className="text-sm">User Token</Label>
-                      <Input
-                        id="feUsertoken"
-                        type="password"
-                        value={feUsertoken}
-                        onChange={(e) => setFeUsertoken(e.target.value)}
-                        placeholder="••••••••"
-                        autoComplete="off"
-                        disabled={!allowEdit}
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <Label htmlFor="fePuntoVenta" className="text-sm">Punto de venta</Label>
-                        <Input
-                          id="fePuntoVenta"
-                          type="number"
-                          min="1"
-                          value={fePuntoVenta}
-                          onChange={(e) => setFePuntoVenta(e.target.value)}
-                          placeholder="1"
-                          disabled={!allowEdit}
-                        />
-                      </div>
-                      <div>
-                        <Label htmlFor="feCondicionFiscal" className="text-sm">Condición fiscal</Label>
-                        <Select
-                          value={feCondicionFiscal}
-                          onValueChange={(val) => setFeCondicionFiscal(val as "MONOTRIBUTO" | "RESPONSABLE_INSCRIPTO")}
-                          disabled={!allowEdit}
-                        >
-                          <SelectTrigger id="feCondicionFiscal">
-                            <SelectValue placeholder="Seleccionar condición fiscal" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="MONOTRIBUTO">Monotributo</SelectItem>
-                            <SelectItem value="RESPONSABLE_INSCRIPTO">Responsable Inscripto</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-
-                    {feMessage && (
-                      <div
-                        className={`px-3 py-2 rounded text-sm ${
-                          feMessage.type === "success"
-                            ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-600 dark:text-success-500"
-                            : "bg-destructive/10 border border-destructive/30 text-destructive-text"
-                        }`}
-                      >
-                        {feMessage.text}
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-3">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handleConectarFE}
-                        disabled={feConectando || !allowEdit || !feApitoken || !feApikey || !feUsertoken}
-                      >
-                        {feConectando ? "Conectando..." : "Conectar"}
-                      </Button>
-                      <span
-                        className={`text-sm font-medium ${
-                          feConectado ? "text-success-600 dark:text-success-500" : "text-muted-foreground"
-                        }`}
-                      >
-                        {feConectado
-                          ? `Conectado${fePuntoVentaGuardado ? ` · Punto de venta ${fePuntoVentaGuardado}` : ""}`
-                          : "No conectado"}
-                      </span>
-                    </div>
-                      </>
-                    ) : feProvider === "arca" ? (
+                    {feProvider === "arca" ? (
                       // BYO: solo para la org que YA tiene su propio certificado
                       // cargado. Una org nueva no puede elegir este camino — son
                       // seis pasos tecnicos y la adopcion real tiende a cero.
@@ -1079,7 +925,6 @@ export function ConfiguracionForm({
                         estadoInicial={feEstadoArca}
                         onConectado={(nuevo) => {
                           setFeEstadoArca(nuevo)
-                          setFeConectado(nuevo.conectado)
                           setFeProvider("arca")
                         }}
                       />
@@ -1090,7 +935,6 @@ export function ConfiguracionForm({
                         estadoInicial={feEstadoDelegacion}
                         onGuardado={(nuevo) => {
                           setFeEstadoDelegacion(nuevo)
-                          setFeConectado(nuevo.conectado)
                           setFeProvider("arca_delegado")
                         }}
                       />

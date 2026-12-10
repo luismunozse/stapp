@@ -78,6 +78,13 @@ export async function POST(
       )
     }
 
+    if (cotizacion.estado === "RECHAZADA") {
+      return NextResponse.json(
+        { error: "El presupuesto fue rechazado: no se puede convertir en orden" },
+        { status: 400 }
+      )
+    }
+
     const equipo = cotizacion.equipo_snapshot as Record<string, any> | null
     if (!equipo || !equipo.dispositivo || !equipo.problemaReportado) {
       return NextResponse.json(
@@ -140,17 +147,23 @@ export async function POST(
       fechaPrometida = d.toISOString()
     }
 
-    // Calcular seña en moneda local desde anticipo
+    // Anticipo que pide el presupuesto. Es lo ACORDADO, no plata cobrada: no va
+    // a ordenes_servicio.sena. Antes se guardaba ahí sin ningún cobro, y al
+    // generar el remito la seña se copiaba como pago: plata que nunca entró
+    // aparecía cobrada y en el arqueo. La seña se registra cobrándola en la orden.
     const totalCotizacion = Number(cotizacion.total) || 0
-    let sena = 0
+    let anticipoAcordado = 0
     if (anticipoValor > 0 && totalCotizacion > 0) {
-      sena = anticipoTipo === "fijo"
+      anticipoAcordado = anticipoTipo === "fijo"
         ? Math.min(anticipoValor, totalCotizacion)
         : Math.round(totalCotizacion * (anticipoValor / 100) * 100) / 100
     }
 
     // Componer observaciones
     const obsLines: string[] = [`Generada desde presupuesto ${cotizacion.numero_cotizacion}`]
+    if (anticipoAcordado > 0) {
+      obsLines.push(`Anticipo acordado en el presupuesto: ${anticipoAcordado} (se registra al cobrarlo en la orden).`)
+    }
     if (politicaAbandonoDias) {
       obsLines.push(`Plazo de retiro: ${politicaAbandonoDias} días tras aviso de listo.`)
     }
@@ -175,7 +188,7 @@ export async function POST(
         problema_reportado: equipo.problemaReportado,
         diagnostico: diagnostico,
         presupuesto: cotizacion.total || null,
-        sena: sena || 0,
+        sena: 0,
         fecha_prometida: fechaPrometida,
         observaciones: obsLines.join("\n"),
         public_token: publicToken,
@@ -227,7 +240,9 @@ export async function POST(
 
     // Vincular la cotización a la nueva orden y cambiar su tipo a ORDEN
     // para que quede integrada en el flujo normal (firma, reservas, etc.).
-    await supabaseAdmin
+    // Condicionado a que nadie la haya convertido mientras tanto: con doble
+    // clic, los dos pedidos pasaban el chequeo de arriba y creaban dos órdenes.
+    const { data: vinculada, error: vinculoError } = await supabaseAdmin
       .from("cotizaciones")
       .update({
         tipo: "ORDEN",
@@ -235,6 +250,26 @@ export async function POST(
         convertida_a_orden_id: orden.id,
       })
       .eq("id", id)
+      .eq("organization_id", organizationId!)
+      .is("convertida_a_orden_id", null)
+      .select("id")
+
+    if (vinculoError || !vinculada || vinculada.length === 0) {
+      // La orden recién creada no queda atada a ningún presupuesto: se deshace.
+      const { error: borradoError } = await supabaseAdmin
+        .from("ordenes_servicio")
+        .delete()
+        .eq("id", orden.id)
+        .eq("organization_id", organizationId!)
+      if (borradoError) {
+        console.error("[convertir-orden] no se pudo deshacer la orden duplicada", orden.id, borradoError)
+      }
+      if (vinculoError) throw vinculoError
+      return NextResponse.json(
+        { error: "Este presupuesto ya fue convertido en orden" },
+        { status: 409 }
+      )
+    }
 
     // Evento en la orden
     await supabaseAdmin.from("orden_eventos").insert({

@@ -117,3 +117,24 @@ describe("calcularMontoSincronizado — guardas sobre el campo elegido", () => {
     expect(r.debeActualizar).toBe(false)
   })
 })
+
+describe("costo_final null con presupuesto cargado (migración 425)", () => {
+  const base = { estado: "EN_REPARACION", costoFinalActual: null, totalCobrado: 0 }
+
+  it("un presupuesto tipeado a mano no se pisa con la primera línea", () => {
+    const r = calcularMontoSincronizado({ ...base, presupuestoActual: 50000, sumaAnterior: 0, sumaNueva: 8000 })
+    expect(r.debeActualizar).toBe(false)
+  })
+
+  it("un presupuesto que venía siguiendo a las líneas sigue sincronizando, ahora en costo_final", () => {
+    const r = calcularMontoSincronizado({ ...base, presupuestoActual: 10000, sumaAnterior: 10000, sumaNueva: 15000 })
+    expect(r).toMatchObject({ debeActualizar: true, campo: "costo_final", nuevoMonto: 15000 })
+  })
+
+  it("sin presupuesto ni costo final, la primera línea define el monto", () => {
+    for (const presupuestoActual of [null, 0]) {
+      const r = calcularMontoSincronizado({ ...base, presupuestoActual, sumaAnterior: 0, sumaNueva: 8000 })
+      expect(r).toMatchObject({ debeActualizar: true, campo: "costo_final", nuevoMonto: 8000 })
+    }
+  })
+})

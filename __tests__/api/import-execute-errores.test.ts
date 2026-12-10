@@ -93,6 +93,43 @@ describe("POST /api/import/execute — numbers and row numbers", () => {
     expect(r5.error).toContain('"1.5.0"')
   })
 
+  it.each([
+    ["CLIENTES", "clientes", "nombre,telefono\nJuan,1155550001\n"],
+    ["INVENTARIO", "inventario", "codigo,nombre,stock,precioVenta\nA1,Funda,0,1500\n"],
+  ] as const)("%s: 500 and nothing inserted when the lookup of existing rows fails", async (entityType, tabla, csv) => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    // The read answers an error: it must not be taken as "none of them exist".
+    const conError = createChainMock(null, { code: "57014", message: "statement timeout" })
+    mockSupabaseFrom({
+      organizations: createChainMock({ vendedores_administran_inventario: true }),
+      [tabla]: conError,
+      importaciones: createChainMock({ id: "imp-1" }),
+    })
+
+    const { status } = await parseResponse(await post(csv, entityType))
+
+    expect(status).toBe(500)
+    expect(conError.insert).not.toHaveBeenCalled()
+  })
+
+  it("CLIENTES: looks the existing phones up in chunks, every one scoped to the organization", async () => {
+    const clientes = createChainMock([])
+    mockSupabaseFrom({
+      organizations: createChainMock({}),
+      clientes,
+      importaciones: createChainMock({ id: "imp-1" }),
+    })
+    const filas = Array.from({ length: 450 }, (_, i) => `Cliente ${i},11555${String(i).padStart(5, "0")}`)
+
+    const { status, body } = await parseResponse(await post(`nombre,telefono\n${filas.join("\n")}\n`, "CLIENTES"))
+
+    expect(status).toBe(200)
+    expect(body.results.success).toBe(450)
+    const tramos = clientes.in.mock.calls.filter(([col]) => col === "telefono").map(([, valores]) => (valores as string[]).length)
+    expect(tramos).toEqual([200, 200, 50])
+    expect(clientes.eq).toHaveBeenCalledWith("organization_id", "org-1")
+  })
+
   it("imports CLIENTES keeping the leading zero of telefono and dni", async () => {
     const clientes = createChainMock([])
     mockSupabaseFrom({

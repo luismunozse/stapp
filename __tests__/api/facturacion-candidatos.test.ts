@@ -13,7 +13,7 @@ import { GET as candidatosGet } from "@/app/api/facturacion/candidatos/route"
 
 function chainableThenable(result: { data: any; error: any }) {
   const chain: any = {}
-  const methods = ["select", "eq", "in", "order", "limit"]
+  const methods = ["select", "eq", "in", "order", "limit", "range"]
   for (const m of methods) chain[m] = vi.fn().mockReturnValue(chain)
   chain.then = (resolve: any) => Promise.resolve(result).then(resolve)
   return chain

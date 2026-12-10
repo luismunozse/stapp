@@ -98,7 +98,7 @@ describe("reception rate per person", () => {
 
   it("101 is a 400 with the reception message on all four writers", async () => {
     mockSupabaseFrom({ users: createChainMock({ id: "x", email: "x@t.com" }) })
-    const novo = { nombre: "N", email: "n@t.com", password: "secret1", porcentajeComisionRecepcion: 101 }
+    const novo = { nombre: "N", email: "n@t.com", password: "secret12", porcentajeComisionRecepcion: 101 }
 
     const responses = [
       await postVendedor(createPostRequest(novo)),
@@ -140,7 +140,7 @@ describe("reception rate per person", () => {
         error: null,
       })
       mockSupabaseFrom({ users: chain })
-      const base = { nombre: "N", email: "n@t.com", password: "secret1", ...extra }
+      const base = { nombre: "N", email: "n@t.com", password: "secret12", ...extra }
       await post(createPostRequest(base))
       expect(chain.insert.mock.calls[0][0]).toMatchObject({ porcentaje_comision_recepcion: null })
 

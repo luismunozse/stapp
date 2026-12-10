@@ -8,6 +8,7 @@ import {
   revokeSubscriptionPayment,
   type ReversalKind,
 } from "@/lib/subscription-reversals"
+import { sumarMeses } from "@/lib/subscriptions/periodo"
 
 /**
  * Verificación de autenticidad del webhook de Rebill.
@@ -300,8 +301,7 @@ async function handlePaymentEvent(data: any): Promise<RebillHandlerResult> {
   const billingPeriod = metadata.billing_period || "MONTHLY"
   const periodMonths = billingPeriod === "YEARLY" ? 12 : 1
   const periodStart = new Date()
-  const periodEnd = new Date()
-  periodEnd.setMonth(periodEnd.getMonth() + periodMonths)
+  const periodEnd = sumarMeses(periodStart, periodMonths)
 
   // PASO (a): Registrar el pago SIEMPRE, incluso si la activación falla
   const { data: existingSub } = await supabaseAdmin

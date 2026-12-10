@@ -118,6 +118,37 @@ describe("GET /api/cron/account-deletion-purge", () => {
     expect(body.results.users.failed).toEqual([{ id: "u1", error: "boom" }])
   })
 
+  // Auditoría 2026-12-09 (bajos): con el límite del lote puesto en la consulta,
+  // cinco talleres que fallaran siempre ocupaban el lote todos los días y los
+  // de atrás no se purgaban nunca.
+  it("los talleres que fallan no consumen el lote: los de atrás se purgan igual", async () => {
+    vi.stubEnv("ACCOUNT_DELETION_PURGE_ENABLED", "true")
+    const orgs = Array.from({ length: 8 }, (_, i) => ({ id: `o${i + 1}`, slug: `t${i + 1}` }))
+    const { organizations } = setup(orgs, [])
+    // Los cinco más viejos fallan siempre (p. ej. el proveedor no deja cancelar).
+    vi.mocked(purgeOrganization).mockImplementation((async (id: string) =>
+      Number(id.slice(1)) <= 5
+        ? { ok: false, step: "subscriptions", error: "proveedor caído" }
+        : { ok: true, removedFiles: 0 }) as never)
+
+    const { body } = await parseResponse(await GET(req()))
+
+    // Se leen más candidatos que el lote de 5.
+    expect(organizations.limit).toHaveBeenCalledWith(20)
+    expect(body.results.orgs.failed).toHaveLength(5)
+    expect(body.results.orgs.purged).toBe(3)
+  })
+
+  it("corta al completar el lote de talleres procesados", async () => {
+    vi.stubEnv("ACCOUNT_DELETION_PURGE_ENABLED", "true")
+    setup(Array.from({ length: 9 }, (_, i) => ({ id: `o${i + 1}`, slug: `t${i + 1}` })), [])
+
+    const { body } = await parseResponse(await GET(req()))
+
+    expect(body.results.orgs.purged).toBe(5)
+    expect(purgeOrganization).toHaveBeenCalledTimes(5)
+  })
+
   it("un error en la consulta de selección devuelve 500 y no purga nada", async () => {
     vi.stubEnv("ACCOUNT_DELETION_PURGE_ENABLED", "true")
     mockSupabaseFrom({

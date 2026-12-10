@@ -361,7 +361,7 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 multiple
                 className="hidden"
                 onChange={handleImageSelect}

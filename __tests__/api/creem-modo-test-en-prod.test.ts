@@ -77,7 +77,19 @@ describe("webhook de Creem: eventos de sandbox", () => {
     expect(pagos.insert).not.toHaveBeenCalled()
   })
 
-  it("en producción un evento real (sin modo test) se procesa", async () => {
+  it("en producción un evento que no declara modo tampoco se procesa (lista blanca)", async () => {
+    produccion()
+    const { subscriptions, pagos } = mockTablas()
+
+    const { status, body } = await parseResponse(await webhook(evento("subscription.paid", undefined)))
+
+    expect(status).toBe(200)
+    expect(body.result).toEqual({ status: "SKIPPED", reason: "creem_unknown_mode_event" })
+    expect(subscriptions.upsert).not.toHaveBeenCalled()
+    expect(pagos.insert).not.toHaveBeenCalled()
+  })
+
+  it("en producción un evento real (modo live) se procesa", async () => {
     produccion()
     const { subscriptions } = mockTablas()
 

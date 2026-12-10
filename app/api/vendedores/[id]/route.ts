@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
-import { isSuperadminEmail } from "@/lib/auth-tokens"
+import { isSuperadminEmail, invalidateRefreshToken } from "@/lib/auth-tokens"
 import { eliminarPersonal } from "@/lib/usuarios/eliminar-personal"
 import { readCommissionRows } from "@/lib/commissions/rows"
 import { round2 } from "@/lib/precios"
@@ -11,7 +11,7 @@ import { z } from "zod"
 const vendedorUpdateSchema = z.object({
   nombre: z.string().trim().min(1).optional(),
   email: z.string().trim().toLowerCase().email("Email inválido").optional(),
-  password: z.string().min(6, "La contraseña debe tener al menos 6 caracteres").optional(),
+  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres").optional(),
   telefono: z.string().trim().optional().nullable(),
   activo: z.boolean().optional(),
   porcentajeComision: z.coerce
@@ -192,6 +192,9 @@ export async function PUT(
     if (updateError) {
       throw updateError
     }
+
+    // Contraseña nueva: las sesiones abiertas con la anterior dejan de valer.
+    if (data.password) await invalidateRefreshToken(id)
 
     return NextResponse.json(updatedVendedor)
   } catch (error) {

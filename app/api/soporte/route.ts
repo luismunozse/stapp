@@ -3,15 +3,18 @@ import { requireAuth } from "@/lib/auth-utils"
 import { supabaseAdmin, STORAGE_BUCKETS } from "@/lib/supabase"
 import { z } from "zod"
 import { v4 as uuidv4 } from "uuid"
+import { decodificarAdjuntoImagen, MAX_ADJUNTO_BASE64, type AdjuntoImagen } from "@/lib/adjunto-imagen"
 
 const ticketSchema = z.object({
   tipo: z.enum(["BUG", "SUGERENCIA", "PREGUNTA"]),
   prioridad: z.enum(["BAJA", "MEDIA", "ALTA"]).default("MEDIA"),
   asunto: z.string().min(5, "El asunto debe tener al menos 5 caracteres").max(200),
   descripcion: z.string().min(10, "La descripción debe tener al menos 10 caracteres"),
+  // `mime` es lo que declara el navegador y no se usa: el tipo real sale de
+  // los bytes (lib/adjunto-imagen.ts). SVG y cualquier otra cosa se rechazan.
   imagenes: z.array(z.object({
-    data: z.string(),
-    mime: z.string(),
+    data: z.string().max(MAX_ADJUNTO_BASE64, "Cada imagen puede pesar hasta 5 MB"),
+    mime: z.string().max(100).optional(),
   })).max(3).optional(),
 })
 
@@ -73,6 +76,17 @@ export async function POST(request: Request) {
     const body = await request.json()
     const data = ticketSchema.parse(body)
 
+    // Los adjuntos se validan ANTES de crear el ticket: uno inválido es un 400
+    // con el motivo, no un ticket al que le falta la captura.
+    const adjuntos: AdjuntoImagen[] = []
+    for (const img of data.imagenes ?? []) {
+      const adjunto = decodificarAdjuntoImagen(img.data)
+      if ("error" in adjunto) {
+        return NextResponse.json({ error: adjunto.error }, { status: 400 })
+      }
+      adjuntos.push(adjunto)
+    }
+
     // Obtener nombre del usuario
     const { data: user } = await supabaseAdmin
       .from("users")
@@ -108,17 +122,14 @@ export async function POST(request: Request) {
       })
 
     // Subir imágenes adjuntas
-    if (data.imagenes && data.imagenes.length > 0) {
-      for (const img of data.imagenes) {
-        const base64Data = img.data.replace(/^data:image\/\w+;base64,/, "")
-        const buffer = Buffer.from(base64Data, "base64")
-        const ext = img.mime.split("/")[1] || "png"
+    if (adjuntos.length > 0) {
+      for (const { buffer, mime, ext } of adjuntos) {
         const fileName = `${uuidv4()}.${ext}`
         const path = `${organizationId}/${ticket.id}/${fileName}`
 
         const { error: uploadError } = await supabaseAdmin.storage
           .from(STORAGE_BUCKETS.SOPORTE_ATTACHMENTS)
-          .upload(path, buffer, { contentType: img.mime, upsert: false })
+          .upload(path, buffer, { contentType: mime, upsert: false })
 
         if (!uploadError) {
           const { data: urlData } = supabaseAdmin.storage
@@ -131,7 +142,7 @@ export async function POST(request: Request) {
               ticket_id: ticket.id,
               url: urlData.publicUrl,
               storage_path: path,
-              mime: img.mime,
+              mime,
               nombre_archivo: fileName,
             })
         }

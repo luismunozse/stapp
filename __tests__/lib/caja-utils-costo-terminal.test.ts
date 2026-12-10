@@ -5,7 +5,7 @@ import { fetchMovimientosDia } from "@/lib/caja-utils"
 
 function chain(data: any[]) {
   const c: any = {}
-  for (const m of ["select", "eq", "neq", "gte", "lte", "order"]) c[m] = vi.fn().mockReturnValue(c)
+  for (const m of ["select", "eq", "neq", "gte", "lte", "order", "range"]) c[m] = vi.fn().mockReturnValue(c)
   c.then = (resolve: any) => resolve({ data, error: null })
   return c
 }

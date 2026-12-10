@@ -29,7 +29,15 @@ function mockPagoMP(payment: Record<string, unknown>) {
 }
 
 function mockTablas(registrado: unknown = PAGO_REGISTRADO) {
-  const subscriptions = createChainMock(null, null)
+  const subscriptions = createChainMock(
+    {
+      id: "sub-1",
+      status: "ACTIVE",
+      payment_provider: "MERCADOPAGO",
+      current_period_end: new Date(Date.now() + 20 * 86400000).toISOString(),
+    },
+    null
+  )
   const pagos = createChainMock(registrado, null)
   mockSupabaseFrom({
     organizations: createChainMock({ id: "org-1", activo: true }),
@@ -132,7 +140,8 @@ describe("handlePaymentNotification — reembolsos y contracargos", () => {
 
     const r = await handlePaymentNotification("174586824094")
 
-    expect(r).toMatchObject({ status: "SKIPPED", reason: "already_processed" })
+    // Con su propio motivo, para que se vea en webhook_events y se revise.
+    expect(r).toMatchObject({ status: "SKIPPED", reason: "refund_partial_no_revoca" })
     expect(pagos.update).not.toHaveBeenCalled()
     expect(subscriptions.update).not.toHaveBeenCalled()
     expect(subscriptions.upsert).not.toHaveBeenCalled()

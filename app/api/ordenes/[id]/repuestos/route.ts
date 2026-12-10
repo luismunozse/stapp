@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAuth } from "@/lib/auth-utils"
 import { actorDeSesion, cargarOrdenEnAlcance } from "@/lib/ordenes/alcance"
+import { bloqueoLineasOrdenCerrada } from "@/lib/ordenes/lineas-orden-cerrada"
 import { supabaseAdmin } from "@/lib/supabase"
 import { rechazarItemsEnDivisa } from "@/lib/currency/bloqueo-divisa.server"
 import { z } from "zod"
@@ -61,8 +62,10 @@ export async function POST(
     // The order must belong to the org and be within the caller's scope. The stock
     // is taken from the branch that works the order, so nothing is added to one that
     // is out of scope.
-    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id" })
+    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id, estado" })
     if ("error" in cargada) return cargada.error
+    const cerrada = bloqueoLineasOrdenCerrada(cargada.orden.estado, autenticado.role)
+    if (cerrada) return cerrada
 
     // After the scope check, so a practice order of another branch is "not found" too.
     const practica = await rejectIfPractica(ordenId, organizationId!)
@@ -120,7 +123,7 @@ export async function POST(
       // Repuesto manual (sin inventario). Si no se informa precio de venta, se
       // usa el costo: es lo que hacía el sistema antes de la migración 286 y
       // evita cobrar 0 por un repuesto real.
-      await supabaseAdmin.from("repuestos_orden").insert({
+      const { error: insertError } = await supabaseAdmin.from("repuestos_orden").insert({
         orden_id: ordenId,
         nombre: data.nombre,
         cantidad: data.cantidad,
@@ -128,6 +131,8 @@ export async function POST(
         precio_venta_unitario: data.precioVentaUnitario ?? data.precioUnitario,
         incluido_en_presupuesto: data.incluidoEnPresupuesto,
       })
+      // Sin esto la ruta respondía 201 aunque el repuesto no se hubiera guardado.
+      if (insertError) throw insertError
     }
 
     return NextResponse.json({ success: true }, { status: 201 })
@@ -170,8 +175,10 @@ export async function PATCH(
     const data = marca ? null : cantidadPatchSchema.parse(body)
 
     // The order must belong to the org and be within the caller's scope
-    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id" })
+    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id, estado" })
     if ("error" in cargada) return cargada.error
+    const cerrada = bloqueoLineasOrdenCerrada(cargada.orden.estado, autenticado.role)
+    if (cerrada) return cerrada
 
     // Verificar que el repuesto es de ESTA orden: sin esto, un repuestoId de
     // otra orden de la misma org pasaría el chequeo anterior.
@@ -250,8 +257,10 @@ export async function DELETE(
     }
 
     // The order must belong to the org and be within the caller's scope
-    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id" })
+    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id, estado" })
     if ("error" in cargada) return cargada.error
+    const cerrada = bloqueoLineasOrdenCerrada(cargada.orden.estado, autenticado.role)
+    if (cerrada) return cerrada
 
     // Obtener el repuesto
     const { data: repuesto, error: repuestoError } = await supabaseAdmin
