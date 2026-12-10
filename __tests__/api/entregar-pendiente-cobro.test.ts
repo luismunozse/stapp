@@ -45,6 +45,7 @@ function mockEntrega(entregada: Record<string, unknown>, repuestos: any[] = []) 
   mockSupabaseFrom({
     ordenes_servicio: ordenes,
     repuestos_orden: createChainMock(repuestos),
+    cotizaciones: createChainMock([]),
     organizations: createChainMock({ nombre: "Taller", zona_horaria: "America/Argentina/Buenos_Aires" }),
     garantias: createChainMock(null),
     orden_eventos: createChainMock(null),

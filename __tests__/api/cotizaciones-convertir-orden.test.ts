@@ -51,7 +51,7 @@ const mockCotizacion = {
     imei: null,
     modelo: null,
     numeroSerie: null,
-    condiciones: {},
+    condiciones: { anticipoTipo: "porcentaje", anticipoValor: 50 },
   },
   checklist_snapshot: null,
 }
@@ -97,8 +97,7 @@ describe("POST /api/cotizaciones/[id]/convertir-orden", () => {
     const ordenChain = createChainMock(mockOrden)
     const eventosChain = createChainMock(null)
     eventosChain.then = (resolve: any) => resolve({ data: null, error: null })
-    const cotizUpdateChain = createChainMock(null)
-    cotizUpdateChain.then = (resolve: any) => resolve({ data: null, error: null })
+    const cotizUpdateChain = createChainMock([{ id: "cot-1" }])
 
     let insertedPayload: any = null
     const insertChain = createChainMock(mockOrden)
@@ -137,6 +136,8 @@ describe("POST /api/cotizaciones/[id]/convertir-orden", () => {
     expect(status).toBe(201)
     expect(insertedPayload).not.toBeNull()
     expect(insertedPayload.sucursal_id).toBe("suc-A")
+    // El anticipo del presupuesto no es plata cobrada: la orden nace sin seña.
+    expect(insertedPayload.sena).toBe(0)
   })
 
   it("calls sucursalParaEscritura with correct args", async () => {
@@ -161,7 +162,7 @@ describe("POST /api/cotizaciones/[id]/convertir-orden", () => {
     mockAuthSuccess()
     vi.mocked(sucursalParaEscritura).mockResolvedValue("suc-A")
     const eventosChain = createChainMock(null)
-    const cotizUpdateChain = createChainMock(null)
+    const cotizUpdateChain = createChainMock([{ id: "cot-1" }])
     vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
       if (table === "cotizaciones") {
         const chain: any = createChainMock(mockCotizacion)
@@ -184,5 +185,46 @@ describe("POST /api/cotizaciones/[id]/convertir-orden", () => {
 
     expect(response.status).toBe(201)
     expect(deletePracticeData).toHaveBeenCalledWith("org-1")
+  })
+
+  it("si otro pedido ya la convirtió, deshace la orden recién creada y responde 409", async () => {
+    mockAuthSuccess()
+    vi.mocked(sucursalParaEscritura).mockResolvedValue("suc-A")
+
+    // El UPDATE condicionado no toca ninguna fila: la carrera la ganó el otro.
+    const cotizUpdateChain = createChainMock([])
+    const borrado = createChainMock(null)
+    const ordenDelete = vi.fn().mockReturnValue(borrado)
+    vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
+      if (table === "cotizaciones") {
+        const chain: any = createChainMock(mockCotizacion)
+        chain.update = vi.fn().mockReturnValue(cotizUpdateChain)
+        return chain
+      }
+      if (table === "ordenes_servicio") {
+        const chain: any = createChainMock(mockOrden)
+        chain.delete = ordenDelete
+        return chain
+      }
+      return createChainMock(null) as any
+    })
+
+    const response = await POST(createPostRequest({}), createParams("cot-1"))
+    const { status } = await parseResponse(response)
+
+    expect(status).toBe(409)
+    expect(cotizUpdateChain.is).toHaveBeenCalledWith("convertida_a_orden_id", null)
+    expect(ordenDelete).toHaveBeenCalled()
+    expect(borrado.eq).toHaveBeenCalledWith("id", "ord-1")
+  })
+
+  it("no convierte un presupuesto rechazado", async () => {
+    mockAuthSuccess()
+    vi.mocked(sucursalParaEscritura).mockResolvedValue("suc-A")
+    vi.mocked(supabaseAdmin.from).mockImplementation(
+      () => createChainMock({ ...mockCotizacion, estado: "RECHAZADA" }) as any
+    )
+    const response = await POST(createPostRequest({}), createParams("cot-1"))
+    expect((await parseResponse(response)).status).toBe(400)
   })
 })
