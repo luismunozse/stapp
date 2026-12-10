@@ -15,6 +15,8 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { useCurrency } from "@/contexts/currency-context"
+import { formatDateValue } from "@/lib/timezone"
+import { cuponDiaAFin, cuponDiaAInicio, cuponFechaADia } from "@/lib/catalogo/cupon-fechas"
 
 interface Cupon {
   id: string
@@ -175,9 +177,9 @@ export function CatalogoCuponesTab() {
                     {(c.fecha_inicio || c.fecha_fin) && (
                       <div className="flex items-center gap-1 col-span-2">
                         <Calendar className="h-3 w-3" />
-                        {c.fecha_inicio ? new Date(c.fecha_inicio).toLocaleDateString("es-AR", { timeZone: timezone }) : "—"}
+                        {c.fecha_inicio ? formatDateValue(cuponFechaADia(c.fecha_inicio, timezone), timezone) : "—"}
                         {" → "}
-                        {c.fecha_fin ? new Date(c.fecha_fin).toLocaleDateString("es-AR", { timeZone: timezone }) : "sin fin"}
+                        {c.fecha_fin ? formatDateValue(cuponFechaADia(c.fecha_fin, timezone), timezone) : "sin fin"}
                       </div>
                     )}
                   </div>
@@ -231,6 +233,7 @@ function CuponDialog({
   onClose: () => void
   onSaved: () => void
 }) {
+  const { timezone } = useCurrency()
   const [codigo, setCodigo] = useState("")
   const [descripcion, setDescripcion] = useState("")
   const [tipo, setTipo] = useState<"porcentaje" | "monto">("porcentaje")
@@ -250,8 +253,10 @@ function CuponDialog({
       setValor(String(cupon.valor))
       setMinCompra(cupon.min_compra != null ? String(cupon.min_compra) : "")
       setMaxUsos(cupon.max_usos != null ? String(cupon.max_usos) : "")
-      setFechaInicio(cupon.fecha_inicio ? cupon.fecha_inicio.slice(0, 10) : "")
-      setFechaFin(cupon.fecha_fin ? cupon.fecha_fin.slice(0, 10) : "")
+      // El día en la zona de la organización (no los primeros 10 caracteres del
+      // ISO, que son el día UTC): guardar sin tocar nada deja las mismas fechas.
+      setFechaInicio(cuponFechaADia(cupon.fecha_inicio, timezone))
+      setFechaFin(cuponFechaADia(cupon.fecha_fin, timezone))
       setActivo(cupon.activo)
     } else {
       setCodigo("")
@@ -264,7 +269,7 @@ function CuponDialog({
       setFechaFin("")
       setActivo(true)
     }
-  }, [cupon, open])
+  }, [cupon, open, timezone])
 
   const save = async () => {
     const codigoNorm = codigo.trim().toUpperCase()
@@ -290,8 +295,8 @@ function CuponDialog({
         valor: valorNum,
         min_compra: minCompra ? Number(minCompra) : null,
         max_usos: maxUsos ? Number(maxUsos) : null,
-        fecha_inicio: fechaInicio ? new Date(fechaInicio).toISOString() : null,
-        fecha_fin: fechaFin ? new Date(fechaFin + "T23:59:59").toISOString() : null,
+        fecha_inicio: cuponDiaAInicio(fechaInicio, timezone),
+        fecha_fin: cuponDiaAFin(fechaFin, timezone),
         activo,
       }
       let res: Response

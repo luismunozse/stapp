@@ -26,12 +26,23 @@ interface IngresosChartProps {
   totalPeriodo: number
 }
 
+/**
+ * Rótulo de una barra ("mié 9"). `fecha` es un día calendario "YYYY-MM-DD" ya
+ * resuelto en la zona de la organización: se formatea en UTC para que no se
+ * corra. `new Date("2026-12-09")` es medianoche UTC y, formateado en UTC-3,
+ * rotulaba cada barra con el día anterior.
+ */
+export function rotuloDiaIngresos(fecha: string): string {
+  return new Date(`${fecha}T12:00:00Z`).toLocaleDateString("es-AR", {
+    weekday: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  })
+}
+
 export const IngresosChart = memo(function IngresosChart({ data, totalPeriodo }: IngresosChartProps) {
-  const { formatPrice, currency, timezone } = useCurrency()
-  const formatFecha = useCallback((fecha: string) => {
-    const date = new Date(fecha)
-    return date.toLocaleDateString("es-AR", { weekday: "short", day: "numeric", timeZone: timezone })
-  }, [timezone])
+  const { formatPrice, currency } = useCurrency()
+  const formatFecha = useCallback((fecha: string) => rotuloDiaIngresos(fecha), [])
 
   const chartData = useMemo(() =>
     data.map((item) => ({

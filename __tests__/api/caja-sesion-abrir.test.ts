@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import {
   mockAuthSuccess,
   createChainMock,
@@ -44,5 +44,39 @@ describe("POST /api/caja/sesiones — apertura duplicada", () => {
 
     expect(status).toBe(409)
     expect(body.error).toMatch(/ya hay una sesión de caja abierta/i)
+  })
+})
+
+describe("POST /api/caja/sesiones — fecha de la sesión", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers({ toFake: ["Date"] })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it("abierta a las 22:00 de Argentina queda fechada ese día, no el siguiente (UTC)", async () => {
+    // 22:00 del 9/12 en Argentina = 01:00 UTC del 10/12.
+    vi.setSystemTime(new Date("2026-12-10T01:00:00.000Z"))
+    mockAuthSuccess({ role: "ADMIN", organizationId: "org-1", userId: "u-1" })
+
+    const sesionChain: any = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      insert: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+      single: vi.fn().mockResolvedValue({ data: { id: "ses-1" }, error: null }),
+    }
+    mockSupabaseFrom({
+      sucursales: createChainMock({ id: "suc-p" }, null),
+      organizations: createChainMock({ zona_horaria: "America/Argentina/Buenos_Aires" }, null),
+      sesiones_caja: sesionChain,
+    })
+
+    const res = await POST(
+      createPostRequest({ saldoInicial: 1000 }, "http://localhost:3000/api/caja/sesiones")
+    )
+
+    expect(res.status).toBe(201)
+    expect(sesionChain.insert).toHaveBeenCalledWith(expect.objectContaining({ fecha: "2026-12-09" }))
   })
 })

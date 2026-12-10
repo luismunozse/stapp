@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useForm, useFieldArray } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -153,13 +153,21 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
 
   const { fields, append, remove } = useFieldArray({ control, name: "items" })
 
+  // Se carga la venta solo al ABRIR (cerrado → abierto). El detalle arma `venta`
+  // como objeto nuevo en cada render: con `venta` en las dependencias, cualquier
+  // re-render del padre con el diálogo abierto (p. ej. el aviso de un error al
+  // guardar) volvía a resetear y borraba lo que se estaba editando.
+  const wasOpen = useRef(false)
   useEffect(() => {
-    if (!open) return
+    const justOpened = open && !wasOpen.current
+    wasOpen.current = open
+    if (!justOpened) return
     reset(valoresIniciales(venta))
     setSearchCliente("")
     setSearchProducto("")
     setShowClienteSearch(false)
-  }, [open, venta, reset])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   // IVA y redondeo de la organización, para mostrar el mismo total que
   // calcula el servidor (lib/ventas/totales.ts).

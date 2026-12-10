@@ -105,4 +105,31 @@ describe("VentaEditForm", () => {
     fireEvent.focus(await screen.findByLabelText(/nombre del cliente/i))
     expect(await screen.findByText("Carla")).toBeInTheDocument()
   })
+
+  it("un re-render del padre con el diálogo abierto no borra lo editado", async () => {
+    stubFetch()
+    // El detalle de la venta arma `venta` como objeto nuevo en cada render.
+    const { rerender } = render(
+      <VentaEditForm open onOpenChange={() => {}} venta={{ ...venta }} onSuccess={() => {}} />
+    )
+    const obs = await screen.findByLabelText("Observaciones")
+    fireEvent.change(obs, { target: { value: "Cambió el cable" } })
+
+    rerender(<VentaEditForm open onOpenChange={() => {}} venta={{ ...venta }} onSuccess={() => {}} />)
+
+    expect(screen.getByLabelText("Observaciones")).toHaveValue("Cambió el cable")
+  })
+
+  it("al cerrar y volver a abrir carga de nuevo la venta", async () => {
+    stubFetch()
+    const { rerender } = render(
+      <VentaEditForm open onOpenChange={() => {}} venta={venta} onSuccess={() => {}} />
+    )
+    fireEvent.change(await screen.findByLabelText("Observaciones"), { target: { value: "borrador" } })
+
+    rerender(<VentaEditForm open={false} onOpenChange={() => {}} venta={venta} onSuccess={() => {}} />)
+    rerender(<VentaEditForm open onOpenChange={() => {}} venta={venta} onSuccess={() => {}} />)
+
+    expect(await screen.findByLabelText("Observaciones")).toHaveValue("")
+  })
 })

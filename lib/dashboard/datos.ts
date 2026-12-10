@@ -1,15 +1,50 @@
 import { supabaseAdmin } from "@/lib/supabase"
 import { aplicarAlcanceOrdenes, type AlcanceOrdenes } from "@/lib/ordenes/alcance-lectura"
 import { contarReclamosAbiertos, resumenGarantiasPorVencer } from "@/lib/garantias/listado"
+import {
+  DEFAULT_TIMEZONE,
+  dayRangeUtc,
+  getZonedParts,
+  monthRangeUtc,
+  todayInTimeZone,
+} from "@/lib/timezone"
 
 /**
  * Dashboard queries, uncached (the page wraps this in unstable_cache; the
- * `alcance` argument is part of that cache key). The order-derived numbers
+ * `alcance` and `timeZone` arguments are part of that cache key). The order-derived numbers
  * (counts, estados, recent orders, invoices, collections) follow the caller's
  * order read scope; ventas and clientes stay org-wide. Warranties come from
  * lib/garantias (same query and scope as the /garantias page).
  */
-export async function consultarDatosDashboard(organizationId: string, alcance: AlcanceOrdenes) {
+/** "YYYY-MM-DD" menos `dias` días calendario. */
+export function restarDias(fecha: string, dias: number): string {
+  const [y, m, d] = fecha.split("-").map(Number)
+  return new Date(Date.UTC(y, m - 1, d - dias)).toISOString().split("T")[0]
+}
+
+/**
+ * Los últimos 7 días calendario de la organización (el más viejo primero), como
+ * "YYYY-MM-DD": las barras del gráfico de ingresos.
+ */
+export function ultimos7Dias(timeZone: string = DEFAULT_TIMEZONE, now: Date = new Date()): string[] {
+  const hoy = todayInTimeZone(timeZone, now)
+  return [6, 5, 4, 3, 2, 1, 0].map((i) => restarDias(hoy, i))
+}
+
+/**
+ * Día calendario ("YYYY-MM-DD") de un timestamp en la zona de la organización.
+ * Un valor que ya es una fecha sin hora se devuelve tal cual.
+ */
+export function diaDeLaOrg(valor: string, timeZone: string = DEFAULT_TIMEZONE): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(valor)) return valor
+  return todayInTimeZone(timeZone, new Date(valor))
+}
+
+export async function consultarDatosDashboard(
+  organizationId: string,
+  alcance: AlcanceOrdenes,
+  timeZone: string = DEFAULT_TIMEZONE
+) {
   // Order-derived queries follow the caller's order read scope. The scope is also
   // part of the cache key of the page's unstable_cache (it is an argument).
   // The builders are deliberately loosely typed: a select string held in a variable
@@ -34,14 +69,18 @@ export async function consultarDatosDashboard(organizationId: string, alcance: A
             .select(`${columnas}, ordenes_servicio!inner(id)` as any)
             .eq("organization_id", organizationId)
         )
-  const hoy = new Date()
-  const primerDiaMes = new Date(new Date().setDate(1))
-  const hace7Dias = new Date()
-  hace7Dias.setDate(hace7Dias.getDate() - 7)
+  // "Hoy", "este mes" y "últimos 7 días" son días calendario de la organización.
+  // Con la hora del servidor (UTC) el día cambiaba a las 21:00 de Argentina y el
+  // mes arrancaba a la hora en que se abría el dashboard, no a las 00:00 del 1.
+  const ahora = new Date()
+  const hoyStr = todayInTimeZone(timeZone, ahora)
+  const inicioHoy = new Date(dayRangeUtc(hoyStr, timeZone).desde)
+  const { year: anio, month: mes } = getZonedParts(ahora, timeZone)
+  const primerDiaMes = monthRangeUtc(anio, mes, timeZone).desde
+  // Arranque del primer día del gráfico de 7 días (hoy y los 6 anteriores).
+  const hace7Dias = new Date(dayRangeUtc(restarDias(hoyStr, 6), timeZone).desde)
   // Mes anterior (para comparativa)
-  const primerDiaMesAnterior = new Date(primerDiaMes)
-  primerDiaMesAnterior.setMonth(primerDiaMesAnterior.getMonth() - 1)
-  const ultimoDiaMesAnterior = new Date(primerDiaMes.getTime() - 1)
+  const { desde: primerDiaMesAnterior, hasta: ultimoDiaMesAnterior } = monthRangeUtc(anio, mes - 1, timeZone)
 
   // "Reclamos abiertos" del strip del ADMIN: el total de la pestaña Reclamos
   // abiertos de /garantias (misma consulta). Arranca ya y se espera al final.
@@ -116,15 +155,15 @@ export async function consultarDatosDashboard(organizationId: string, alcance: A
       .select("id, total")
       .eq("organization_id", organizationId)
       .eq("estado", "COMPLETADA")
-      .gte("created_at", new Date(new Date().setHours(0, 0, 0, 0)).toISOString()),
+      .gte("created_at", inicioHoy.toISOString()),
     // Facturas pagadas hoy
     viaOrden(supabaseAdmin.from("facturas").select("total, orden_id, ordenes_servicio!inner(organization_id)").eq("ordenes_servicio.organization_id", organizationId))
       .eq("estado_pago", "PAGADO")
-      .gte("fecha", new Date(new Date().setHours(0, 0, 0, 0)).toISOString()),
+      .gte("fecha", inicioHoy.toISOString()),
     // Cobros directos a órdenes de hoy
     cobrosQ("monto, orden_id")
       .neq("anulado", true)
-      .gte("created_at", new Date(new Date().setHours(0, 0, 0, 0)).toISOString()),
+      .gte("created_at", inicioHoy.toISOString()),
 
     // Ventas del mes
     supabaseAdmin
@@ -164,7 +203,7 @@ export async function consultarDatosDashboard(organizationId: string, alcance: A
         clientes (nombre)
       `)
       .in("estado", ["RECIBIDO", "EN_DIAGNOSTICO", "PRESUPUESTADO", "APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO"])
-      .lt("fecha_prometida", hoy.toISOString())
+      .lt("fecha_prometida", inicioHoy.toISOString())
       .not("fecha_prometida", "is", null),
     // Cobros directos a órdenes (sin factura) del mes actual
     cobrosQ("monto, orden_id")

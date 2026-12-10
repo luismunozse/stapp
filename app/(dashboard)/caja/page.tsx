@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { useSession } from "next-auth/react"
 import { Button } from "@/components/ui/button"
@@ -83,20 +83,42 @@ export default function CajaPage() {
   const [cierreOpen, setCierreOpen] = useState(false)
   const [movRefreshKey, setMovRefreshKey] = useState(0)
 
+  // Cada pedido lleva un número: solo la respuesta del ÚLTIMO se aplica. Sin
+  // esto, al pasar rápido de día una respuesta lenta del día anterior pisaba la
+  // del día elegido y la pantalla mostraba la caja de otra fecha.
+  const pedidoRef = useRef(0)
+  // Fecha a la que pertenecen los datos en pantalla.
+  const fechaDeLosDatosRef = useRef<string | null>(null)
+
   const fetchData = useCallback(async () => {
+    const pedido = ++pedidoRef.current
     setLoading(true)
+    let cargado = false
     try {
       const params = new URLSearchParams({ fecha })
       if (filtroMetodo) params.append("metodoPago", filtroMetodo)
       if (filtroTipo) params.append("tipo", filtroTipo)
       const res = await fetch(`/api/caja?${params.toString()}`)
       if (res.ok) {
-        setData(await res.json())
+        const json = await res.json()
+        if (pedido !== pedidoRef.current) return
+        fechaDeLosDatosRef.current = fecha
+        setData(json)
+        cargado = true
       }
     } catch (err) {
       console.error("Error fetching caja:", err)
     } finally {
-      setLoading(false)
+      if (pedido === pedidoRef.current) {
+        // Si falló y lo que hay en pantalla es de OTRO día, se saca: dejarlo
+        // mostraba los números de ayer bajo la fecha de hoy. (Un refresco fallido
+        // del mismo día conserva lo que había.)
+        if (!cargado && fechaDeLosDatosRef.current !== fecha) {
+          fechaDeLosDatosRef.current = null
+          setData(null)
+        }
+        setLoading(false)
+      }
     }
   }, [fecha, filtroMetodo, filtroTipo])
 
@@ -105,12 +127,14 @@ export default function CajaPage() {
   }, [fetchData])
 
   const cambiarDia = (delta: number) => {
-    const d = new Date(fecha)
-    d.setDate(d.getDate() + delta)
-    setFecha(d.toISOString().split("T")[0])
+    const [y, m, d] = fecha.split("-").map(Number)
+    setFecha(new Date(Date.UTC(y, m - 1, d + delta)).toISOString().split("T")[0])
   }
 
-  const esHoy = fecha === new Date().toISOString().split("T")[0]
+  // "Hoy" es el día de la organización: con el día UTC, después de las 21:00 de
+  // Argentina el botón "Hoy" llevaba a mañana.
+  const hoy = todayInTimeZone(timezone)
+  const esHoy = fecha === hoy
 
   const handleSessionChange = () => {
     fetchData()
@@ -150,7 +174,7 @@ export default function CajaPage() {
           <ChevronRight className="h-4 w-4" />
         </IconButton>
         {!esHoy && (
-          <Button variant="ghost" size="sm" onClick={() => setFecha(new Date().toISOString().split("T")[0])}>
+          <Button variant="ghost" size="sm" onClick={() => setFecha(todayInTimeZone(timezone))}>
             Hoy
           </Button>
         )}

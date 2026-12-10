@@ -3,6 +3,7 @@ import { requireAdmin, requirePosAccess, requireCajaAccess } from "@/lib/auth-ut
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaEscritura, sucursalParaLectura } from "@/lib/sucursal"
 import { z } from "zod"
+import { DEFAULT_TIMEZONE, todayInTimeZone } from "@/lib/timezone"
 
 const aperturaSchema = z.object({
   saldoInicial: z.number().min(0, "El saldo inicial no puede ser negativo"),
@@ -149,6 +150,15 @@ export async function POST(request: Request) {
       )
     }
 
+    // `fecha` es el día de caja de la ORGANIZACIÓN: con el día UTC, una caja
+    // abierta después de las 21:00 de Argentina quedaba fechada mañana.
+    const { data: orgTz } = await supabaseAdmin
+      .from("organizations")
+      .select("zona_horaria")
+      .eq("id", organizationId!)
+      .single()
+    const tz = orgTz?.zona_horaria || DEFAULT_TIMEZONE
+
     const { data: sesion, error: insertError } = await supabaseAdmin
       .from("sesiones_caja")
       .insert({
@@ -157,7 +167,7 @@ export async function POST(request: Request) {
         usuario_apertura_id: userId!,
         saldo_inicial: parsed.saldoInicial,
         estado: "ABIERTA",
-        fecha: new Date().toISOString().split("T")[0],
+        fecha: todayInTimeZone(tz),
       })
       .select("*")
       .single()

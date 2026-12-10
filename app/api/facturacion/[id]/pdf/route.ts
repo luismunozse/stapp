@@ -276,7 +276,9 @@ export async function GET(
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `inline; filename="remito-${pdfData.numeroFactura}.pdf"`,
-        "Cache-Control": "private, max-age=3600",
+        // El remito sigue al cobro (pagos, saldo, estado): con una hora de
+        // caché el navegador mostraba el PDF viejo después de cobrar.
+        "Cache-Control": "no-store",
       },
     })
   } catch (error) {

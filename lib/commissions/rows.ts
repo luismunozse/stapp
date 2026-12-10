@@ -2,6 +2,7 @@ import "server-only"
 import { supabaseAdmin } from "@/lib/supabase"
 import { traerTodas } from "@/lib/supabase-paginar"
 import { round2 } from "@/lib/precios"
+import { DEFAULT_TIMEZONE, dayRangeUtc } from "@/lib/timezone"
 import type { CommissionDocType, CommissionRole, CommissionRow } from "./types"
 
 export interface CommissionSummary {
@@ -17,12 +18,45 @@ export interface CommissionRowsQuery {
   organizationId: string
   roles: CommissionRole[]
   beneficiarioId?: string | null
+  /** Día "YYYY-MM-DD" (se acepta con hora pegada: solo cuenta el día). */
   desde?: string | null
   hasta?: string | null
   estado?: "pendiente" | "pagada" | "all"
 }
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v))
+
+const DIA_RE = /^\d{4}-\d{2}-\d{2}/
+
+/**
+ * Límites de `fecha_devengo` (TIMESTAMPTZ) para un rango de días calendario de
+ * la organización. `desde`/`hasta` llegan como "YYYY-MM-DD" (o con una hora
+ * pegada, que se ignora): sin zona, Postgres los leía como UTC y en UTC-3 una
+ * orden completada entre las 21 y las 24 h caía en el día (o la semana) siguiente.
+ * Un valor que no empieza con una fecha se devuelve tal cual.
+ */
+export function limitesFechaDevengo(
+  desde: string | null | undefined,
+  hasta: string | null | undefined,
+  timeZone: string = DEFAULT_TIMEZONE
+): { desde: string | null; hasta: string | null } {
+  const dia = (v: string) => (DIA_RE.test(v) ? v.slice(0, 10) : null)
+  const d = desde ? dia(desde) : null
+  const h = hasta ? dia(hasta) : null
+  return {
+    desde: desde ? (d ? dayRangeUtc(d, timeZone).desde : desde) : null,
+    hasta: hasta ? (h ? dayRangeUtc(h, timeZone).hasta : hasta) : null,
+  }
+}
+
+async function zonaHorariaDeLaOrg(organizationId: string): Promise<string> {
+  const { data } = await supabaseAdmin
+    .from("organizations")
+    .select("zona_horaria")
+    .eq("id", organizationId)
+    .single()
+  return (data as { zona_horaria?: string | null } | null)?.zona_horaria || DEFAULT_TIMEZONE
+}
 
 export function toCommissionRow(raw: Record<string, any>): CommissionRow {
   return {
@@ -56,6 +90,11 @@ export function toCommissionRow(raw: Record<string, any>): CommissionRow {
 }
 
 export async function readCommissionRows(q: CommissionRowsQuery): Promise<CommissionRow[]> {
+  // El rango es de días de la organización; la zona se lee solo si hay rango.
+  const rango =
+    q.desde || q.hasta
+      ? limitesFechaDevengo(q.desde, q.hasta, await zonaHorariaDeLaOrg(q.organizationId))
+      : { desde: null, hasta: null }
   const { data, error } = await traerTodas<Record<string, any>>(() => {
     let query = supabaseAdmin
       .from("v_comisiones_devengadas")
@@ -63,8 +102,8 @@ export async function readCommissionRows(q: CommissionRowsQuery): Promise<Commis
       .eq("organization_id", q.organizationId)
       .in("rol", q.roles)
     if (q.beneficiarioId) query = query.eq("beneficiario_id", q.beneficiarioId)
-    if (q.desde) query = query.gte("fecha_devengo", q.desde)
-    if (q.hasta) query = query.lte("fecha_devengo", q.hasta)
+    if (rango.desde) query = query.gte("fecha_devengo", rango.desde)
+    if (rango.hasta) query = query.lte("fecha_devengo", rango.hasta)
     if (q.estado === "pendiente") query = query.eq("pagado", false)
     if (q.estado === "pagada") query = query.eq("pagado", true)
     return query

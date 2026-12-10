@@ -1,6 +1,8 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
+import { todayInTimeZone } from "@/lib/timezone"
+import { cuerpoLimites, finDeDiaPersonalizado, limitesAFormulario } from "@/lib/superadmin-suscripciones"
 import { useRouter } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -114,6 +116,9 @@ export default function SuscripcionesPage() {
   const [renewDays, setRenewDays] = useState("")
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([])
   const [limitOverrides, setLimitOverrides] = useState({ limite_ordenes: "", limite_tecnicos: "", limite_clientes: "", limite_storage_mb: "", motivo: "" })
+  // true cuando el diálogo muestra los overrides vigentes: recién ahí un campo vacío los borra.
+  const [limitesCargados, setLimitesCargados] = useState(false)
+  const limitesPedidoRef = useRef(0)
   const [bulkDias, setBulkDias] = useState("7")
   const [bulkMotivo, setBulkMotivo] = useState("")
   const [bulkPeriod, setBulkPeriod] = useState<"MONTHLY" | "YEARLY">("MONTHLY")
@@ -221,7 +226,8 @@ export default function SuscripcionesPage() {
         idempotencyKey: renewModal.idempotencyKey,
         billingPeriod: renewPeriod,
         ...(renewDays && !renewCustomDate && { days: parseInt(renewDays) }),
-        ...(renewCustomDate && { customEndDate: new Date(renewCustomDate).toISOString() }),
+        // Hasta el final de ese día (Argentina), no hasta su medianoche UTC.
+        ...(renewCustomDate && { customEndDate: finDeDiaPersonalizado(renewCustomDate) }),
       },
       successMessage: "Suscripción activada",
       onSuccess: () => {
@@ -239,13 +245,27 @@ export default function SuscripcionesPage() {
     setHistoryEntries(data.history || [])
   }
 
+  // Abre el diálogo con los overrides vigentes cargados: así "vacío" quiere
+  // decir "usar el del plan" y guardar un campo no pisa a ciegas los otros.
+  const abrirLimites = async (orgId: string, orgName: string) => {
+    const pedido = ++limitesPedidoRef.current
+    setLimitesCargados(false)
+    setLimitOverrides(limitesAFormulario(null))
+    setLimitsModal({ open: true, orgId, orgName })
+    try {
+      const res = await fetch(`/api/superadmin/organizations/${orgId}`)
+      if (!res.ok) return
+      const data = await res.json()
+      if (pedido !== limitesPedidoRef.current) return
+      setLimitOverrides(limitesAFormulario(data.limitOverrides))
+      setLimitesCargados(true)
+    } catch {
+      // Sin los vigentes el diálogo igual sirve: los vacíos no borran nada.
+    }
+  }
+
   const handleSaveLimits = async () => {
-    const body: Record<string, unknown> = { organizationId: limitsModal.orgId }
-    if (limitOverrides.limite_ordenes) body.limite_ordenes = parseInt(limitOverrides.limite_ordenes)
-    if (limitOverrides.limite_tecnicos) body.limite_tecnicos = parseInt(limitOverrides.limite_tecnicos)
-    if (limitOverrides.limite_clientes) body.limite_clientes = parseInt(limitOverrides.limite_clientes)
-    if (limitOverrides.limite_storage_mb) body.limite_storage_mb = parseInt(limitOverrides.limite_storage_mb)
-    if (limitOverrides.motivo) body.motivo = limitOverrides.motivo
+    const body = cuerpoLimites(limitsModal.orgId, limitOverrides, limitesCargados)
 
     await mutate("/api/superadmin/subscriptions/limit-overrides", {
       method: "POST",
@@ -469,7 +489,7 @@ export default function SuscripcionesPage() {
             }}>
               <History className="h-4 w-4 mr-2" /> Ver historial
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setLimitsModal({ open: true, orgId: sub.organization?.id, orgName: sub.organization?.nombre })}>
+            <DropdownMenuItem onClick={() => abrirLimites(sub.organization?.id, sub.organization?.nombre)}>
               <Settings2 className="h-4 w-4 mr-2" /> Override límites
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -672,7 +692,7 @@ export default function SuscripcionesPage() {
             </div>
             <div className="space-y-2">
               <Label>O fecha de fin personalizada</Label>
-              <Input type="date" value={renewCustomDate} onChange={(e) => { setRenewCustomDate(e.target.value); if (e.target.value) setRenewDays("") }} min={new Date().toISOString().split("T")[0]} />
+              <Input type="date" value={renewCustomDate} onChange={(e) => { setRenewCustomDate(e.target.value); if (e.target.value) setRenewDays("") }} min={todayInTimeZone()} />
               {renewCustomDate && <p className="text-xs text-muted-foreground">La fecha personalizada tiene prioridad sobre el período</p>}
             </div>
             <div className="p-3 rounded-lg bg-muted text-sm text-muted-foreground">

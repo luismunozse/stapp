@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest"
 import { PDFDocument } from "pdf-lib"
-import { generateFacturaPDFReact } from "@/lib/remito-react-pdf"
+import { descuentoYaIncluidoEnSubtotal, generateFacturaPDFReact } from "@/lib/remito-react-pdf"
 import { generateFacturaPDF, generateFacturaPDFLegacy } from "@/lib/pdf"
 import { formatCurrencyValue } from "@/lib/currency"
 import { extractReactPdfText, extractReactPdfTextPositions } from "./pdf-text-helper-react"
@@ -175,6 +175,23 @@ describe("content parity — venta/orden origin & items", () => {
     const textWithout = await extractReactPdfText(without)
     expect(textWithout).not.toContain("Descuento")
     expect(textWithout).not.toContain("Redondeo")
+  })
+
+  it("con el subtotal ya descontado (venta con iva_neto) no vuelve a restar el descuento", async () => {
+    // Venta de 1210 (IVA incluido) con 121 de descuento: neto 900, IVA 189, total 1089.
+    const data = { ...baseData, subtotal: 900, iva: 189, descuento: 121, redondeo: 0, total: 1089, montoAbonado: 1089 }
+    expect(descuentoYaIncluidoEnSubtotal(data)).toBe(true)
+
+    const text = await extractReactPdfText(await generateFacturaPDFReact(data as any))
+    // Subtotal + IVA = TOTAL: el descuento figura como dato, sin signo de resta.
+    expect(text).toContain("Incluye descuento de")
+    expect(text).not.toContain(`-${formatCurrencyValue(121, "ARS")}`)
+    expect(text).not.toMatch(/\bDescuento\b/)
+  })
+
+  it("con el subtotal bruto la fila Descuento sigue restando", () => {
+    expect(descuentoYaIncluidoEnSubtotal({ subtotal: 200, iva: 0, descuento: 20, redondeo: 0.5, total: 180.5 })).toBe(false)
+    expect(descuentoYaIncluidoEnSubtotal({ subtotal: 200, iva: 0, descuento: 0, redondeo: 0, total: 200 })).toBe(false)
   })
 
   it("titles the document REMITO and drops the FACTURA name", async () => {

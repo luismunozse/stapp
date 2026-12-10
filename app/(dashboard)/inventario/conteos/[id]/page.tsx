@@ -132,7 +132,23 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
         return
       }
       const matchedInvId = result.item.id
-      const conteoItem = items.find((it) => it.inventario?.id === matchedInvId)
+      // Se busca en TODO el conteo, no en la lista en pantalla: con el filtro
+      // "Pendientes" o texto en el buscador, el artículo ya contado no está en
+      // `items` y la segunda unidad daba "no está en el conteo".
+      let conteoItem: ConteoItem | undefined
+      try {
+        const res = await fetch(
+          `/api/conteos/${id}/items?inventarioId=${encodeURIComponent(matchedInvId)}`
+        )
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const json: { data?: ConteoItem[] } = await res.json()
+        conteoItem = (json.data || []).find((it) => it.inventario?.id === matchedInvId)
+      } catch {
+        toast.error("No se pudo buscar el artículo en el conteo", {
+          description: "Revisá la conexión y escaneá de nuevo.",
+        })
+        return
+      }
       if (!conteoItem) {
         toast.error("Este artículo no está en el conteo", {
           description: "Revisá los filtros con los que se armó el conteo.",
@@ -142,10 +158,16 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
       // Auto-incrementa cantidad. Si nunca se contó, arranca en 1.
       const current = conteoItem.stockContado ?? 0
       await saveItem(conteoItem, String(current + 1))
-      // Focus input correspondiente para edición manual posterior
-      setTimeout(() => inputRefs.current[conteoItem.id]?.focus(), 100)
+      // Focus input correspondiente para edición manual posterior (si quedó en
+      // la lista filtrada; si no, se avisa qué se contó).
+      const itemId = conteoItem.id
+      if (items.some((it) => it.id === itemId)) {
+        setTimeout(() => inputRefs.current[itemId]?.focus(), 100)
+      } else {
+        toast.success(`${conteoItem.inventario?.nombre || "Artículo"}: ${current + 1}`)
+      }
     },
-    [items, saveItem]
+    [id, items, saveItem]
   )
 
   const handleCancel = async () => {

@@ -135,7 +135,9 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
   qs.set("rol", rol)
   if (effectiveTecnicoId && effectiveTecnicoId !== "all") qs.set("tecnicoId", effectiveTecnicoId)
   if (desde) qs.set("desde", desde)
-  if (hasta) qs.set("hasta", hasta + "T23:59:59")
+  // Días calendario: el servidor los acota en la zona de la organización
+  // (antes viajaban sin zona y se leían como UTC).
+  if (hasta) qs.set("hasta", hasta)
   if (soloPendientes) qs.set("soloPendientes", "true")
 
   const { data, isLoading, error, mutate } = useSWR<ApiResp>(
