@@ -1,35 +1,145 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { Package, FolderTree, Share2, BookMarked, Ticket, ShoppingCart, Eye } from "lucide-react"
+import { Package, FolderTree, Store, BookMarked, Ticket, ShoppingCart, Eye } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
+import { toast } from "sonner"
+import type { CatalogoConfig } from "@/types/database"
 import { CatalogoPreviewDialog } from "./catalogo-preview-dialog"
-import { CatalogoItemsTab } from "./catalogo-items-tab"
+import { CatalogoItemsTab, type AccionItemsTab, type MetaCatalogo } from "./catalogo-items-tab"
 import { CatalogoCategoriasTab } from "./catalogo-categorias-tab"
 import { CatalogoCompartirTab } from "./catalogo-compartir-tab"
 import { CatalogoCuponesTab } from "./catalogo-cupones-tab"
 import { CatalogoCarritosAbandonadosTab } from "./catalogo-carritos-abandonados-tab"
+import { CatalogoEstadoCard } from "./catalogo-estado-card"
+import { CatalogoPrimerosPasos, type PasoCatalogo } from "./catalogo-primeros-pasos"
+
+const TABS = [
+  { value: "items", label: "Productos", icon: Package },
+  { value: "categorias", label: "Categorías", icon: FolderTree },
+  { value: "tienda", label: "Mi tienda", icon: Store },
+  { value: "cupones", label: "Cupones", icon: Ticket },
+  { value: "abandonados", label: "Carritos sin terminar", icon: ShoppingCart },
+] as const
 
 export function CatalogoAdmin() {
-  const [tab, setTab] = useState("items")
-  const [config, setConfig] = useState<{ slug: string; activo: boolean } | null>(null)
+  const [tab, setTab] = useState<string>("items")
+  const [config, setConfig] = useState<CatalogoConfig | null>(null)
+  const [url, setUrl] = useState("")
+  const [meta, setMeta] = useState<MetaCatalogo | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [publicando, setPublicando] = useState(false)
+  const [accionItems, setAccionItems] = useState<AccionItemsTab | null>(null)
 
   useEffect(() => {
     fetch("/api/catalogo/config")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.config?.slug) setConfig({ slug: d.config.slug, activo: !!d.config.activo })
+        if (d?.config?.slug) {
+          setConfig(d.config)
+          setUrl(d.url ?? "")
+        }
+      })
+      .catch(() => {})
+    fetch("/api/catalogo/items/meta")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setMeta({ totalItems: d.totalItems ?? 0, sinImagenCount: d.sinImagenCount ?? 0 })
       })
       .catch(() => {})
   }, [])
 
+  const onConfigChange = useCallback((c: CatalogoConfig, u: string) => {
+    setConfig(c)
+    setUrl(u)
+  }, [])
+
+  const publicar = async () => {
+    setPublicando(true)
+    try {
+      const res = await fetch("/api/catalogo/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activo: true }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok || !data?.config) throw new Error(data?.error || "No se pudo publicar el catálogo")
+      onConfigChange(data.config, data.url)
+      toast.success("¡Catálogo publicado! Ya podés compartirlo.")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo publicar el catálogo")
+    } finally {
+      setPublicando(false)
+    }
+  }
+
+  const irAItems = (tipo: AccionItemsTab["tipo"]) => {
+    setTab("items")
+    setAccionItems({ tipo, n: Date.now() })
+  }
+
+  // Sin urlAbsoluta (falta NEXT_PUBLIC_APP_URL) se arma con el origen actual.
+  const urlPublica = config
+    ? url.startsWith("http")
+      ? url
+      : `${typeof window !== "undefined" ? window.location.origin : ""}/catalogo/${config.slug}`
+    : ""
+
+  const pasos: PasoCatalogo[] =
+    config && meta
+      ? [
+          {
+            id: "productos",
+            titulo: "Cargá tus productos o servicios",
+            ayuda: "Creá uno nuevo o traelos de tu inventario en un toque.",
+            hecho: meta.totalItems > 0,
+            accion: "Cargar",
+            onAccion: () => irAItems("crear"),
+          },
+          {
+            id: "fotos",
+            titulo: "Sumales fotos",
+            ayuda:
+              meta.sinImagenCount > 0
+                ? `${meta.sinImagenCount} todavía no ${meta.sinImagenCount === 1 ? "tiene" : "tienen"} foto. Podés sacarla con el celular.`
+                : "Los productos con foto reciben más pedidos.",
+            hecho: meta.totalItems > 0 && meta.sinImagenCount === 0,
+            accion: "Agregar fotos",
+            onAccion: () => irAItems(meta.totalItems > 0 ? "sinFoto" : "crear"),
+          },
+          {
+            id: "whatsapp",
+            titulo: "Cargá tu WhatsApp para recibir pedidos",
+            ayuda: "Los pedidos del catálogo te llegan a ese número.",
+            hecho: !!config.whatsapp,
+            accion: "Cargar",
+            onAccion: () => setTab("tienda"),
+          },
+          {
+            id: "portada",
+            titulo: "Elegí una foto de portada",
+            ayuda: "Es lo primero que ven tus clientes al entrar.",
+            hecho: !!config.banner_url,
+            accion: "Elegir",
+            onAccion: () => setTab("tienda"),
+          },
+          {
+            id: "publicar",
+            titulo: "Publicá el catálogo y compartilo",
+            ayuda: "Mandá el link por WhatsApp o pegá el código QR en tu local.",
+            hecho: config.activo,
+            accion: "Publicar",
+            onAccion: publicar,
+          },
+        ]
+      : []
+
   return (
     <PageShell
       title="Catálogo público"
-      description="Compartí tu lista de productos y servicios. Los clientes pueden navegarla y pedir un presupuesto."
+      description="Tu vidriera online: mostrá tus productos y servicios y recibí pedidos de tus clientes."
       icon={BookMarked}
       actions={
         <Button
@@ -44,47 +154,55 @@ export function CatalogoAdmin() {
         </Button>
       }
     >
+      <div className="space-y-4">
+        {config && (
+          <CatalogoEstadoCard
+            url={urlPublica}
+            slug={config.slug}
+            titulo={config.titulo}
+            activo={config.activo}
+            tieneProductos={(meta?.totalItems ?? 0) > 0}
+            publicando={publicando}
+            onPublicar={publicar}
+          />
+        )}
 
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid w-full grid-cols-5 max-w-3xl">
-          <TabsTrigger value="items" className="gap-2">
-            <Package className="h-4 w-4" />
-            <span className="hidden sm:inline">Items</span>
-          </TabsTrigger>
-          <TabsTrigger value="categorias" className="gap-2">
-            <FolderTree className="h-4 w-4" />
-            <span className="hidden sm:inline">Categorías</span>
-          </TabsTrigger>
-          <TabsTrigger value="cupones" className="gap-2">
-            <Ticket className="h-4 w-4" />
-            <span className="hidden sm:inline">Cupones</span>
-          </TabsTrigger>
-          <TabsTrigger value="abandonados" className="gap-2">
-            <ShoppingCart className="h-4 w-4" />
-            <span className="hidden sm:inline">Abandonados</span>
-          </TabsTrigger>
-          <TabsTrigger value="compartir" className="gap-2">
-            <Share2 className="h-4 w-4" />
-            <span className="hidden sm:inline">Compartir</span>
-          </TabsTrigger>
-        </TabsList>
+        <CatalogoPrimerosPasos pasos={pasos} />
 
-        <TabsContent value="items" className="mt-6">
-          <CatalogoItemsTab />
-        </TabsContent>
-        <TabsContent value="categorias" className="mt-6">
-          <CatalogoCategoriasTab />
-        </TabsContent>
-        <TabsContent value="cupones" className="mt-6">
-          <CatalogoCuponesTab />
-        </TabsContent>
-        <TabsContent value="abandonados" className="mt-6">
-          <CatalogoCarritosAbandonadosTab />
-        </TabsContent>
-        <TabsContent value="compartir" className="mt-6">
-          <CatalogoCompartirTab />
-        </TabsContent>
-      </Tabs>
+        <Tabs value={tab} onValueChange={setTab}>
+          {/* En el celular las pestañas se deslizan: antes eran solo íconos sin texto. */}
+          <div className="overflow-x-auto">
+            <TabsList className="inline-flex w-max">
+              {TABS.map(({ value, label, icon: Icon }) => (
+                <TabsTrigger key={value} value={value} className="gap-2">
+                  <Icon className="h-4 w-4" />
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+
+          <TabsContent value="items" className="mt-4">
+            <CatalogoItemsTab
+              accion={accionItems}
+              onMeta={setMeta}
+              catalogoUrl={config?.activo ? urlPublica : null}
+            />
+          </TabsContent>
+          <TabsContent value="categorias" className="mt-4">
+            <CatalogoCategoriasTab />
+          </TabsContent>
+          <TabsContent value="tienda" className="mt-4">
+            <CatalogoCompartirTab onConfigChange={onConfigChange} activoExterno={config?.activo} />
+          </TabsContent>
+          <TabsContent value="cupones" className="mt-4">
+            <CatalogoCuponesTab />
+          </TabsContent>
+          <TabsContent value="abandonados" className="mt-4">
+            <CatalogoCarritosAbandonadosTab />
+          </TabsContent>
+        </Tabs>
+      </div>
 
       {config && (
         <CatalogoPreviewDialog

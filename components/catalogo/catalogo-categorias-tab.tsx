@@ -1,13 +1,15 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { Plus, FolderTree, Pencil, Trash2, Loader2, GripVertical, Upload, ImageOff, X } from "lucide-react"
+import { Plus, FolderTree, Pencil, Trash2, Loader2, GripVertical, ImageOff, X } from "lucide-react"
 import { toast } from "sonner"
+import { subirImagenCatalogo } from "@/lib/catalogo/upload-imagen"
+import { FotoPicker } from "./foto-picker"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -177,19 +179,13 @@ function CategoriaDialog({
   const [imagenUrl, setImagenUrl] = useState<string | null>(categoria?.imagen_url ?? null)
   const [activo, setActivo] = useState<boolean>(categoria?.activo ?? true)
   const [uploading, setUploading] = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
 
   const handleUpload = async (file: File) => {
     setUploading(true)
     try {
-      const fd = new FormData()
-      fd.append("file", file)
-      const res = await fetch("/api/catalogo/upload", { method: "POST", body: fd })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || "Error al subir imagen")
-      setImagenUrl(data.url)
+      setImagenUrl(await subirImagenCatalogo(file, "producto"))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error al subir imagen")
+      toast.error(err instanceof Error ? err.message : "No se pudo subir la foto")
     } finally {
       setUploading(false)
     }
@@ -243,22 +239,11 @@ function CategoriaDialog({
                 )}
               </div>
               <div className="flex flex-col gap-1.5">
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                  ref={fileRef}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    if (f) handleUpload(f)
-                    e.target.value = ""
-                  }}
+                <FotoPicker
+                  onFiles={(files) => handleUpload(files[0])}
+                  loading={uploading}
+                  labelElegir={imagenUrl ? "Cambiar foto" : "Elegir foto"}
                 />
-                <Button type="button" variant="outline" size="sm" disabled={uploading} className="gap-1.5"
-                  onClick={() => fileRef.current?.click()}>
-                  {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                  {imagenUrl ? "Cambiar" : "Subir"}
-                </Button>
                 {imagenUrl && (
                   <Button type="button" variant="ghost" size="sm" className="gap-1.5 text-destructive-text"
                     onClick={() => setImagenUrl(null)}>

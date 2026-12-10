@@ -72,7 +72,7 @@ export function CatalogoPreviewDialog({ open, onOpenChange, slug, activo }: Cata
           </div>
         ) : (
           <div className="flex-1 flex items-center justify-center text-center text-sm text-muted-foreground px-6">
-            El catálogo está desactivado. Activalo en la pestaña Compartir para previsualizarlo.
+            El catálogo está desactivado. Publicalo para ver cómo queda.
           </div>
         )}
       </DialogContent>

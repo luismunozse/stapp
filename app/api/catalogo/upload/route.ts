@@ -2,7 +2,12 @@ import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin, STORAGE_BUCKETS, getPublicUrl } from "@/lib/supabase"
 
-const ALLOWED = ["image/jpeg", "image/png", "image/webp"]
+const EXT_POR_TIPO: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+}
+const ALLOWED = Object.keys(EXT_POR_TIPO)
 const MAX_BYTES = 4 * 1024 * 1024
 
 export async function POST(request: Request) {
@@ -18,10 +23,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Solo JPG, PNG o WEBP" }, { status: 400 })
     }
     if (file.size > MAX_BYTES) {
-      return NextResponse.json({ error: "Archivo supera 4MB" }, { status: 400 })
+      return NextResponse.json({ error: "La imagen supera los 4 MB" }, { status: 400 })
     }
 
-    const ext = file.name.split(".").pop() || "jpg"
+    // La extensión sale del tipo real: la cámara del celular puede mandar un
+    // nombre sin extensión o con una que no coincide.
+    const ext = EXT_POR_TIPO[file.type]
     const path = `${organizationId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
 
     const buffer = Buffer.from(await file.arrayBuffer())

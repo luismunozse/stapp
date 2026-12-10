@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import {
   Plus, Search, Pencil, Trash2, ImageOff, Package, Wrench, GripVertical,
   CheckSquare, Square, X, Eye, EyeOff, Star, FolderInput, Loader2, Copy, MoreVertical,
-  Download, LayoutGrid, Rows3, AlertTriangle, ChevronLeft, ChevronRight,
+  Download, LayoutGrid, Rows3, AlertTriangle, ChevronLeft, ChevronRight, Camera, MessageCircle,
 } from "lucide-react"
 import { toast } from "sonner"
 import type { CatalogoItem, CatalogoCategoria } from "@/types/database"
@@ -26,6 +26,9 @@ import { InlineEditCell } from "./inline-edit-cell"
 import { parseStock, parsePrecio } from "@/lib/catalogo/inline-edit"
 import { buildItemsQuery } from "@/lib/catalogo/items-query"
 import { useDebouncedValue } from "./use-debounced-value"
+import { subirImagenCatalogo, dataUrlAFile } from "@/lib/catalogo/upload-imagen"
+import { isNativePlatform } from "@/lib/capacitor"
+import { linkWhatsAppCompartir } from "./catalogo-estado-card"
 
 type ItemConCategoria = CatalogoItem & {
   categoria?: { id: string; nombre: string } | null
@@ -40,7 +43,28 @@ type BulkAction = "activar" | "desactivar" | "destacar" | "quitar_destacado" | "
 
 const PAGE_SIZE = 20
 
-export function CatalogoItemsTab() {
+export interface MetaCatalogo {
+  totalItems: number
+  sinImagenCount: number
+}
+
+/** Pedido del contenedor: abrir el alta o filtrar los que no tienen foto. `n` cambia en cada pedido. */
+export interface AccionItemsTab {
+  tipo: "crear" | "sinFoto"
+  n: number
+}
+
+interface CatalogoItemsTabProps {
+  accion?: AccionItemsTab | null
+  onMeta?: (meta: MetaCatalogo) => void
+  /** URL pública del catálogo si está publicado: habilita compartir cada producto. */
+  catalogoUrl?: string | null
+}
+
+// Los controles que en PC aparecen al pasar el mouse quedan siempre a la vista en pantallas táctiles.
+const VISIBLE_EN_TACTIL = "[@media(hover:none)]:opacity-100"
+
+export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsTabProps = {}) {
   const [items, setItems] = useState<ItemConCategoria[]>([])
   const [categorias, setCategorias] = useState<CatalogoCategoria[]>([])
   const [loading, setLoading] = useState(true)
@@ -63,6 +87,15 @@ export function CatalogoItemsTab() {
   const [tagSuggestions, setTagSuggestions] = useState<string[]>([])
   const [sinImagenCount, setSinImagenCount] = useState(0)
   const debouncedSearch = useDebouncedValue(search, 300)
+  const [fotoParaId, setFotoParaId] = useState<string | null>(null)
+  const [subiendoFotoId, setSubiendoFotoId] = useState<string | null>(null)
+  const fotoInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!accion) return
+    if (accion.tipo === "crear") setCreating(true)
+    else setOnlyMissingImage(true)
+  }, [accion])
 
   const loadCategorias = async () => {
     try {
@@ -78,6 +111,7 @@ export function CatalogoItemsTab() {
       const data = await res.json()
       setTagSuggestions(data.tags ?? [])
       setSinImagenCount(data.sinImagenCount ?? 0)
+      onMeta?.({ totalItems: data.totalItems ?? 0, sinImagenCount: data.sinImagenCount ?? 0 })
     } catch { /* noop */ }
   }
 
@@ -154,7 +188,7 @@ export function CatalogoItemsTab() {
     try {
       const res = await fetch(`/api/catalogo/items/${deleteId}`, { method: "DELETE" })
       if (res.ok) {
-        toast.success("Item eliminado")
+        toast.success("Producto eliminado")
         await load()
         await loadMeta()
       } else {
@@ -185,13 +219,91 @@ export function CatalogoItemsTab() {
     }
   }
 
+  const toggleVisible = async (item: ItemConCategoria) => {
+    const valor = !item.activo
+    setItems((cur) => cur.map((i) => (i.id === item.id ? { ...i, activo: valor } : i)))
+    try {
+      const res = await fetch(`/api/catalogo/items/${item.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activo: valor }),
+      })
+      if (!res.ok) throw new Error()
+      toast.success(valor ? "Ahora se ve en el catálogo" : "Oculto del catálogo")
+      loadMeta()
+    } catch {
+      setItems((cur) => cur.map((i) => (i.id === item.id ? { ...i, activo: !valor } : i)))
+      toast.error("No se pudo cambiar la visibilidad")
+    }
+  }
+
+  // Foto rápida: se saca o elige desde la tarjeta, sin abrir el formulario.
+  const subirFotoRapida = async (id: string, file: File) => {
+    setSubiendoFotoId(id)
+    try {
+      const url = await subirImagenCatalogo(file, "producto")
+      const res = await fetch(`/api/catalogo/items/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imagen_url: url }),
+      })
+      if (!res.ok) throw new Error("No se pudo guardar la foto")
+      setItems((cur) => cur.map((i) => (i.id === id ? { ...i, imagen_url: url } : i)))
+      toast.success("Foto agregada")
+      loadMeta()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo subir la foto")
+    } finally {
+      setSubiendoFotoId(null)
+    }
+  }
+
+  const pedirFotoRapida = async (id: string) => {
+    if (isNativePlatform()) {
+      try {
+        const { Camera: CapCamera, CameraResultType, CameraSource } = await import("@capacitor/camera")
+        // Prompt: la app pregunta si sacar la foto o elegirla de la galería.
+        const image = await CapCamera.getPhoto({
+          quality: 85,
+          allowEditing: false,
+          resultType: CameraResultType.DataUrl,
+          source: CameraSource.Prompt,
+          promptLabelHeader: "Foto del producto",
+          promptLabelPhoto: "Elegir de la galería",
+          promptLabelPicture: "Tomar foto",
+          promptLabelCancel: "Cancelar",
+        })
+        if (image.dataUrl) await subirFotoRapida(id, await dataUrlAFile(image.dataUrl, `foto-${Date.now()}.jpg`))
+      } catch {
+        // Canceló o negó el permiso.
+      }
+      return
+    }
+    setFotoParaId(id)
+    fotoInputRef.current?.click()
+  }
+
+  const compartirProducto = (item: ItemConCategoria) => {
+    if (!catalogoUrl) {
+      toast.error("Publicá el catálogo para poder compartir tus productos")
+      return
+    }
+    if (!item.activo) {
+      toast.error("Este producto está oculto. Hacelo visible para compartirlo.")
+      return
+    }
+    const precio = item.precio != null ? ` a $${Number(item.precio).toLocaleString("es-AR")}` : ""
+    const texto = `¡Hola! Mirá ${item.nombre}${precio}: ${catalogoUrl}/${item.id}`
+    window.open(linkWhatsAppCompartir(texto), "_blank", "noopener")
+  }
+
   const handleDuplicate = async (id: string) => {
     const t = toast.loading("Duplicando...")
     try {
       const res = await fetch(`/api/catalogo/items/${id}/duplicate`, { method: "POST" })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "Error al duplicar")
-      toast.success("Item duplicado (inactivo)", { id: t })
+      toast.success("Producto duplicado. Queda oculto hasta que lo revises.", { id: t })
       await load()
       await loadMeta()
     } catch (err) {
@@ -260,7 +372,7 @@ export function CatalogoItemsTab() {
         <div className="relative flex-1 sm:min-w-[14rem]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Buscar item..."
+            placeholder="Buscar producto o servicio…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -271,7 +383,7 @@ export function CatalogoItemsTab() {
           onChange={(e) => setFilterTipo(e.target.value as any)}
           className="h-10 rounded-md border bg-background px-3 text-sm"
         >
-          <option value="">Todos</option>
+          <option value="">Productos y servicios</option>
           <option value="PRODUCTO">Productos</option>
           <option value="SERVICIO">Servicios</option>
         </select>
@@ -292,18 +404,18 @@ export function CatalogoItemsTab() {
           className="h-10 rounded-md border bg-background px-3 text-sm"
           aria-label="Filtrar por estado"
         >
-          <option value="">Activos e inactivos</option>
-          <option value="activo">Solo activos</option>
-          <option value="inactivo">Solo inactivos</option>
+          <option value="">Visibles y ocultos</option>
+          <option value="activo">Solo visibles</option>
+          <option value="inactivo">Solo ocultos</option>
         </select>
         <Button variant="outline" onClick={() => setImportOpen(true)} className="gap-1.5">
           <Download className="h-4 w-4" />
-          <span className="hidden sm:inline">Importar inventario</span>
-          <span className="sm:hidden">Importar</span>
+          <span className="hidden sm:inline">Traer del inventario</span>
+          <span className="sm:hidden">Traer del inventario</span>
         </Button>
         <Button onClick={() => setCreating(true)} className="gap-1.5">
           <Plus className="h-4 w-4" />
-          Nuevo item
+          Nuevo producto
         </Button>
       </div>
 
@@ -312,7 +424,7 @@ export function CatalogoItemsTab() {
           <div className="flex items-center gap-2 text-orange-700 dark:text-orange-200">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
-              {sinImagenCount} item{sinImagenCount > 1 ? "s" : ""} activo{sinImagenCount > 1 ? "s" : ""} sin foto. Convierten mejor con imagen.
+              {sinImagenCount === 1 ? "1 producto visible no tiene foto." : `${sinImagenCount} productos visibles no tienen foto.`} Con foto reciben más pedidos.
             </span>
           </div>
           <Button
@@ -321,7 +433,7 @@ export function CatalogoItemsTab() {
             onClick={() => setOnlyMissingImage(true)}
             className="text-orange-700 dark:text-orange-200 hover:bg-orange-100 dark:hover:bg-orange-900/30"
           >
-            Revisar
+            Agregar fotos
           </Button>
         </div>
       )}
@@ -345,7 +457,7 @@ export function CatalogoItemsTab() {
                 Filtro &ldquo;sin foto&rdquo;
               </button>
             )}
-            <span>{total} items</span>
+            <span>{total} en total</span>
             <div className="inline-flex rounded-md border bg-background p-0.5">
               <button
                 onClick={() => setViewMode("grid")}
@@ -387,9 +499,14 @@ export function CatalogoItemsTab() {
       ) : items.length === 0 ? (
         <EmptyState
           icon={Package}
-          title={hasFilters ? "Sin resultados" : "Sin items todavía"}
-          description={hasFilters ? "Probá ajustar los filtros" : "Creá tu primer producto o servicio."}
-          action={hasFilters ? undefined : { label: "Crear item", onClick: () => setCreating(true) }}
+          title={hasFilters ? "Sin resultados" : "Tu catálogo está vacío"}
+          description={
+            hasFilters
+              ? "Probá ajustar los filtros"
+              : "Cargá tu primer producto con foto y precio, o traé en un toque los que ya tenés en el inventario."
+          }
+          action={hasFilters ? undefined : { label: "Cargar un producto", onClick: () => setCreating(true) }}
+          secondaryAction={hasFilters ? undefined : { label: "Traer del inventario", onClick: () => setImportOpen(true) }}
         />
       ) : viewMode === "list" ? (
         <div className="rounded-md border overflow-hidden">
@@ -508,11 +625,18 @@ export function CatalogoItemsTab() {
                       )}
                     </td>
                     <td className="px-2 py-1.5 hidden sm:table-cell text-center">
-                      {item.activo ? (
-                        <Badge variant="outline" className="text-xs">Activo</Badge>
-                      ) : (
-                        <Badge variant="secondary" className="text-xs">Inactivo</Badge>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => toggleVisible(item)}
+                        title={item.activo ? "Ocultar del catálogo" : "Mostrar en el catálogo"}
+                        aria-label={item.activo ? `Ocultar ${item.nombre} del catálogo` : `Mostrar ${item.nombre} en el catálogo`}
+                      >
+                        {item.activo ? (
+                          <Badge variant="outline" className="text-xs gap-1"><Eye className="h-3 w-3" />Visible</Badge>
+                        ) : (
+                          <Badge variant="secondary" className="text-xs gap-1"><EyeOff className="h-3 w-3" />Oculto</Badge>
+                        )}
+                      </button>
                     </td>
                     <td className="px-2 py-1.5">
                       <div className="flex gap-1 justify-end">
@@ -526,6 +650,10 @@ export function CatalogoItemsTab() {
                             </IconButton>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => compartirProducto(item)}>
+                              <MessageCircle className="h-3.5 w-3.5 mr-2" />
+                              Compartir por WhatsApp
+                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleDuplicate(item.id)}>
                               <Copy className="h-3.5 w-3.5 mr-2" />
                               Duplicar
@@ -545,7 +673,7 @@ export function CatalogoItemsTab() {
           </table>
         </div>
       ) : (
-        <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {items.map((item, idx) => {
             const isSelected = selected.has(item.id)
             return (
@@ -562,12 +690,12 @@ export function CatalogoItemsTab() {
                   isSelected ? "ring-2 ring-primary ring-offset-1" : ""
                 }`}
               >
-                <div className="aspect-video bg-muted relative">
+                <div className="aspect-square sm:aspect-[4/3] bg-muted relative">
                   <button
                     type="button"
                     onClick={(e) => toggleSelect(item.id, e)}
                     className={`absolute top-2 left-2 z-20 h-6 w-6 rounded-md border-2 bg-background/95 backdrop-blur flex items-center justify-center transition-opacity ${
-                      isSelected || selected.size > 0 ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                      isSelected || selected.size > 0 ? "opacity-100" : `opacity-0 group-hover:opacity-100 ${VISIBLE_EN_TACTIL}`
                     } ${isSelected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"}`}
                     aria-label={isSelected ? "Deseleccionar" : "Seleccionar"}
                   >
@@ -582,33 +710,51 @@ export function CatalogoItemsTab() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={item.imagen_url} alt={item.nombre} className="w-full h-full object-cover" />
                   ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-muted-foreground">
-                      <ImageOff className="h-8 w-8" />
-                      {item.activo && (
-                        <span className="text-xs uppercase tracking-wide font-medium text-orange-600 dark:text-orange-400">
-                          Falta foto
-                        </span>
+                    <button
+                      type="button"
+                      onClick={() => pedirFotoRapida(item.id)}
+                      disabled={subiendoFotoId === item.id}
+                      aria-label={`Agregar foto a ${item.nombre}`}
+                      className="relative z-10 w-full h-full flex flex-col items-center justify-center gap-1.5 text-muted-foreground hover:bg-muted-foreground/5 transition-colors"
+                    >
+                      {subiendoFotoId === item.id ? (
+                        <>
+                          <Loader2 className="h-7 w-7 animate-spin" />
+                          <span className="text-xs font-medium">Subiendo…</span>
+                        </>
+                      ) : (
+                        <>
+                          <Camera className="h-7 w-7" />
+                          <span className="text-xs font-medium text-primary">Agregar foto</span>
+                        </>
                       )}
-                    </div>
+                    </button>
                   )}
-                  <Badge variant={item.tipo === "PRODUCTO" ? "default" : "secondary"} className="absolute bottom-2 left-2 gap-1">
-                    {item.tipo === "PRODUCTO" ? <Package className="h-3 w-3" /> : <Wrench className="h-3 w-3" />}
-                    {item.tipo}
-                  </Badge>
+                  {item.tipo === "SERVICIO" && (
+                    <Badge variant="secondary" className="absolute bottom-2 left-2 z-10 gap-1 pointer-events-none">
+                      <Wrench className="h-3 w-3" />
+                      Servicio
+                    </Badge>
+                  )}
+                  {item.destacado && (
+                    <span className="absolute bottom-2 right-2 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full bg-background/90 pointer-events-none" title="Destacado">
+                      <Star className="h-3.5 w-3.5 fill-current text-amber-500" />
+                    </span>
+                  )}
                   {!item.activo && (
-                    <div className="absolute inset-0 bg-background/70 flex items-center justify-center">
-                      <Badge variant="outline">Inactivo</Badge>
+                    <div className="absolute inset-0 bg-background/70 flex items-center justify-center pointer-events-none">
+                      <Badge variant="outline" className="gap-1"><EyeOff className="h-3 w-3" />Oculto</Badge>
                     </div>
                   )}
                 </div>
                 <CardContent className="p-3 space-y-2">
                   <div>
-                    <h3 className="font-medium text-sm line-clamp-1">{item.nombre}</h3>
+                    <h3 className="font-medium text-sm line-clamp-2 sm:line-clamp-1">{item.nombre}</h3>
                     {item.categoria && (
                       <p className="text-xs text-muted-foreground">{item.categoria.nombre}</p>
                     )}
                   </div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                     <div className="text-sm font-semibold">
                       {item.precio == null
                         ? <span className="text-muted-foreground italic">Consultar</span>
@@ -654,6 +800,14 @@ export function CatalogoItemsTab() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => compartirProducto(item)}>
+                          <MessageCircle className="h-3.5 w-3.5 mr-2" />
+                          Compartir por WhatsApp
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => toggleVisible(item)}>
+                          {item.activo ? <EyeOff className="h-3.5 w-3.5 mr-2" /> : <Eye className="h-3.5 w-3.5 mr-2" />}
+                          {item.activo ? "Ocultar del catálogo" : "Mostrar en el catálogo"}
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => handleDuplicate(item.id)}>
                           <Copy className="h-3.5 w-3.5 mr-2" />
                           Duplicar
@@ -675,7 +829,7 @@ export function CatalogoItemsTab() {
       {!loading && total > 0 && (
         <div className="flex items-center justify-between pt-2 text-sm">
           <span className="text-muted-foreground">
-            {total} item{total === 1 ? "" : "s"} · página {page} de {totalPages}
+            {total} en total · página {page} de {totalPages}
           </span>
           <div className="flex items-center gap-1">
             <Button variant="outline" size="sm" className="gap-1" disabled={page <= 1}
@@ -706,7 +860,7 @@ export function CatalogoItemsTab() {
                 className="gap-1.5"
               >
                 <Eye className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Activar</span>
+                <span className="hidden sm:inline">Mostrar</span>
               </Button>
               <Button
                 variant="ghost"
@@ -716,7 +870,7 @@ export function CatalogoItemsTab() {
                 className="gap-1.5"
               >
                 <EyeOff className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Desactivar</span>
+                <span className="hidden sm:inline">Ocultar</span>
               </Button>
               <Button
                 variant="ghost"
@@ -772,6 +926,19 @@ export function CatalogoItemsTab() {
         </div>
       )}
 
+      <input
+        ref={fotoInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ""
+          if (file && fotoParaId) subirFotoRapida(fotoParaId, file)
+          setFotoParaId(null)
+        }}
+      />
+
       {(creating || editing) && (
         <CatalogoItemDialog
           item={editing}
@@ -793,7 +960,7 @@ export function CatalogoItemsTab() {
       <ConfirmDialog
         open={!!deleteId}
         onOpenChange={(open) => !open && setDeleteId(null)}
-        title="Eliminar item"
+        title="Eliminar producto"
         description="Esta acción no se puede deshacer."
         confirmText="Eliminar"
         variant="danger"
@@ -804,8 +971,8 @@ export function CatalogoItemsTab() {
       <ConfirmDialog
         open={bulkConfirm === "borrar"}
         onOpenChange={(open) => !open && setBulkConfirm(null)}
-        title={`Eliminar ${selected.size} item${selected.size > 1 ? "s" : ""}`}
-        description="Esta acción no se puede deshacer. Los items seleccionados se eliminarán definitivamente."
+        title={`Eliminar ${selected.size} producto${selected.size > 1 ? "s" : ""}`}
+        description="Esta acción no se puede deshacer. Los productos seleccionados se eliminarán definitivamente."
         confirmText="Eliminar"
         variant="danger"
         loading={bulkLoading}
