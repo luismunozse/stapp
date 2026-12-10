@@ -8,6 +8,7 @@ import { esComprobanteVerificable, esFacturaAnulable } from "@/lib/facturacion/a
 import { esNotaCreditoFiscal } from "@/lib/facturacion/cbte-tipo"
 import { pdfFiscalDisponible } from "@/lib/facturacion/arca/qr"
 import { tipoEmisionOrganizacion } from "@/lib/facturacion/tipo-emision"
+import { completarAyudaGuardada } from "@/lib/facturacion/arca/ayuda-errores"
 
 const FORMA_ID = /^[A-Za-z0-9_-]{1,64}$/
 const ESTADOS = ["pendiente", "emitido", "rechazado", "anulado"] as const
@@ -105,6 +106,8 @@ export async function GET(request: Request) {
   }
   const tipoEmision = puedeEmitir ? await tipoEmisionOrganizacion(organizationId!) : null
 
+  const condicionFiscal = tipoEmision === "B" ? "RESPONSABLE_INSCRIPTO" : tipoEmision === "C" ? "MONOTRIBUTO" : null
+
   const total = count ?? 0
   const items = ((data ?? []) as unknown as Record<string, any>[]).map((r) => ({
     id: r.id,
@@ -117,7 +120,8 @@ export async function GET(request: Request) {
     caeVencimiento: r.cae_vencimiento,
     estado: r.estado,
     total: r.total,
-    errorMsg: r.error_msg,
+    // Un rechazo guardado antes de que existiera su explicación se completa al mostrarlo.
+    errorMsg: completarAyudaGuardada(r.error_msg, condicionFiscal),
     pdfUrl: r.pdf_url,
     fechaEmision: r.fecha_emision ?? null,
     createdAt: r.created_at,
