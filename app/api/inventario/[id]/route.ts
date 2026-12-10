@@ -324,12 +324,20 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { error, organizationId, userId } = await requireInventarioAccess()
+    const { error, organizationId, userId, role } = await requireInventarioAccess()
     if (error) return error
 
     const { id } = await params
     const url = new URL(request.url)
     const archive = url.searchParams.get("archive") === "true"
+
+    // El borrado físico es irreversible: solo ADMIN. Archivar sigue abierto.
+    if (!archive && role !== "ADMIN") {
+      return NextResponse.json(
+        { error: "Solo un administrador puede eliminar artículos. Podés archivarlos." },
+        { status: 403 }
+      )
+    }
 
     // Verificar pertenencia + snapshot completo para audit log
     const { data: existing, error: fetchError } = await supabaseAdmin

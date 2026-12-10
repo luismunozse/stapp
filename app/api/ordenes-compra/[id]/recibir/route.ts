@@ -80,6 +80,9 @@ export async function POST(
         itemId: i.itemId,
         cantidadRecibida: i.cantidadRecibida,
         ...(i.inventarioId ? { inventarioId: i.inventarioId } : {}),
+        // null explícito = el usuario desvinculó la línea: se recibe sin tocar
+        // stock (mig 424). Omitido = se usa el vínculo guardado.
+        ...(i.inventarioId === null ? { sinVincular: true } : {}),
       })),
       // El RPC revalida estado y scope adentro de la transacción: el chequeo de
       // arriba es para dar un 404/400 lindo, no la garantía.

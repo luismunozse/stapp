@@ -5,12 +5,13 @@ import { z } from "zod"
 
 // PATCH /api/inventario/series/[serieId]
 // Edita campos seguros sin afectar stock:
-//   - estado (BLOQUEADO / DISPONIBLE / DEVUELTO)
+//   - estado: solo DISPONIBLE <-> BLOQUEADO. Los demás estados mueven stock
+//     (venta, devolución, garantía) y se cambian únicamente por sus RPC.
 //   - notas
 //   - fecha_garantia_vence
 const patchSchema = z.object({
   estado: z
-    .enum(["DISPONIBLE", "RESERVADO", "VENDIDO", "GARANTIA_ACTIVA", "DEVUELTO", "BLOQUEADO"])
+    .enum(["DISPONIBLE", "BLOQUEADO"])
     .optional(),
   notas: z.string().trim().max(500).nullable().optional(),
   fechaGarantiaVence: z.string().trim().nullable().optional(),
@@ -39,6 +40,18 @@ export async function PATCH(
       return NextResponse.json({ error: "Serie no encontrada" }, { status: 404 })
     }
 
+    if (
+      data.estado !== undefined &&
+      data.estado !== serie.estado &&
+      serie.estado !== "DISPONIBLE" &&
+      serie.estado !== "BLOQUEADO"
+    ) {
+      return NextResponse.json(
+        { error: `No se puede cambiar el estado de una serie ${serie.estado} desde acá` },
+        { status: 409 }
+      )
+    }
+
     const update: Record<string, unknown> = {}
     if (data.estado !== undefined) update.estado = data.estado
     if (data.notas !== undefined) update.notas = data.notas
@@ -54,6 +67,7 @@ export async function PATCH(
       .update(update)
       .eq("id", serieId)
       .eq("organization_id", organizationId!)
+      .eq("estado", serie.estado)
       .select()
       .single()
 
