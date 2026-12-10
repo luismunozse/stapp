@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { insertarOrdenCompraNumerada } from "@/lib/ordenes-compra/crear-cabecera"
 import { parsePagination } from "@/lib/api-utils"
 import { z } from "zod"
 
@@ -67,12 +68,6 @@ export async function POST(request: Request) {
     const body = await request.json()
     const data = createSchema.parse(body)
 
-    // Get next OC number
-    const { data: numeroOC, error: numError } = await supabaseAdmin
-      .rpc("get_next_oc_number", { p_org_id: organizationId! })
-
-    if (numError) throw numError
-
     const items = data.items.map((item) => ({
       ...item,
       subtotal: item.cantidadPedida * item.precioUnitario,
@@ -80,21 +75,17 @@ export async function POST(request: Request) {
 
     const subtotal = items.reduce((sum, i) => sum + i.subtotal, 0)
 
-    const { data: oc, error: createError } = await supabaseAdmin
-      .from("ordenes_compra")
-      .insert({
-        organization_id: organizationId!,
-        proveedor_id: data.proveedorId || null,
-        numero_oc: numeroOC,
-        estado: "BORRADOR",
-        fecha_recepcion_esperada: data.fechaRecepcionEsperada || null,
-        notas: data.notas || null,
-        subtotal,
-        total: subtotal,
-        created_by: userId,
-      })
-      .select("*")
-      .single()
+    // El número se pide y se reintenta adentro: dos altas simultáneas ya no
+    // terminan en 500 por chocar con el mismo numero_oc.
+    const { data: oc, error: createError } = await insertarOrdenCompraNumerada(organizationId!, {
+      proveedor_id: data.proveedorId || null,
+      estado: "BORRADOR",
+      fecha_recepcion_esperada: data.fechaRecepcionEsperada || null,
+      notas: data.notas || null,
+      subtotal,
+      total: subtotal,
+      created_by: userId,
+    })
 
     if (createError) throw createError
 

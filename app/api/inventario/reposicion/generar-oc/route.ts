@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
-import { requireInventarioAccess } from "@/lib/auth-utils"
+import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { insertarOrdenCompraNumerada } from "@/lib/ordenes-compra/crear-cabecera"
 import { z } from "zod"
 
 const itemSchema = z.object({
@@ -27,9 +28,13 @@ const schema = z.object({
 // para que el usuario asigne.
 //
 // Devuelve lista de OCs creadas con su id + numero.
+//
+// Solo ADMIN, igual que POST /api/ordenes-compra: antes alcanzaba con acceso a
+// inventario y un VENDEDOR habilitado creaba órdenes de compra por este camino
+// aunque no puede crearlas por el formulario.
 export async function POST(request: Request) {
   try {
-    const { error, organizationId, userId } = await requireInventarioAccess()
+    const { error, organizationId, userId } = await requireAdmin()
     if (error) return error
 
     const body = await request.json()
@@ -66,26 +71,15 @@ export async function POST(request: Request) {
         }))
         const subtotal = items.reduce((s, i) => s + i.subtotal, 0)
 
-        const { data: numeroOC, error: numErr } = await supabaseAdmin.rpc("get_next_oc_number", {
-          p_org_id: organizationId!,
+        const { data: oc, error: ocErr } = await insertarOrdenCompraNumerada(organizationId!, {
+          proveedor_id: grupo.proveedorId,
+          estado: "BORRADOR",
+          fecha_recepcion_esperada: grupo.fechaRecepcionEsperada || null,
+          notas: grupo.notas || "Generada desde sugerencias de reposición",
+          subtotal,
+          total: subtotal,
+          created_by: userId,
         })
-        if (numErr) throw numErr
-
-        const { data: oc, error: ocErr } = await supabaseAdmin
-          .from("ordenes_compra")
-          .insert({
-            organization_id: organizationId!,
-            proveedor_id: grupo.proveedorId,
-            numero_oc: numeroOC,
-            estado: "BORRADOR",
-            fecha_recepcion_esperada: grupo.fechaRecepcionEsperada || null,
-            notas: grupo.notas || "Generada desde sugerencias de reposición",
-            subtotal,
-            total: subtotal,
-            created_by: userId,
-          })
-          .select("*")
-          .single()
 
         if (ocErr) throw ocErr
 

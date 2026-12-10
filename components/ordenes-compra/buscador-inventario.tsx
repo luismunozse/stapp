@@ -10,7 +10,10 @@ export interface ArticuloInventario {
   id: string
   codigo: string
   nombre: string
+  /** Costo en la moneda del artículo (ver `moneda`), no necesariamente local. */
   precioCompra?: number | null
+  /** Moneda del costo: null o ausente = moneda local. */
+  moneda?: "USD" | "EUR" | null
 }
 
 interface ResultadoBusqueda {
@@ -19,6 +22,7 @@ interface ResultadoBusqueda {
   nombre: string
   stock?: number
   precioCompra?: number | null
+  moneda?: "USD" | "EUR" | null
 }
 
 interface BuscadorInventarioProps {
@@ -143,6 +147,7 @@ export function BuscadorInventario({
                       codigo: inv.codigo,
                       nombre: inv.nombre,
                       precioCompra: inv.precioCompra,
+                      moneda: inv.moneda ?? null,
                     })
                   }
                 >
