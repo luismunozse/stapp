@@ -1,14 +1,16 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { Loader2, Plus, Trash2, Pencil, Layers, Upload, X, ImageOff } from "lucide-react"
+import { Loader2, Plus, Trash2, Pencil, Layers, X, ImageOff } from "lucide-react"
 import { toast } from "sonner"
+import { subirImagenCatalogo } from "@/lib/catalogo/upload-imagen"
+import { FotoPicker } from "./foto-picker"
 
 interface Variante {
   id: string
@@ -184,7 +186,6 @@ function VarianteForm({
   onClose: () => void
   onSaved: () => void
 }) {
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const [etiqueta, setEtiqueta] = useState(variante?.etiqueta ?? "")
   const [sku, setSku] = useState(variante?.sku ?? "")
   const [precio, setPrecio] = useState(variante?.precio != null ? String(variante.precio) : "")
@@ -197,14 +198,9 @@ function VarianteForm({
   const handleUpload = async (file: File) => {
     setUploading(true)
     try {
-      const fd = new FormData()
-      fd.append("file", file)
-      const res = await fetch("/api/catalogo/upload", { method: "POST", body: fd })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
-      setImagenUrl(data.url)
+      setImagenUrl(await subirImagenCatalogo(file, "producto"))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error al subir")
+      toast.error(err instanceof Error ? err.message : "No se pudo subir la foto")
     } finally {
       setUploading(false)
     }
@@ -306,17 +302,11 @@ function VarianteForm({
           )}
         </div>
         <div className="flex flex-col gap-1">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
-            className="gap-1.5"
-          >
-            {uploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
-            {imagenUrl ? "Cambiar" : "Subir imagen"}
-          </Button>
+          <FotoPicker
+            onFiles={(files) => handleUpload(files[0])}
+            loading={uploading}
+            labelElegir={imagenUrl ? "Cambiar foto" : "Elegir foto"}
+          />
           {imagenUrl && (
             <Button
               type="button"
@@ -328,17 +318,6 @@ function VarianteForm({
               Quitar
             </Button>
           )}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) handleUpload(f)
-              e.target.value = ""
-            }}
-          />
         </div>
       </div>
 

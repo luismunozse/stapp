@@ -7,13 +7,14 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
-import { Loader2, Star } from "lucide-react"
+import { Loader2, Star, ChevronDown } from "lucide-react"
 import { toast } from "sonner"
 import type { CatalogoItem, CatalogoCategoria } from "@/types/database"
 import { CatalogoVariantesEditor } from "./catalogo-variantes-editor"
 import { TagsInput } from "./tags-input"
 import { ImageGalleryInput } from "./image-gallery-input"
 import type { Gallery } from "@/lib/catalogo/gallery"
+import { subirImagenCatalogo } from "@/lib/catalogo/upload-imagen"
 
 interface Props {
   item: CatalogoItem | null
@@ -41,6 +42,7 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
   const [destacado, setDestacado] = useState(false)
   const [etiquetas, setEtiquetas] = useState<string[]>([])
   const [imagenes, setImagenes] = useState<string[]>([])
+  const [masOpciones, setMasOpciones] = useState(false)
 
   useEffect(() => {
     if (item) {
@@ -57,6 +59,10 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
       setDestacado(item.destacado ?? false)
       setEtiquetas(item.etiquetas ?? [])
       setImagenes((item.imagenes ?? []).filter((u) => u !== item.imagen_url))
+      // Si ya usa alguna opción avanzada se muestran abiertas para que no queden escondidas.
+      setMasOpciones(
+        item.precio_hasta != null || item.precio_lista != null || (item.etiquetas ?? []).length > 0 || !!item.destacado
+      )
     } else {
       setTipo("PRODUCTO")
       setNombre("")
@@ -71,20 +77,16 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
       setDestacado(false)
       setEtiquetas([])
       setImagenes([])
+      setMasOpciones(false)
     }
   }, [item, open])
 
   const uploadFile = async (file: File): Promise<string> => {
     setUploading(true)
     try {
-      const fd = new FormData()
-      fd.append("file", file)
-      const res = await fetch("/api/catalogo/upload", { method: "POST", body: fd })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || "Error al subir imagen")
-      return data.url as string
+      return await subirImagenCatalogo(file, "producto")
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error al subir imagen")
+      toast.error(err instanceof Error ? err.message : "No se pudo subir la foto")
       throw err
     } finally {
       setUploading(false)
@@ -93,7 +95,7 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
 
   const handleSave = async () => {
     if (!nombre.trim()) {
-      toast.error("Nombre requerido")
+      toast.error("Escribí el nombre del producto")
       return
     }
 
@@ -130,7 +132,7 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "Error al guardar")
-      toast.success(item ? "Item actualizado" : "Item creado")
+      toast.success(item ? "Cambios guardados" : "Producto agregado al catálogo")
       onSaved()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al guardar")
@@ -143,9 +145,9 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{item ? "Editar item" : "Nuevo item"}</DialogTitle>
+          <DialogTitle>{item ? "Editar producto" : "Nuevo producto"}</DialogTitle>
           <DialogDescription>
-            Producto o servicio que aparecerá en tu catálogo público.
+            Con foto, nombre y precio ya alcanza. El resto es opcional.
           </DialogDescription>
         </DialogHeader>
 
@@ -168,7 +170,7 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
           </div>
 
           <div>
-            <Label>Imágenes</Label>
+            <Label>Fotos</Label>
             <div className="mt-1.5">
               <ImageGalleryInput
                 cover={imagenUrl}
@@ -188,25 +190,46 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
             <Input id="nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={160} />
           </div>
 
-          <div>
-            <Label htmlFor="descripcion">Descripción</Label>
-            <Textarea
-              id="descripcion"
-              value={descripcion}
-              onChange={(e) => setDescripcion(e.target.value)}
-              rows={3}
-              maxLength={2000}
-            />
-          </div>
-
-          <div>
-            <Label>Etiquetas</Label>
-            <div className="mt-1.5">
-              <TagsInput value={etiquetas} onChange={setEtiquetas} suggestions={tagSuggestions} />
+          <div className="grid grid-cols-2 gap-3 items-start">
+            <div>
+              <Label htmlFor="precio">Precio</Label>
+              <Input
+                id="precio"
+                type="text"
+                inputMode="decimal"
+                value={precio}
+                onChange={(e) => setPrecio(e.target.value)}
+                placeholder="Ej: 15000"
+              />
+              <p className="text-xs text-muted-foreground mt-1">Sin precio se muestra &quot;Consultar&quot;.</p>
             </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              Ayudan a los clientes a filtrar y buscar. Enter o coma para agregar.
-            </p>
+            {tipo === "PRODUCTO" && (
+              <div>
+                <Label htmlFor="stock">Stock</Label>
+                {item?.inventario_id ? (
+                  <>
+                    <Input id="stock" type="text" value="Gestionado por Inventario" disabled readOnly />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Este ítem está vinculado a Inventario. El stock se administra desde ahí.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <Input
+                      id="stock"
+                      type="text"
+                      inputMode="numeric"
+                      value={stock}
+                      onChange={(e) => setStock(e.target.value)}
+                      placeholder="Sin control de stock"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Vacío: no se controla. Con 0 se muestra agotado.
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           <div>
@@ -224,103 +247,106 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="precio">Precio</Label>
-              <Input
-                id="precio"
-                type="text"
-                inputMode="decimal"
-                step="0.01"
-                min="0"
-                value={precio}
-                onChange={(e) => setPrecio(e.target.value)}
-                placeholder="Vacío = consultar"
-              />
-            </div>
-            <div>
-              <Label htmlFor="precio_hasta">Precio hasta (rango)</Label>
-              <Input
-                id="precio_hasta"
-                type="text"
-                inputMode="decimal"
-                step="0.01"
-                min="0"
-                value={precioHasta}
-                onChange={(e) => setPrecioHasta(e.target.value)}
-                placeholder="Opcional"
-              />
-            </div>
-          </div>
-
           <div>
-            <Label htmlFor="precio_lista">Precio de lista (antes)</Label>
-            <Input
-              id="precio_lista"
-              type="text"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
-              value={precioLista}
-              onChange={(e) => setPrecioLista(e.target.value)}
-              placeholder="Opcional — se muestra tachado si es mayor que el precio"
+            <Label htmlFor="descripcion">Descripción</Label>
+            <Textarea
+              id="descripcion"
+              value={descripcion}
+              onChange={(e) => setDescripcion(e.target.value)}
+              rows={3}
+              maxLength={2000}
+              placeholder="Contá qué incluye, medidas, colores, garantía…"
             />
-            <p className="text-xs text-muted-foreground mt-1">
-              Anchor pricing: si es mayor que el precio actual, se renderiza tachado con el % de descuento.
-            </p>
           </div>
 
-          {tipo === "PRODUCTO" && (
-            <div>
-              <Label htmlFor="stock">Stock disponible</Label>
-              {item?.inventario_id ? (
-                <>
-                  <Input id="stock" type="text" value="Gestionado por Inventario" disabled readOnly />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Este ítem está vinculado a Inventario. El stock se administra desde ahí.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <Input
-                    id="stock"
-                    type="text"
-                    inputMode="numeric"
-                    min="0"
-                    step="1"
-                    value={stock}
-                    onChange={(e) => setStock(e.target.value)}
-                    placeholder="Vacío = sin control de stock"
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Si lo dejás vacío, no se trackea stock. 0 = agotado.
-                  </p>
-                </>
-              )}
-            </div>
-          )}
+          <div className="rounded-md border">
+            <button
+              type="button"
+              onClick={() => setMasOpciones((v) => !v)}
+              aria-expanded={masOpciones}
+              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm font-medium"
+            >
+              <span>
+                Más opciones
+                <span className="ml-2 font-normal text-muted-foreground">
+                  ofertas, etiquetas, destacar{item && tipo === "PRODUCTO" ? ", variantes" : ""}
+                </span>
+              </span>
+              <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${masOpciones ? "rotate-180" : ""}`} />
+            </button>
+            {masOpciones && (
+              <div className="space-y-4 border-t p-3">
+                <div className="grid grid-cols-2 gap-3 items-start">
+                  <div>
+                    <Label htmlFor="precio_lista">Precio anterior</Label>
+                    <Input
+                      id="precio_lista"
+                      type="text"
+                      inputMode="decimal"
+                      value={precioLista}
+                      onChange={(e) => setPrecioLista(e.target.value)}
+                      placeholder="Para mostrar una oferta"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Si es mayor que el precio, se muestra tachado con el descuento.
+                    </p>
+                  </div>
+                  <div>
+                    <Label htmlFor="precio_hasta">Precio hasta</Label>
+                    <Input
+                      id="precio_hasta"
+                      type="text"
+                      inputMode="decimal"
+                      value={precioHasta}
+                      onChange={(e) => setPrecioHasta(e.target.value)}
+                      placeholder="Si el precio varía"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Se muestra como &quot;Desde&quot; el precio.
+                    </p>
+                  </div>
+                </div>
 
-          {item && tipo === "PRODUCTO" && (
-            <div className="pt-2 border-t">
-              <CatalogoVariantesEditor itemId={item.id} />
-            </div>
-          )}
+                <div>
+                  <Label>Etiquetas</Label>
+                  <div className="mt-1.5">
+                    <TagsInput value={etiquetas} onChange={setEtiquetas} suggestions={tagSuggestions} />
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Ayudan a tus clientes a buscar. Escribí una y tocá Enter.
+                  </p>
+                </div>
 
-          <div className="flex items-center justify-between pt-2">
-            <div className="flex items-start gap-2">
-              <Star className="h-4 w-4 text-yellow-500 mt-0.5" />
-              <div>
-                <Label htmlFor="destacado">Destacar item</Label>
-                <p className="text-xs text-muted-foreground">Aparece primero con badge &quot;Destacado&quot;.</p>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-start gap-2">
+                    <Star className="h-4 w-4 text-yellow-500 mt-0.5" />
+                    <div>
+                      <Label htmlFor="destacado">Destacar</Label>
+                      <p className="text-xs text-muted-foreground">Aparece primero, con la marca &quot;Destacado&quot;.</p>
+                    </div>
+                  </div>
+                  <Switch id="destacado" checked={destacado} onCheckedChange={setDestacado} />
+                </div>
+
+                {item && tipo === "PRODUCTO" && (
+                  <div className="pt-3 border-t">
+                    <CatalogoVariantesEditor itemId={item.id} />
+                  </div>
+                )}
               </div>
-            </div>
-            <Switch id="destacado" checked={destacado} onCheckedChange={setDestacado} />
+            )}
           </div>
 
-          <div className="flex items-center justify-between pt-2">
+          {!item && tipo === "PRODUCTO" && (
+            <p className="text-xs text-muted-foreground">
+              ¿Tiene talles o colores? Guardalo y después sumale variantes desde &quot;Más opciones&quot;.
+            </p>
+          )}
+
+          <div className="flex items-center justify-between">
             <div>
               <Label htmlFor="activo">Visible en el catálogo</Label>
-              <p className="text-xs text-muted-foreground">Si lo desactivás, no aparece para los clientes.</p>
+              <p className="text-xs text-muted-foreground">Si lo apagás, tus clientes no lo ven.</p>
             </div>
             <Switch id="activo" checked={activo} onCheckedChange={setActivo} />
           </div>
@@ -330,7 +356,7 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
           <Button variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
           <Button onClick={handleSave} disabled={saving || uploading}>
             {saving && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
-            {item ? "Guardar cambios" : "Crear item"}
+            {item ? "Guardar cambios" : "Agregar al catálogo"}
           </Button>
         </div>
       </DialogContent>

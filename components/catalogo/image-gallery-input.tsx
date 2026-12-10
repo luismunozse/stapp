@@ -1,32 +1,46 @@
 "use client"
 
-import { useRef } from "react"
-import { Upload, Loader2, X, Star } from "lucide-react"
+import { useState } from "react"
+import { Loader2, X, Star, ImagePlus } from "lucide-react"
 import { addImage, setCover, removeCover, removeFromGallery, type Gallery } from "@/lib/catalogo/gallery"
+import { useZonaArchivos, SOLO_PC } from "@/components/fotos/use-zona-archivos"
+import { FotoPicker } from "./foto-picker"
 
 interface ImageGalleryInputProps {
   cover: string | null
   gallery: string[]
   onChange: (next: Gallery) => void
+  /** Sube un archivo y devuelve su URL. Si falla, avisa por su cuenta y rechaza. */
   onUpload: (file: File) => Promise<string>
   uploading?: boolean
 }
 
 export function ImageGalleryInput({ cover, gallery, onChange, onUpload, uploading }: ImageGalleryInputProps) {
-  const fileRef = useRef<HTMLInputElement>(null)
+  const [progreso, setProgreso] = useState<{ actual: number; total: number } | null>(null)
+  const ocupado = !!uploading || progreso !== null
 
-  const handleFiles = async (files: FileList) => {
+  const handleFiles = async (files: File[]) => {
+    if (files.length === 0) return
     let next: Gallery = { cover, gallery }
-    for (const file of Array.from(files)) {
-      try {
-        const url = await onUpload(file)
-        next = addImage(next, url)
-      } catch {
-        // onUpload surfaces its own error toast; skip this file
+    setProgreso({ actual: 1, total: files.length })
+    try {
+      for (const [i, file] of files.entries()) {
+        setProgreso({ actual: i + 1, total: files.length })
+        try {
+          const url = await onUpload(file)
+          next = addImage(next, url)
+          // Se publica cada foto apenas sube: si la siguiente falla, no se pierde.
+          onChange(next)
+        } catch {
+          // onUpload ya mostró el error; se sigue con las demás.
+        }
       }
+    } finally {
+      setProgreso(null)
     }
-    onChange(next)
   }
+
+  const { arrastrando, zonaProps } = useZonaArchivos({ onFiles: handleFiles, deshabilitada: ocupado })
 
   const items: { url: string; isCover: boolean }[] = [
     ...(cover ? [{ url: cover, isCover: true }] : []),
@@ -34,65 +48,68 @@ export function ImageGalleryInput({ cover, gallery, onChange, onUpload, uploadin
   ]
 
   return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-        {items.map(({ url, isCover }) => (
-          <div key={url} className="relative aspect-square rounded-md overflow-hidden border bg-muted group">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={url} alt="Imagen del producto" className="w-full h-full object-cover" />
-            {isCover && (
-              <span className="absolute top-1 left-1 inline-flex items-center gap-0.5 rounded bg-background/90 px-1 py-0.5 text-xs font-medium">
-                <Star className="h-2.5 w-2.5 fill-current text-amber-500" />
-                Portada
-              </span>
-            )}
-            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-background/80 p-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              {!isCover ? (
+    <div
+      {...zonaProps}
+      className={`space-y-3 rounded-lg border border-dashed p-3 transition-colors ${
+        arrastrando ? "border-primary bg-primary/5" : "border-border"
+      }`}
+    >
+      {items.length === 0 && !ocupado ? (
+        <div className="flex flex-col items-center gap-1 py-3 text-center text-muted-foreground">
+          <ImagePlus className="h-8 w-8" aria-hidden="true" />
+          <p className="text-sm font-medium text-foreground">Sumá fotos del producto</p>
+          <p className="text-xs">Con foto se vende más. La primera es la que se ve en el catálogo.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+          {items.map(({ url, isCover }) => (
+            <div key={url} className="relative aspect-square rounded-md overflow-hidden border bg-muted">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={url} alt="Imagen del producto" className="w-full h-full object-cover" />
+              {isCover ? (
+                <span className="absolute top-1 left-1 inline-flex items-center gap-0.5 rounded bg-background/90 px-1.5 py-0.5 text-xs font-medium">
+                  <Star className="h-3 w-3 fill-current text-amber-500" aria-hidden="true" />
+                  Portada
+                </span>
+              ) : (
+                // Siempre visible: en el celular no existe el "pasar el mouse".
                 <button
                   type="button"
                   aria-label="Hacer portada"
+                  title="Usar como foto principal"
                   onClick={() => onChange(setCover({ cover, gallery }, url))}
-                  className="text-xs hover:underline"
+                  className="absolute top-1 left-1 inline-flex h-7 w-7 items-center justify-center rounded-full bg-background/90 text-muted-foreground shadow-sm hover:text-amber-500"
                 >
-                  <Star className="h-3 w-3" aria-hidden="true" />
+                  <Star className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
-              ) : (
-                <span className="text-xs text-muted-foreground">Principal</span>
               )}
               <button
                 type="button"
                 aria-label={isCover ? "Quitar portada" : "Quitar imagen"}
+                title="Quitar foto"
                 onClick={() => onChange(isCover ? removeCover({ cover, gallery }) : removeFromGallery({ cover, gallery }, url))}
-                className="text-destructive-text"
+                className="absolute top-1 right-1 inline-flex h-7 w-7 items-center justify-center rounded-full bg-background/90 text-destructive-text shadow-sm"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-          </div>
-        ))}
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          disabled={uploading}
-          className="aspect-square rounded-md border border-dashed flex flex-col items-center justify-center gap-1 text-muted-foreground hover:bg-muted/50 disabled:opacity-50"
-        >
-          {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
-          <span className="text-xs">Subir</span>
-        </button>
-      </div>
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files && e.target.files.length > 0) handleFiles(e.target.files)
-          e.target.value = ""
-        }}
-      />
+          ))}
+          {ocupado && (
+            <div className="aspect-square rounded-md border bg-muted/50 flex flex-col items-center justify-center gap-1 text-muted-foreground" role="status">
+              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+              <span className="text-xs">
+                {progreso && progreso.total > 1 ? `Subiendo ${progreso.actual} de ${progreso.total}` : "Subiendo…"}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      <FotoPicker multiple onFiles={handleFiles} loading={ocupado} className="justify-center sm:justify-start" />
+
       <p className="text-xs text-muted-foreground">
-        La primera imagen es la principal. Pasá el mouse para cambiarla o quitarla. JPG/PNG/WEBP ≤4MB.
+        Tocá la estrella para elegir la foto principal.
+        <span className={SOLO_PC}> También podés arrastrar las fotos acá o pegarlas con Ctrl+V.</span>
       </p>
     </div>
   )

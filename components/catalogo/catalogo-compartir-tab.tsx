@@ -2,21 +2,20 @@
 
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import {
-  Copy, ExternalLink, Loader2, QrCode, Save, CheckCircle2, AlertCircle, ImagePlus, Trash2, Upload,
+  Loader2, Save, CheckCircle2, AlertCircle, ImagePlus, Trash2,
   Plus, X, Truck, Shield, Undo2, CreditCard, Clock, Star, Phone, MapPin, type LucideIcon,
 } from "lucide-react"
-import { useRef } from "react"
 import { toast } from "sonner"
 import Link from "next/link"
 import { useHasFeature } from "@/hooks/use-subscription"
-import QRCode from "qrcode"
+import { subirImagenCatalogo } from "@/lib/catalogo/upload-imagen"
+import { FotoPicker } from "./foto-picker"
 import type { CatalogoConfig, TrustBadge, TrustBadgeIcon } from "@/types/database"
 
 const TRUST_ICON_MAP: Record<TrustBadgeIcon, LucideIcon> = {
@@ -46,15 +45,21 @@ const TRUST_ICON_OPTIONS: Array<{ value: TrustBadgeIcon; label: string }> = [
 const MAX_TRUST_BADGES = 6
 import { CatalogoStatsCard } from "./catalogo-stats-card"
 
-export function CatalogoCompartirTab() {
+interface CatalogoCompartirTabProps {
+  /** Avisa al contenedor cada vez que se guarda algo, para refrescar el encabezado. */
+  onConfigChange?: (config: CatalogoConfig, url: string) => void
+  /** Estado publicado/no publicado cuando se cambia desde fuera de la pestaña. */
+  activoExterno?: boolean
+}
+
+export function CatalogoCompartirTab({ onConfigChange, activoExterno }: CatalogoCompartirTabProps = {}) {
   const { hasFeature: hasCotizaciones, loading: planLoading } = useHasFeature("cotizaciones_online")
   // Mientras carga el plan no mostramos el aviso: evita un parpadeo falso.
   const soloWhatsapp = !planLoading && !hasCotizaciones
   const [config, setConfig] = useState<CatalogoConfig | null>(null)
-  const [url, setUrl] = useState("")
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
+  const [savingActivo, setSavingActivo] = useState(false)
 
   const [slug, setSlug] = useState("")
   const [titulo, setTitulo] = useState("")
@@ -66,7 +71,6 @@ export function CatalogoCompartirTab() {
   const [activo, setActivo] = useState(false)
   const [reservaHoras, setReservaHoras] = useState("48")
   const [trustBadges, setTrustBadges] = useState<TrustBadge[]>([])
-  const bannerInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     (async () => {
@@ -75,7 +79,6 @@ export function CatalogoCompartirTab() {
         const data = await res.json()
         if (!res.ok) throw new Error(data.error)
         setConfig(data.config)
-        setUrl(data.url)
         setSlug(data.config.slug)
         setTitulo(data.config.titulo ?? "")
         setDescripcion(data.config.descripcion ?? "")
@@ -94,28 +97,62 @@ export function CatalogoCompartirTab() {
   }, [])
 
   useEffect(() => {
-    if (!url || !activo) {
-      setQrDataUrl(null)
-      return
-    }
-    QRCode.toDataURL(url, { width: 256, margin: 1 })
-      .then(setQrDataUrl)
-      .catch(() => setQrDataUrl(null))
-  }, [url, activo])
+    if (typeof activoExterno === "boolean") setActivo(activoExterno)
+  }, [activoExterno])
 
+  /** Guarda en el acto un cambio puntual, sin tocar lo que está a medio editar en el formulario. */
+  const guardarParcial = async (cambios: Partial<Pick<CatalogoConfig, "banner_url" | "activo">>) => {
+    const res = await fetch("/api/catalogo/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cambios),
+    })
+    const data = await res.json().catch(() => null)
+    if (!res.ok || !data?.config) throw new Error(data?.error || "No se pudo guardar")
+    setConfig(data.config)
+    onConfigChange?.(data.config, data.url)
+  }
+
+  // La portada se guarda apenas sube: antes quedaba solo en pantalla hasta
+  // tocar "Guardar" al final del formulario y parecía que no se había cambiado.
   const handleBannerUpload = async (file: File) => {
     setUploadingBanner(true)
     try {
-      const fd = new FormData()
-      fd.append("file", file)
-      const res = await fetch("/api/catalogo/upload", { method: "POST", body: fd })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || "Error al subir")
-      setBannerUrl(data.url)
+      const nueva = await subirImagenCatalogo(file, "banner")
+      await guardarParcial({ banner_url: nueva })
+      setBannerUrl(nueva)
+      toast.success("Foto de portada actualizada")
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error al subir banner")
+      toast.error(err instanceof Error ? err.message : "No se pudo subir la foto de portada")
     } finally {
       setUploadingBanner(false)
+    }
+  }
+
+  const handleBannerRemove = async () => {
+    setUploadingBanner(true)
+    try {
+      await guardarParcial({ banner_url: null })
+      setBannerUrl(null)
+      toast.success("Foto de portada quitada")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo quitar la foto de portada")
+    } finally {
+      setUploadingBanner(false)
+    }
+  }
+
+  const handleToggleActivo = async (valor: boolean) => {
+    setActivo(valor)
+    setSavingActivo(true)
+    try {
+      await guardarParcial({ activo: valor })
+      toast.success(valor ? "Catálogo publicado" : "Catálogo desactivado")
+    } catch (err) {
+      setActivo(!valor)
+      toast.error(err instanceof Error ? err.message : "No se pudo guardar")
+    } finally {
+      setSavingActivo(false)
     }
   }
 
@@ -148,8 +185,8 @@ export function CatalogoCompartirTab() {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "Error")
       setConfig(data.config)
-      setUrl(data.url)
-      toast.success("Configuración guardada")
+      onConfigChange?.(data.config, data.url)
+      toast.success("Cambios guardados")
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al guardar")
     } finally {
@@ -157,22 +194,16 @@ export function CatalogoCompartirTab() {
     }
   }
 
-  const copyUrl = async () => {
-    if (!url) return
-    await navigator.clipboard.writeText(url)
-    toast.success("Link copiado")
-  }
-
   if (loading) {
     return <div className="h-40 bg-muted rounded-md animate-pulse" />
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <Card className="lg:col-span-2">
+    <div className="grid gap-4">
+      <Card>
         <CardHeader>
-          <CardTitle>Configuración</CardTitle>
-          <CardDescription>Personalizá cómo se ve tu catálogo público.</CardDescription>
+          <CardTitle>Mi tienda</CardTitle>
+          <CardDescription>Personalizá cómo ven tu catálogo los clientes.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between p-3 rounded-md border bg-muted/30">
@@ -193,7 +224,7 @@ export function CatalogoCompartirTab() {
                 </p>
               </div>
             </div>
-            <Switch id="activo" checked={activo} onCheckedChange={setActivo} />
+            <Switch id="activo" checked={activo} disabled={savingActivo} onCheckedChange={handleToggleActivo} />
           </div>
 
           {soloWhatsapp && (
@@ -236,56 +267,50 @@ export function CatalogoCompartirTab() {
           </div>
 
           <div>
-            <Label>Banner de portada (opcional)</Label>
+            <Label>Foto de portada</Label>
+            <p className="text-xs text-muted-foreground">
+              Es lo primero que ven tus clientes. Puede ser el frente del local, tus productos o tu logo.
+            </p>
             <div className="mt-1.5 flex flex-col gap-2">
-              <div className="aspect-[3/1] bg-muted rounded-md overflow-hidden border flex items-center justify-center">
+              <div className="relative aspect-[3/1] bg-muted rounded-md overflow-hidden border flex items-center justify-center">
                 {bannerUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={bannerUrl} alt="Banner" className="w-full h-full object-cover" />
+                  <img src={bannerUrl} alt="Foto de portada del catálogo" className="w-full h-full object-cover" />
                 ) : (
                   <div className="flex flex-col items-center gap-1 text-muted-foreground">
                     <ImagePlus className="h-8 w-8" />
-                    <span className="text-xs">Sin banner</span>
+                    <span className="text-xs">Todavía no hay foto de portada</span>
+                  </div>
+                )}
+                {uploadingBanner && (
+                  <div className="absolute inset-0 flex items-center justify-center gap-2 bg-background/70 text-sm" role="status">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Guardando…
                   </div>
                 )}
               </div>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => bannerInputRef.current?.click()}
-                  disabled={uploadingBanner}
-                  className="gap-1.5"
-                >
-                  {uploadingBanner ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                  {bannerUrl ? "Cambiar banner" : "Subir banner"}
-                </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <FotoPicker
+                  onFiles={(files) => handleBannerUpload(files[0])}
+                  loading={uploadingBanner}
+                  labelElegir={bannerUrl ? "Cambiar foto" : "Elegir foto"}
+                />
                 {bannerUrl && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => setBannerUrl(null)}
+                    onClick={handleBannerRemove}
+                    disabled={uploadingBanner}
                     className="gap-1.5 text-destructive-text"
                   >
                     <Trash2 className="h-4 w-4" />
                     Quitar
                   </Button>
                 )}
-                <input
-                  ref={bannerInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    if (f) handleBannerUpload(f)
-                    e.target.value = ""
-                  }}
-                />
               </div>
-              <p className="text-xs text-muted-foreground">Recomendado: 1200×400px o ratio 3:1.</p>
+              <p className="text-xs text-muted-foreground">
+                Se guarda sola al elegirla. Queda mejor una foto apaisada (más ancha que alta).
+              </p>
             </div>
           </div>
 
@@ -309,7 +334,7 @@ export function CatalogoCompartirTab() {
               </div>
             </div>
             <div>
-              <Label htmlFor="wapp">WhatsApp (opcional)</Label>
+              <Label htmlFor="wapp">WhatsApp para recibir pedidos</Label>
               <Input
                 id="wapp"
                 value={whatsapp}
@@ -344,7 +369,7 @@ export function CatalogoCompartirTab() {
               <span className="text-xs text-muted-foreground">{trustBadges.length}/{MAX_TRUST_BADGES}</span>
             </div>
             <p className="text-xs text-muted-foreground mb-3">
-              Strip que aparece bajo el hero. Refuerza envío / garantía / pago / etc. para subir conversión.
+              Frases cortas que se muestran arriba del catálogo, por ejemplo envíos, garantía o medios de pago.
             </p>
             <div className="space-y-2">
               {trustBadges.map((b, i) => {
@@ -415,49 +440,7 @@ export function CatalogoCompartirTab() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <QrCode className="h-5 w-5" />
-            Compartir
-          </CardTitle>
-          <CardDescription>Link público y código QR.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div>
-            <Label className="text-xs">Link público</Label>
-            <div className="flex gap-1 mt-1">
-              <Input value={url} readOnly className="font-mono text-xs" />
-              <IconButton label="Copiar enlace" variant="outline" onClick={copyUrl}>
-                <Copy className="h-4 w-4" />
-              </IconButton>
-              {activo && (
-                <Button variant="outline" size="icon" asChild>
-                  <a href={url} target="_blank" rel="noreferrer">
-                    <ExternalLink className="h-4 w-4" />
-                  </a>
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {activo && qrDataUrl ? (
-            <div className="flex flex-col items-center gap-2 pt-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrDataUrl} alt="QR" className="rounded-md border" width={256} height={256} />
-              <Button variant="outline" size="sm" asChild>
-                <a href={qrDataUrl} download={`catalogo-${slug}.png`}>Descargar QR</a>
-              </Button>
-            </div>
-          ) : (
-            <div className="text-center text-sm text-muted-foreground py-6 bg-muted/30 rounded-md">
-              {activo ? "Generando QR..." : "Activá el catálogo para generar el QR."}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <div className="lg:col-span-3">
+      <div>
         <CatalogoStatsCard />
       </div>
     </div>
