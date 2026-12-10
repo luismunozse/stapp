@@ -20,7 +20,13 @@ function usar(t: ReturnType<typeof crearTablaIdempotencia>) {
   }) as any)
 }
 
-const orden = (key: unknown, org = "org-1") => ({ organizationId: org, ambito: "orden" as const, idempotencyKey: key })
+const resumen = (body: any) => ({ id: body?.id, numeroOrden: body?.numeroOrden })
+const orden = (key: unknown, org = "org-1") => ({
+  organizationId: org,
+  ambito: "orden" as const,
+  idempotencyKey: key,
+  resumen,
+})
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -52,7 +58,9 @@ describe("conIdempotenciaDeAlta", () => {
 
   it("el reintento con la misma clave devuelve lo ya creado, sin crear de nuevo", async () => {
     let n = 0
-    const crear = vi.fn(async () => NextResponse.json({ id: `o${++n}`, numeroOrden: 7 }, { status: 201 }))
+    const crear = vi.fn(async () =>
+      NextResponse.json({ id: `o${++n}`, numeroOrden: 7, cliente: { telefono: "1155550000" } }, { status: 201 })
+    )
 
     const primero = await conIdempotenciaDeAlta(orden("clave-1"), crear)
     const segundo = await conIdempotenciaDeAlta(orden("clave-1"), crear)
@@ -61,8 +69,22 @@ describe("conIdempotenciaDeAlta", () => {
     expect(crear).toHaveBeenCalledTimes(1)
     expect(primero.status).toBe(201)
     expect(segundo.status).toBe(201)
-    expect(await segundo.json()).toEqual({ id: "o1", numeroOrden: 7 })
-    expect(await tercero.json()).toEqual({ id: "o1", numeroOrden: 7 })
+    expect(await segundo.json()).toEqual({ id: "o1", numeroOrden: 7, reintento: true })
+    expect(await tercero.json()).toEqual({ id: "o1", numeroOrden: 7, reintento: true })
+  })
+
+  it("guarda solo el resumen: ni datos del cliente ni nada más de la respuesta", async () => {
+    await conIdempotenciaDeAlta(orden("clave-1"), async () =>
+      NextResponse.json(
+        { id: "o1", numeroOrden: 7, password_dispositivo: "1234", cliente: { nombre: "Juan", telefono: "1155550000" } },
+        { status: 201 }
+      )
+    )
+
+    const [fila] = [...tabla.filas.values()]
+    expect(fila.response).toEqual({ status: 201, body: { id: "o1", numeroOrden: 7, reintento: true } })
+    expect(JSON.stringify(fila.response)).not.toContain("1155550000")
+    expect(JSON.stringify(fila.response)).not.toContain("1234")
   })
 
   it("claves distintas crean cosas distintas", async () => {
@@ -79,7 +101,10 @@ describe("conIdempotenciaDeAlta", () => {
 
     await conIdempotenciaDeAlta(orden("clave-1", "org-1"), crear)
     await conIdempotenciaDeAlta(orden("clave-1", "org-2"), crear)
-    await conIdempotenciaDeAlta({ organizationId: "org-1", ambito: "cliente", idempotencyKey: "clave-1" }, crear)
+    await conIdempotenciaDeAlta(
+      { organizationId: "org-1", ambito: "cliente", idempotencyKey: "clave-1", resumen },
+      crear
+    )
 
     expect(crear).toHaveBeenCalledTimes(3)
   })
@@ -106,7 +131,7 @@ describe("conIdempotenciaDeAlta", () => {
     terminar(NextResponse.json({ id: "o1" }, { status: 201 }))
     await enCurso
     const despues = await conIdempotenciaDeAlta(orden("clave-1"), otro)
-    expect(await despues.json()).toEqual({ id: "o1" })
+    expect(await despues.json()).toEqual({ id: "o1", reintento: true })
     expect(otro).not.toHaveBeenCalled()
   })
 

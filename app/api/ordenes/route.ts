@@ -425,7 +425,18 @@ export async function POST(request: Request) {
     // Antes que el límite del plan y que cualquier validación: un reintento de
     // una orden que ya se creó tiene que recibir esa orden, no un rechazo.
     return await conIdempotenciaDeAlta(
-      { organizationId: auth.organizationId!, ambito: "orden", idempotencyKey: body?.idempotencyKey },
+      {
+        organizationId: auth.organizationId!,
+        ambito: "orden",
+        idempotencyKey: body?.idempotencyKey,
+        resumen: (orden) => ({
+          id: orden?.id,
+          numeroOrden: orden?.numeroOrden,
+          codigoOrden: orden?.codigoOrden,
+          estadoFisicoGuardado: orden?.estadoFisicoGuardado,
+          checklistGuardado: orden?.checklistGuardado,
+        }),
+      },
       () => crearOrden(request, auth, body)
     )
   } catch (error) {

@@ -121,8 +121,16 @@ describe("POST /api/ordenes — reintento con la misma idempotencyKey (2.19)", (
 
     expect(primero.status).toBe(201)
     expect(segundo.status).toBe(201)
-    expect(segundo.body.id).toBe("o-new")
-    expect(segundo.body).toEqual(primero.body)
+    // Al reintento le llega un resumen: la misma orden, sin los datos del cliente.
+    expect(segundo.body).toEqual({
+      id: "o-new",
+      numeroOrden: 1,
+      codigoOrden: "CEL-001",
+      estadoFisicoGuardado: false,
+      reintento: true,
+    })
+    expect(primero.body.cliente).toBeDefined()
+    expect(JSON.stringify([...idempotencia.filas.values()])).not.toContain("Juan")
     expect(tablas.ordenes_servicio.insert).toHaveBeenCalledTimes(1)
   })
 
@@ -271,7 +279,9 @@ describe("POST /api/clientes — reintento con la misma idempotencyKey (2.19)", 
 
     expect(primero.status).toBe(201)
     expect(segundo.status).toBe(201)
-    expect(segundo.body).toEqual(primero.body)
+    expect(primero.body.id).toBe("cli-1")
+    expect(segundo.body).toEqual({ id: "cli-1", reintento: true })
+    expect(JSON.stringify([...idempotencia.filas.values()])).not.toContain("1155550000")
     expect(clientes.insert).toHaveBeenCalledTimes(1)
     // La clave no se guarda como dato del cliente.
     expect(clientes.insert.mock.calls[0][0]).not.toHaveProperty("idempotencyKey")

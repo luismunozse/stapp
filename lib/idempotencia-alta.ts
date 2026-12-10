@@ -10,14 +10,19 @@ import { supabaseAdmin } from "@/lib/supabase"
  * fila por clave, con la respuesta guardada. Las claves de alta llevan prefijo
  * para no cruzarse con las de un cobro, cuyas filas escriben las funciones SQL.
  *
- * - Primer pedido con la clave: reclama la fila, corre el alta y guarda la
- *   respuesta.
- * - Reintento con la misma clave: devuelve la respuesta guardada, sin crear nada.
+ * - Primer pedido con la clave: reclama la fila, corre el alta y guarda un
+ *   resumen de la respuesta.
+ * - Reintento con la misma clave: devuelve ese resumen, sin crear nada.
  * - Reintento mientras el primero sigue en curso: 409, para que el cliente
  *   vuelva a probar en vez de crear un duplicado.
  * - Si el alta falla, la fila se libera y el reintento vuelve a intentarlo.
  *
  * Sin clave no hay barrera y el alta corre como siempre.
+ *
+ * Lo que se guarda es un RESUMEN (ids y números), no la respuesta entera: la
+ * respuesta de una orden trae los datos del cliente y el código de desbloqueo
+ * del equipo, y esta tabla no se limpia cuando se da de baja un taller. Al
+ * reintento le alcanza: quien lo recibe es la cola offline, no un formulario.
  */
 
 export type AmbitoAlta = "orden" | "cliente" | "recepcion"
@@ -35,7 +40,13 @@ function claveValida(key: unknown): key is string {
 }
 
 export async function conIdempotenciaDeAlta(
-  opts: { organizationId: string; ambito: AmbitoAlta; idempotencyKey: unknown },
+  opts: {
+    organizationId: string
+    ambito: AmbitoAlta
+    idempotencyKey: unknown
+    /** Qué guardar de la respuesta para devolverle al reintento. Sin datos personales. */
+    resumen: (body: any) => Record<string, unknown>
+  },
   crear: () => Promise<Response>
 ): Promise<Response> {
   if (!claveValida(opts.idempotencyKey)) return crear()
@@ -101,11 +112,11 @@ export async function conIdempotenciaDeAlta(
     return respuesta
   }
 
-  let body: unknown
+  let body: Record<string, unknown>
   try {
-    body = await respuesta.clone().json()
+    body = { ...opts.resumen(await respuesta.clone().json()), reintento: true }
   } catch {
-    body = null
+    body = { reintento: true }
   }
   const { error: errorGuardar } = await supabaseAdmin
     .from("pago_idempotency")

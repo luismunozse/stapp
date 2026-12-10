@@ -67,7 +67,17 @@ export async function POST(request: Request) {
     // Antes que el plan y que cualquier validación: un reintento de una
     // recepción que ya se creó tiene que recibir esa recepción.
     return await conIdempotenciaDeAlta(
-      { organizationId: auth.organizationId!, ambito: "recepcion", idempotencyKey: body?.idempotencyKey },
+      {
+        organizationId: auth.organizationId!,
+        ambito: "recepcion",
+        idempotencyKey: body?.idempotencyKey,
+        resumen: (creada) => ({
+          recepcion: { id: creada?.recepcion?.id },
+          ordenes: Array.isArray(creada?.ordenes)
+            ? creada.ordenes.map((o: any) => ({ id: o?.id, numeroOrden: o?.numeroOrden ?? o?.numero_orden }))
+            : [],
+        }),
+      },
       () => crearRecepcion(request, auth, body)
     )
   } catch (error) {

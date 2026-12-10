@@ -138,7 +138,12 @@ export async function POST(request: Request) {
     // Antes que el límite del plan: un reintento de un cliente que ya se creó
     // tiene que recibir ese cliente, no un rechazo ni un "teléfono duplicado".
     return await conIdempotenciaDeAlta(
-      { organizationId: auth.organizationId!, ambito: "cliente", idempotencyKey: body?.idempotencyKey },
+      {
+        organizationId: auth.organizationId!,
+        ambito: "cliente",
+        idempotencyKey: body?.idempotencyKey,
+        resumen: (cliente) => ({ id: cliente?.id }),
+      },
       () => crearCliente(auth, body)
     )
   } catch (error) {
