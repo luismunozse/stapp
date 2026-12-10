@@ -513,6 +513,27 @@ describe("POST /api/recepciones/[id]/entregar — entrega y cobro de lote", () =
     expect(body.warnings[0]).toMatch(/stock/i)
   })
 
+  it("consumo parcial (431): avisa qué repuestos de la orden quedaron sin descontar", async () => {
+    mockRpc({
+      consumo: {
+        data: {
+          success: true,
+          itemsConsumidos: 1,
+          itemsPendientes: [{ nombre: "Pin de carga", cantidad: 1, stock: 0, motivo: "STOCK_INSUFICIENTE" }],
+        },
+        error: null,
+      },
+    })
+
+    const res = await POST(entregarRequest({ ordenes: ordenesBody, metodoPago: "EFECTIVO" }), createParams("rec-1"))
+    const { status, body } = await parseResponse(res)
+
+    expect(status).toBe(200)
+    expect(body.warnings).toHaveLength(3)
+    expect(body.warnings[0]).toMatch(/^Se entrego la orden /)
+    expect(body.warnings[0]).toMatch(/Pin de carga \(se usaron 1, hay 0 en stock\)/)
+  })
+
   it("cuando el descuento supera el subtotal, los shares son todos 0 pero la RPC igual se llama (entrega sin cobro)", async () => {
     mockTables({ descuento_tipo: "monto", descuento_valor: 10000 })
     mockRpc({

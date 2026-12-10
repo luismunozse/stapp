@@ -14,6 +14,7 @@ import { notificarGarantiaCreada } from "@/lib/garantias/notificar"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
 import { pendienteOrden, aplicadoNotasCreditoDeOrden, NOTAS_CREDITO_APLICADO_EMBED } from "@/lib/ordenes/pendiente"
 import { registrarCambioTotal } from "@/lib/ordenes/cambio-total"
+import { detalleRepuestosSinDescontar } from "@/lib/ordenes/consumo-stock"
 import { cotizacionesVigentesDeOrden } from "@/lib/cotizacion-presupuesto"
 
 const entregarSchema = z.object({
@@ -375,6 +376,17 @@ export async function POST(
           `[entregar] consumir_reservas_orden devolvió un resultado inesperado para la orden ${id}:`,
           consumoResult
         )
+      } else {
+        // Desde la 431 un repuesto sin stock no frena a los demás: se saltea y
+        // vuelve en itemsPendientes. Se nombra cuáles para poder ajustarlos.
+        const sinDescontar = detalleRepuestosSinDescontar(consumoResult)
+        if (sinDescontar) {
+          stockWarning = `La orden se entregó, pero no se pudo descontar el stock de: ${sinDescontar}. El resto de los repuestos se descontó. Revisá el inventario.`
+          console.error(
+            `[entregar] consumir_reservas_orden dejó repuestos sin descontar en la orden ${id}:`,
+            consumoResult
+          )
+        }
       }
     } catch (consumeErr) {
       stockWarning =

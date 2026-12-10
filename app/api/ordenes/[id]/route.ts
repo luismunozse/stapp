@@ -521,6 +521,43 @@ export async function PUT(
       updateData.fecha_completado = new Date().toISOString()
     }
 
+    // Reactivar una cancelada (CANCELADO -> RECIBIDO): al cancelar se liberó la
+    // reserva de sus repuestos, así que hay que volver a tomarla. Sin esto la
+    // orden seguía con repuestos sin reserva y, al entregarla, el consumo bajaba
+    // la reserva de OTRA orden (auditoría 2026-12-09, 3.1). La RPC bloquea la
+    // orden, reserva todo o nada y cambia el estado en la misma transacción; si
+    // falta stock no toca nada y se responde qué falta. El update de abajo
+    // vuelve a escribir el mismo estado junto con el resto de los campos.
+    if (orden.estado === "CANCELADO" && data.estado && data.estado !== "CANCELADO") {
+      const { data: reactivacion, error: reactivarError } = await supabaseAdmin.rpc("reactivar_orden_cancelada", {
+        p_orden_id: id,
+        p_estado_nuevo: data.estado,
+        p_user_id: userId,
+      })
+      if (reactivarError) throw reactivarError
+      const resultado = reactivacion as
+        | { success?: boolean; error?: string; code?: string; faltantes?: unknown }
+        | null
+      if (resultado?.success !== true) {
+        const status =
+          resultado?.code === "STOCK_INSUFICIENTE" || resultado?.code === "ORDEN_NO_CANCELADA"
+            ? 409
+            : resultado?.code === "ORDEN_NO_ENCONTRADA"
+              ? 404
+              : resultado?.error
+                ? 400
+                : 500
+        return NextResponse.json(
+          {
+            error: resultado?.error ?? "No se pudo reactivar la orden",
+            ...(resultado?.code ? { code: resultado.code } : {}),
+            ...(resultado?.faltantes ? { faltantes: resultado.faltantes } : {}),
+          },
+          { status }
+        )
+      }
+    }
+
     const { data: updatedOrden, error: updateError } = await supabaseAdmin
       .from("ordenes_servicio")
       .update(updateData)
@@ -575,16 +612,19 @@ export async function PUT(
         } catch (err) { console.error("Error inserting orden_evento:", err) }
       })()
 
-      // Release reserved stock when order is cancelled
+      // Liberar la reserva de los repuestos al cancelar. Se espera (antes era
+      // fire-and-forget y su `error` no se leía): desde la 431 la RPC solo
+      // actúa si la orden sigue CANCELADO y libera la reserva propia, así que
+      // es idempotente y no se cruza con una reactivación inmediata. Un fallo
+      // no deshace la cancelación, pero queda registrado.
       if (estadoFinal === "CANCELADO") {
-        void (async () => {
-          try {
-            await supabaseAdmin.rpc("liberar_reservas_orden", {
-              p_orden_id: id,
-              p_user_id: userId,
-            })
-          } catch (err) { console.error("Error releasing order reservations:", err) }
-        })()
+        try {
+          const { error: liberarError } = await supabaseAdmin.rpc("liberar_reservas_orden", {
+            p_orden_id: id,
+            p_user_id: userId,
+          })
+          if (liberarError) console.error(`Error releasing order reservations for ${id}:`, liberarError)
+        } catch (err) { console.error("Error releasing order reservations:", err) }
       }
     }
 
