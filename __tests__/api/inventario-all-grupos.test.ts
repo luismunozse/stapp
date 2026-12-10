@@ -72,6 +72,9 @@ function fake(almacen: Almacen, opts: { errorAlSeleccionarGrupo?: { code: string
         return api
       },
       limit: () => api,
+      // The route reads in pages: the range is honoured so a full page is followed by an empty one.
+      order: () => api,
+      range: (desde: number, hasta: number) => ((q.rango = [desde, hasta]), api),
       then: (resolve: any, reject?: any) => {
         const filas = almacen[tabla]
         const coincide = (f: Fila) =>
@@ -79,6 +82,7 @@ function fake(almacen: Almacen, opts: { errorAlSeleccionarGrupo?: { code: string
           (!q.in || q.in[1].includes(f[q.in[0]])) &&
           (!q.not || !q.not[1].includes(f[q.not[0]])) &&
           (!q.notIs || f[q.notIs[0]] !== q.notIs[1])
+        const pagina = (todas: Fila[]) => (q.rango ? todas.slice(q.rango[0], q.rango[1] + 1) : todas)
         let resultado: Record<string, unknown>
         if (q.op === "delete") {
           if (tabla === "inventario_grupos" && opts.errorAlBorrarGrupos) {
@@ -107,10 +111,10 @@ function fake(almacen: Almacen, opts: { errorAlSeleccionarGrupo?: { code: string
                 return { data, error: null, count: q.conteo === "exact" && !opts.sinConteo ? todas.length : null }
               })()
         } else if (tabla === "inventario") {
-          resultado = { data: filas.filter(coincide).map(({ id, codigo, nombre }) => ({ id, codigo, nombre })), error: null }
+          resultado = { data: pagina(filas.filter(coincide).map(({ id, codigo, nombre }) => ({ id, codigo, nombre }))), error: null }
         } else {
           // repuestos_orden / items_devolucion / items_orden_compra reads
-          resultado = { data: (almacen as any)[tabla]?.filter(coincide) ?? [], error: null }
+          resultado = { data: pagina((almacen as any)[tabla]?.filter(coincide) ?? []), error: null }
         }
         return Promise.resolve(resultado).then(resolve, reject)
       },

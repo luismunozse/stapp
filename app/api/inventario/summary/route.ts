@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAuth, hasInventarioAccess, resolveVendedoresHabilitados } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { traerTodas } from "@/lib/supabase-paginar"
 import { resolverContextoValuacion, valuarLocal, contarExcluidos } from "@/lib/currency/valuacion.server"
 
 // GET /api/inventario/summary?proveedorId=...&categoria=...&tipoDispositivo=...&bajoStock=true
@@ -17,54 +18,49 @@ export async function GET(request: Request) {
     const proveedorId = searchParams.get("proveedorId") || ""
     const bajoStock = searchParams.get("bajoStock") === "true"
 
-    let query = supabaseAdmin
-      .from("inventario")
-      .select("stock, precio_compra, precio_venta, stock_minimo, moneda")
-      .eq("organization_id", organizationId!)
-      .is("deleted_at", null)
-
-    if (categoria) query = query.eq("categoria", categoria)
-    if (tipoDispositivo) query = query.eq("tipo_dispositivo", tipoDispositivo)
-
-    if (proveedorId) {
-      if (proveedorId === "none") {
-        query = query.is("proveedor_id", null)
-      } else {
-        query = query.eq("proveedor_id", proveedorId)
-      }
-    }
-
-    if (bajoStock) {
-      const { data: org } = await supabaseAdmin
-        .from("organizations")
-        .select("umbral_stock_bajo")
-        .eq("id", organizationId!)
-        .single()
-      const globalThreshold = org?.umbral_stock_bajo ?? 5
-      query = query.lte("stock", globalThreshold)
-    }
-
-    // Límite defensivo por si la organización tiene miles de items. 10k cubre
-    // casos reales; si se supera, avisamos en un flag para el cliente.
-    const LIMIT = 10000
-    query = query.limit(LIMIT)
-
-    const { data, error: dbError } = await query
-    if (dbError) throw dbError
-
-    const rows = data || []
-    let totalArticulos = rows.length
-    let totalStock = 0
-    let itemsBajoStock = 0
-    let itemsSinStock = 0
-
-    // Umbral por defecto para bajo stock (sólo para el contador; no filtra).
+    // Umbral por defecto para bajo stock: filtra (bajoStock=true) y cuenta.
     const { data: org } = await supabaseAdmin
       .from("organizations")
       .select("umbral_stock_bajo")
       .eq("id", organizationId!)
       .single()
     const globalThreshold = org?.umbral_stock_bajo ?? 5
+
+    const armar = () => {
+      let query = supabaseAdmin
+        .from("inventario")
+        .select("stock, precio_compra, precio_venta, stock_minimo, moneda")
+        .eq("organization_id", organizationId!)
+        .is("deleted_at", null)
+        .order("id")
+
+      if (categoria) query = query.eq("categoria", categoria)
+      if (tipoDispositivo) query = query.eq("tipo_dispositivo", tipoDispositivo)
+
+      if (proveedorId) {
+        if (proveedorId === "none") {
+          query = query.is("proveedor_id", null)
+        } else {
+          query = query.eq("proveedor_id", proveedorId)
+        }
+      }
+
+      if (bajoStock) query = query.lte("stock", globalThreshold)
+      return query
+    }
+
+    // Límite defensivo por si la organización tiene miles de items. 10k cubre
+    // casos reales; si se supera, avisamos en un flag para el cliente.
+    // Se lee paginado: `.limit(10000)` a secas devolvía 1000 filas como mucho,
+    // así que los totales salían cortados y `truncated` nunca se encendía.
+    const LIMIT = 10000
+    const { data: rows, error: dbError } = await traerTodas<any>(armar, { maximo: LIMIT })
+    if (dbError) throw dbError
+
+    const totalArticulos = rows.length
+    let totalStock = 0
+    let itemsBajoStock = 0
+    let itemsSinStock = 0
 
     for (const r of rows) {
       const stock = Number(r.stock) || 0

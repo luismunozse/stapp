@@ -12,6 +12,7 @@ function makeQueryChain(finalData: any[]) {
     gte: vi.fn().mockReturnThis(),
     lte: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
+    range: vi.fn().mockReturnThis(),
   }
   chain.then = (resolve: any) => resolve({ data: finalData, error: null })
   chain.catch = (reject: any) => Promise.resolve({ data: finalData, error: null }).catch(reject)

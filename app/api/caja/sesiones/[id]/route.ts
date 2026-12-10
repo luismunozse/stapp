@@ -62,12 +62,14 @@ export async function GET(
         estado: sesion.estado,
         fecha: sesion.fecha,
         saldoInicial: parseFloat(sesion.saldo_inicial || "0"),
-        totalIngresos: sesion.total_ingresos ? parseFloat(sesion.total_ingresos) : totales.totalIngresos,
-        totalEgresos: sesion.total_egresos ? parseFloat(sesion.total_egresos) : totales.totalEgresos,
-        totalIngresosEfectivo: sesion.total_ingresos_efectivo ? parseFloat(sesion.total_ingresos_efectivo) : totales.totalIngresosEfectivo,
-        totalEgresosEfectivo: sesion.total_egresos_efectivo ? parseFloat(sesion.total_egresos_efectivo) : totales.totalEgresosEfectivo,
-        conteoFisico: sesion.conteo_fisico ? parseFloat(sesion.conteo_fisico) : null,
-        diferencia: sesion.diferencia ? parseFloat(sesion.diferencia) : null,
+        // `!= null`: un total guardado en 0 es el dato del cierre, no "sin dato"
+        // (con `?` un 0 se pisaba con el recálculo en vivo o salía como null).
+        totalIngresos: sesion.total_ingresos != null ? parseFloat(sesion.total_ingresos) : totales.totalIngresos,
+        totalEgresos: sesion.total_egresos != null ? parseFloat(sesion.total_egresos) : totales.totalEgresos,
+        totalIngresosEfectivo: sesion.total_ingresos_efectivo != null ? parseFloat(sesion.total_ingresos_efectivo) : totales.totalIngresosEfectivo,
+        totalEgresosEfectivo: sesion.total_egresos_efectivo != null ? parseFloat(sesion.total_egresos_efectivo) : totales.totalEgresosEfectivo,
+        conteoFisico: sesion.conteo_fisico != null ? parseFloat(sesion.conteo_fisico) : null,
+        diferencia: sesion.diferencia != null ? parseFloat(sesion.diferencia) : null,
         observacionesCierre: sesion.observaciones_cierre,
         usuarioApertura: sesion.usuario_apertura
           ? { id: sesion.usuario_apertura.id, nombre: sesion.usuario_apertura.nombre }

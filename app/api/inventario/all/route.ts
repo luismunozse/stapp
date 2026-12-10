@@ -3,6 +3,7 @@ import { requireInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
 import { isMissingColumnError } from "@/lib/db-errors"
+import { fetchAllRows, fetchAllRowsIn, IN_CHUNK_SIZE } from "@/lib/fetch-all-rows"
 
 // A cap on the read of the children that remain: PostgREST answers at most this many rows, and a
 // group is only deleted when the answer proves which groups still have a child.
@@ -60,73 +61,67 @@ export async function DELETE(request: Request) {
       )
     }
 
-    const { data: allRows, error: listErr } = await supabaseAdmin
-      .from("inventario")
-      .select("id, codigo, nombre")
-      .eq("organization_id", organizationId!)
+    // Paginado: una lectura a secas trae 1000 filas como mucho y "eliminar
+    // todo" dejaba el resto del catálogo sin avisar.
+    const allRows = await fetchAllRows<{ id: string; codigo: string | null; nombre: string | null }>(
+      "inventario",
+      "id, codigo, nombre",
+      (q) => q.eq("organization_id", organizationId!)
+    )
 
-    if (listErr) throw listErr
-
-    const ids = (allRows ?? []).map((r) => r.id as string)
+    const ids = allRows.map((r) => r.id)
     if (ids.length === 0) {
       await borrarGruposSinHijos(organizationId!)
       return NextResponse.json({ deleted: 0, blocked: [] })
     }
 
+    // De a tramos y paginado: miles de ids no entran en un `.in()` y las
+    // referencias también pueden pasar de 1000 filas.
+    type Ref = { inventario_id: string }
     const [repuestos, devoluciones, ordenesCompra] = await Promise.all([
-      supabaseAdmin.from("repuestos_orden").select("inventario_id").in("inventario_id", ids),
-      supabaseAdmin.from("items_devolucion").select("inventario_id").in("inventario_id", ids),
-      supabaseAdmin.from("items_orden_compra").select("inventario_id").in("inventario_id", ids),
+      fetchAllRowsIn<Ref>("repuestos_orden", "inventario_id", "inventario_id", ids),
+      fetchAllRowsIn<Ref>("items_devolucion", "inventario_id", "inventario_id", ids),
+      fetchAllRowsIn<Ref>("items_orden_compra", "inventario_id", "inventario_id", ids),
     ])
-    if (repuestos.error) throw repuestos.error
-    if (devoluciones.error) throw devoluciones.error
-    if (ordenesCompra.error) throw ordenesCompra.error
 
     const blockedSet = new Set<string>()
-    for (const r of repuestos.data ?? []) blockedSet.add(r.inventario_id as string)
-    for (const r of devoluciones.data ?? []) blockedSet.add(r.inventario_id as string)
-    for (const r of ordenesCompra.data ?? []) blockedSet.add(r.inventario_id as string)
+    for (const r of repuestos) blockedSet.add(r.inventario_id)
+    for (const r of devoluciones) blockedSet.add(r.inventario_id)
+    for (const r of ordenesCompra) blockedSet.add(r.inventario_id)
 
     const safeIds = ids.filter((id) => !blockedSet.has(id))
-    const blocked = (allRows ?? []).filter((r) => blockedSet.has(r.id as string)) as Array<{
-      id: string
-      codigo: string | null
-      nombre: string | null
-    }>
+    const blocked = allRows.filter((r) => blockedSet.has(r.id))
 
     let deleted = 0
     if (safeIds.length > 0) {
       const snapshots: Record<string, { codigo: string | null; nombre: string | null }> = {}
-      for (const row of allRows ?? []) {
-        if (!blockedSet.has(row.id as string)) {
-          snapshots[row.id as string] = { codigo: row.codigo, nombre: row.nombre }
+      for (const row of allRows) {
+        if (!blockedSet.has(row.id)) {
+          snapshots[row.id] = { codigo: row.codigo, nombre: row.nombre }
         }
       }
 
-      const { error: delErr } = await supabaseAdmin
-        .from("inventario")
-        .delete()
-        .in("id", safeIds)
-        .eq("organization_id", organizationId!)
-
-      if (delErr) {
-        if ((delErr as any).code === "23503") {
-          return NextResponse.json(
-            {
-              error: "Algunos items adquirieron referencias nuevas. Reintentá o archivalos.",
-              code: "HAS_REFERENCES",
-              canArchive: true,
-            },
-            { status: 409 }
-          )
+      // El borrado también va de a tramos. Si un tramo falla se corta ahí: lo
+      // ya borrado queda auditado y el error se informa como antes.
+      const borrados: string[] = []
+      let delErr: unknown = null
+      for (let i = 0; i < safeIds.length; i += IN_CHUNK_SIZE) {
+        const tramo = safeIds.slice(i, i + IN_CHUNK_SIZE)
+        const { error: tramoErr } = await supabaseAdmin
+          .from("inventario")
+          .delete()
+          .in("id", tramo)
+          .eq("organization_id", organizationId!)
+        if (tramoErr) {
+          delErr = tramoErr
+          break
         }
-        throw delErr
+        borrados.push(...tramo)
       }
-      deleted = safeIds.length
 
       if (userId) {
         const logger = createAuditLogger(organizationId!, userId, request)
-        for (const id of safeIds) {
+        for (const id of borrados) {
           const snap = snapshots[id]
           logger
             .delete("inventario", id, {
@@ -137,6 +132,22 @@ export async function DELETE(request: Request) {
             .catch(() => {})
         }
       }
+
+      if (delErr) {
+        if ((delErr as any).code === "23503") {
+          return NextResponse.json(
+            {
+              error: "Algunos items adquirieron referencias nuevas. Reintentá o archivalos.",
+              code: "HAS_REFERENCES",
+              canArchive: true,
+              deleted: borrados.length,
+            },
+            { status: 409 }
+          )
+        }
+        throw delErr
+      }
+      deleted = borrados.length
     }
 
     await borrarGruposSinHijos(organizationId!)

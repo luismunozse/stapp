@@ -16,6 +16,7 @@ vi.mock("@/lib/caja-utils", async (importOriginal) => ({
   fetchMovimientosDia: vi.fn().mockResolvedValue([]),
 }))
 
+import { fetchMovimientosDia } from "@/lib/caja-utils"
 import { PATCH } from "@/app/api/caja/movimientos/metodo-pago/route"
 
 const URL = "http://localhost:3000/api/caja/movimientos/metodo-pago"
@@ -282,6 +283,40 @@ describe("PATCH /api/caja/movimientos/metodo-pago", () => {
     expect(cambios).not.toHaveProperty("conteo_fisico")
     expect(cambios).toHaveProperty("total_ingresos_efectivo")
     expect(cambios).toHaveProperty("diferencia")
+  })
+
+  it("si el arqueo no se puede leer, corrige el método pero NO pisa los totales del cierre", async () => {
+    mockAuthSuccess({ role: "ADMIN" })
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.mocked(fetchMovimientosDia).mockRejectedValueOnce(new Error("Arqueo: no se pudo leer pagos de ventas: timeout"))
+    const sesionUpdate = vi.fn().mockReturnThis()
+    const pagoUpdate = vi.fn().mockReturnThis()
+    const sesionesChain = createChainMock(
+      [
+        {
+          id: "s-1",
+          sucursal_id: null,
+          opened_at: "2026-10-03T09:00:00Z",
+          closed_at: "2026-10-03T20:00:00Z",
+          saldo_inicial: "1000",
+          conteo_fisico: "1000",
+        },
+      ],
+      null
+    )
+    sesionesChain.update = sesionUpdate
+    const auditoria = createChainMock(null, null)
+    mockSupabaseFrom({
+      pagos_venta: pagoVentaChain(pagoVenta, pagoUpdate),
+      sesiones_caja: sesionesChain,
+      audit_logs: auditoria,
+    })
+
+    const res = await PATCH(patch({ fuente: "pagos_venta", id: "pv-1", metodoPago: "EFECTIVO" }))
+
+    expect((await parseResponse(res)).status).toBe(200)
+    expect(pagoUpdate).toHaveBeenCalled()
+    expect(sesionUpdate).not.toHaveBeenCalled()
   })
 
   it("permite corregir un movimiento manual de una sesión cerrada", async () => {
