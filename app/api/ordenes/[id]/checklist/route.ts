@@ -2,15 +2,8 @@ import { NextResponse } from "next/server"
 import { requireAuth } from "@/lib/auth-utils"
 import { actorDeSesion, cargarOrdenEnAlcance } from "@/lib/ordenes/alcance"
 import { supabaseAdmin } from "@/lib/supabase"
+import { checklistRecepcionSchema as checklistSchema, guardarChecklistRecepcion } from "@/lib/ordenes/checklist-recepcion"
 import { z } from "zod"
-
-const checklistSchema = z.object({
-  templateId: z.string().min(1, "Template requerido"),
-  valores: z.record(z.string(), z.union([z.boolean(), z.string(), z.null()])),
-  notas: z.string().optional(),
-  firmaCliente: z.string().optional(),
-  firmaMime: z.string().optional(),
-})
 
 const updateChecklistSchema = z.object({
   valores: z.record(z.string(), z.union([z.boolean(), z.string(), z.null()])).optional(),
@@ -171,58 +164,12 @@ export async function POST(
     const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id" })
     if ("error" in cargada) return cargada.error
 
-    // Verificar que no exista ya un checklist
-    const { data: existing, error: existingError } = await supabaseAdmin
-      .from("checklist_recepcion")
-      .select("id")
-      .eq("orden_id", ordenId)
-      .maybeSingle()
-
-    if (existing) {
-      console.log("[CHECKLIST POST] Ya existe checklist para orden:", ordenId)
-      return NextResponse.json({ error: "Esta orden ya tiene un checklist" }, { status: 400 })
+    const resultado = await guardarChecklistRecepcion(organizationId!, ordenId, data)
+    if (!resultado.ok) {
+      console.log("[CHECKLIST POST] No se guardó:", ordenId, resultado.error)
+      return NextResponse.json({ error: resultado.error }, { status: resultado.status })
     }
-
-    // Verificar que el template existe y pertenece a la organización
-    const { data: template, error: templateError } = await supabaseAdmin
-      .from("checklist_templates")
-      .select("id")
-      .eq("id", data.templateId)
-      .eq("organization_id", organizationId!)
-      .single()
-
-    if (templateError || !template) {
-      console.log("[CHECKLIST POST] Template no encontrado:", data.templateId, templateError?.message)
-      return NextResponse.json({ error: "Template no encontrado" }, { status: 404 })
-    }
-
-    const insertData: Record<string, any> = {
-      orden_id: ordenId,
-      template_id: data.templateId,
-      valores: JSON.stringify(data.valores),
-      notas: data.notas || null,
-    }
-    // Solo incluir firma si tiene datos
-    if (data.firmaCliente) {
-      insertData.firma_cliente = data.firmaCliente
-      insertData.firma_mime = data.firmaMime || null
-    }
-
-    console.log("[CHECKLIST POST] Insertando en checklist_recepcion para orden:", ordenId)
-
-    const { data: checklist, error: createError } = await supabaseAdmin
-      .from("checklist_recepcion")
-      .insert(insertData)
-      .select()
-      .single()
-
-    if (createError) {
-      console.error("[CHECKLIST POST] Error:", createError.message, createError.details, createError.code)
-      return NextResponse.json(
-        { error: "Error al crear checklist: " + createError.message },
-        { status: 500 }
-      )
-    }
+    const checklist = resultado.checklist
 
     console.log("[CHECKLIST POST] Checklist creado exitosamente:", checklist.id)
 
