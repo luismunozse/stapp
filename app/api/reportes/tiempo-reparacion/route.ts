@@ -3,6 +3,8 @@ import { requireAdminOrVendedor } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { sucursalParaLectura } from "@/lib/sucursal"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import { DEFAULT_TIMEZONE, getZonedParts, monthRangeUtc } from "@/lib/timezone"
 
 export async function GET(request: Request) {
   try {
@@ -20,38 +22,47 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const periodo = searchParams.get("periodo") || "mes" // mes, trimestre, anio
 
-    // Calcular fecha de inicio según período
-    const now = new Date()
+    const { data: orgTz } = await supabaseAdmin
+      .from("organizations")
+      .select("zona_horaria")
+      .eq("id", organizationId!)
+      .single()
+    const tz: string = orgTz?.zona_horaria ?? DEFAULT_TIMEZONE
+
+    // Fecha de inicio según período, en meses de la organización (no del
+    // servidor, que corre en UTC).
+    const hoy = getZonedParts(new Date(), tz)
     let fechaInicio: Date
     switch (periodo) {
       case "trimestre":
-        fechaInicio = new Date(now.getFullYear(), now.getMonth() - 3, 1)
+        fechaInicio = monthRangeUtc(hoy.year, hoy.month - 3, tz).desde
         break
       case "anio":
-        fechaInicio = new Date(now.getFullYear() - 1, now.getMonth(), 1)
+        fechaInicio = monthRangeUtc(hoy.year - 1, hoy.month, tz).desde
         break
       default: // mes
-        fechaInicio = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+        fechaInicio = monthRangeUtc(hoy.year, hoy.month - 1, tz).desde
     }
 
     const filtro = await sucursalParaLectura({ role, userSucursalId: session!.user.sucursalId ?? null })
 
     // Obtener órdenes completadas con fechas
-    let ordenesQuery = supabaseAdmin
-      .from("ordenes_servicio")
-      .select("tipo_dispositivo, fecha_ingreso, fecha_completado")
-      .eq("organization_id", organizationId!)
-      .not("fecha_completado", "is", null)
-      .gte("fecha_completado", fechaInicio.toISOString())
-      .in("estado", ["REPARADO", "ENTREGADO"])
+    const ordenes = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("ordenes_servicio")
+        .select("tipo_dispositivo, fecha_ingreso, fecha_completado")
+        .eq("organization_id", organizationId!)
+        .not("fecha_completado", "is", null)
+        .gte("fecha_completado", fechaInicio.toISOString())
+        .in("estado", ["REPARADO", "ENTREGADO"])
+        .order("id")
+      if (!filtro.verTodas && filtro.sucursalId) {
+        q = q.eq("sucursal_id", filtro.sucursalId)
+      }
+      return q
+    })
 
-    if (!filtro.verTodas && filtro.sucursalId) {
-      ordenesQuery = ordenesQuery.eq("sucursal_id", filtro.sucursalId)
-    }
-
-    const { data: ordenes } = await ordenesQuery
-
-    if (!ordenes || ordenes.length === 0) {
+    if (ordenes.length === 0) {
       return NextResponse.json({ data: [], promedioGeneral: 0 })
     }
 

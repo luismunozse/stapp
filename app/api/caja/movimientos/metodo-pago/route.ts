@@ -273,14 +273,25 @@ async function sesionesCerradasDelMovimiento(
 // método de pago dentro de una sesión cerrada se recalculan con la misma lógica
 // del cierre. El conteo físico no se toca (es lo que se contó); la diferencia
 // sí cambia porque cambia el efectivo esperado.
-async function recalcularSesionCerrada(orgId: string, sesion: any) {
-  const movimientos = await fetchMovimientosDia(
-    orgId,
-    sesion.opened_at,
-    sesion.closed_at,
-    undefined,
-    sesion.sucursal_id
-  )
+//
+// Si el arqueo no se puede leer completo (fetchMovimientosDia lanza) no se
+// guarda nada: los totales del cierre quedan como estaban en vez de pisarse con
+// un total parcial. La corrección del método ya está escrita, así que no se
+// devuelve 500 por esto; queda en el log y en la auditoría.
+async function recalcularSesionCerrada(orgId: string, sesion: any): Promise<boolean> {
+  let movimientos: Awaited<ReturnType<typeof fetchMovimientosDia>>
+  try {
+    movimientos = await fetchMovimientosDia(
+      orgId,
+      sesion.opened_at,
+      sesion.closed_at,
+      undefined,
+      sesion.sucursal_id
+    )
+  } catch (err) {
+    console.error("Error recalculando sesión de caja cerrada (arqueo no leído, totales sin tocar):", err)
+    return false
+  }
   const totales = computeTotales(movimientos)
   const saldoInicial = parseFloat(sesion.saldo_inicial || "0")
   const esperado = round2(saldoInicial + totales.totalIngresosEfectivo - totales.totalEgresosEfectivo)
@@ -297,6 +308,7 @@ async function recalcularSesionCerrada(orgId: string, sesion: any) {
     .eq("id", sesion.id)
     .eq("organization_id", orgId)
   if (error) console.error("Error recalculando sesión de caja cerrada:", error)
+  return !error
 }
 
 // PATCH - Corregir el medio de pago de un movimiento de caja.
@@ -562,8 +574,11 @@ export async function PATCH(request: Request) {
       }
     }
 
+    let arqueoRecalculado = true
     if (enSesionCerrada) {
-      for (const ses of sesionesCerradas) await recalcularSesionCerrada(organizationId!, ses)
+      for (const ses of sesionesCerradas) {
+        if (!(await recalcularSesionCerrada(organizationId!, ses))) arqueoRecalculado = false
+      }
     }
 
     // Valor que queda en la columna: el nuevo si se escribió, el previo si no.
@@ -595,7 +610,7 @@ export async function PATCH(request: Request) {
             : {}),
         },
       },
-      description: `Corrigió el método de pago en caja (${fuente} #${id.slice(-6)}): ${origen.metodoPago} → ${metodoPago}${enSesionCerrada ? " (sesión de caja cerrada, arqueo recalculado)" : ""}`,
+      description: `Corrigió el método de pago en caja (${fuente} #${id.slice(-6)}): ${origen.metodoPago} → ${metodoPago}${enSesionCerrada ? (arqueoRecalculado ? " (sesión de caja cerrada, arqueo recalculado)" : " (sesión de caja cerrada, arqueo SIN recalcular)") : ""}`,
     })
 
     return NextResponse.json({ ok: true, metodoPago })

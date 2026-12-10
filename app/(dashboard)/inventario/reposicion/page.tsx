@@ -42,9 +42,13 @@ interface RepoItem {
   demandaDiariaAvg: number
   diasStockRestante: number | null
   cantidadSugerida: number
+  /** En moneda local (el servidor ya convirtió los artículos en divisa). */
   precioCompra: number
   costoEstimado: number
   prioridad: "CRITICA" | "ALTA" | "MEDIA" | "BAJA"
+  moneda?: "USD" | "EUR" | null
+  precioCompraOrigen?: number
+  sinCotizacion?: boolean
 }
 
 interface GrupoProveedor {
@@ -57,8 +61,17 @@ interface GrupoProveedor {
 
 interface ReposicionResp {
   coberturaDias: number
-  totales: { items: number; criticos: number; altos: number; costoTotal: number }
+  totales: {
+    items: number
+    criticos: number
+    altos: number
+    costoTotal: number
+    convertidos?: number
+    sinCotizacion?: number
+  }
   proveedores: GrupoProveedor[]
+  /** Generar OC es solo de ADMIN. */
+  puedeGenerarOC?: boolean
 }
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
@@ -237,6 +250,15 @@ export default function ReposicionPage() {
         </div>
       )}
 
+      {data && ((data.totales.convertidos ?? 0) > 0 || (data.totales.sinCotizacion ?? 0) > 0) && (
+        <p className="text-xs text-muted-foreground">
+          {(data.totales.convertidos ?? 0) > 0 &&
+            `${data.totales.convertidos} artículo(s) con costo en moneda extranjera se pasaron a moneda local a la cotización de hoy. `}
+          {(data.totales.sinCotizacion ?? 0) > 0 &&
+            `${data.totales.sinCotizacion} artículo(s) en moneda extranjera no tienen cotización: figuran con costo 0, completá el precio en la orden de compra.`}
+        </p>
+      )}
+
       {isLoading ? (
         <div className="flex items-center justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -356,10 +378,16 @@ export default function ReposicionPage() {
             <span className="font-semibold">{seleccionados.length} OC</span> ·{" "}
             <span className="font-bold">{formatPrice(totalSeleccionado)}</span>
           </div>
-          <Button onClick={handleGenerar} disabled={generating}>
-            {generating && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
-            <Truck className="h-4 w-4 mr-1" /> Generar {seleccionados.length} OC
-          </Button>
+          {data?.puedeGenerarOC === false ? (
+            <span className="text-xs text-muted-foreground">
+              Solo un administrador puede generar las órdenes de compra.
+            </span>
+          ) : (
+            <Button onClick={handleGenerar} disabled={generating}>
+              {generating && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              <Truck className="h-4 w-4 mr-1" /> Generar {seleccionados.length} OC
+            </Button>
+          )}
         </div>
       )}
     </PageShell>

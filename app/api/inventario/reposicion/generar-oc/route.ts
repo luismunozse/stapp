@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { insertarOrdenCompraNumerada } from "@/lib/ordenes-compra/crear-cabecera"
 import { z } from "zod"
 
 const itemSchema = z.object({
@@ -27,10 +28,23 @@ const schema = z.object({
 // para que el usuario asigne.
 //
 // Devuelve lista de OCs creadas con su id + numero.
+//
+// Solo ADMIN, igual que POST /api/ordenes-compra: antes alcanzaba con acceso a
+// inventario y un VENDEDOR habilitado creaba órdenes de compra por este camino
+// aunque no puede crearlas por el formulario.
 export async function POST(request: Request) {
   try {
-    const { error, organizationId, userId } = await requireInventarioAccess()
+    // Las rutas de inventario pasan todas por requireInventarioAccess (lo exige
+    // el barrido de lib/__tests__/inventario-access-sweep.test.ts); el corte a
+    // ADMIN se hace acá.
+    const { error, organizationId, userId, role } = await requireInventarioAccess()
     if (error) return error
+    if (role !== "ADMIN") {
+      return NextResponse.json(
+        { error: "Solo un administrador puede generar órdenes de compra" },
+        { status: 403 }
+      )
+    }
 
     const body = await request.json()
     const data = schema.parse(body)
@@ -66,26 +80,15 @@ export async function POST(request: Request) {
         }))
         const subtotal = items.reduce((s, i) => s + i.subtotal, 0)
 
-        const { data: numeroOC, error: numErr } = await supabaseAdmin.rpc("get_next_oc_number", {
-          p_org_id: organizationId!,
+        const { data: oc, error: ocErr } = await insertarOrdenCompraNumerada(organizationId!, {
+          proveedor_id: grupo.proveedorId,
+          estado: "BORRADOR",
+          fecha_recepcion_esperada: grupo.fechaRecepcionEsperada || null,
+          notas: grupo.notas || "Generada desde sugerencias de reposición",
+          subtotal,
+          total: subtotal,
+          created_by: userId,
         })
-        if (numErr) throw numErr
-
-        const { data: oc, error: ocErr } = await supabaseAdmin
-          .from("ordenes_compra")
-          .insert({
-            organization_id: organizationId!,
-            proveedor_id: grupo.proveedorId,
-            numero_oc: numeroOC,
-            estado: "BORRADOR",
-            fecha_recepcion_esperada: grupo.fechaRecepcionEsperada || null,
-            notas: grupo.notas || "Generada desde sugerencias de reposición",
-            subtotal,
-            total: subtotal,
-            created_by: userId,
-          })
-          .select("*")
-          .single()
 
         if (ocErr) throw ocErr
 

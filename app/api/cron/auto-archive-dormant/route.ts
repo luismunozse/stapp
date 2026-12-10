@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { supabaseAdmin } from "@/lib/supabase"
 import { resolveTemplate } from "@/lib/emails/template-resolver"
 import { requireCronAuth } from "@/lib/cron-auth"
-import { fetchAllRows } from "@/lib/fetch-all-rows"
+import { fetchAllRows, fetchAllRowsIn } from "@/lib/fetch-all-rows"
 import {
   classifyDormantOrg,
   DORMANT_DAYS,
@@ -73,16 +73,22 @@ export async function GET(request: Request) {
     const orgIds = allOrgs.map((o) => o.id)
 
     // 2. Orgs that EVER had a payment row → not eligible (never archive a payer).
-    const { data: paidRows, error: paidError } = await supabaseAdmin
-      .from("subscription_payments")
-      .select("organization_id")
-      .in("organization_id", orgIds)
-    // Sin datos de pagos no se puede saber quien es pagador: abortar, nunca asumir "nadie pago".
-    if (paidError) {
+    //    Paginado y de a tramos de ids: una lectura a secas se corta en 1000 filas
+    //    sin error, y el pagador que quedaba afuera pasaba por "nunca pago".
+    let paidRows: { organization_id: string }[]
+    try {
+      paidRows = await fetchAllRowsIn<{ organization_id: string }>(
+        "subscription_payments",
+        "organization_id",
+        "organization_id",
+        orgIds
+      )
+    } catch (paidError) {
+      // Sin datos de pagos no se puede saber quien es pagador: abortar, nunca asumir "nadie pago".
       console.error("Error en cron auto-archive-dormant: consulta de pagos", paidError)
       return NextResponse.json({ error: "Error leyendo pagos" }, { status: 500 })
     }
-    const paidOrgIds = new Set<string>((paidRows || []).map((r) => r.organization_id))
+    const paidOrgIds = new Set<string>(paidRows.map((r) => r.organization_id))
 
     // 3. Activity within the dormancy window. Paginated (PostgREST truncates at
     //    1000 rows with no error) and any failure throws -> 500 before anything is

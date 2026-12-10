@@ -31,8 +31,10 @@ function inst(
 }
 
 /** Intentos de envío reales, la fuente que usa el detector de zombis. */
-function fallos(organizationId: string, cantidad: number) {
-  return Array.from({ length: cantidad }, () => ({ organization_id: organizationId, estado: 'FALLIDO' }))
+const META_CENTRAL = JSON.stringify({ viaApi: true, provider: 'evolution', senderScope: 'central', llegoAlProveedor: true })
+
+function fallos(organizationId: string, cantidad: number, metadata: string | null = META_CENTRAL) {
+  return Array.from({ length: cantidad }, () => ({ organization_id: organizationId, estado: 'FALLIDO', metadata }))
 }
 
 /**
@@ -60,6 +62,7 @@ function mockTablas(opts: {
       lte: vi.fn().mockReturnThis(),
       order: vi.fn().mockReturnThis(),
       limit: vi.fn().mockReturnThis(),
+      range: vi.fn().mockReturnThis(),
       update: vi.fn((payload: any) => {
         updates[table]?.push(payload)
         return chain
@@ -326,7 +329,7 @@ describe('runWhatsAppHealthCheck', () => {
       vi.mocked(fetchInstances).mockResolvedValue({ ok: true, instances: [inst('i1', 'open')] })
       const { updates } = mockTablas({
         central: [{ organization_id: 'org-1', evolution_instance_name: 'i1', evolution_connection_state: 'open' }],
-        logs: [...fallos('org-1', 5), { organization_id: 'org-1', estado: 'ENVIADO' }],
+        logs: [...fallos('org-1', 5), { organization_id: 'org-1', estado: 'ENVIADO', metadata: META_CENTRAL }],
       })
 
       const res = await runWhatsAppHealthCheck(AHORA)
@@ -346,6 +349,56 @@ describe('runWhatsAppHealthCheck', () => {
 
       expect(res.zombisDetectados).toBe(0)
       expect(updates.whatsapp_config[0]).toMatchObject({ evolution_connection_state: 'open' })
+    })
+
+    // Auditoría 2026-12-09 §2.16: tres clientes con el teléfono mal cargado
+    // apagaban el WhatsApp de un taller con la sesión sana.
+    it.each([
+      ['rechazados antes de llegar al proveedor', JSON.stringify({ viaApi: true, senderScope: 'central', llegoAlProveedor: false })],
+      ['de la instancia de una sucursal', JSON.stringify({ viaApi: true, senderScope: 'sucursal', llegoAlProveedor: true })],
+      ['sin metadata de origen', null],
+      ['con metadata ilegible', '{no es json'],
+    ])('no declara zombi por fallos %s', async (_caso, metadata) => {
+      vi.mocked(fetchInstances).mockResolvedValue({ ok: true, instances: [inst('i1', 'open')] })
+      const { updates, inserts } = mockTablas({
+        central: [{ organization_id: 'org-1', evolution_instance_name: 'i1', evolution_connection_state: 'open' }],
+        logs: fallos('org-1', 6, metadata),
+      })
+
+      const res = await runWhatsAppHealthCheck(AHORA)
+
+      expect(res.zombisDetectados).toBe(0)
+      expect(updates.whatsapp_config[0]).toMatchObject({ evolution_connection_state: 'open' })
+      expect(inserts.user_notifications).toHaveLength(0)
+    })
+
+    it('un envío exitoso por una sucursal no tapa al central caído', async () => {
+      vi.mocked(fetchInstances).mockResolvedValue({ ok: true, instances: [inst('i1', 'open')] })
+      mockTablas({
+        central: [{ organization_id: 'org-1', evolution_instance_name: 'i1', evolution_connection_state: 'open' }],
+        logs: [
+          ...fallos('org-1', 4),
+          { organization_id: 'org-1', estado: 'ENVIADO', metadata: JSON.stringify({ senderScope: 'sucursal', llegoAlProveedor: true }) },
+        ],
+      })
+
+      const res = await runWhatsAppHealthCheck(AHORA)
+
+      expect(res.zombisDetectados).toBe(1)
+    })
+
+    it('pagina la lectura de los envíos', async () => {
+      vi.mocked(fetchInstances).mockResolvedValue({ ok: true, instances: [inst('i1', 'open')] })
+      mockTablas({
+        central: [{ organization_id: 'org-1', evolution_instance_name: 'i1', evolution_connection_state: 'open' }],
+        logs: fallos('org-1', 4),
+      })
+
+      await runWhatsAppHealthCheck(AHORA)
+
+      const idx = vi.mocked(supabaseAdmin.from).mock.calls.findIndex(([t]) => t === 'notification_logs')
+      const chain = vi.mocked(supabaseAdmin.from).mock.results[idx].value as any
+      expect(chain.range).toHaveBeenCalledWith(0, 999)
     })
 
     it('registra la recuperación de la plataforma', async () => {

@@ -14,8 +14,17 @@ export const maxDuration = 60
 //
 // Ventana: turnos con inicio entre +23h y +25h desde ahora.
 // Esto da tolerancia para que un cron horario nunca pierda turnos.
-// Se evita doble envío chequeando turno_notificaciones existente
-// del mismo tipo + turno.
+// Se evita doble envío chequeando turno_notificaciones del mismo tipo + turno,
+// pero SOLO las recientes (ver DEDUPE_MS): un recordatorio viejo es de una
+// fecha anterior del turno.
+
+// Un recordatorio para el `inicio` ACTUAL solo pudo salir mientras el turno
+// estuvo en la ventana +23h..+25h, o sea en las últimas 2 horas. Uno más viejo
+// se mandó para otra fecha: el turno se reprogramó después. Antes se
+// deduplicaba contra cualquier recordatorio y el turno reprogramado no recibía
+// ninguno para su fecha nueva. (No se usa turnos.updated_at: lo mueve cualquier
+// edición —una nota, confirmar el turno— y eso repetiría el recordatorio.)
+const DEDUPE_MS = 2.5 * 60 * 60 * 1000
 
 export async function GET(request: Request) {
   const authError = requireCronAuth(request)
@@ -24,6 +33,7 @@ export async function GET(request: Request) {
   const now = new Date()
   const desde = new Date(now.getTime() + 23 * 60 * 60 * 1000)
   const hasta = new Date(now.getTime() + 25 * 60 * 60 * 1000)
+  const dedupeDesde = new Date(now.getTime() - DEDUPE_MS)
 
   const { data: turnos, error } = await supabaseAdmin
     .from("turnos")
@@ -46,13 +56,14 @@ export async function GET(request: Request) {
   let errores = 0
 
   for (const t of turnos) {
-    // Skip si ya hay recordatorio_24h registrado
+    // Skip si ya salió el recordatorio_24h de ESTA fecha del turno
     const { data: prev } = await supabaseAdmin
       .from("turno_notificaciones")
       .select("id")
       .eq("turno_id", t.id)
       .eq("tipo", "recordatorio_24h")
       .eq("estado", "ENVIADO")
+      .gte("created_at", dedupeDesde.toISOString())
       .limit(1)
       .maybeSingle()
     if (prev) { saltados++; continue }

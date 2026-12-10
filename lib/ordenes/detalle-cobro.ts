@@ -17,7 +17,7 @@ import { cotizacionesVigentes, type CotizacionDeOrden } from "@/lib/servicios/su
  *     costo (lo habitual hoy: el costo vive en la pestaña Repuestos). Si la
  *     cotización ya trae costos, contarlos sería duplicar.
  *   - servicios: no tienen costo cargado; todo su precio es ganancia.
- * Es la misma regla que costo_repuestos_orden (migración 422), la base de la
+ * Es la misma regla que costo_repuestos_orden (migraciones 422 y 428), la base de la
  * comisión del técnico: cambiar una sin la otra hace que la ganancia que ve el
  * taller y la que comisiona el técnico no coincidan.
  * Las filas sin costo conocido muestran costo null y no restan.
@@ -30,7 +30,33 @@ export interface ItemCotizacionDeOrden {
   precio_unitario?: number | string | null
   subtotal?: number | string | null
   costo_unitario?: number | string | null
-  inventario?: { precio_compra?: number | string | null } | null
+  /** Foto de la cotización de la línea (migración 365), si la guardó. */
+  moneda_origen?: string | null
+  tipo_cambio?: number | string | null
+  inventario?: { precio_compra?: number | string | null; moneda?: string | null } | null
+}
+
+/**
+ * Costo unitario de un ítem de cotización, en moneda local.
+ *
+ * Manda el costo cargado en la cotización. Si no tiene, el precio de compra del
+ * inventario, que está en la moneda del artículo: en moneda local vale tal
+ * cual; en divisa solo si la línea guardó su propia cotización (se multiplica).
+ * Sin esa foto el costo es desconocido (null) y no resta: tomar USD 10 como $10
+ * inventaba ganancia. Misma regla que costo_repuestos_orden (migración 428).
+ */
+export function costoUnitarioItemCotizacion(it: ItemCotizacionDeOrden): number | null {
+  const cargado = num(it.costo_unitario)
+  if (cargado !== null) return cargado
+  const compra = num(it.inventario?.precio_compra)
+  if (compra === null) return null
+  const moneda = it.inventario?.moneda ?? null
+  if (moneda === null) return compra
+  const tipoCambio = num(it.tipo_cambio)
+  if (it.moneda_origen === moneda && tipoCambio !== null && tipoCambio > 0) {
+    return redondear(compra * tipoCambio)
+  }
+  return null
 }
 
 export interface FilaDetalleCobro {
@@ -87,7 +113,7 @@ export function calcularDetalleCobro(input: {
     const items = c.items_cotizacion || []
     const filas: FilaDetalleCobro[] = items.map((it, i) => {
       const cantidad = num(it.cantidad) ?? 0
-      const costoUnit = num(it.costo_unitario) ?? num(it.inventario?.precio_compra)
+      const costoUnit = costoUnitarioItemCotizacion(it)
       if (costoUnit !== null) cotizacionTraeCostos = true
       return {
         key: `cot-${c.id ?? ""}-${it.id ?? i}`,

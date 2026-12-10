@@ -79,14 +79,21 @@ export async function POST(request: NextRequest) {
     // autorizar: el periodo no se pierde (el webhook apila sobre
     // current_period_end) pero el cobro se le adelanta sin motivo, y es
     // justamente el pagador al dia el que mas nos interesa adherir.
+    //
+    // Solo con la suscripcion ACTIVE: una fecha futura en una PAST_DUE o
+    // CANCELED no es periodo pago (asi quedaba tras un reembolso o un
+    // contracargo). Postergar el primer cobro hasta esa fecha era regalar el
+    // periodo que se habia devuelto: la adhesion reactivaba la suscripcion y
+    // MercadoPago no cobraba nada hasta el vencimiento original.
     const { data: subActual } = await supabaseAdmin
       .from("subscriptions")
-      .select("current_period_end")
+      .select("status, current_period_end")
       .eq("organization_id", organizationId)
       .single()
 
     const periodoVigente =
-      subActual?.current_period_end &&
+      subActual?.status === "ACTIVE" &&
+      subActual.current_period_end &&
       new Date(subActual.current_period_end) > new Date()
         ? subActual.current_period_end
         : null

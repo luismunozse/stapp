@@ -16,7 +16,7 @@ const TABLAS_HISTORIAL_CLIENTE = [
 ] as const
 
 const clienteSchema = z.object({
-  nombre: z.string().min(1).optional(),
+  nombre: z.string().min(1).max(200, "El nombre no puede exceder 200 caracteres").optional(),
   telefono: z.string().min(1).optional(),
   email: z.string().email().optional().or(z.literal("")),
   direccion: z.string().optional(),

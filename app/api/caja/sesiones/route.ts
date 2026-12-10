@@ -93,12 +93,14 @@ export async function GET(request: Request) {
         estado: s.estado,
         fecha: s.fecha,
         saldoInicial: parseFloat(s.saldo_inicial || "0"),
-        totalIngresos: s.total_ingresos ? parseFloat(s.total_ingresos) : null,
-        totalEgresos: s.total_egresos ? parseFloat(s.total_egresos) : null,
-        totalIngresosEfectivo: s.total_ingresos_efectivo ? parseFloat(s.total_ingresos_efectivo) : null,
-        totalEgresosEfectivo: s.total_egresos_efectivo ? parseFloat(s.total_egresos_efectivo) : null,
-        conteoFisico: s.conteo_fisico ? parseFloat(s.conteo_fisico) : null,
-        diferencia: s.diferencia ? parseFloat(s.diferencia) : null,
+        // `!= null`: un total en 0 es un dato (caja sin movimientos, arqueo
+        // cuadrado), no "sin dato".
+        totalIngresos: s.total_ingresos != null ? parseFloat(s.total_ingresos) : null,
+        totalEgresos: s.total_egresos != null ? parseFloat(s.total_egresos) : null,
+        totalIngresosEfectivo: s.total_ingresos_efectivo != null ? parseFloat(s.total_ingresos_efectivo) : null,
+        totalEgresosEfectivo: s.total_egresos_efectivo != null ? parseFloat(s.total_egresos_efectivo) : null,
+        conteoFisico: s.conteo_fisico != null ? parseFloat(s.conteo_fisico) : null,
+        diferencia: s.diferencia != null ? parseFloat(s.diferencia) : null,
         observacionesCierre: s.observaciones_cierre,
         usuarioApertura: s.usuario_apertura
           ? { id: s.usuario_apertura.id, nombre: s.usuario_apertura.nombre }

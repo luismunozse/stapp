@@ -24,6 +24,23 @@ describe("isPublicPath", () => {
     (p) => expect(isPublicPath(p)).toBe(false)
   )
 
+  it.each([
+    "/cotizaciones",
+    "/cotizaciones/123",
+    "/login-interno",
+    "/registros",
+    "/api/authx/secreto",
+    "/api/publicaciones",
+    "/api/v10/x",
+    "/api/healthz",
+    "/api/cronograma",
+    "/api/mercadopago/webhooks-admin",
+    "/kioscos",
+    "/ayudante",
+  ])("%s NO es pública: cada prefijo respeta el límite de segmento", (p) =>
+    expect(isPublicPath(p)).toBe(false)
+  )
+
   it("/subir-fotos/<token> es pública (la abre el celular sin sesión al escanear el QR)", () =>
     expect(isPublicPath("/subir-fotos/abc")).toBe(true))
 

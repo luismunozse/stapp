@@ -8,7 +8,7 @@ import { conIdempotenciaDeAlta } from "@/lib/idempotencia-alta"
 import { z } from "zod"
 
 const clienteSchema = z.object({
-  nombre: z.string().min(1, "El nombre es requerido"),
+  nombre: z.string().min(1, "El nombre es requerido").max(200, "El nombre no puede exceder 200 caracteres"),
   telefono: z.string().min(1, "El teléfono es requerido"),
   email: z.string().email().optional().or(z.literal("")),
   direccion: z.string().optional(),

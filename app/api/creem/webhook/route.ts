@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { supabaseAdmin } from "@/lib/supabase"
 import { organizationAcceptsBilling } from "@/lib/account-deletion/org-state"
 import { verifyCreemSignature } from "@/lib/creem"
-import { isCreemTestEvent, isProductionDeployment } from "@/lib/creem-mode"
+import { isCreemLiveEvent, isCreemTestEvent, isProductionDeployment } from "@/lib/creem-mode"
+import { sumarMeses } from "@/lib/subscriptions/periodo"
 import { beginWebhookEvent, finishWebhookEvent } from "@/lib/webhook-log"
 import {
   REGISTERED_PAYMENT_COLUMNS,
@@ -31,7 +32,8 @@ import {
  *
  * Idempotencia: subscription_payments (provider_payment_id + payment_provider).
  *
- * Sandbox: en producción los eventos `mode: "test"` se registran en
+ * Sandbox: en producción solo se procesan los eventos de modo real
+ * (`mode: "prod"`). Los de sandbox y los que no declaran modo se registran en
  * webhook_events y se ignoran (ver lib/creem-mode.ts). No activan, no renuevan
  * y tampoco cancelan: una suscripción de prueba no decide sobre un plan real.
  */
@@ -78,11 +80,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 })
   }
 
-  if (isProductionDeployment() && isCreemTestEvent(body)) {
+  if (isProductionDeployment() && !isCreemLiveEvent(body)) {
+    const esSandbox = isCreemTestEvent(body)
     console.warn(
-      `[creem-webhook] Evento de sandbox ignorado en producción: ${body?.eventType ?? ""} ${body?.id ?? ""}`
+      `[creem-webhook] Evento ${esSandbox ? "de sandbox" : "sin modo real declarado"} ignorado en producción: ` +
+        `${body?.eventType ?? ""} ${body?.id ?? ""}`
     )
-    const result: HandleResult = { status: "SKIPPED", reason: "creem_test_mode_event" }
+    const result: HandleResult = {
+      status: "SKIPPED",
+      reason: esSandbox ? "creem_test_mode_event" : "creem_unknown_mode_event",
+    }
     await finishWebhookEvent(log, {
       status: "SKIPPED",
       httpStatus: 200,
@@ -176,9 +183,7 @@ async function resolvePlan(
 }
 
 function addMonths(from: Date, months: number): Date {
-  const d = new Date(from)
-  d.setMonth(d.getMonth() + months)
-  return d
+  return sumarMeses(from, months)
 }
 
 interface ActivationContext {
@@ -416,6 +421,55 @@ async function handleSubscriptionEnded(
   const organizationId = metadata.organization_id
   if (!organizationId) return { status: "SKIPPED", reason: "missing_organization_id" }
 
+  const { data: actual, error: readError } = await supabaseAdmin
+    .from("subscriptions")
+    .select("id, status, payment_provider, creem_subscription_id, current_period_end, canceled_at")
+    .eq("organization_id", organizationId)
+    .maybeSingle()
+  if (readError) throw readError
+
+  if (!actual || actual.payment_provider !== "CREEM") {
+    return { status: "SKIPPED", reason: "subscription_not_creem", organizationId }
+  }
+
+  // La baja o el vencimiento de OTRA suscripción de Creem (una anterior que el
+  // taller ya reemplazó) no toca la vigente.
+  const subId = String(object?.id ?? "")
+  if (actual.creem_subscription_id && subId && actual.creem_subscription_id !== subId) {
+    console.log(
+      `[creem-webhook] ${eventType} de ${subId}, que no es la vigente (${actual.creem_subscription_id}) - sin acción`
+    )
+    return { status: "SKIPPED", reason: "creem_subscription_no_vigente", organizationId }
+  }
+
+  const ahora = new Date()
+
+  // La baja corta los cobros futuros, no lo ya pagado: con período vigente la
+  // suscripción sigue ACTIVE hasta su fin, marcada para cancelar (el barrido
+  // diario y hasValidAccess la pasan a CANCELED al vencer). Antes quedaba
+  // CANCELED en el momento, también cuando el propio taller cancelaba desde
+  // el panel: perdía los días que había pagado.
+  if (
+    eventType === "subscription.canceled" &&
+    actual.status === "ACTIVE" &&
+    actual.current_period_end &&
+    new Date(actual.current_period_end) > ahora
+  ) {
+    const { error } = await supabaseAdmin
+      .from("subscriptions")
+      .update({
+        cancel_at_period_end: true,
+        canceled_at: actual.canceled_at ?? ahora.toISOString(),
+      })
+      .eq("id", actual.id)
+      .eq("status", "ACTIVE")
+    if (error) {
+      console.error(`[creem-webhook] Error updating subscription ${organizationId}:`, error)
+      throw error
+    }
+    return { status: "PROCESSED", reason: "subscription_cancel_at_period_end", organizationId }
+  }
+
   const newStatus = eventType === "subscription.canceled" ? "CANCELED" : "PAST_DUE"
 
   const { error } = await supabaseAdmin
@@ -423,10 +477,10 @@ async function handleSubscriptionEnded(
     .update({
       status: newStatus,
       ...(eventType === "subscription.canceled"
-        ? { canceled_at: new Date().toISOString() }
+        ? { canceled_at: actual.canceled_at ?? ahora.toISOString(), cancel_at_period_end: false }
         : {}),
     })
-    .eq("organization_id", organizationId)
+    .eq("id", actual.id)
     .eq("payment_provider", "CREEM")
 
   if (error) {

@@ -47,12 +47,16 @@ describe("POST /api/depositos — principal por sucursal", () => {
   it("un choque contra el indice de principal no se reporta como nombre repetido", async () => {
     mockAuthSuccess({ role: "ADMIN", organizationId: "org-1" })
     vi.mocked(sucursalParaEscritura).mockResolvedValue("suc-B")
-    mockSupabaseFrom({
-      depositos: createChainMock(null, {
+    // El demote anda (no habia principal que bajar) y el alta choca contra el
+    // indice: otra alta simultanea marco su principal en el medio.
+    const cadenas = [
+      createChainMock([]),
+      createChainMock(null, {
         code: "23505",
         message: 'duplicate key value violates unique constraint "depositos_org_sucursal_principal_unique"',
       }),
-    })
+    ]
+    vi.mocked(supabaseAdmin.from).mockImplementation((() => cadenas.shift() ?? createChainMock(null)) as any)
 
     const { status, body } = await parseResponse(
       await POST(createPostRequest({ nombre: "Norte", principal: true }))

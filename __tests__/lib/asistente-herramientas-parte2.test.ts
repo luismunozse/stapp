@@ -208,4 +208,43 @@ describe("resumen_ordenes", () => {
     const { datos } = await resumenOrdenes.ejecutar({}, tecnico1)
     expect((datos as any).hoy.abiertas).toBe(1)
   })
+
+  // Auditoría 2026-12-09 §3.32: el asistente le daba la facturación a roles
+  // que no ven ingresos en el resto de la app.
+  describe("montos según el permiso de ingresos", () => {
+    const conMontos = () => [
+      orden({ tecnico_id: "t-1", estado: "REPARADO", costo_final: 20000, total_cobrado: 5000, estado_cobro: "PARCIAL" }),
+      orden({ tecnico_id: "t-1", estado: "ENTREGADO", costo_final: 10000, total_cobrado: 10000, estado_cobro: "COBRADO", fecha_entrega: new Date().toISOString() }),
+    ]
+
+    it("el técnico recibe los conteos pero ningún monto", async () => {
+      montar(conMontos())
+      const { datos } = await resumenOrdenes.ejecutar({}, tecnico1)
+      const d = datos as any
+      expect(d.enElPeriodo).toEqual({ ingresadas: 2, entregadas: 1 })
+      expect(d.hoy.ordenesConSaldo).toBe(1)
+      expect(d.hoy).not.toHaveProperty("saldoPendienteTotal")
+      expect(d.montosOmitidos).toBeTruthy()
+      expect(JSON.stringify(datos)).not.toMatch(/10000|15000|20000/)
+    })
+
+    it("el vendedor tampoco, si la org apagó vendedores_ven_ingresos", async () => {
+      montar(conMontos(), { vendedores_ven_ingresos: false })
+      const { datos } = await resumenOrdenes.ejecutar({}, vendedorA)
+      expect((datos as any).enElPeriodo).not.toHaveProperty("facturadoEntregadas")
+      expect((datos as any).hoy).not.toHaveProperty("saldoPendienteTotal")
+    })
+
+    it("el vendedor con el permiso y el admin sí los ven", async () => {
+      montar(conMontos(), { vendedores_ven_ingresos: true })
+      const v = (await resumenOrdenes.ejecutar({}, vendedorA)).datos as any
+      expect(v.enElPeriodo.facturadoEntregadas).toBe(10000)
+      expect(v.hoy.saldoPendienteTotal).toBe(15000)
+      expect(v).not.toHaveProperty("montosOmitidos")
+
+      const a = (await resumenOrdenes.ejecutar({}, admin)).datos as any
+      expect(a.enElPeriodo.facturadoEntregadas).toBe(10000)
+      expect(a.hoy.saldoPendienteTotal).toBe(15000)
+    })
+  })
 })

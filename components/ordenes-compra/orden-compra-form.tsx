@@ -12,6 +12,8 @@ import { ArrowLeft, Plus, Trash2 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { InventarioPicker, type ArticuloVinculado } from "./inventario-picker"
+import { useMoneda } from "@/hooks/use-moneda"
+import { precioOrdenCompraLocal } from "@/lib/ordenes-compra/precio-local"
 
 interface OCItem {
   tempId: string
@@ -38,6 +40,7 @@ function nextTempId() {
 
 export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProveedorId }: Props) {
   const { showError } = useModal()
+  const { config: configMoneda, tipoCambio } = useMoneda()
   const [proveedorId, setProveedorId] = useState<string>(initialProveedorId || "")
   const [proveedores, setProveedores] = useState<any[]>([])
   const [fechaEsperada, setFechaEsperada] = useState("")
@@ -77,20 +80,23 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
   // Vincular pisa la descripción con el nombre del artículo para que la OC y el
   // inventario digan lo mismo, y trae el costo de compra como precio del ítem.
   // Si el rol no ve costos, precioCompra viene null y se respeta lo cargado.
+  // La OC va en moneda local: el costo de un artículo en USD/EUR se pasa a la
+  // cotización de hoy; sin cotización no se precarga nada (antes entraba el
+  // número en divisa como si fueran pesos).
   const vincularArticulo = (index: number, articulo: ArticuloVinculado) => {
     const newItems = [...items]
     const actual = newItems[index]
+    const precioLocal = precioOrdenCompraLocal(articulo.precioCompra, articulo.moneda, configMoneda, tipoCambio)
     newItems[index] = {
       ...actual,
       descripcion: articulo.nombre,
       inventarioId: articulo.id,
       codigo: articulo.codigo,
       nombreArticulo: articulo.nombre,
-      precioUnitario:
-        articulo.precioCompra != null ? articulo.precioCompra : actual.precioUnitario,
+      precioUnitario: precioLocal != null ? precioLocal : actual.precioUnitario,
     }
     setItems(newItems)
-    if (articulo.precioCompra != null) {
+    if (precioLocal != null) {
       setNumDrafts((prev) => {
         const next = { ...prev }
         delete next[`${actual.tempId}:precioUnitario`]

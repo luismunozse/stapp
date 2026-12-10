@@ -205,27 +205,37 @@ export function TurnoFormDialog({
       return
     }
 
+    // Campo vacío: al crear no se manda; al editar va `null`, que es lo que le
+    // dice al PATCH "borralo". Con `undefined` la clave no viaja y el dato
+    // viejo quedaba guardado: no se podía vaciar la dirección ni las notas.
+    const vacio = isEdit ? null : undefined
     const payload: any = {
       tipo,
       inicio: new Date(inicio).toISOString(),
-      fin: fin ? new Date(fin).toISOString() : undefined,
-      direccion: direccion.trim() || undefined,
-      tecnicoId: tecnicoId || undefined,
-      tipoDispositivo: tipoDispositivo.trim() || undefined,
-      marca: marca.trim() || undefined,
-      modelo: modelo.trim() || undefined,
-      problemaReportado: problemaReportado.trim() || undefined,
-      notas: notas.trim() || undefined,
+      fin: fin ? new Date(fin).toISOString() : vacio,
+      direccion: direccion.trim() || vacio,
+      tecnicoId: tecnicoId || vacio,
+      tipoDispositivo: tipoDispositivo.trim() || vacio,
+      marca: marca.trim() || vacio,
+      modelo: modelo.trim() || vacio,
+      problemaReportado: problemaReportado.trim() || vacio,
+      notas: notas.trim() || vacio,
     }
 
     if (usarSnapshot) {
-      payload.clienteSnapshot = {
-        nombre: snapNombre.trim(),
-        telefono: snapTelefono.trim(),
-        email: snapEmail.trim() || null,
+      // Con el teléfono oculto para este usuario no hay con qué armar el
+      // snapshot: el turno conserva el que tiene.
+      if (!(isEdit && snapTelefonoOculto)) {
+        payload.clienteSnapshot = {
+          nombre: snapNombre.trim(),
+          telefono: snapTelefono.trim(),
+          email: snapEmail.trim() || null,
+        }
       }
+      if (isEdit) payload.clienteId = null
     } else {
       payload.clienteId = clienteId
+      if (isEdit) payload.clienteSnapshot = null
     }
 
     // Recurrencia (sólo al crear)

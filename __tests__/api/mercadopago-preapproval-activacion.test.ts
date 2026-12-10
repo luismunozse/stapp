@@ -79,11 +79,21 @@ describe("handlePreApprovalNotification", () => {
     expect(subs.update.mock.calls[0][0]).not.toHaveProperty("mercadopago_preapproval_at")
   })
 
-  it("mapea paused a PAST_DUE", async () => {
+  it("mapea paused a PAST_DUE (la adhesion vigente, sin periodo pago por delante)", async () => {
     global.fetch = vi.fn(async () =>
       new Response(JSON.stringify({ ...PREAPPROVAL, status: "paused" }), { status: 200 })
     ) as never
-    const subs = createChainMock(null, null)
+    const subs = createChainMock(
+      {
+        id: "sub-1",
+        status: "ACTIVE",
+        payment_provider: "MERCADOPAGO",
+        mercadopago_preapproval_id: "pre-1",
+        current_period_end: new Date(Date.now() - 86400000).toISOString(),
+        canceled_at: null,
+      },
+      null,
+    )
     mockSupabaseFrom({ subscriptions: subs, organizations: ORG_ACTIVA })
 
     await handlePreApprovalNotification("pre-1")

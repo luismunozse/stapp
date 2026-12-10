@@ -1,6 +1,7 @@
 import { formatCurrencyValue, type CurrencyCode, DEFAULT_CURRENCY } from "@/lib/currency"
 import { formatDateValue } from "@/lib/timezone"
 import { CONTACT_EMAIL } from "@/lib/contact"
+import { escapeHtml } from "@/lib/escape-html"
 
 // ============================================
 // ESTILOS BASE
@@ -256,6 +257,7 @@ export async function sendAccountActivatedEmail({
 }: SendAccountActivatedEmailParams) {
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
   const loginUrl = `https://${slug}.${rootDomain}/login`
+  const nombreSeguro = escapeHtml(nombre)
 
   const content = `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
@@ -280,7 +282,7 @@ export async function sendAccountActivatedEmail({
     </table>
 
     <p class="text-body" style="color: #4b5563; font-size: 16px; text-align: center; margin: 16px 0 0 0;">
-      Hola <strong>${nombre}</strong>, tu correo fue verificado correctamente.
+      Hola <strong>${nombreSeguro}</strong>, tu correo fue verificado correctamente.
     </p>
 
     <p class="text-body" style="color: #4b5563; font-size: 16px; text-align: center; margin: 8px 0 0 0;">
@@ -303,7 +305,7 @@ export async function sendAccountActivatedEmail({
     to: email,
     subject: "Tu cuenta está activa - STApp",
     html: getBaseTemplate({
-      preheader: `${nombre}, tu cuenta de STApp ya está activa. Iniciá sesión.`,
+      preheader: `${nombreSeguro}, tu cuenta de STApp ya está activa. Iniciá sesión.`,
       headerGradient: "linear-gradient(135deg, #22c55e 0%, #16a34a 100%)",
       content,
       rootDomain,
@@ -327,6 +329,7 @@ export async function sendPasswordResetEmail({
 }: SendPasswordResetEmailParams) {
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
   const resetUrl = `https://${slug}.${rootDomain}/reset-password/${token}`
+  const nombreSeguro = escapeHtml(nombre)
 
   const content = `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
@@ -351,7 +354,7 @@ export async function sendPasswordResetEmail({
     </table>
 
     <p class="text-body" style="color: #4b5563; font-size: 16px; text-align: center; margin: 16px 0 0 0;">
-      Hola <strong>${nombre}</strong>,
+      Hola <strong>${nombreSeguro}</strong>,
     </p>
 
     <p class="text-body" style="color: #4b5563; font-size: 16px; text-align: center; margin: 8px 0 0 0;">
@@ -400,7 +403,7 @@ export async function sendPasswordResetEmail({
     to: email,
     subject: "Restablecer contraseña - STApp",
     html: getBaseTemplate({
-      preheader: `${nombre}, usá este enlace para restablecer tu contraseña`,
+      preheader: `${nombreSeguro}, usá este enlace para restablecer tu contraseña`,
       headerGradient: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
       content,
       rootDomain,
@@ -432,11 +435,9 @@ export async function sendSupportReplyEmail({
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
   const ticketUrl = `https://${slug}.${rootDomain}/soporte/${ticketId}`
 
-  const escapedContent = contenidoRespuesta
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\n/g, "<br>")
+  const escapedContent = escapeHtml(contenidoRespuesta).replace(/\n/g, "<br>")
+  const nombreUsuarioSeguro = escapeHtml(nombreUsuario)
+  const asuntoTicketSeguro = escapeHtml(asuntoTicket)
 
   const content = `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
@@ -461,11 +462,11 @@ export async function sendSupportReplyEmail({
     </table>
 
     <p class="text-body" style="color: #4b5563; font-size: 16px; text-align: center; margin: 16px 0 0 0;">
-      Hola <strong>${nombreUsuario}</strong>,
+      Hola <strong>${nombreUsuarioSeguro}</strong>,
     </p>
 
     <p class="text-body" style="color: #4b5563; font-size: 16px; text-align: center; margin: 8px 0 0 0;">
-      El equipo de soporte respondió a tu ticket: <strong>${asuntoTicket}</strong>
+      El equipo de soporte respondió a tu ticket: <strong>${asuntoTicketSeguro}</strong>
     </p>
 
     ${getInfoCard(`
@@ -496,7 +497,7 @@ export async function sendSupportReplyEmail({
     to: email,
     subject: `Respuesta a tu ticket: ${asuntoTicket} - STApp`,
     html: getBaseTemplate({
-      preheader: `${nombreUsuario}, el equipo de soporte respondió a tu ticket`,
+      preheader: `${nombreUsuarioSeguro}, el equipo de soporte respondió a tu ticket`,
       headerGradient: "linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)",
       content,
       rootDomain,
@@ -534,6 +535,9 @@ export async function sendCotizacionEmail({
   const formatCurrency = (amount: number) =>
     formatCurrencyValue(amount, (moneda as CurrencyCode) || DEFAULT_CURRENCY)
 
+  const nombreClienteSeguro = escapeHtml(nombreCliente)
+  const numeroCotizacionSeguro = escapeHtml(numeroCotizacion)
+
   const vencimientoText = fechaVencimiento
     ? `📅 Válida hasta el <strong>${formatDateValue(fechaVencimiento, zonaHoraria)}</strong>`
     : "Sin fecha de vencimiento especificada"
@@ -561,7 +565,7 @@ export async function sendCotizacionEmail({
     </table>
 
     <p class="text-body" style="color: #4b5563; font-size: 16px; text-align: center; margin: 16px 0 0 0;">
-      Hola <strong>${nombreCliente}</strong>,
+      Hola <strong>${nombreClienteSeguro}</strong>,
     </p>
 
     <p class="text-body" style="color: #4b5563; font-size: 16px; text-align: center; margin: 8px 0 0 0;">
@@ -590,7 +594,7 @@ export async function sendCotizacionEmail({
               <tr>
                 <td style="padding: 8px 16px; background: #eff6ff; border-radius: 6px; margin-right: 8px;">
                   <p class="text-body" style="color: #1d4ed8; font-size: 13px; margin: 0;">
-                    <strong>Presupuesto:</strong> ${numeroCotizacion}
+                    <strong>Presupuesto:</strong> ${numeroCotizacionSeguro}
                   </p>
                 </td>
                 <td style="width: 8px;"></td>
@@ -640,7 +644,7 @@ export async function sendCotizacionEmail({
       },
     ],
     html: getBaseTemplate({
-      preheader: `${nombreCliente}, tu presupuesto ${numeroCotizacion} por ${formatCurrency(total)} está listo`,
+      preheader: `${nombreClienteSeguro}, tu presupuesto ${numeroCotizacionSeguro} por ${formatCurrency(total)} está listo`,
       content,
       rootDomain,
       footerText: "Respondé a este correo si querés confirmar el presupuesto o tenés consultas.",
@@ -743,12 +747,14 @@ export async function sendNewLeadNotification({
   const adminEmail = process.env.LEAD_NOTIFICATION_EMAIL || CONTACT_EMAIL
   const leadsUrl = `https://${rootDomain}/leads`
 
+  // Todo lo que sigue lo escribe un visitante anónimo (chatbot / capture-lead).
+  const origenSeguro = escapeHtml(origen)
   const contactDetails = [
-    nombre ? `<strong>Nombre:</strong> ${nombre}` : null,
-    email ? `<strong>Email:</strong> <a href="mailto:${email}" style="color: #3b82f6;">${email}</a>` : null,
-    telefono ? `<strong>Teléfono:</strong> <a href="https://wa.me/${telefono.replace(/\D/g, "")}" style="color: #25D366;">${telefono}</a>` : null,
-    empresa ? `<strong>Empresa:</strong> ${empresa}` : null,
-    interes ? `<strong>Interés:</strong> ${interes}` : null,
+    nombre ? `<strong>Nombre:</strong> ${escapeHtml(nombre)}` : null,
+    email ? `<strong>Email:</strong> <a href="mailto:${escapeHtml(email)}" style="color: #3b82f6;">${escapeHtml(email)}</a>` : null,
+    telefono ? `<strong>Teléfono:</strong> <a href="https://wa.me/${telefono.replace(/\D/g, "")}" style="color: #25D366;">${escapeHtml(telefono)}</a>` : null,
+    empresa ? `<strong>Empresa:</strong> ${escapeHtml(empresa)}` : null,
+    interes ? `<strong>Interés:</strong> ${escapeHtml(interes)}` : null,
   ]
     .filter(Boolean)
     .map((line) => `<p class="text-body" style="color: #4b5563; font-size: 15px; margin: 4px 0;">${line}</p>`)
@@ -770,7 +776,7 @@ export async function sendNewLeadNotification({
       <tr>
         <td align="center">
           <h1 class="text-heading" style="color: #1f2937; font-size: 24px; font-weight: 700; margin: 0 0 8px 0;">
-            Nuevo lead desde ${origen}
+            Nuevo lead desde ${origenSeguro}
           </h1>
         </td>
       </tr>
@@ -806,7 +812,7 @@ export async function sendNewLeadNotification({
     to: adminEmail,
     subject: `Nuevo lead: ${nombre || email || telefono || "Sin identificar"} - STApp`,
     html: getBaseTemplate({
-      preheader: `Nuevo lead desde ${origen}: ${nombre || email || telefono || "contacto pendiente"}`,
+      preheader: `Nuevo lead desde ${origenSeguro}: ${escapeHtml(nombre || email || telefono || "contacto pendiente")}`,
       headerGradient: "linear-gradient(135deg, #22c55e 0%, #16a34a 100%)",
       content,
       rootDomain,
@@ -828,14 +834,6 @@ interface SendDelegacionArcaPendienteParams {
 }
 
 let avisoFallbackPlataformaEmitido = false
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-}
 
 /**
  * Un taller guardó una delegación de ARCA: queda "Aceptada: Pendiente" hasta
@@ -985,10 +983,10 @@ export async function sendAlertDigestEmail({
         <tr>
           <td style="background-color: ${color}10; padding: 16px 20px; border-radius: 10px; border-left: 4px solid ${color};">
             <p style="margin: 0 0 4px 0; font-size: 15px; font-weight: 600; color: #1f2937;">
-              ${emoji} ${alerta.titulo}
+              ${emoji} ${escapeHtml(alerta.titulo)}
             </p>
             <p class="text-muted" style="margin: 0; font-size: 13px; color: #6b7280;">
-              ${alerta.detalle}
+              ${escapeHtml(alerta.detalle)}
             </p>
           </td>
         </tr>
@@ -1001,7 +999,7 @@ export async function sendAlertDigestEmail({
       Resumen de alertas
     </h1>
     <p class="text-body" style="color: #4b5563; font-size: 15px; margin: 0 0 24px 0;">
-      Hola ${nombre}, estas son las alertas pendientes en <strong>${organizationName}</strong>:
+      Hola ${escapeHtml(nombre)}, estas son las alertas pendientes en <strong>${escapeHtml(organizationName)}</strong>:
     </p>
 
     ${alertCards}
@@ -1019,7 +1017,7 @@ export async function sendAlertDigestEmail({
     to,
     subject: `${alertas.length} alerta${alertas.length > 1 ? "s" : ""} en ${organizationName} - STApp`,
     html: getBaseTemplate({
-      preheader: alertas.map((a) => a.titulo).join(" | "),
+      preheader: escapeHtml(alertas.map((a) => a.titulo).join(" | ")),
       headerGradient: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
       content,
       rootDomain,

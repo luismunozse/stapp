@@ -18,6 +18,11 @@ vi.mock("@/lib/supabase", () => ({
   },
 }))
 
+const rateLimitMock = vi.fn()
+vi.mock("@/lib/rate-limit-db", () => ({
+  rateLimitDb: (...args: unknown[]) => rateLimitMock(...args),
+}))
+
 vi.mock("next/headers", () => ({
   headers: async () => ({ get: () => "test" }),
 }))
@@ -36,6 +41,21 @@ describe("POST /api/chatbot/capture-lead", () => {
   beforeEach(() => {
     upsertMock.mockReset().mockResolvedValue({ leadId: "lead-1", created: true })
     convSelectMaybe.mockResolvedValue({ data: null })
+    rateLimitMock.mockReset().mockResolvedValue(true)
+  })
+
+  // Auditoría 2026-12-09: endpoint público sin tope.
+  it("limita por IP y no toca nada cuando se pasa el tope", async () => {
+    rateLimitMock.mockResolvedValue(false)
+    const res = await POST(req({ sessionId: "s1", telefono: "1234567890" }))
+    expect(res.status).toBe(429)
+    expect(upsertMock).not.toHaveBeenCalled()
+    expect(rateLimitMock.mock.calls[0][0]).toBe("capture-lead:ip10m:test")
+  })
+
+  it("rechaza campos desmedidos", async () => {
+    const res = await POST(req({ sessionId: "s1", nombre: "a".repeat(121), telefono: "1234567890" }))
+    expect(res.status).toBe(400)
   })
 
   it("crea la conversación si no viene conversacionId y captura el lead", async () => {

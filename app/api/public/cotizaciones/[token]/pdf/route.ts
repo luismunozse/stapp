@@ -99,7 +99,10 @@ export async function GET(
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `inline; filename="${cotizacion.numero_cotizacion}.pdf"`,
-        "Cache-Control": "public, max-age=3600",
+        // Documento de un cliente detrás de un token: ni CDN ni proxies
+        // intermedios pueden guardarlo (con `public` quedaba servible una hora
+        // aunque la cotización cambiara o el enlace se diera de baja).
+        "Cache-Control": "private, no-store",
       },
     })
   } catch (error) {

@@ -17,6 +17,7 @@ vi.mock("@/lib/caja-utils", () => ({
 }))
 
 import { supabaseAdmin } from "@/lib/supabase"
+import { fetchMovimientosDia } from "@/lib/caja-utils"
 import { POST } from "@/app/api/caja/sesiones/[id]/cerrar/route"
 
 const mockSesion = {
@@ -54,5 +55,28 @@ describe("POST /api/caja/sesiones/[id]/cerrar — redondeo del arqueo", () => {
     expect(updateSpy.mock.calls[0][0].diferencia).toBe(0)
     expect(body.arqueo.esperado).toBe(0.3)
     expect(body.arqueo.diferencia).toBe(0)
+  })
+
+  it("500 y la sesión queda abierta si el arqueo no se pudo leer (no guarda totales parciales)", async () => {
+    mockAuthSuccess()
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.mocked(fetchMovimientosDia).mockRejectedValueOnce(new Error("Arqueo: no se pudo leer pagos de ventas: timeout"))
+    const updateSpy = vi.fn().mockReturnValue(createChainMock([{ ...mockSesion, estado: "CERRADA" }], null))
+    vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
+      if (table === "sesiones_caja") {
+        const chain = createChainMock(null)
+        chain.single = vi.fn().mockResolvedValue({ data: mockSesion, error: null })
+        chain.update = updateSpy
+        return chain as any
+      }
+      return createChainMock(null) as any
+    })
+
+    const response = await POST(createPostRequest({ conteoFisico: 0.3 }), {
+      params: Promise.resolve({ id: "ses-1" }),
+    })
+
+    expect((await parseResponse(response)).status).toBe(500)
+    expect(updateSpy).not.toHaveBeenCalled()
   })
 })

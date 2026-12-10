@@ -8,6 +8,10 @@ import {
 import { supabaseAdmin } from "@/lib/supabase"
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { sucursalParaLectura } from "@/lib/sucursal"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import { DEFAULT_TIMEZONE } from "@/lib/timezone"
+import { rangoReporte } from "@/lib/reportes/periodo"
+import { contextoCostoInventario, costoCotizacionesAceptadas, inventariosDeRespaldo } from "@/lib/reportes/costo-inventario"
 
 interface TecnicoRentabilidad {
   tecnicoId: string
@@ -27,7 +31,7 @@ interface TecnicoRentabilidad {
 
 /**
  * GET /api/reportes/rentabilidad-tecnicos?desde=ISO&hasta=ISO
- * Rentabilidad y horas por técnico en un rango (default: mes actual).
+ * Rentabilidad y horas por técnico en un rango (default: mes actual de la organización).
  * Período por fecha_completado. Gateado por advanced_reports.
  */
 export async function GET(request: Request) {
@@ -47,67 +51,51 @@ export async function GET(request: Request) {
     const desdeParam = searchParams.get("desde")
     const hastaParam = searchParams.get("hasta")
 
-    let desde: Date
-    let hasta: Date
-    if (desdeParam) {
-      desde = new Date(desdeParam)
-      if (Number.isNaN(desde.getTime())) {
-        return NextResponse.json({ error: "Parámetro 'desde' inválido" }, { status: 400 })
-      }
-    } else {
-      desde = new Date()
-      desde.setDate(1)
-      desde.setHours(0, 0, 0, 0)
+    // Zona horaria + flag de comisión para ENTREGADO_SIN_REPARACION
+    const { data: orgData } = await supabaseAdmin
+      .from("organizations")
+      .select("zona_horaria, comision_aplica_sin_reparacion")
+      .eq("id", organizationId!)
+      .single()
+    const comisionAplicaSinReparacion = orgData?.comision_aplica_sin_reparacion ?? false
+
+    const rango = rangoReporte(desdeParam, hastaParam, orgData?.zona_horaria ?? DEFAULT_TIMEZONE)
+    if (!rango.ok) {
+      return NextResponse.json({ error: rango.error }, { status: 400 })
     }
-    if (hastaParam) {
-      hasta = new Date(hastaParam)
-      if (Number.isNaN(hasta.getTime())) {
-        return NextResponse.json({ error: "Parámetro 'hasta' inválido" }, { status: 400 })
-      }
-    } else {
-      hasta = new Date()
-      hasta.setHours(23, 59, 59, 999)
-    }
-    if (desde > hasta) {
-      return NextResponse.json({ error: "'desde' no puede ser posterior a 'hasta'" }, { status: 400 })
-    }
+    const { desde, hasta } = rango
 
     const filtro = await sucursalParaLectura({ role, userSucursalId: session!.user.sucursalId ?? null })
 
-    // Fetch org flag for ENTREGADO_SIN_REPARACION commission behavior
-    const { data: orgFlagData } = await supabaseAdmin
-      .from("organizations")
-      .select("comision_aplica_sin_reparacion")
-      .eq("id", organizationId!)
-      .single()
-    const comisionAplicaSinReparacion = orgFlagData?.comision_aplica_sin_reparacion ?? false
+    const ordenes = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("ordenes_servicio")
+        .select(`
+          id, tecnico_id, costo_final, porcentaje_comision, estado,
+          horas_trabajadas, costo_mano_obra,
+          tecnico:users!tecnico_id(nombre),
+          repuestos_orden (cantidad, precio_unitario),
+          cotizaciones!cotizaciones_orden_id_fkey (
+            estado, deleted_at,
+            items_cotizacion (cantidad, costo_unitario, inventario:inventario_id(precio_compra, moneda))
+          )
+        `)
+        .eq("organization_id", organizationId!)
+        .not("costo_final", "is", null)
+        .not("tecnico_id", "is", null)
+        .in("estado", ["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION"])
+        .gte("fecha_completado", desde.toISOString())
+        .lte("fecha_completado", hasta.toISOString())
+        .order("id")
+      if (!filtro.verTodas && filtro.sucursalId) {
+        q = q.eq("sucursal_id", filtro.sucursalId)
+      }
+      return q
+    })
 
-    let ordenesQuery = supabaseAdmin
-      .from("ordenes_servicio")
-      .select(`
-        id, tecnico_id, costo_final, porcentaje_comision, estado,
-        horas_trabajadas, costo_mano_obra,
-        tecnico:users!tecnico_id(nombre),
-        repuestos_orden (cantidad, precio_unitario),
-        cotizaciones!cotizaciones_orden_id_fkey (
-          estado, deleted_at,
-          items_cotizacion (cantidad, costo_unitario, inventario:inventario_id(precio_compra))
-        )
-      `)
-      .eq("organization_id", organizationId!)
-      .not("costo_final", "is", null)
-      .not("tecnico_id", "is", null)
-      .in("estado", ["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION"])
-      .gte("fecha_completado", desde.toISOString())
-      .lte("fecha_completado", hasta.toISOString())
-
-    if (!filtro.verTodas && filtro.sucursalId) {
-      ordenesQuery = ordenesQuery.eq("sucursal_id", filtro.sucursalId)
-    }
-
-    const { data: ordenes, error: dbError } = await ordenesQuery
-
-    if (dbError) throw dbError
+    // Cotización para los ítems de cotización sin costo guardado cuyo
+    // inventario está en divisa (precio_compra no es en pesos).
+    const ctxCosto = await contextoCostoInventario(organizationId!, inventariosDeRespaldo(ordenes))
 
     // Se resuelve ACÁ, antes de armar la lista: el ranking por ganancia es una
     // clave de costo y el orden sobrevive al nulleo. Ver el sort de más abajo.
@@ -147,7 +135,7 @@ export async function GET(request: Request) {
     }
     const porTecnico: Record<string, Acc> = {}
 
-    for (const orden of (ordenes || []) as any[]) {
+    for (const orden of ordenes) {
       const tecnicoId = orden.tecnico_id
       const nombre = orden.tecnico?.nombre || "Sin nombre"
       const ingreso = parseFloat(orden.costo_final || "0")
@@ -156,16 +144,7 @@ export async function GET(request: Request) {
       for (const r of (orden.repuestos_orden || [])) {
         costoRepuestos += (r.cantidad || 0) * parseFloat(r.precio_unitario || "0")
       }
-      for (const c of (orden.cotizaciones || [])) {
-        if (c.deleted_at || c.estado !== "ACEPTADA") continue
-        for (const it of (c.items_cotizacion || [])) {
-          const costo = it.costo_unitario != null
-            ? parseFloat(it.costo_unitario)
-            : (it.inventario ? parseFloat(it.inventario.precio_compra || "0") : 0)
-          if (costo <= 0) continue
-          costoRepuestos += (it.cantidad || 0) * costo
-        }
-      }
+      costoRepuestos += costoCotizacionesAceptadas(orden.cotizaciones, ctxCosto)
 
       let comision = 0
       const pct = parseFloat(orden.porcentaje_comision || "0")

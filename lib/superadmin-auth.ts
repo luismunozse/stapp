@@ -52,6 +52,8 @@ export function isIpWhitelisted(ip: string | null): boolean {
  * Middleware para APIs de superadmin.
  * Valida que la request venga del panel superadmin y que el email sea válido.
  *
+ * Dos capas: los headers del proxy Y la sesión real (auth()).
+ *
  * Seguridad: el middleware de Next.js BORRA los headers x-superadmin-* / x-user-id
  * entrantes al inicio (antes de cualquier branch) y solo los vuelve a setear en el
  * path del subdominio admin tras validar JWT + email. Por eso un cliente no puede
@@ -75,6 +77,26 @@ export async function requireSuperadmin() {
   if (!isSuperadminEmail(superadminEmail)) {
     return {
       error: NextResponse.json({ error: "No autorizado como superadmin" }, { status: 403 }),
+      email: null,
+      userId: null,
+    }
+  }
+
+  // Los headers no alcanzan: los pone el proxy, y una request que no pasara
+  // por él (un path que su `matcher` excluya) llegaría con los que mande el
+  // cliente. La sesión real tiene que ser la de ese mismo superadmin: fila
+  // marcada (isSuperadmin), email en la lista, y nunca una impersonación.
+  const session = await auth()
+  const sessionEmail = session?.user?.email
+  if (
+    !sessionEmail ||
+    session.user.isSuperadmin !== true ||
+    session.user.isImpersonating ||
+    !isSuperadminEmail(sessionEmail) ||
+    sessionEmail.toLowerCase() !== superadminEmail.toLowerCase()
+  ) {
+    return {
+      error: NextResponse.json({ error: "Acceso denegado" }, { status: 403 }),
       email: null,
       userId: null,
     }

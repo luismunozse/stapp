@@ -8,6 +8,7 @@ import {
   revocarRefreshToken,
   invalidateRefreshToken,
   rotarRefreshToken,
+  invalidarOtrasSesiones,
   revalidarTokenSesion,
   REVALIDAR_CADA_SEG,
   esSuperadmin,
@@ -174,8 +175,63 @@ describe("revocación y rotación", () => {
   })
 })
 
+describe("invalidarOtrasSesiones (cambio de contraseña propio)", () => {
+  it("corta las demás sesiones y conserva la que hizo el cambio", async () => {
+    const esta = await saveRefreshToken("u-1", true)
+    const otra = await saveRefreshToken("u-1", true)
+    const deOtroUsuario = await saveRefreshToken("u-2", true)
+    db.users[0].refresh_token = "L".repeat(128)
+    db.users[0].refresh_token_expires = enDias(5)
+
+    await invalidarOtrasSesiones("u-1", esta)
+
+    expect(await validateRefreshToken(esta)).not.toBeNull()
+    expect(await validateRefreshToken(otra)).toBeNull()
+    expect(db.users[0].refresh_token).toBeNull()
+    expect(db.refresh_tokens.map((r) => r.token_hash)).toContain(hashRefreshToken(deOtroUsuario))
+  })
+
+  it("conserva el token legado si es el de esta sesión", async () => {
+    const legado = "L".repeat(128)
+    db.users[0].refresh_token = legado
+    db.users[0].refresh_token_expires = enDias(5)
+    await saveRefreshToken("u-1", true)
+
+    await invalidarOtrasSesiones("u-1", legado)
+
+    expect(db.users[0].refresh_token).toBe(legado)
+    expect(db.refresh_tokens).toHaveLength(0)
+  })
+
+  it("sin un token bien formado no hay sesión que conservar: corta todas", async () => {
+    await saveRefreshToken("u-1", true)
+    await invalidarOtrasSesiones("u-1", undefined)
+    expect(db.refresh_tokens).toHaveLength(0)
+  })
+})
+
 describe("revalidarTokenSesion", () => {
   const AHORA = 1_800_000_000
+
+  it("si la base no responde NO marca la sesión como vencida: reintenta en el próximo request", async () => {
+    const t = await saveRefreshToken("u-1", true)
+    const token: Record<string, unknown> = { id: "u-1", refreshToken: t, revalidarEn: AHORA - 1, role: "TECNICO" }
+    vi.mocked(supabaseAdmin.from).mockImplementation((() => {
+      const cadena: any = {
+        select: () => cadena,
+        eq: () => cadena,
+        maybeSingle: async () => ({ data: null, error: { message: "timeout" } }),
+      }
+      return cadena
+    }) as any)
+
+    const out = await revalidarTokenSesion(token, AHORA)
+
+    expect(out).toBe(token)
+    expect(out.error).toBeUndefined()
+    // Para un login (restaurar la PWA) no poder confirmar el token es rechazarlo.
+    expect(await validateRefreshToken(t)).toBeNull()
+  })
 
   it("no consulta la base antes de tiempo", async () => {
     const token = { id: "u-1", refreshToken: "x".repeat(128), revalidarEn: AHORA + 10, role: "TECNICO" }

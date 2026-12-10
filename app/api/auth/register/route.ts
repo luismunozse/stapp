@@ -15,7 +15,7 @@ import { seedOrganizationFromRubro } from "@/lib/rubros/seed"
 const registerSchema = z.object({
   // Datos de la organización
   organizacion: z.object({
-    nombre: z.string().min(2, "El nombre debe tener al menos 2 caracteres"),
+    nombre: z.string().min(2, "El nombre debe tener al menos 2 caracteres").max(120, "El nombre no puede exceder 120 caracteres"),
     slug: z.string().min(3, "El subdominio debe tener al menos 3 caracteres").max(50),
     telefono: z.string().optional(),
     email: z.string().email("Email inválido").optional().or(z.literal("")),
@@ -35,7 +35,7 @@ const registerSchema = z.object({
   }),
   // Datos del usuario admin (nombre y email pueden estar vacíos si hay googleIdToken)
   usuario: z.object({
-    nombre: z.string().default(""),
+    nombre: z.string().max(100, "El nombre no puede exceder 100 caracteres").default(""),
     email: z.string().default(""),
     password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres").optional(),
   }),

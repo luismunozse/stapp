@@ -54,6 +54,35 @@ const REGLAS: Regla[] = [
       `Verificá también que el cambio de condición ya esté vigente en ARCA.`,
   },
   {
+    // 10000 es un código genérico ("NO AUTORIZADO A EMITIR COMPROBANTES - ...");
+    // el motivo está en el texto, así que estas reglas se reconocen solo por texto.
+    // Caso real: ARCA bloqueó el CUIT por el domicilio fiscal y el taller
+    // reintentó la misma venta varias veces sin saber que no dependía de STApp.
+    texto: /DOMICILIO FISCAL/i,
+    ayuda: () =>
+      "ARCA bloqueó la emisión de comprobantes para este CUIT por un problema con su domicilio fiscal. " +
+      "No es un error de la venta ni de STApp, y volver a intentar no lo resuelve: el titular del CUIT (o su contador) " +
+      "tiene que regularizar el domicilio fiscal en ARCA → Sistema Registral → Domicilios y revisar las notificaciones " +
+      "del Domicilio Fiscal Electrónico. Cuando ARCA levante el bloqueo, emití la factura de nuevo desde la venta.",
+  },
+  {
+    // La condición fiscal configurada no es la que ARCA tiene para el CUIT.
+    texto: /NO CORRESPONDE A UN RESPONSABLE INSCRIPTO|NO (ES|FIGURA COMO) RESPONSABLE INSCRIPTO/i,
+    ayuda: () =>
+      "Para ARCA este CUIT no es Responsable Inscripto en IVA, pero la facturación está configurada así. " +
+      "Si el taller es monotributista, cambiá la condición fiscal a Monotributo en Configuración → Facturación " +
+      `y usá un punto de venta creado con el sistema ${nombreSistemaPuntoVenta("MONOTRIBUTO")}. ` +
+      "Si se inscribió en IVA hace poco, el alta puede tardar en verse en ARCA: confirmala en la constancia de inscripción antes de reintentar.",
+  },
+  {
+    texto: /NO CORRESPONDE A UN (MONOTRIBUTISTA|RESPONSABLE MONOTRIBUTO)|NO (SE ENCUENTRA|ESTA) (ACTIVO|ADHERIDO|INSCRIPTO) (EN|AL) (EL )?(REGIMEN DE )?MONOTRIBUTO/i,
+    ayuda: () =>
+      "Para ARCA este CUIT no está en el Monotributo, pero la facturación está configurada así. " +
+      "Si el taller es Responsable Inscripto, cambiá la condición fiscal en Configuración → Facturación " +
+      `y usá un punto de venta creado con el sistema ${nombreSistemaPuntoVenta("RESPONSABLE_INSCRIPTO")}. ` +
+      "Si se dio de alta o recategorizó hace poco, confirmá la situación en la constancia de inscripción antes de reintentar.",
+  },
+  {
     // WSAA: la relación (delegación) no existe o todavía no se tomó.
     codes: [600],
     texto: /lista de relaciones|no aparecio cuit/i,
@@ -165,4 +194,29 @@ export function mensajePuntoVentaOtraCondicion(
     `El punto de venta ${numero} está dado de alta en ARCA como “${emisionTipo.trim()}”. ` +
     (ayudaErrorArca({ code: 10005 }, condicion) ?? "")
   ).trim()
+}
+
+const CONDICIONES_POSIBLES: Array<CondicionFiscalEmisor | null> = [null, "MONOTRIBUTO", "RESPONSABLE_INSCRIPTO"]
+
+/**
+ * Completa un `error_msg` ya guardado con la ayuda que le corresponde.
+ *
+ * La ayuda se agrega al emitir, así que un rechazo anterior a que existiera la
+ * regla quedó guardado solo con el texto de ARCA. Al mostrarlo se completa acá,
+ * sin tocar la fila. Si el mensaje ya trae la ayuda (con cualquier condición
+ * fiscal: pudo cambiar desde entonces) se devuelve tal cual.
+ */
+export function completarAyudaGuardada(
+  errorMsg: string | null | undefined,
+  condicion?: CondicionFiscalEmisor | null
+): string | null {
+  if (!errorMsg) return errorMsg ?? null
+  const partes = errorMsg.split(/;\s+/).filter(Boolean)
+  const yaTraeAyuda = CONDICIONES_POSIBLES.some((c) => {
+    const ayuda = ayudaDeMensajes(partes, c)
+    return !!ayuda && errorMsg.includes(ayuda)
+  })
+  if (yaTraeAyuda) return errorMsg
+  const ayuda = ayudaDeMensajes(partes, condicion)
+  return ayuda ? `${errorMsg}; ${ayuda}` : errorMsg
 }

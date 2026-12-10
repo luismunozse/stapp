@@ -3,6 +3,7 @@ import {
   ayudaErrorArca,
   ayudaDeMensajes,
   describirErroresArca,
+  completarAyudaGuardada,
   sistemaPuntoVentaNoCorresponde,
 } from "@/lib/facturacion/arca/ayuda-errores"
 
@@ -74,5 +75,70 @@ describe("sistemaPuntoVentaNoCorresponde", () => {
     expect(sistemaPuntoVentaNoCorresponde("CAE - Monotributo", "MONOTRIBUTO")).toBe(false)
     expect(sistemaPuntoVentaNoCorresponde("CAE", "MONOTRIBUTO")).toBe(false)
     expect(sistemaPuntoVentaNoCorresponde(undefined, "MONOTRIBUTO")).toBe(false)
+  })
+})
+
+/**
+ * Casos reales de producción: los dos llegan con el código genérico 10000, así
+ * que se reconocen por el texto. El de domicilio fiscal se reintentó 18 veces
+ * sobre 8 ventas porque el mensaje de ARCA no decía qué hacer.
+ */
+describe("rechazos 10000 (bloqueos de la cuenta en ARCA)", () => {
+  const MSG_DOMICILIO =
+    "NO AUTORIZADO A EMITIR COMPROBANTES - LA CUIT INFORMADA REGISTRA INCONVENIENTES CON EL DOMICILIO FISCAL"
+  const MSG_NO_RI =
+    "NO AUTORIZADO A EMITIR COMPROBANTES - LA CUIT INFORMADA NO CORRESPONDE A UN RESPONSABLE INSCRIPTO EN EL IMPUESTO IVA."
+
+  it("domicilio fiscal: lo resuelve el titular en ARCA y reintentar no sirve", () => {
+    const a = ayudaErrorArca({ code: 10000, msg: MSG_DOMICILIO }, "MONOTRIBUTO")
+    expect(a).toContain("domicilio fiscal")
+    expect(a).toContain("Sistema Registral")
+    expect(a).toContain("volver a intentar no lo resuelve")
+  })
+
+  it("no es Responsable Inscripto: manda a corregir la condición fiscal configurada", () => {
+    const a = ayudaErrorArca({ code: 10000, msg: MSG_NO_RI }, "RESPONSABLE_INSCRIPTO")
+    expect(a).toContain("Configuración → Facturación")
+    expect(a).toContain("Monotributo")
+  })
+
+  it("el código 10000 solo, sin texto conocido, no inventa una ayuda", () => {
+    expect(ayudaErrorArca({ code: 10000, msg: "NO AUTORIZADO A EMITIR COMPROBANTES - OTRO MOTIVO" })).toBeNull()
+  })
+
+  it("se reconocen también en el formato 'CODIGO: texto' que se guarda", () => {
+    expect(ayudaDeMensajes([`10000: ${MSG_DOMICILIO}`])).toContain("Sistema Registral")
+  })
+
+  describe("completarAyudaGuardada", () => {
+    it("completa un rechazo guardado antes de que existiera la regla", () => {
+      const guardado = `10000: ${MSG_DOMICILIO}`
+      const completo = completarAyudaGuardada(guardado)
+      expect(completo?.startsWith(guardado)).toBe(true)
+      expect(completo).toContain("Sistema Registral")
+    })
+
+    it("no duplica la ayuda si el mensaje ya la trae", () => {
+      const completo = completarAyudaGuardada(`10000: ${MSG_DOMICILIO}`)
+      expect(completarAyudaGuardada(completo)).toBe(completo)
+    })
+
+    it("no duplica aunque la condición fiscal haya cambiado desde el rechazo", () => {
+      const guardado = `10005: ${MSG_10005}; ${ayudaErrorArca({ code: 10005 }, "RESPONSABLE_INSCRIPTO")}`
+      expect(completarAyudaGuardada(guardado, "MONOTRIBUTO")).toBe(guardado)
+    })
+
+    it("deja igual un mensaje que no reconoce, y null sigue siendo null", () => {
+      expect(completarAyudaGuardada("ARCA rechazó el comprobante sin detallar el motivo")).toBe(
+        "ARCA rechazó el comprobante sin detallar el motivo"
+      )
+      expect(completarAyudaGuardada(null)).toBeNull()
+    })
+
+    it("varios rechazos juntos: una ayuda por cada motivo", () => {
+      const completo = completarAyudaGuardada(`10000: ${MSG_DOMICILIO}; 10000: ${MSG_NO_RI}`)
+      expect(completo).toContain("Sistema Registral")
+      expect(completo).toContain("Configuración → Facturación")
+    })
   })
 })

@@ -23,6 +23,7 @@ import { logLoginEvent, logLogoutEvent } from "@/lib/superadmin-audit"
 import { verifyUserTotpCode } from "@/lib/totp"
 import { isUserDeleted, isLoginBlocked } from "@/lib/account-deletion/state"
 import { sessionCookieDomain, sessionCookieName } from "@/lib/session-cookie"
+import { sinSesionRevocada } from "@/lib/sesion-revocada"
 import {
   isSuperadminEmail,
   esSuperadmin,
@@ -50,7 +51,7 @@ const COOKIE_DOMAIN = sessionCookieDomain()
 // Refresh tokens: una fila por sesión en `refresh_tokens` (lib/auth-tokens.ts).
 export { validateRefreshToken, invalidateRefreshToken, revocarRefreshToken } from "@/lib/auth-tokens"
 
-export const { handlers, signIn, signOut, auth } = NextAuth({
+const nextAuth = NextAuth({
   // Auth.js loguea cada CredentialsSignin (password incorrecta, REQUIRES_2FA,
   // EMAIL_NOT_VERIFIED, GOOGLE_NO_ACCOUNT...) como `[auth][error]` con stack
   // completo apuntando a authorize(). Son resultados esperados del login, no
@@ -571,3 +572,17 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     },
   },
 })
+
+export const { handlers, signIn, signOut } = nextAuth
+
+/**
+ * La sesión del request, o null. Una sesión revocada o vencida (`error`) cuenta
+ * como que no hay sesión: ver lib/sesion-revocada.ts.
+ *
+ * `/api/auth/session` no pasa por acá (lo atienden los `handlers`), así que el
+ * cliente sigue recibiendo el `error` y puede cerrar la sesión y avisar
+ * (components/auth/session-refresher.tsx).
+ */
+export async function auth() {
+  return sinSesionRevocada(await nextAuth.auth())
+}

@@ -13,7 +13,7 @@ const vendedorCreateSchema = z.object({
   nombre: z.string().trim().min(1, "El nombre es requerido"),
   // Normalizado: los logins buscan el email en minúsculas.
   email: z.string().trim().toLowerCase().email("Email inválido"),
-  password: z.string().min(6, "La contraseña debe tener al menos 6 caracteres"),
+  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres"),
   telefono: z.string().trim().optional().nullable(),
   porcentajeComision: z.coerce
     .number()

@@ -1341,6 +1341,9 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       if (estadoFisicoEnviado && nuevaOrden.estadoFisicoGuardado === false) {
         toast.warning("La orden se creó, pero el estado físico no se pudo guardar")
       }
+      if (nuevaOrden.senaNoRegistrada) {
+        toast.warning("La orden se creó, pero la seña no se pudo registrar. Cobrala desde la orden.", { duration: 10000 })
+      }
       // El borrador se da de baja siempre, incluso cuando el checklist se queda
       // afuera (ver mas abajo): la orden YA existe, asi que conservarlo dejaria
       // la apertura siguiente restaurando una carga que ya se convirtio en

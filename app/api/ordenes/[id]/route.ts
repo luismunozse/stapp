@@ -8,6 +8,7 @@ import { createAuditLogger, diffObjects } from "@/lib/audit"
 import { registrarCambioTotal } from "@/lib/ordenes/cambio-total"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
 import { queueNotification } from "@/lib/notifications/queue"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { formatOrden } from "@/lib/db-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { esTransicionValida, getMensajeTransicionInvalida, validarCamposRequeridos, ESTADO_LABELS, ESTADOS_COSTO_FINAL_BLOQUEADO, ESTADOS_MONTO_CERRADO } from "@/lib/orden-state-machine"
@@ -21,6 +22,10 @@ import { pendienteOrden, aplicadoNotasCreditoDeOrden, NOTAS_CREDITO_APLICADO_EMB
 // Estados que solo se alcanzan por POST /api/ordenes/[id]/entregar. Ese endpoint,
 // además de cambiar el estado, registra la fecha de entrega, las firmas, el cargo
 // del saldo pendiente a cuenta corriente y el consumo de las reservas de stock.
+// Estados en los que el monto que se cobra es costo_final (misma lista que
+// ESTADOS_COSTO_FINAL de lib/servicios/sincronizar-costo-final.ts).
+const ESTADOS_QUE_FIJAN_COSTO_FINAL: string[] = ["APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO", "REPARADO"]
+
 const ESTADOS_SOLO_VIA_ENTREGA = new Set([
   "ENTREGADO",
   "ENTREGADO_SIN_REPARACION",
@@ -116,8 +121,10 @@ export async function GET(
             precio_unitario,
             subtotal,
             costo_unitario,
+            moneda_origen,
+            tipo_cambio,
             inventario_id,
-            inventario:inventario_id ( precio_compra )
+            inventario:inventario_id ( precio_compra, moneda )
           )
         ),
         garantias (
@@ -494,6 +501,21 @@ export async function PUT(
       updateData.estado = "PRESUPUESTADO"
     }
 
+    // Al aprobar desde el panel, el presupuesto acordado pasa a ser el costo
+    // final (igual que la aprobación del cliente). Sin esto costo_final quedaba
+    // null y el monto vivía solo en `presupuesto`, que desde APROBADO ya no es
+    // el campo que se cobra.
+    if (
+      data.estado !== undefined &&
+      ESTADOS_QUE_FIJAN_COSTO_FINAL.includes(data.estado) &&
+      !ESTADOS_QUE_FIJAN_COSTO_FINAL.includes(orden.estado) &&
+      orden.costo_final == null &&
+      updateData.costo_final === undefined
+    ) {
+      const presupuestoVigente = Number(updateData.presupuesto ?? orden.presupuesto ?? 0)
+      if (presupuestoVigente > 0) updateData.costo_final = presupuestoVigente
+    }
+
     // Setear fecha_completado la primera vez que llega a REPARADO o ENTREGADO
     if ((data.estado === "REPARADO" || data.estado === "ENTREGADO" || data.estado === "ENTREGADO_SIN_REPARACION" || data.estado === "ENTREGADO_SIN_COBRO") && !orden.fecha_completado) {
       updateData.fecha_completado = new Date().toISOString()
@@ -627,7 +649,7 @@ export async function PUT(
 
     // Notificación de cambio de estado
     if (estadoFinal && estadoFinal !== orden.estado && !(estadoFinal === "PRESUPUESTADO" && presupuestoCambio)) {
-      queueNotification({
+      despuesDeResponder(queueNotification({
         organizationId: organizationId!,
         sucursalId: (orden as any).sucursal_id ?? null,
         ordenId: id,
@@ -656,12 +678,12 @@ export async function PUT(
             tecnicoId: (data.tecnicoId !== undefined ? data.tecnicoId : orden.tecnico_id) ?? null,
           },
         },
-      }).catch(err => console.error("Error queueing notification:", err))
+      }).catch(err => console.error("Error queueing notification:", err)))
     }
 
     // Notificación de presupuesto definido
     if (presupuestoCambio) {
-      queueNotification({
+      despuesDeResponder(queueNotification({
         organizationId: organizationId!,
         sucursalId: (orden as any).sucursal_id ?? null,
         ordenId: id,
@@ -687,7 +709,7 @@ export async function PUT(
             publicToken: orden.public_token,
           },
         },
-      }).catch(err => console.error("Error queueing notification:", err))
+      }).catch(err => console.error("Error queueing notification:", err)))
     }
 
     // Mismos dos gates que el GET. Hoy el select del UPDATE no trae los embeds
