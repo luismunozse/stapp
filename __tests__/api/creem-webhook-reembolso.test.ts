@@ -21,7 +21,15 @@ const evento = (eventType: string, object: Record<string, unknown>) =>
 const PAGO_REGISTRADO = { id: "sp-1", organization_id: "o1", status: "SUCCEEDED" }
 
 function mockTablas(registrado: unknown = PAGO_REGISTRADO) {
-  const subscriptions = createChainMock(null, null)
+  const subscriptions = createChainMock(
+    {
+      id: "sub-1",
+      status: "ACTIVE",
+      payment_provider: "CREEM",
+      current_period_end: new Date(Date.now() + 20 * 86400000).toISOString(),
+    },
+    null
+  )
   const pagos = createChainMock(registrado, null)
   mockSupabaseFrom({
     organizations: createChainMock({ id: "o1", deleted_at: null }, null),
