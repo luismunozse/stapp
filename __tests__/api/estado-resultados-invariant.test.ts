@@ -56,6 +56,7 @@ function buildChains() {
     facturas,
     notas_credito: notasCredito,
     ajustes_inventario: ajustes,
+    devoluciones_venta: createChainMock([]),
   })
 
   return { ventas, ordenes, cobros, movimientos, pagosVenta, pagosParciales, facturas, notasCredito, ajustes }
@@ -262,6 +263,7 @@ describe("estado-resultados — branch filter applied to all sources (PR3b)", ()
       facturas: createChainMock([]),
       notas_credito: createChainMock([]),
       ajustes_inventario: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
     const resA = await modA.GET(createGetRequest(url))
     const { body: bodyA } = await parseResponse(resA)
@@ -291,6 +293,7 @@ describe("estado-resultados — branch filter applied to all sources (PR3b)", ()
       facturas: createChainMock([]),
       notas_credito: createChainMock([]),
       ajustes_inventario: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
     const resB = await modB.GET(createGetRequest(url))
     const { body: bodyB } = await parseResponse(resB)
@@ -332,6 +335,7 @@ describe("estado-resultados — branch filter applied to all sources (PR3b)", ()
       facturas: createChainMock([]),
       notas_credito: createChainMock([]),
       ajustes_inventario: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
     const resAll = await modAll.GET(createGetRequest(url))
     const { body: bodyAll } = await parseResponse(resAll)

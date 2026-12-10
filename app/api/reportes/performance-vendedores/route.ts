@@ -2,6 +2,8 @@ import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura } from "@/lib/sucursal"
+import { DEFAULT_TIMEZONE } from "@/lib/timezone"
+import { rangoReporte } from "@/lib/reportes/periodo"
 
 interface VendedorPerformance {
   vendedorId: string
@@ -16,7 +18,7 @@ interface VendedorPerformance {
 /**
  * GET /api/reportes/performance-vendedores?desde=ISO&hasta=ISO
  * Métricas de rendimiento por vendedor en un rango de fechas.
- * Si desde/hasta no se envían, usa el mes actual.
+ * Si desde/hasta no se envían, usa el mes actual de la organización.
  */
 export async function GET(request: Request) {
   try {
@@ -30,32 +32,16 @@ export async function GET(request: Request) {
     const desdeParam = searchParams.get("desde")
     const hastaParam = searchParams.get("hasta")
 
-    let desde: Date
-    let hasta: Date
-
-    if (desdeParam) {
-      desde = new Date(desdeParam)
-      if (Number.isNaN(desde.getTime())) {
-        return NextResponse.json({ error: "Parámetro 'desde' inválido" }, { status: 400 })
-      }
-    } else {
-      desde = new Date()
-      desde.setDate(1)
-      desde.setHours(0, 0, 0, 0)
+    const { data: orgTz } = await supabaseAdmin
+      .from("organizations")
+      .select("zona_horaria")
+      .eq("id", organizationId!)
+      .single()
+    const rango = rangoReporte(desdeParam, hastaParam, orgTz?.zona_horaria ?? DEFAULT_TIMEZONE)
+    if (!rango.ok) {
+      return NextResponse.json({ error: rango.error }, { status: 400 })
     }
-
-    if (hastaParam) {
-      hasta = new Date(hastaParam)
-      if (Number.isNaN(hasta.getTime())) {
-        return NextResponse.json({ error: "Parámetro 'hasta' inválido" }, { status: 400 })
-      }
-    } else {
-      hasta = new Date()
-    }
-
-    if (desde > hasta) {
-      return NextResponse.json({ error: "'desde' no puede ser posterior a 'hasta'" }, { status: 400 })
-    }
+    const { desde, hasta } = rango
 
     const [vendedoresRes, statsRes] = await Promise.all([
       supabaseAdmin

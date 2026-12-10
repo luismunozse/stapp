@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server"
 import { requireAuth, hasInventarioAccess, resolveVendedoresHabilitados } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { traerTodas } from "@/lib/supabase-paginar"
 import { resolverContextoValuacion, valuarLocal, contarExcluidos } from "@/lib/currency/valuacion.server"
 
 // Stats agregadas para el header de /inventario:
 // - totalSkus, valor a costo, valor a venta, sin stock, bajo stock, valor en riesgo
-// Una sola query SQL en la base usando aggregations.
+// Se agrega en memoria sobre todos los items activos, leídos de a páginas.
 export async function GET() {
   try {
     const { error, organizationId, role } = await requireAuth()
@@ -20,12 +21,16 @@ export async function GET() {
     const globalThreshold = org?.umbral_stock_bajo ?? 5
 
     // Traer items activos. Sólo necesitamos los campos para agregar.
-    // Para una org con miles de SKUs esto sigue siendo barato (una columna).
-    const { data: items, error: dbError } = await supabaseAdmin
-      .from("inventario")
-      .select("stock, stock_reservado, precio_compra, precio_venta, stock_minimo, moneda")
-      .eq("organization_id", organizationId!)
-      .is("deleted_at", null)
+    // Paginado: una lectura a secas se corta en 1000 filas sin avisar y los
+    // totales del header quedaban de menos en catálogos grandes.
+    const { data: items, error: dbError } = await traerTodas<any>(() =>
+      supabaseAdmin
+        .from("inventario")
+        .select("stock, stock_reservado, precio_compra, precio_venta, stock_minimo, moneda")
+        .eq("organization_id", organizationId!)
+        .is("deleted_at", null)
+        .order("id")
+    )
 
     if (dbError) throw dbError
 
@@ -35,7 +40,7 @@ export async function GET() {
 
     // Cada monto se calcula en la moneda del ítem y se suma en local (cotización una sola vez,
     // y solo si algún ítem está en divisa).
-    const rows = (items || []).map((item) => {
+    const rows = items.map((item) => {
       const stock = item.stock || 0
       const precioCompra = Number(item.precio_compra) || 0
       const precioVenta = Number(item.precio_venta) || 0

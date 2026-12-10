@@ -26,6 +26,10 @@ import {
 
 type EntityType = "ordenes" | "ventas" | "clientes" | "inventario" | "garantias"
 
+// Techo de filas por exportación. Se lee paginado: `.limit(10000)` a secas no
+// pasa del tope de 1000 filas de PostgREST y el archivo salía cortado sin aviso.
+const MAX_FILAS_EXPORT = 10000
+
 // Techo de la selección exportable. El límite real de la query es 10000; esto
 // corta antes para que un "seleccionar todo" sobre un catálogo grande no se
 // convierta en un IN gigante.
@@ -236,29 +240,32 @@ async function exportOrdenes(
   filters: Record<string, string>,
   alcance: AlcanceOrdenes
 ): Promise<ExportPayload> {
-  let query = supabaseAdmin
-    .from("ordenes_servicio")
-    .select(
-      `
+  const armar = () => {
+    let query = supabaseAdmin
+      .from("ordenes_servicio")
+      .select(
+        `
       *,
       cliente:clientes(nombre, telefono, email),
       tecnico:users!tecnico_id(nombre)
     `
-    )
-    .eq("organization_id", organizationId)
-    .order("fecha_ingreso", { ascending: false })
-    .limit(10000)
+      )
+      .eq("organization_id", organizationId)
+      .order("fecha_ingreso", { ascending: false })
+      .order("id")
 
-  // Same scope as the order list (technicians also get orders assigned to them).
-  query = aplicarAlcanceOrdenes(query, alcance)
+    // Same scope as the order list (technicians also get orders assigned to them).
+    query = aplicarAlcanceOrdenes(query, alcance)
 
-  if (filters.estado) query = query.eq("estado", filters.estado)
-  if (filters.desde) query = query.gte("fecha_ingreso", filters.desde)
-  if (filters.hasta) query = query.lte("fecha_ingreso", filters.hasta)
+    if (filters.estado) query = query.eq("estado", filters.estado)
+    if (filters.desde) query = query.gte("fecha_ingreso", filters.desde)
+    if (filters.hasta) query = query.lte("fecha_ingreso", filters.hasta)
+    return query
+  }
 
-  const { data, error } = await query
+  const { data, error } = await traerTodas(armar, { maximo: MAX_FILAS_EXPORT })
   if (error) throw error
-  return { data: data || [], columns: ORDENES_COLUMNS }
+  return { data, columns: ORDENES_COLUMNS }
 }
 
 async function exportVentas(
@@ -303,7 +310,7 @@ async function exportVentas(
   }
 
   // Paginado: `.limit(10000)` no pasa del tope de 1000 filas de PostgREST
-  const { data, error } = await traerTodas(armar, { maximo: 10000 })
+  const { data, error } = await traerTodas(armar, { maximo: MAX_FILAS_EXPORT })
   if (error) throw error
   return { data, columns: VENTAS_COLUMNS }
 }
@@ -313,25 +320,28 @@ async function exportClientes(
   filters: Record<string, string>,
   verTelefono: boolean
 ): Promise<ExportPayload> {
-  let query = supabaseAdmin
-    .from("clientes")
-    .select("*")
-    .eq("organization_id", organizationId)
-    .order("created_at", { ascending: false })
-    .limit(10000)
+  const armar = () => {
+    let query = supabaseAdmin
+      .from("clientes")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .order("created_at", { ascending: false })
+      .order("id")
 
-  if (filters.search) {
-    // Quien no ve teléfonos no filtra por teléfono: probar dígitos lo iría revelando.
-    query = query.or(
-      verTelefono
-        ? `nombre.ilike.%${filters.search}%,telefono.ilike.%${filters.search}%,email.ilike.%${filters.search}%`
-        : `nombre.ilike.%${filters.search}%,email.ilike.%${filters.search}%`
-    )
+    if (filters.search) {
+      // Quien no ve teléfonos no filtra por teléfono: probar dígitos lo iría revelando.
+      query = query.or(
+        verTelefono
+          ? `nombre.ilike.%${filters.search}%,telefono.ilike.%${filters.search}%,email.ilike.%${filters.search}%`
+          : `nombre.ilike.%${filters.search}%,email.ilike.%${filters.search}%`
+      )
+    }
+    return query
   }
 
-  const { data, error } = await query
+  const { data, error } = await traerTodas(armar, { maximo: MAX_FILAS_EXPORT })
   if (error) throw error
-  return { data: data || [], columns: CLIENTES_COLUMNS }
+  return { data, columns: CLIENTES_COLUMNS }
 }
 
 async function exportInventario(
@@ -347,42 +357,53 @@ async function exportInventario(
     ? "id, codigo, nombre, categoria, stock, stock_minimo, stock_maximo, punto_reorden, precio_compra, proveedor, proveedores:proveedor_id(nombre)"
     : "*"
 
-  let query = supabaseAdmin
-    .from("inventario")
-    .select(select)
-    .eq("organization_id", organizationId)
-    .order("nombre", { ascending: true })
-    .limit(10000)
+  const filtraBajoStock = filters.bajo_stock === "true"
+  // El umbral de la organización hace falta para el pedido y para "bajo stock"
+  // (mismo criterio que el listado: stock <= umbral; antes era un 5 fijo).
+  const umbralOrg =
+    esPedido || filtraBajoStock ? await resolveUmbralStockBajo(organizationId) : UMBRAL_STOCK_BAJO_DEFAULT
 
-  // Selección explícita del usuario. El .eq de organization_id de arriba se
+  // Selección explícita del usuario. El .eq de organization_id de abajo se
   // mantiene, así que un id de otra org no devuelve nada (anti-IDOR).
   const ids = parseIds(filters.ids)
-  if (ids.length > 0) query = query.in("id", ids)
 
-  if (filters.categoria) query = query.eq("categoria", filters.categoria)
-  if (filters.tipo_dispositivo)
-    query = query.eq("tipo_dispositivo", filters.tipo_dispositivo)
-  if (filters.proveedor_id) {
-    if (filters.proveedor_id === "none") {
-      query = query.is("proveedor_id", null)
-    } else {
-      query = query.eq("proveedor_id", filters.proveedor_id)
+  const armar = () => {
+    let query = supabaseAdmin
+      .from("inventario")
+      .select(select)
+      .eq("organization_id", organizationId)
+      // Los archivados no están en el listado: tampoco en el archivo.
+      .is("deleted_at", null)
+      .order("nombre", { ascending: true })
+      .order("id")
+
+    if (ids.length > 0) query = query.in("id", ids)
+
+    if (filters.categoria) query = query.eq("categoria", filters.categoria)
+    if (filters.tipo_dispositivo)
+      query = query.eq("tipo_dispositivo", filters.tipo_dispositivo)
+    if (filters.proveedor_id) {
+      if (filters.proveedor_id === "none") {
+        query = query.is("proveedor_id", null)
+      } else {
+        query = query.eq("proveedor_id", filters.proveedor_id)
+      }
     }
+    if (filtraBajoStock) query = query.lte("stock", umbralOrg)
+    return query
   }
-  if (filters.bajo_stock === "true") query = query.lt("stock", 5)
 
-  const { data, error } = await query
+  const { data, error } = await traerTodas(armar, { maximo: MAX_FILAS_EXPORT })
   if (error) throw error
 
   if (esPedido) {
-    const umbralOrg = await resolveUmbralStockBajo(organizationId)
     return {
-      data: data || [],
+      data,
       columns: pedidoColumns(canViewCost, umbralOrg),
     }
   }
 
-  return { data: data || [], columns: inventarioColumns(canViewCost) }
+  return { data, columns: inventarioColumns(canViewCost) }
 }
 
 function parseIds(raw: string | undefined): string[] {
@@ -408,10 +429,11 @@ async function exportGarantias(
   filters: Record<string, string>,
   alcance: AlcanceOrdenes
 ): Promise<ExportPayload> {
-  let query = supabaseAdmin
-    .from("garantias")
-    .select(
-      `
+  const armar = () => {
+    let query = supabaseAdmin
+      .from("garantias")
+      .select(
+        `
       *,
       ordenes_servicio!inner(
         numero_orden,
@@ -419,18 +441,20 @@ async function exportGarantias(
         cliente:clientes(nombre, telefono)
       )
     `
-    )
-    .eq("ordenes_servicio.organization_id", organizationId)
-    .order("fecha_vencimiento", { ascending: true })
-    .limit(10000)
-  // Same scope as the warranty list: follows the order the warranty belongs to.
-  // The embed is not aliased: the filters address it by its table name.
-  query = aplicarAlcanceOrdenes(query, alcance, { referencedTable: "ordenes_servicio" })
+      )
+      .eq("ordenes_servicio.organization_id", organizationId)
+      .order("fecha_vencimiento", { ascending: true })
+      .order("id")
+    // Same scope as the warranty list: follows the order the warranty belongs to.
+    // The embed is not aliased: the filters address it by its table name.
+    query = aplicarAlcanceOrdenes(query, alcance, { referencedTable: "ordenes_servicio" })
 
-  if (filters.estado) query = query.eq("estado", filters.estado)
+    if (filters.estado) query = query.eq("estado", filters.estado)
+    return query
+  }
 
-  const { data, error } = await query
+  const { data, error } = await traerTodas(armar, { maximo: MAX_FILAS_EXPORT })
   if (error) throw error
-  const filteredData = (data || []).filter((g: any) => g.ordenes_servicio !== null)
+  const filteredData = data.filter((g: any) => g.ordenes_servicio !== null)
   return { data: filteredData, columns: GARANTIAS_COLUMNS }
 }

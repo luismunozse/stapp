@@ -25,5 +25,18 @@ export function isCreemTestKey(): boolean {
 /** El evento del webhook viene del sandbox de Creem (`object.mode === "test"`). */
 export function isCreemTestEvent(body: unknown): boolean {
   const mode = (body as { object?: { mode?: unknown } } | null)?.object?.mode
-  return mode === "test"
+  return mode === "test" || mode === "sandbox"
+}
+
+/**
+ * El evento declara que es de modo real.
+ *
+ * En producción se procesa SOLO lo que dice ser real (lista blanca). Filtrar
+ * por `mode === "test"` dejaba pasar cualquier evento sin `mode`, o con un
+ * valor que Creem agregue mañana: lo desconocido activaba planes. Creem
+ * documenta `test | prod | sandbox`; "live" se acepta por si lo renombran.
+ */
+export function isCreemLiveEvent(body: unknown): boolean {
+  const mode = (body as { object?: { mode?: unknown } } | null)?.object?.mode
+  return mode === "prod" || mode === "live"
 }

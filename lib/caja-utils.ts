@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { OBS_ESPEJO_SENA, OBS_COBRO_SENA } from "@/lib/caja-observaciones"
 import { isMissingColumnError } from "@/lib/db-errors"
 import { round2 } from "@/lib/ventas/totales"
+import { traerTodas } from "@/lib/supabase-paginar"
 
 /**
  * Quien escribio una fila de movimientos_caja (columna `origen`, mig 335).
@@ -196,6 +197,27 @@ export function esMovimientoCogsAutomatico(row: {
 
 export { OBS_ESPEJO_SENA, OBS_COBRO_SENA }
 
+/** Ids por consulta en los `.in()` del arqueo: miles de ids no entran en la URL. */
+const IDS_POR_CONSULTA = 200
+
+/**
+ * Lee una fuente del arqueo completa, de a páginas, y lanza si la consulta
+ * falla. Antes cada fuente se leía una sola vez (PostgREST corta en 1000 filas
+ * sin avisar) y un error se tomaba como "sin movimientos": el arqueo salía con
+ * plata de menos y un cierre de caja guardaba ese total parcial.
+ *
+ * `armar` devuelve la consulta ya filtrada y ordenada; acá se le agrega `id`
+ * como desempate para que las páginas sean estables.
+ */
+async function leerFuente<T = any>(fuente: string, armar: () => any): Promise<T[]> {
+  const { data, error } = await traerTodas<T>(() => armar().order("id", { ascending: true }))
+  if (error) {
+    const detalle = (error as { message?: string })?.message ?? String(error)
+    throw new Error(`Arqueo: no se pudo leer ${fuente}: ${detalle}`)
+  }
+  return data
+}
+
 /**
  * Saca de los pagos de remitos la copia de la seña cuando la orden ya tiene la
  * seña como cobro_orden: es la misma plata, y el arqueo la contaba dos veces
@@ -215,16 +237,23 @@ async function sinEspejoDeSena<T extends { observaciones?: string | null; factur
   if (espejos.length === 0) return pagos
 
   const ordenIds = Array.from(new Set(espejos.map((p) => ordenDe(p)!)))
-  const { data: cobrosSena, error } = await supabaseAdmin
-    .from("cobros_orden")
-    .select("orden_id")
-    .in("orden_id", ordenIds)
-    .eq("observaciones", OBS_COBRO_SENA)
-  // Sin poder confirmar el cobro no se descarta nada: mejor un duplicado
-  // visible que esconder plata que sí entró.
-  if (error || !cobrosSena) return pagos
+  const conCobro = new Set<string>()
+  for (let i = 0; i < ordenIds.length; i += IDS_POR_CONSULTA) {
+    const tramo = ordenIds.slice(i, i + IDS_POR_CONSULTA)
+    const { data: cobrosSena, error } = await traerTodas<{ orden_id: string }>(() =>
+      supabaseAdmin
+        .from("cobros_orden")
+        .select("orden_id")
+        .in("orden_id", tramo)
+        .eq("observaciones", OBS_COBRO_SENA)
+        .order("id", { ascending: true })
+    )
+    // Sin poder confirmar el cobro no se descarta nada: mejor un duplicado
+    // visible que esconder plata que sí entró.
+    if (error) return pagos
+    for (const c of cobrosSena) conCobro.add(c.orden_id)
+  }
 
-  const conCobro = new Set(cobrosSena.map((c: { orden_id: string }) => c.orden_id))
   return pagos.filter((p) => !(p.observaciones === OBS_ESPEJO_SENA && conCobro.has(ordenDe(p) ?? "")))
 }
 
@@ -243,124 +272,138 @@ export async function fetchMovimientosDia(
   //    la plata entró. La anulación sale como egreso el día en que se anuló
   //    (ver 1b). Excluirlos reescribía el arqueo de un día ya cerrado y dejaba
   //    sin registrar la devolución en la caja del día de la anulación.
-  let cobrosQuery = supabaseAdmin
-    .from("cobros_orden")
-    .select("id, monto, metodo_pago, created_at, orden_id, observaciones, numero_referencia, costo_financiero_porcentaje, costo_financiero_monto, ordenes_servicio:orden_id!inner(numero_orden, sucursal_id)")
-    .eq("organization_id", organizationId)
-    .gte("created_at", fechaDesde)
-    .lte("created_at", fechaHasta)
-    .order("created_at", { ascending: false })
-  if (sucursalId) {
-    cobrosQuery = cobrosQuery.eq("ordenes_servicio.sucursal_id", sucursalId)
-  }
-  const { data: cobrosOrdenes } = await cobrosQuery
+  const cobrosOrdenes = await leerFuente("cobros de órdenes", () => {
+    let cobrosQuery = supabaseAdmin
+      .from("cobros_orden")
+      .select("id, monto, metodo_pago, created_at, orden_id, observaciones, numero_referencia, costo_financiero_porcentaje, costo_financiero_monto, ordenes_servicio:orden_id!inner(numero_orden, sucursal_id)")
+      .eq("organization_id", organizationId)
+      .gte("created_at", fechaDesde)
+      .lte("created_at", fechaHasta)
+      .order("created_at", { ascending: false })
+    if (sucursalId) {
+      cobrosQuery = cobrosQuery.eq("ordenes_servicio.sucursal_id", sucursalId)
+    }
+    return cobrosQuery
+  })
 
   // 1b. Cobros anulados DENTRO del rango (por fecha de anulación): egreso.
-  let cobrosAnuladosQuery = supabaseAdmin
-    .from("cobros_orden")
-    .select("id, monto, metodo_pago, anulado_at, orden_id, anulado_motivo, ordenes_servicio:orden_id!inner(numero_orden, sucursal_id)")
-    .eq("organization_id", organizationId)
-    .eq("anulado", true)
-    .gte("anulado_at", fechaDesde)
-    .lte("anulado_at", fechaHasta)
-  if (sucursalId) {
-    cobrosAnuladosQuery = cobrosAnuladosQuery.eq("ordenes_servicio.sucursal_id", sucursalId)
-  }
-  const { data: cobrosAnulados } = await cobrosAnuladosQuery
+  const cobrosAnulados = await leerFuente("cobros anulados", () => {
+    let cobrosAnuladosQuery = supabaseAdmin
+      .from("cobros_orden")
+      .select("id, monto, metodo_pago, anulado_at, orden_id, anulado_motivo, ordenes_servicio:orden_id!inner(numero_orden, sucursal_id)")
+      .eq("organization_id", organizationId)
+      .eq("anulado", true)
+      .gte("anulado_at", fechaDesde)
+      .lte("anulado_at", fechaHasta)
+    if (sucursalId) {
+      cobrosAnuladosQuery = cobrosAnuladosQuery.eq("ordenes_servicio.sucursal_id", sucursalId)
+    }
+    return cobrosAnuladosQuery
+  })
 
   // 2. Pagos de facturas (excluir facturas ANULADAS — su pago no es ingreso real
   //    de caja, igual que los cobros anulados de source 1).
-  let pagosFacturasQuery = supabaseAdmin
-    .from("pagos_parciales")
-    .select(`
-      id, monto, metodo_pago, fecha, factura_id, observaciones, numero_referencia,
-      costo_financiero_porcentaje, costo_financiero_monto,
-      facturas!inner(
-        id, orden_id, numero_factura, estado_pago,
-        ordenes_servicio!inner(organization_id, numero_orden, sucursal_id)
-      )
-    `)
-    .eq("facturas.ordenes_servicio.organization_id", organizationId)
-    .neq("facturas.estado_pago", "ANULADA")
-    .gte("fecha", fechaDesde)
-    .lte("fecha", fechaHasta)
-    .order("fecha", { ascending: false })
-  if (sucursalId) {
-    pagosFacturasQuery = pagosFacturasQuery.eq("facturas.ordenes_servicio.sucursal_id", sucursalId)
-  }
-  const { data: pagosFacturasRaw } = await pagosFacturasQuery
-  const pagosFacturas = await sinEspejoDeSena(pagosFacturasRaw || [])
+  const pagosFacturasRaw = await leerFuente("pagos de remitos", () => {
+    let pagosFacturasQuery = supabaseAdmin
+      .from("pagos_parciales")
+      .select(`
+        id, monto, metodo_pago, fecha, factura_id, observaciones, numero_referencia,
+        costo_financiero_porcentaje, costo_financiero_monto,
+        facturas!inner(
+          id, orden_id, numero_factura, estado_pago,
+          ordenes_servicio!inner(organization_id, numero_orden, sucursal_id)
+        )
+      `)
+      .eq("facturas.ordenes_servicio.organization_id", organizationId)
+      .neq("facturas.estado_pago", "ANULADA")
+      .gte("fecha", fechaDesde)
+      .lte("fecha", fechaHasta)
+      .order("fecha", { ascending: false })
+    if (sucursalId) {
+      pagosFacturasQuery = pagosFacturasQuery.eq("facturas.ordenes_servicio.sucursal_id", sucursalId)
+    }
+    return pagosFacturasQuery
+  })
+  const pagosFacturas = await sinEspejoDeSena<any>(pagosFacturasRaw)
 
   // 3. Pagos de ventas, anuladas incluidas: el día de la venta la plata entró.
   //    La devolución sale como egreso el día de la anulación (3b). Antes se
   //    excluían y el arqueo de días pasados cambiaba al anular; la caja del día
   //    de la anulación no mostraba la salida del efectivo devuelto.
-  let pagosVentasQuery = supabaseAdmin
-    .from("pagos_venta")
-    .select(`
-      id, monto, metodo_pago, fecha, venta_id, observaciones, numero_referencia,
-      costo_financiero_porcentaje, costo_financiero_monto,
-      ventas!inner(organization_id, numero_venta, estado, sucursal_id)
-    `)
-    .eq("ventas.organization_id", organizationId)
-    .gte("fecha", fechaDesde)
-    .lte("fecha", fechaHasta)
-    .order("fecha", { ascending: false })
-  if (sucursalId) {
-    pagosVentasQuery = pagosVentasQuery.eq("ventas.sucursal_id", sucursalId)
-  }
-  const { data: pagosVentas } = await pagosVentasQuery
+  const pagosVentas = await leerFuente("pagos de ventas", () => {
+    let pagosVentasQuery = supabaseAdmin
+      .from("pagos_venta")
+      .select(`
+        id, monto, metodo_pago, fecha, venta_id, observaciones, numero_referencia,
+        costo_financiero_porcentaje, costo_financiero_monto,
+        ventas!inner(organization_id, numero_venta, estado, sucursal_id)
+      `)
+      .eq("ventas.organization_id", organizationId)
+      .gte("fecha", fechaDesde)
+      .lte("fecha", fechaHasta)
+      .order("fecha", { ascending: false })
+    if (sucursalId) {
+      pagosVentasQuery = pagosVentasQuery.eq("ventas.sucursal_id", sucursalId)
+    }
+    return pagosVentasQuery
+  })
 
   // 3b. Pagos de ventas anuladas DENTRO del rango (por fecha_anulacion): egreso.
-  let anulacionesVentaQuery = supabaseAdmin
-    .from("pagos_venta")
-    .select(`
-      id, monto, metodo_pago, venta_id,
-      ventas!inner(organization_id, numero_venta, estado, sucursal_id, fecha_anulacion)
-    `)
-    .eq("ventas.organization_id", organizationId)
-    .eq("ventas.estado", "ANULADA")
-    .gte("ventas.fecha_anulacion", fechaDesde)
-    .lte("ventas.fecha_anulacion", fechaHasta)
-  if (sucursalId) {
-    anulacionesVentaQuery = anulacionesVentaQuery.eq("ventas.sucursal_id", sucursalId)
-  }
-  const { data: anulacionesVenta } = await anulacionesVentaQuery
+  const anulacionesVenta = await leerFuente("ventas anuladas", () => {
+    let anulacionesVentaQuery = supabaseAdmin
+      .from("pagos_venta")
+      .select(`
+        id, monto, metodo_pago, venta_id,
+        ventas!inner(organization_id, numero_venta, estado, sucursal_id, fecha_anulacion)
+      `)
+      .eq("ventas.organization_id", organizationId)
+      .eq("ventas.estado", "ANULADA")
+      .gte("ventas.fecha_anulacion", fechaDesde)
+      .lte("ventas.fecha_anulacion", fechaHasta)
+    if (sucursalId) {
+      anulacionesVentaQuery = anulacionesVentaQuery.eq("ventas.sucursal_id", sucursalId)
+    }
+    return anulacionesVentaQuery
+  })
 
   // 4. Depósitos cuenta corriente
   // cuenta_corriente.sucursal_id (mig 238) permite el arqueo por sucursal: cada
   // depósito queda atribuido a la sucursal donde se registró. Sin sucursalId se
   // incluyen todos los depósitos de la org, como antes.
-  let depositosQuery = supabaseAdmin
-    .from("cuenta_corriente")
-    .select("id, monto, metodo_pago, created_at, observaciones, cliente_id")
-    .eq("organization_id", organizationId)
-    .eq("tipo", "DEPOSITO")
-    .gte("created_at", fechaDesde)
-    .lte("created_at", fechaHasta)
-    .order("created_at", { ascending: false })
-  if (sucursalId) {
-    depositosQuery = depositosQuery.eq("sucursal_id", sucursalId)
-  }
-  const { data: depositosData } = await depositosQuery
+  const depositosData = await leerFuente("depósitos a cuenta", () => {
+    let depositosQuery = supabaseAdmin
+      .from("cuenta_corriente")
+      .select("id, monto, metodo_pago, created_at, observaciones, cliente_id")
+      .eq("organization_id", organizationId)
+      .eq("tipo", "DEPOSITO")
+      .gte("created_at", fechaDesde)
+      .lte("created_at", fechaHasta)
+      .order("created_at", { ascending: false })
+    if (sucursalId) {
+      depositosQuery = depositosQuery.eq("sucursal_id", sucursalId)
+    }
+    return depositosQuery
+  })
 
   // 5. Movimientos manuales de caja
-  let movimientosQuery = supabaseAdmin
-    .from("movimientos_caja")
-    .select("id, tipo, monto, metodo_pago, concepto, observaciones, fecha, afecta_rentabilidad")
-    .eq("organization_id", organizationId)
-    .gte("fecha", fechaDesde)
-    .lte("fecha", fechaHasta)
-    .order("fecha", { ascending: false })
-  if (sucursalId) {
-    movimientosQuery = movimientosQuery.eq("sucursal_id", sucursalId)
-  }
-  const { data: movimientosManuales } = await movimientosQuery
+  const movimientosManuales = await leerFuente("movimientos manuales", () => {
+    let movimientosQuery = supabaseAdmin
+      .from("movimientos_caja")
+      .select("id, tipo, monto, metodo_pago, concepto, observaciones, fecha, afecta_rentabilidad")
+      .eq("organization_id", organizationId)
+      .gte("fecha", fechaDesde)
+      .lte("fecha", fechaHasta)
+      .order("fecha", { ascending: false })
+    if (sucursalId) {
+      movimientosQuery = movimientosQuery.eq("sucursal_id", sucursalId)
+    }
+    return movimientosQuery
+  })
 
   // Construir lista unificada
   const movimientos: MovimientoUnificado[] = []
 
-  for (const c of cobrosOrdenes || []) {
+  for (const c of cobrosOrdenes) {
     const ordenNum = (c as any).ordenes_servicio?.numero_orden
     movimientos.push({
       id: c.id,
@@ -379,7 +422,7 @@ export async function fetchMovimientosDia(
     })
   }
 
-  for (const c of cobrosAnulados || []) {
+  for (const c of cobrosAnulados) {
     const ordenNum = (c as any).ordenes_servicio?.numero_orden
     movimientos.push({
       id: `${c.id}:anulacion`,
@@ -397,7 +440,7 @@ export async function fetchMovimientosDia(
     })
   }
 
-  for (const p of pagosFacturas || []) {
+  for (const p of pagosFacturas) {
     const factura = (p as any).facturas
     const numFactura = factura?.numero_factura
     const numOrden = factura?.ordenes_servicio?.numero_orden
@@ -418,7 +461,7 @@ export async function fetchMovimientosDia(
     })
   }
 
-  for (const p of pagosVentas || []) {
+  for (const p of pagosVentas) {
     const numVenta = (p as any).ventas?.numero_venta
     movimientos.push({
       id: p.id,
@@ -437,7 +480,7 @@ export async function fetchMovimientosDia(
     })
   }
 
-  for (const p of anulacionesVenta || []) {
+  for (const p of anulacionesVenta) {
     const venta = (p as any).ventas
     const numVenta = venta?.numero_venta
     movimientos.push({
@@ -456,7 +499,7 @@ export async function fetchMovimientosDia(
     })
   }
 
-  for (const d of depositosData || []) {
+  for (const d of depositosData) {
     movimientos.push({
       id: d.id,
       fuente: "cuenta_corriente",
@@ -470,7 +513,7 @@ export async function fetchMovimientosDia(
     })
   }
 
-  for (const m of movimientosManuales || []) {
+  for (const m of movimientosManuales) {
     // El egreso automático de COGS no es efectivo real: se excluye del arqueo.
     if (esMovimientoCogsAutomatico(m)) continue
     movimientos.push({

@@ -64,14 +64,30 @@ export async function POST() {
       )
     }
 
-    // Actualizar en base de datos
-    await supabaseAdmin
+    // Actualizar en base de datos. La adhesion de MercadoPago ya quedo
+    // cancelada: se deja de guardar. Si quedaba, la suscripcion seguia
+    // figurando con debito automatico (12 dias de gracia al vencer, sin ningun
+    // cobro en camino) y el panel no ofrecia volver a adherir.
+    const { error: updateError } = await supabaseAdmin
       .from("subscriptions")
       .update({
         cancel_at_period_end: true,
         canceled_at: new Date().toISOString(),
+        ...(subscription.mercadopago_preapproval_id
+          ? { mercadopago_preapproval_id: null, mercadopago_preapproval_at: null }
+          : {}),
       })
       .eq("id", subscription.id)
+
+    if (updateError) {
+      // Los cobros ya estan cortados en el proveedor; lo que no quedo es la
+      // marca local. Se informa para que el taller reintente.
+      console.error("Error marcando la suscripción como cancelada:", updateError)
+      return NextResponse.json(
+        { error: "Error al cancelar suscripción" },
+        { status: 500 }
+      )
+    }
 
     return NextResponse.json({
       success: true,

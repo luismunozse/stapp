@@ -539,6 +539,15 @@ export async function POST(request: Request) {
         )
       }
 
+      // Reintento de una venta que ya entró: el RPC valida el stock antes de
+      // chocar con el índice de idempotencia, así que reintentar la venta de la
+      // última unidad respondía "Stock insuficiente" por una venta ya cobrada.
+      // Ante cualquier rechazo, si la clave ya tiene venta se devuelve esa.
+      if (data.idempotencyKey) {
+        const existente = await ventaIdempotente(organizationId!, data.idempotencyKey, role)
+        if (existente) return existente
+      }
+
       // Mapped deposit error codes
       if (rpcError.code === "P0010") {
         // El nombre solo se necesita acá: resolverlo de forma diferida evita

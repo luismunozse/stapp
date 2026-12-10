@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAuth } from "@/lib/auth-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { supabaseAdmin } from "@/lib/supabase"
+import { alcanceDeTurno } from "@/lib/turno-alcance"
 
 // Devuelve los datos necesarios para pre-llenar el form de creación de orden
 // a partir de un turno. Si el turno tiene cliente_snapshot (cliente nuevo no
@@ -11,7 +12,7 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { error, organizationId, userId, role } = await requireAuth()
+    const { error, organizationId, userId, role, session } = await requireAuth()
     if (error) return error
 
     const { id } = await ctx.params
@@ -19,7 +20,7 @@ export async function GET(
     const { data: turno, error: dbError } = await supabaseAdmin
       .from("turnos")
       .select(`
-        id, estado, orden_id,
+        id, estado, orden_id, sucursal_id,
         cliente_id, cliente_snapshot,
         tecnico_id, inicio, fin, direccion,
         tipo, tipo_dispositivo, marca, modelo,
@@ -31,19 +32,22 @@ export async function GET(
       .maybeSingle()
 
     if (dbError) throw dbError
-    if (!turno) {
+    // Antes de decir nada del turno (ni que ya tiene orden): sucursal y dueño.
+    const fuera = await alcanceDeTurno(turno, {
+      role,
+      userId,
+      sucursalId: session!.user.sucursalId ?? null,
+    })
+    if (fuera === "no-encontrado" || !turno) {
       return NextResponse.json({ error: "Turno no encontrado" }, { status: 404 })
     }
+    if (fuera) return NextResponse.json({ error: "Sin acceso" }, { status: 403 })
     if (turno.orden_id) {
       return NextResponse.json(
         { error: "Turno ya tiene orden generada", ordenId: turno.orden_id },
         { status: 409 },
       )
     }
-    if (role === "TECNICO" && turno.tecnico_id !== userId) {
-      return NextResponse.json({ error: "Sin acceso" }, { status: 403 })
-    }
-
     const cliente = (turno as any).clientes
     const snap = (turno as any).cliente_snapshot
 

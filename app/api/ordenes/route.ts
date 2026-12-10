@@ -679,8 +679,9 @@ export async function POST(request: Request) {
     }
 
     // Si hay seña, crear cobro_orden y actualizar total_cobrado
+    let senaNoRegistrada = false
     if (data.sena && data.sena > 0) {
-      await supabaseAdmin.from("cobros_orden").insert({
+      const { error: senaError } = await supabaseAdmin.from("cobros_orden").insert({
         orden_id: orden.id,
         organization_id: organizationId!,
         monto: data.sena,
@@ -688,7 +689,21 @@ export async function POST(request: Request) {
         observaciones: "Seña al ingreso del equipo",
         usuario_id: userId!,
       })
-      await supabaseAdmin.rpc("recalcular_estado_cobro", { p_orden_id: orden.id })
+      if (senaError) {
+        // La orden ya existe y no se deshace. Sin el cobro, la seña quedaría
+        // escrita en la orden sin plata en caja: se saca y se avisa.
+        console.error("[ordenes] no se pudo registrar la seña:", senaError)
+        await supabaseAdmin
+          .from("ordenes_servicio")
+          .update({ sena: 0 })
+          .eq("id", orden.id)
+          .eq("organization_id", organizationId!)
+        orden.sena = 0
+        senaNoRegistrada = true
+      } else {
+        const { error: recalcError } = await supabaseAdmin.rpc("recalcular_estado_cobro", { p_orden_id: orden.id })
+        if (recalcError) console.error("[ordenes] no se pudo recalcular el cobro tras la seña:", recalcError)
+      }
     }
 
     // Subir fotos de ingreso si se proporcionaron
@@ -810,7 +825,7 @@ export async function POST(request: Request) {
     // La respuesta trae al cliente completo (puede ser uno que ya existía): mismo permiso que el GET.
     const verTelefono = await puedeVerTelefonoClientes(role, organizationId!)
     return NextResponse.json(
-      { ...conTelefonoSegunPermiso(ordenFormatted, verTelefono), estadoFisicoGuardado, telefonoOculto: !verTelefono },
+      { ...conTelefonoSegunPermiso(ordenFormatted, verTelefono), estadoFisicoGuardado, senaNoRegistrada, telefonoOculto: !verTelefono },
       { status: 201 }
     )
   } catch (error) {

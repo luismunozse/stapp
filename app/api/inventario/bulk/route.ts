@@ -3,10 +3,19 @@ import { requireInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
 import { z } from "zod"
+import { MAX_IDS_ACCION_MASIVA } from "@/lib/inventario-bulk"
 
 const bulkSchema = z.object({
   // Los ids del inventario son cuids (TEXT), no uuids — validamos solo que no sean vacíos.
-  ids: z.array(z.string().min(1)).min(1, "Se requiere al menos un item"),
+  // El tope evita que el chequeo de pertenencia (y las lecturas de la acción)
+  // se corten en las 1000 filas de PostgREST.
+  ids: z
+    .array(z.string().min(1))
+    .min(1, "Se requiere al menos un item")
+    .max(
+      MAX_IDS_ACCION_MASIVA,
+      `No se pueden procesar más de ${MAX_IDS_ACCION_MASIVA} items por vez. Seleccioná menos items y repetí la acción.`
+    ),
   action: z.enum(["archive", "set_category", "price_adjust", "set_proveedor", "delete"]),
   payload: z
     .object({
@@ -22,11 +31,20 @@ const bulkSchema = z.object({
 
 export async function PATCH(request: Request) {
   try {
-    const { error, organizationId, userId } = await requireInventarioAccess()
+    const { error, organizationId, userId, role } = await requireInventarioAccess()
     if (error) return error
 
     const body = await request.json()
     const { ids, action, payload } = bulkSchema.parse(body)
+
+    // El borrado físico es irreversible (se lleva movimientos e historial de
+    // precios por cascada): solo ADMIN. Archivar sigue abierto.
+    if (action === "delete" && role !== "ADMIN") {
+      return NextResponse.json(
+        { error: "Solo un administrador puede eliminar artículos. Podés archivarlos." },
+        { status: 403 }
+      )
+    }
 
     // Asegurar que TODOS los ids pertenecen a la organización del usuario.
     // Sin esto, un admin podría afectar items de otra org pasando ids ajenos.

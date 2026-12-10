@@ -62,6 +62,14 @@ export function inicioAdhesion(sub: {
 }
 
 /**
+ * Creem cobra la renovacion sobre la fecha de fin del periodo y avisa por
+ * webhook: entre una cosa y la otra pasan minutos u horas, y si la tarjeta
+ * rebota reintenta unos dias. Sin margen, el taller que paga queda bloqueado
+ * en esa ventana.
+ */
+export const DIAS_GRACIA_CREEM = 3
+
+/**
  * Si corresponde marcar PAST_DUE a una suscripcion con la fecha vencida.
  *
  * Con pago manual la fecha vencida significa exactamente eso: no pago. Con
@@ -74,9 +82,50 @@ export function venceLaGracia(input: {
   tienePreapproval: boolean
   currentPeriodEnd: string | null
   ahora: Date
+  /** payment_provider de la suscripcion. Solo cambia la cuenta para CREEM. */
+  proveedor?: string | null
 }): boolean {
   if (input.currentPeriodEnd === null) return false
-  if (!input.tienePreapproval) return true
 
-  return diasDesde(input.currentPeriodEnd, input.ahora) > DIAS_GRACIA_PREAPPROVAL
+  const diasGracia = input.tienePreapproval
+    ? DIAS_GRACIA_PREAPPROVAL
+    : input.proveedor === "CREEM"
+      ? DIAS_GRACIA_CREEM
+      : 0
+  if (diasGracia === 0) return true
+
+  return diasDesde(input.currentPeriodEnd, input.ahora) > diasGracia
+}
+
+/**
+ * Si una suscripcion paga (ACTIVE) sigue dando lo que el plan incluye.
+ *
+ * Es la misma regla para entrar al sistema (hasValidAccess), para las features
+ * (hasPlanFeature / isPremium) y para el barrido diario. Antes las features
+ * miraban solo la fecha: durante la gracia del debito automatico el taller
+ * entraba al panel pero sin WhatsApp, reportes ni nada del plan que esta
+ * pagando.
+ *
+ *  - Sin fecha de fin: vigente (la adhesion sin primer cobro la corta el cron).
+ *  - Fecha futura: vigente.
+ *  - Fecha vencida: solo vale la gracia, y no para quien cancelo ni para el
+ *    pago manual, donde no hay ningun cobro en camino.
+ */
+export function periodoPagoVigente(input: {
+  currentPeriodEnd: string | null
+  cancelAtPeriodEnd: boolean
+  paymentProvider: string | null
+  tienePreapproval: boolean
+  ahora: Date
+}): boolean {
+  if (!input.currentPeriodEnd) return true
+  if (new Date(input.currentPeriodEnd) > input.ahora) return true
+  if (input.cancelAtPeriodEnd) return false
+  if (input.paymentProvider === "MANUAL") return false
+  return !venceLaGracia({
+    tienePreapproval: input.tienePreapproval,
+    currentPeriodEnd: input.currentPeriodEnd,
+    ahora: input.ahora,
+    proveedor: input.paymentProvider,
+  })
 }

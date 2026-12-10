@@ -13,23 +13,16 @@ export async function canEmitirFacturaElectronica(organizationId: string): Promi
       .single()
     if (!org || org.pais !== "AR" || org.facturacion_electronica_habilitada !== true) return false
 
-    let result = await supabaseAdmin
+    const result = await supabaseAdmin
       .from("facturacion_credenciales")
       .select("organization_id, provider, cert_not_after, estado")
       .eq("organization_id", organizationId)
       .maybeSingle()
 
     if (isMissingColumnError(result.error)) {
-      // Migración 299 (provider) no aplicada todavía: degradar al chequeo
-      // previo (solo existencia de la fila) — tier A (design ADR-13). Toda
-      // fila en ese esquema es implícitamente 'tusfacturas': 'arca' no
-      // existía como proveedor antes de esta migración.
-      result = await supabaseAdmin
-        .from("facturacion_credenciales")
-        .select("organization_id")
-        .eq("organization_id", organizationId)
-        .maybeSingle()
-      return !!result.data
+      // Migración 299 (provider) no aplicada: en ese esquema ARCA no existe
+      // como proveedor y el externo anterior ya no se ofrece -> fail closed.
+      return false
     }
 
     const cred = result.data as {
@@ -61,7 +54,8 @@ export async function canEmitirFacturaElectronica(organizationId: string): Promi
       return new Date(cred.cert_not_after).getTime() > Date.now()
     }
 
-    return cred.provider === "tusfacturas"
+    // Fila de un proveedor que ya no se ofrece: no se puede facturar con ella.
+    return false
   } catch {
     return false // fail closed
   }

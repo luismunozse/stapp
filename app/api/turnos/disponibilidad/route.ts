@@ -3,14 +3,18 @@ import { requireAuth } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { dentroDeHorarioLaboral, type HorarioLaboral } from "@/lib/turnos/disponibilidad"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
+import { turnoFueraDeSucursal } from "@/lib/turno-alcance"
 
 // GET ?tecnicoId=&inicio=ISO&fin=ISO&excludeTurnoId=
 // Devuelve: { disponible, conflictos: [...], fueraDeHorario, razon? }
 // No branch filter — tecnico availability is person-scoped, not branch-scoped.
 // A tecnico cannot be double-booked regardless of which branch a turno belongs to.
+// What IS scoped is what the answer reveals: a TECNICO only asks about himself
+// (he can only book himself), and a conflict in a branch the caller cannot see
+// is reported without the customer's name.
 export async function GET(request: Request) {
   try {
-    const { error, organizationId } = await requireAuth()
+    const { error, organizationId, userId, role, session } = await requireAuth()
     if (error) return error
 
     const { searchParams } = new URL(request.url)
@@ -24,6 +28,9 @@ export async function GET(request: Request) {
         { error: "tecnicoId e inicio requeridos" },
         { status: 400 },
       )
+    }
+    if (role === "TECNICO" && tecnicoId !== userId) {
+      return NextResponse.json({ error: "Sin acceso" }, { status: 403 })
     }
     const inicio = new Date(inicioStr)
     const fin = finStr ? new Date(finStr) : null
@@ -54,7 +61,7 @@ export async function GET(request: Request) {
     const finReal = fin || new Date(inicio.getTime() + 30 * 60 * 1000)
     let query = supabaseAdmin
       .from("turnos")
-      .select("id, inicio, fin, tipo, estado, clientes (nombre)")
+      .select("id, inicio, fin, tipo, estado, sucursal_id, clientes (nombre)")
       .eq("organization_id", organizationId!)
       .eq("tecnico_id", tecnicoId)
       .not("estado", "in", "(cancelado,no_show)")
@@ -67,20 +74,22 @@ export async function GET(request: Request) {
 
     const { data: candidatos } = await query
 
-    const conflictos = (candidatos || []).filter((c: any) => {
+    const enConflicto = (candidatos || []).filter((c: any) => {
       const cIni = new Date(c.inicio).getTime()
       const cFin = c.fin
         ? new Date(c.fin).getTime()
         : cIni + 30 * 60 * 1000
       return cIni < finReal.getTime() && cFin > inicio.getTime()
-    }).map((c: any) => ({
+    })
+    const actor = { role, sucursalId: session!.user.sucursalId ?? null }
+    const conflictos = await Promise.all(enConflicto.map(async (c: any) => ({
       id: c.id,
       inicio: c.inicio,
       fin: c.fin,
       tipo: c.tipo,
       estado: c.estado,
-      clienteNombre: c.clientes?.nombre || null,
-    }))
+      clienteNombre: (await turnoFueraDeSucursal(c, actor)) ? null : c.clientes?.nombre || null,
+    })))
 
     return NextResponse.json({
       disponible: horarioCheck.ok && conflictos.length === 0,

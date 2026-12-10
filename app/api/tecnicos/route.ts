@@ -165,6 +165,13 @@ export async function POST(request: Request) {
       )
     }
 
+    if (typeof password !== "string" || password.length < 8) {
+      return NextResponse.json(
+        { error: "La contraseña debe tener al menos 8 caracteres" },
+        { status: 400 }
+      )
+    }
+
     const porcentajeNum = Number(porcentajeComision ?? 0)
     if (!Number.isFinite(porcentajeNum) || porcentajeNum < 0 || porcentajeNum > 100) {
       return NextResponse.json(

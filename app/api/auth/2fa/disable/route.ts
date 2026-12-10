@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireAuth } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
-import { decryptSecret, verifyTOTP } from "@/lib/totp"
+import { verifyUserTotpCode } from "@/lib/totp"
+import { cuentaBloqueada, registrarIntento, respuestaCuentaBloqueada } from "@/lib/auth-intentos"
 import { z } from "zod"
 
 const disableSchema = z.object({
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest) {
   // Obtener datos de 2FA del usuario
   const { data: user, error: userError } = await supabaseAdmin
     .from("users")
-    .select("totp_secret, totp_enabled")
+    .select("email, totp_secret, totp_enabled, locked_until")
     .eq("id", userId)
     .single()
 
@@ -37,9 +38,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "2FA no esta activado" }, { status: 400 })
   }
 
-  // Verificar codigo TOTP
-  const secret = decryptSecret(user.totp_secret)
-  const isValid = verifyTOTP(secret, parsed.data.code)
+  // Mismo bloqueo que el login: con la sesión abierta no se pueden probar los
+  // 10^6 códigos sin límite.
+  if (cuentaBloqueada(user)) return respuestaCuentaBloqueada()
+
+  // verifyUserTotpCode marca el código como usado: no se puede repetir uno
+  // visto en el login dentro de su ventana de validez.
+  const { valid: isValid } = await verifyUserTotpCode(userId!, parsed.data.code)
+  await registrarIntento(user.email, isValid)
 
   if (!isValid) {
     return NextResponse.json(

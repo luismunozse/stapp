@@ -8,6 +8,8 @@ import {
 import { supabaseAdmin } from "@/lib/supabase"
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { sucursalParaLectura } from "@/lib/sucursal"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import { contextoCostoInventario, costoCotizacionesAceptadas, inventariosDeRespaldo } from "@/lib/reportes/costo-inventario"
 
 export async function GET() {
   try {
@@ -33,34 +35,41 @@ export async function GET() {
     const comisionAplicaSinReparacion = orgFlagData?.comision_aplica_sin_reparacion ?? false
 
     // Obtener órdenes completadas con costo final y repuestos
-    let ordenesQuery = supabaseAdmin
-      .from("ordenes_servicio")
-      .select(`
-        id, tipo_dispositivo, costo_final, estado,
-        porcentaje_comision, tecnico_id, costo_mano_obra,
-        repuestos_orden (cantidad, precio_unitario),
-        cotizaciones!cotizaciones_orden_id_fkey (
-          estado, deleted_at,
-          items_cotizacion (cantidad, costo_unitario, inventario:inventario_id(precio_compra))
-        )
-      `)
-      .eq("organization_id", organizationId!)
-      .not("costo_final", "is", null)
-      .in("estado", ["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION"])
-
-    if (!filtro.verTodas && filtro.sucursalId) {
-      ordenesQuery = ordenesQuery.eq("sucursal_id", filtro.sucursalId)
-    }
-
-    const { data: ordenes } = await ordenesQuery
+    // Paginado y sin tragarse el error: es toda la historia de la org, y con
+    // más de 1000 órdenes PostgREST cortaba en silencio.
+    const ordenes = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("ordenes_servicio")
+        .select(`
+          id, tipo_dispositivo, costo_final, estado,
+          porcentaje_comision, tecnico_id, costo_mano_obra,
+          repuestos_orden (cantidad, precio_unitario),
+          cotizaciones!cotizaciones_orden_id_fkey (
+            estado, deleted_at,
+            items_cotizacion (cantidad, costo_unitario, inventario:inventario_id(precio_compra, moneda))
+          )
+        `)
+        .eq("organization_id", organizationId!)
+        .not("costo_final", "is", null)
+        .in("estado", ["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION"])
+        .order("id")
+      if (!filtro.verTodas && filtro.sucursalId) {
+        q = q.eq("sucursal_id", filtro.sucursalId)
+      }
+      return q
+    })
 
     // Sin órdenes no hay margen que calcular. Va null y no 0 para que el campo
     // tenga UNA sola forma: el camino con datos ya devuelve null cuando el rol
     // no puede ver costos, y dos formas para el mismo campo es como el próximo
     // lector arma una suposición equivocada.
-    if (!ordenes || ordenes.length === 0) {
+    if (ordenes.length === 0) {
       return NextResponse.json({ data: [], margenPromedio: null })
     }
+
+    // Cotización para los ítems de cotización sin costo guardado cuyo
+    // inventario está en divisa (precio_compra no es en pesos).
+    const ctxCosto = await contextoCostoInventario(organizationId!, inventariosDeRespaldo(ordenes))
 
     // Se resuelve ACÁ, antes de armar la lista: el ranking por ganancia es una
     // clave de costo y el orden sobrevive al nulleo. Ver el sort de más abajo.
@@ -91,7 +100,7 @@ export async function GET() {
     // Costos incluyen: repuestos consumidos + cotizaciones aceptadas (inv) + comisión técnico.
     const porTipo: Record<string, { ingresos: number; costos: number; manoObra: number; count: number }> = {}
 
-    for (const orden of ordenes as any[]) {
+    for (const orden of ordenes) {
       const tipo = orden.tipo_dispositivo || "OTRO"
       const ingreso = parseFloat(orden.costo_final || "0")
 
@@ -99,16 +108,7 @@ export async function GET() {
       for (const r of (orden.repuestos_orden || [])) {
         costoRepuestos += (r.cantidad || 0) * parseFloat(r.precio_unitario || "0")
       }
-      for (const c of (orden.cotizaciones || [])) {
-        if (c.deleted_at || c.estado !== "ACEPTADA") continue
-        for (const it of (c.items_cotizacion || [])) {
-          const costo = it.costo_unitario != null
-            ? parseFloat(it.costo_unitario)
-            : (it.inventario ? parseFloat(it.inventario.precio_compra || "0") : 0)
-          if (costo <= 0) continue
-          costoRepuestos += (it.cantidad || 0) * costo
-        }
-      }
+      costoRepuestos += costoCotizacionesAceptadas(orden.cotizaciones, ctxCosto)
 
       let comision = 0
       const sinReparacionBloqueado = orden.estado === "ENTREGADO_SIN_REPARACION" && !comisionAplicaSinReparacion

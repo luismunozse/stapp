@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAdminOrVendedor, hasInventarioAccess, resolveVendedoresHabilitados } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { traerTodas } from "@/lib/supabase-paginar"
 
 // GET /api/proveedores/[id]/comparativa
 // Compara precios de items de este proveedor contra los mismos códigos
@@ -32,13 +33,17 @@ export async function GET(
       return NextResponse.json({ error: "Proveedor no encontrado" }, { status: 404 })
     }
 
-    const { data: items, error: dbErr } = await supabaseAdmin
-      .from("inventario")
-      .select("id, codigo, nombre, stock, precio_compra, precio_venta, proveedor_id, proveedores:proveedor_id(id, nombre)")
-      .eq("organization_id", organizationId!)
-      .is("deleted_at", null)
-      .not("proveedor_id", "is", null)
-      .limit(10000)
+    // Paginado: `.limit(10000)` no pasa del tope de 1000 filas de PostgREST, y
+    // un código que quedaba afuera parecía no tener otro proveedor.
+    const { data: items, error: dbErr } = await traerTodas(() =>
+      supabaseAdmin
+        .from("inventario")
+        .select("id, codigo, nombre, stock, precio_compra, precio_venta, proveedor_id, proveedores:proveedor_id(id, nombre)")
+        .eq("organization_id", organizationId!)
+        .is("deleted_at", null)
+        .not("proveedor_id", "is", null)
+        .order("id")
+    )
 
     if (dbErr) throw dbErr
 
@@ -52,7 +57,7 @@ export async function GET(
       proveedor_id: string
       proveedores: { id: string; nombre: string } | null
     }
-    const rows = (items || []) as unknown as Row[]
+    const rows = items as unknown as Row[]
 
     // Codigos del proveedor target
     const myCodigos = new Set<string>()
