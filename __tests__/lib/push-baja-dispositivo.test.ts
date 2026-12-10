@@ -28,8 +28,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  // @ts-expect-error se saca el doble de prueba
-  delete navigator.serviceWorker
+  delete (navigator as any).serviceWorker
 })
 
 describe("darDeBajaPushDelDispositivo", () => {

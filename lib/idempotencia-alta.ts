@@ -36,8 +36,8 @@ function claveValida(key: unknown): key is string {
 
 export async function conIdempotenciaDeAlta(
   opts: { organizationId: string; ambito: AmbitoAlta; idempotencyKey: unknown },
-  crear: () => Promise<NextResponse>
-): Promise<NextResponse> {
+  crear: () => Promise<Response>
+): Promise<Response> {
   if (!claveValida(opts.idempotencyKey)) return crear()
 
   const organizationId = opts.organizationId
@@ -87,7 +87,7 @@ export async function conIdempotenciaDeAlta(
     if (error) console.error("[idempotencia-alta] no se pudo liberar la clave:", error)
   }
 
-  let respuesta: NextResponse
+  let respuesta: Response
   try {
     respuesta = await crear()
   } catch (err) {
