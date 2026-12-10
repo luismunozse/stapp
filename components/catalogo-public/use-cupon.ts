@@ -88,7 +88,6 @@ export function useCupon(slug: string, getSubtotal: () => number) {
   useEffect(() => {
     if (codigoAplicado === null || subtotalValidado === subtotal) return
     const pedido = ++pedidoRef.current
-    setValidating(true)
     validarCupon(slug, codigoAplicado, subtotal)
       .catch((): Validacion => ({ ok: false, error: "No se pudo volver a validar el cupón. Aplicalo de nuevo." }))
       .then((r) => {
