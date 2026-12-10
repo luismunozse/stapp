@@ -401,6 +401,7 @@ export function AgendaView() {
         turno={detailTurno}
         onChanged={() => { mutate(); setDetailTurno(null) }}
         onEdit={handleEditFromDetail}
+        soloEstado={session?.user?.role === "TECNICO"}
       />
     </div>
   )

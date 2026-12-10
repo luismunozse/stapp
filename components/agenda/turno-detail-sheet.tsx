@@ -47,9 +47,15 @@ interface TurnoDetailSheetProps {
   turno: TurnoConRelaciones | null
   onChanged: () => void
   onEdit: (turno: TurnoConRelaciones) => void
+  /**
+   * TECNICO: el servidor solo le deja cambiar estado y notas de sus turnos
+   * (PATCH) y nunca borrar (DELETE). Editar y Eliminar le daban siempre 403,
+   * así que no se muestran.
+   */
+  soloEstado?: boolean
 }
 
-export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit }: TurnoDetailSheetProps) {
+export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit, soloEstado = false }: TurnoDetailSheetProps) {
   const { confirm } = useModal()
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -268,7 +274,7 @@ export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit }: Tu
                 Generar orden
               </Button>
             )}
-            {!tieneOrden && (
+            {!tieneOrden && !soloEstado && (
               <Button variant="outline" onClick={() => onEdit(turno)} disabled={busy}>
                 <Pencil className="mr-2 h-4 w-4" />
                 Editar
@@ -281,7 +287,7 @@ export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit }: Tu
                 Reenviar aviso
               </Button>
             )}
-            {!tieneOrden && (
+            {!tieneOrden && !soloEstado && (
               <Button
                 variant="ghost"
                 className="text-destructive-text hover:text-destructive-text/80"
