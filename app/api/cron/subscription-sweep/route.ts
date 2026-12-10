@@ -5,7 +5,11 @@ import { esAdhesionSinCobro, inicioAdhesion, venceLaGracia } from "@/lib/subscri
 
 // Cron diario: barre subscriptions ACTIVE con current_period_end vencido.
 //   - MANUAL  → downgrade plan a Free (admin no renovó → asumimos churn)
-//   - MERCADOPAGO/REBILL → status PAST_DUE (esperamos resolución webhook)
+//   - MERCADOPAGO/REBILL/CREEM → status PAST_DUE (esperamos resolución webhook)
+//
+// Cada UPDATE repite como guarda lo que se leyó (status y fecha vencida): entre
+// el SELECT y el UPDATE puede entrar el webhook de un pago, y sin la guarda el
+// barrido bloqueaba o bajaba a Free a quien acababa de renovar.
 //
 // Sin este sweep, las subs MANUAL quedan "Activa" perpetua porque ningún
 // webhook las mueve. El read-time guard en hasValidAccess() ya hace lo
@@ -97,6 +101,8 @@ export async function GET(request: Request) {
           .update({ status: "CANCELED", cancel_at_period_end: false, updated_at: nowIso })
           .eq("id", sub.id)
           .eq("status", "ACTIVE")
+          .eq("cancel_at_period_end", true)
+          .lte("current_period_end", nowIso)
 
         if (upErr) {
           console.error(`[subscription-sweep] FAIL cancel ${slug}:`, upErr.message)
@@ -129,6 +135,9 @@ export async function GET(request: Request) {
             updated_at: nowIso,
           })
           .eq("id", sub.id)
+          .eq("status", "ACTIVE")
+          .eq("payment_provider", "MANUAL")
+          .lte("current_period_end", nowIso)
 
         if (upErr) {
           console.error(`[subscription-sweep] FAIL downgrade ${slug}:`, upErr.message)
@@ -154,13 +163,17 @@ export async function GET(request: Request) {
         results.downgradedManual++
       } else if (
         sub.payment_provider === "MERCADOPAGO" ||
-        sub.payment_provider === "REBILL"
+        sub.payment_provider === "REBILL" ||
+        // Creem quedaba afuera: una suscripción vencida de Creem seguía ACTIVE
+        // hasta que alguien de ese taller entrara al panel.
+        sub.payment_provider === "CREEM"
       ) {
         if (
           !venceLaGracia({
             tienePreapproval: !!sub.mercadopago_preapproval_id,
             currentPeriodEnd: sub.current_period_end,
             ahora: new Date(nowIso),
+            proveedor: sub.payment_provider,
           })
         ) {
           results.skipped++
@@ -171,6 +184,8 @@ export async function GET(request: Request) {
           .from("subscriptions")
           .update({ status: "PAST_DUE", updated_at: nowIso })
           .eq("id", sub.id)
+          .eq("status", "ACTIVE")
+          .lte("current_period_end", nowIso)
 
         if (upErr) {
           console.error(`[subscription-sweep] FAIL past_due ${slug}:`, upErr.message)
@@ -251,10 +266,21 @@ export async function GET(request: Request) {
 
       if (!marcar) continue
 
-      await supabaseAdmin
+      const { error: adErr } = await supabaseAdmin
         .from("subscriptions")
         .update({ status: "PAST_DUE", updated_at: nowIso })
         .eq("id", ad.id)
+        .eq("status", "ACTIVE")
+        .is("current_period_end", null)
+
+      if (adErr) {
+        console.error(
+          `[subscription-sweep] FAIL adhesion sin cobro org ${ad.organization_id}:`,
+          adErr.message
+        )
+        results.failed++
+        continue
+      }
 
       await supabaseAdmin.from("subscription_history").insert({
         subscription_id: ad.id,
@@ -314,6 +340,8 @@ export async function GET(request: Request) {
             updated_at: nowIso,
           })
           .eq("id", sub.id)
+          .eq("status", "TRIALING")
+          .lt("trial_end", graceCutoffIso)
 
         if (upErr) {
           console.error(
