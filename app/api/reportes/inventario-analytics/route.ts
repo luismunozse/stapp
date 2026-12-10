@@ -6,6 +6,8 @@ import {
 import { supabaseAdmin } from "@/lib/supabase"
 import { resolverContextoValuacion, valuarLocal, contarExcluidos, montoLocal } from "@/lib/currency/valuacion.server"
 import { NextResponse } from "next/server"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import { DEFAULT_TIMEZONE, todayInTimeZone } from "@/lib/timezone"
 
 export async function GET() {
   const { error, organizationId, role } = await requireAdminOrVendedor()
@@ -18,38 +20,48 @@ export async function GET() {
   hace30Dias.setDate(now.getDate() - 30)
 
   try {
-    const [
-      inventarioResult,
-      movimientosVentaResult,
-      movimientos30DiasResult,
-    ] = await Promise.all([
+    const { data: orgTz } = await supabaseAdmin
+      .from("organizations")
+      .select("zona_horaria")
+      .eq("id", organizationId!)
+      .single()
+    const tz: string = orgTz?.zona_horaria ?? DEFAULT_TIMEZONE
+
+    // Paginado (PostgREST corta en 1000 filas sin avisar) y sin tragarse el
+    // error: antes un fallo daba un inventario "vacío" con valor 0.
+    const [items, movimientos90, movimientos30] = await Promise.all([
       // All active inventory items (exclude archived)
-      supabaseAdmin
-        .from("inventario")
-        .select("id, codigo, nombre, categoria, tipo_dispositivo, stock, precio_compra, precio_venta, proveedor, stock_minimo, punto_reorden, moneda")
-        .eq("organization_id", organizationId!)
-        .is("deleted_at", null),
+      traerTodasOFallar<any>(() =>
+        supabaseAdmin
+          .from("inventario")
+          .select("id, codigo, nombre, categoria, tipo_dispositivo, stock, precio_compra, precio_venta, proveedor, stock_minimo, punto_reorden, moneda")
+          .eq("organization_id", organizationId!)
+          .is("deleted_at", null)
+          .order("id")
+      ),
 
       // Sale movements last 90 days
-      supabaseAdmin
-        .from("movimientos_inventario")
-        .select("inventario_id, cantidad, created_at")
-        .eq("organization_id", organizationId!)
-        .eq("tipo", "VENTA")
-        .gte("created_at", hace90Dias.toISOString()),
+      traerTodasOFallar<any>(() =>
+        supabaseAdmin
+          .from("movimientos_inventario")
+          .select("inventario_id, cantidad, created_at")
+          .eq("organization_id", organizationId!)
+          .eq("tipo", "VENTA")
+          .gte("created_at", hace90Dias.toISOString())
+          .order("id")
+      ),
 
       // Sale movements last 30 days (for trend)
-      supabaseAdmin
-        .from("movimientos_inventario")
-        .select("cantidad, created_at")
-        .eq("organization_id", organizationId!)
-        .eq("tipo", "VENTA")
-        .gte("created_at", hace30Dias.toISOString()),
+      traerTodasOFallar<any>(() =>
+        supabaseAdmin
+          .from("movimientos_inventario")
+          .select("cantidad, created_at")
+          .eq("organization_id", organizationId!)
+          .eq("tipo", "VENTA")
+          .gte("created_at", hace30Dias.toISOString())
+          .order("id")
+      ),
     ])
-
-    const items = inventarioResult.data || []
-    const movimientos90 = movimientosVentaResult.data || []
-    const movimientos30 = movimientos30DiasResult.data || []
 
     // Se resuelve ACÁ, antes de armar las listas derivadas, y no al final junto
     // con el nulleo: hay listas que se ORDENAN por una clave de costo, y el
@@ -183,14 +195,15 @@ export async function GET() {
     const porCategoria = Object.values(catMap).sort((a, b) => b.valorVenta - a.valorVenta)
 
     // --- Tendencia de Ventas (últimos 30 días) ---
+    // Días de la organización, no de UTC: lo vendido después de las 21 h de
+    // Argentina caía en el día siguiente.
     const tendenciaMap: Record<string, number> = {}
+    const [hoyY, hoyM, hoyD] = todayInTimeZone(tz, now).split("-").map(Number)
     for (let i = 29; i >= 0; i--) {
-      const d = new Date(now)
-      d.setDate(now.getDate() - i)
-      tendenciaMap[d.toISOString().split("T")[0]] = 0
+      tendenciaMap[new Date(Date.UTC(hoyY, hoyM - 1, hoyD - i)).toISOString().split("T")[0]] = 0
     }
     movimientos30.forEach((m: any) => {
-      const key = m.created_at?.split("T")[0]
+      const key = m.created_at ? todayInTimeZone(tz, new Date(m.created_at)) : null
       if (key && tendenciaMap[key] !== undefined) {
         tendenciaMap[key] += Math.abs(m.cantidad || 0)
       }

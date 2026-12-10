@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireIngresosAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura } from "@/lib/sucursal"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
 import { DEFAULT_TIMEZONE, getZonedParts, monthRangeUtc } from "@/lib/timezone"
 import { nombreMesCivil } from "@/lib/finanzas-period"
 
@@ -41,61 +42,75 @@ export async function GET() {
       const desdeISO = desde.toISOString()
       const hastaISO = hasta?.toISOString()
 
-      let ventasQuery = supabaseAdmin
-        .from("ventas")
-        .select("id, total, iva_neto, iva_monto")
-        .eq("organization_id", organizationId!)
-        .eq("estado", "COMPLETADA")
-        .gte("created_at", desdeISO)
-      if (!filtro.verTodas && filtro.sucursalId) {
-        ventasQuery = ventasQuery.eq("sucursal_id", filtro.sucursalId)
+      const ventasQuery = () => {
+        let q = supabaseAdmin
+          .from("ventas")
+          .select("id, total, iva_neto, iva_monto")
+          .eq("organization_id", organizationId!)
+          .eq("estado", "COMPLETADA")
+          .gte("created_at", desdeISO)
+          .order("id")
+        if (!filtro.verTodas && filtro.sucursalId) {
+          q = q.eq("sucursal_id", filtro.sucursalId)
+        }
+        if (hastaISO) q = q.lte("created_at", hastaISO)
+        return q
       }
-      if (hastaISO) ventasQuery = ventasQuery.lte("created_at", hastaISO)
 
-      let facturasQuery = supabaseAdmin
-        .from("facturas")
-        .select("id, total, subtotal, iva, orden_id, ordenes_servicio!inner(organization_id, sucursal_id)")
-        .eq("ordenes_servicio.organization_id", organizationId!)
-        .eq("estado_pago", "PAGADO")
-        .gte("fecha", desdeISO)
-      if (!filtro.verTodas && filtro.sucursalId) {
-        facturasQuery = facturasQuery.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
+      const facturasQuery = () => {
+        let q = supabaseAdmin
+          .from("facturas")
+          .select("id, total, subtotal, iva, orden_id, ordenes_servicio!inner(organization_id, sucursal_id)")
+          .eq("ordenes_servicio.organization_id", organizationId!)
+          .eq("estado_pago", "PAGADO")
+          .gte("fecha", desdeISO)
+          .order("id")
+        if (!filtro.verTodas && filtro.sucursalId) {
+          q = q.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
+        }
+        if (hastaISO) q = q.lte("fecha", hastaISO)
+        return q
       }
-      if (hastaISO) facturasQuery = facturasQuery.lte("fecha", hastaISO)
 
-      let cobrosQuery = supabaseAdmin
-        .from("cobros_orden")
-        .select("id, monto, orden_id, ordenes_servicio!inner(organization_id, sucursal_id)")
-        .eq("ordenes_servicio.organization_id", organizationId!)
-        .neq("anulado", true)
-        .gte("created_at", desdeISO)
-      if (!filtro.verTodas && filtro.sucursalId) {
-        cobrosQuery = cobrosQuery.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
+      const cobrosQuery = () => {
+        let q = supabaseAdmin
+          .from("cobros_orden")
+          .select("id, monto, orden_id, ordenes_servicio!inner(organization_id, sucursal_id)")
+          .eq("ordenes_servicio.organization_id", organizationId!)
+          .neq("anulado", true)
+          .gte("created_at", desdeISO)
+          .order("id")
+        if (!filtro.verTodas && filtro.sucursalId) {
+          q = q.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
+        }
+        if (hastaISO) q = q.lte("created_at", hastaISO)
+        return q
       }
-      if (hastaISO) cobrosQuery = cobrosQuery.lte("created_at", hastaISO)
 
-      let notasCreditoQuery = supabaseAdmin
-        .from("notas_credito")
-        .select("monto")
-        .eq("organization_id", organizationId!)
-        .eq("anulada", false)
-        .gte("fecha", desdeISO)
-      if (!filtro.verTodas && filtro.sucursalId) {
-        notasCreditoQuery = notasCreditoQuery.eq("sucursal_id", filtro.sucursalId)
+      const notasCreditoQuery = () => {
+        let q = supabaseAdmin
+          .from("notas_credito")
+          .select("monto")
+          .eq("organization_id", organizationId!)
+          .eq("anulada", false)
+          .gte("fecha", desdeISO)
+          .order("id")
+        if (!filtro.verTodas && filtro.sucursalId) {
+          q = q.eq("sucursal_id", filtro.sucursalId)
+        }
+        if (hastaISO) q = q.lte("fecha", hastaISO)
+        return q
       }
-      if (hastaISO) notasCreditoQuery = notasCreditoQuery.lte("fecha", hastaISO)
 
-      const [ventasR, facturasR, cobrosR, notasCreditoR] = await Promise.all([
-        ventasQuery,
-        facturasQuery,
-        cobrosQuery,
-        notasCreditoQuery,
+      // Paginado y sin tragarse el error: un mes con más de 1000 ventas daba
+      // de menos, y una lectura fallida dejaba esa fuente en 0 (si fallaban
+      // los cobros, además, la factura de esa orden se contaba igual).
+      const [ventas, facturas, cobros, notasCredito] = await Promise.all([
+        traerTodasOFallar<{ id: string; total: number; iva_neto?: number | null; iva_monto?: number | null }>(ventasQuery),
+        traerTodasOFallar<{ id: string; total: number; subtotal?: number; iva?: number | null; orden_id: string }>(facturasQuery),
+        traerTodasOFallar<{ id: string; monto: number; orden_id: string }>(cobrosQuery),
+        traerTodasOFallar<{ monto: number }>(notasCreditoQuery),
       ])
-
-      const ventas = (ventasR.data || []) as { id: string; total: number; iva_neto?: number | null; iva_monto?: number | null }[]
-      const facturas = (facturasR.data || []) as { id: string; total: number; subtotal?: number; iva?: number | null; orden_id: string }[]
-      const cobros = (cobrosR.data || []) as { id: string; monto: number; orden_id: string }[]
-      const notasCredito = (notasCreditoR.data || []) as { monto: number }[]
 
       const ordenesConCobro = new Set(cobros.map((c) => c.orden_id))
       // NET: COALESCE(iva_neto, total) — iva_neto is NULL for EXENTO/legacy (no-op)

@@ -5,6 +5,7 @@ import {
   resolveVendedoresHabilitados,
 } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
 import { resolverContextoValuacion, valuarLocal, contarExcluidos, montoLocal } from "@/lib/currency/valuacion.server"
 
 interface ItemInventario {
@@ -34,16 +35,17 @@ export async function GET() {
     const { error, organizationId, role } = await requireAdminOrVendedor()
     if (error) return error
 
-    // Obtener todo el inventario
-    const { data: inventario, error: inventarioError } = await supabaseAdmin
-      .from("inventario")
-      .select("id, codigo, nombre, categoria, stock, precio_compra, precio_venta, moneda")
-      .eq("organization_id", organizationId!)
-
-    if (inventarioError) throw inventarioError
+    // Obtener todo el inventario (paginado: PostgREST corta en 1000 filas)
+    const inventario = await traerTodasOFallar<any>(() =>
+      supabaseAdmin
+        .from("inventario")
+        .select("id, codigo, nombre, categoria, stock, precio_compra, precio_venta, moneda")
+        .eq("organization_id", organizationId!)
+        .order("id")
+    )
 
     // Precios crudos, cada uno en la moneda de su ítem (solo para calcular).
-    const raw: ItemInventario[] = (inventario || []).map((item) => ({
+    const raw: ItemInventario[] = inventario.map((item) => ({
       id: item.id,
       codigo: item.codigo,
       nombre: item.nombre,
@@ -150,15 +152,18 @@ export async function GET() {
     const thirtyDaysAgo = new Date()
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
 
-    const { data: topVendidos } = await supabaseAdmin
-      .from("movimientos_inventario")
-      .select("inventario_id, cantidad, inventario:inventario_id (id, nombre, codigo)")
-      .eq("organization_id", organizationId!)
-      .eq("tipo", "VENTA")
-      .gte("created_at", thirtyDaysAgo.toISOString())
+    const topVendidos = await traerTodasOFallar<any>(() =>
+      supabaseAdmin
+        .from("movimientos_inventario")
+        .select("inventario_id, cantidad, inventario:inventario_id (id, nombre, codigo)")
+        .eq("organization_id", organizationId!)
+        .eq("tipo", "VENTA")
+        .gte("created_at", thirtyDaysAgo.toISOString())
+        .order("id")
+    )
 
     const ventasPorProducto: Record<string, { nombre: string; codigo: string; totalVendido: number }> = {}
-    for (const mov of topVendidos || []) {
+    for (const mov of topVendidos) {
       const inv = mov.inventario as any
       if (!inv) continue
       const key = mov.inventario_id
