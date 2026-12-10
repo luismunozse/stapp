@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
-import { ESTADOS_MONTO_CERRADO, ESTADO_LABELS, type EstadoOrden } from "@/lib/orden-state-machine"
+import { ESTADOS_MONTO_CERRADO, ESTADO_LABELS } from "@/lib/orden-state-machine"
+import type { EstadoOrden } from "@/types"
 
 /**
  * En una orden entregada o cancelada, tocar repuestos o servicios mueve cosas
