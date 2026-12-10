@@ -20,7 +20,9 @@ import {
 import { WhatsNewModal } from "@/components/whats-new-modal"
 import { NpsSurvey } from "@/components/nps-survey"
 import { unstable_cache } from "next/cache"
-import { consultarDatosDashboard } from "@/lib/dashboard/datos"
+import { consultarDatosDashboard, diaDeLaOrg, ultimos7Dias } from "@/lib/dashboard/datos"
+import { diasParaVencer } from "@/lib/ordenes/vencimiento"
+import { DEFAULT_TIMEZONE, dayRangeUtc, getZonedParts, monthRangeUtc, todayInTimeZone } from "@/lib/timezone"
 import { textoVencimiento } from "@/lib/garantias/estado"
 import { resolverAlcanceOrdenesDeSesion } from "@/lib/ordenes/alcance-lectura"
 import { countRealOrders } from "@/lib/onboarding/practica"
@@ -72,6 +74,11 @@ export default async function DashboardPage() {
     .eq("id", organizationId)
     .single()
   const moneda = (orgData?.moneda || "ARS") as CurrencyCode
+  // "Hoy" y "este mes" son días calendario de la organización, no del servidor (UTC).
+  const zonaHoraria = orgData?.zona_horaria || DEFAULT_TIMEZONE
+  const ahoraOrg = getZonedParts(new Date(), zonaHoraria)
+  const inicioHoyOrg = new Date(dayRangeUtc(todayInTimeZone(zonaHoraria), zonaHoraria).desde)
+  const inicioMesOrg = monthRangeUtc(ahoraOrg.year, ahoraOrg.month, zonaHoraria).desde
   const esArgentina = (orgData?.pais ?? "AR") === "AR"
 
   // Redirect a onboarding si no fue completado (solo para admins con < 5 órdenes
@@ -106,8 +113,9 @@ export default async function DashboardPage() {
   let avgDiasResolucion: number | null = null
 
   if (isTecnico) {
-    const primerDiaMes = new Date(new Date().setDate(1))
-    const hoyIso = new Date().toISOString()
+    const primerDiaMes = inicioMesOrg
+    // Vencida = el día prometido ya terminó en la zona de la organización.
+    const hoyIso = inicioHoyOrg.toISOString()
     const [activas, completadas, recientes, sinDiagnostico, esperandoRepuesto, vencidas, completadasConFecha] = await Promise.all([
       supabaseAdmin
         .from("ordenes_servicio")
@@ -171,7 +179,7 @@ export default async function DashboardPage() {
       estado: o.estado,
       fechaPrometida: o.fecha_prometida,
       cliente: o.clientes?.nombre || "Sin cliente",
-      diasAtraso: Math.floor((Date.now() - new Date(o.fecha_prometida).getTime()) / (1000 * 60 * 60 * 24)),
+      diasAtraso: -(diasParaVencer(o.fecha_prometida, o.estado, zonaHoraria) ?? 0),
     }))
     const completadasConFechaData = completadasConFecha.data || []
     if (completadasConFechaData.length > 0) {
@@ -193,8 +201,8 @@ export default async function DashboardPage() {
   }
 
   if (isVendedor) {
-    const primerDiaMes = new Date(new Date().setDate(1))
-    const hoyInicio = new Date(new Date().setHours(0, 0, 0, 0))
+    const primerDiaMes = inicioMesOrg
+    const hoyInicio = inicioHoyOrg
     const [ventasHoy, ventasMes] = await Promise.all([
       supabaseAdmin
         .from("ventas")
@@ -258,7 +266,7 @@ export default async function DashboardPage() {
     cobrosMesAnteriorResult,
     clientesMesAnteriorResult,
     hace7Dias,
-  } = await getDashboardData(organizationId, alcanceOrdenes)
+  } = await getDashboardData(organizationId, alcanceOrdenes, zonaHoraria)
 
   // Procesar datos básicos
   const totalOrdenes = totalOrdenesResult.count || 0
@@ -315,10 +323,9 @@ export default async function DashboardPage() {
   // Procesar ingresos últimos 7 días
   const ingresosMap: Record<string, number> = {}
   // Inicializar los últimos 7 días con 0
-  for (let i = 6; i >= 0; i--) {
-    const fecha = new Date()
-    fecha.setDate(fecha.getDate() - i)
-    const key = fecha.toISOString().split("T")[0]
+  // Días calendario de la organización: agrupando por día UTC, lo cobrado
+  // después de las 21:00 de Argentina caía en la barra del día siguiente.
+  for (const key of ultimos7Dias(zonaHoraria)) {
     ingresosMap[key] = 0
   }
   // Dedupe igual que arriba: ordenes con cobro directo en los últimos 7 días
@@ -327,21 +334,21 @@ export default async function DashboardPage() {
   // Sumar los ingresos de facturas (excluyendo las que ya tienen cobro directo)
   ingresosUltimos7DiasResult.data?.forEach((factura: { total: number; fecha: string; orden_id: string }) => {
     if (ordenesConCobro7d.has(factura.orden_id)) return
-    const key = new Date(factura.fecha).toISOString().split("T")[0]
+    const key = diaDeLaOrg(factura.fecha, zonaHoraria)
     if (key in ingresosMap) {
       ingresosMap[key] += Number(factura.total || 0)
     }
   })
   // Sumar los ingresos de ventas
   ventasUltimos7DiasResult.data?.forEach((venta: { total: number; created_at: string }) => {
-    const key = new Date(venta.created_at).toISOString().split("T")[0]
+    const key = diaDeLaOrg(venta.created_at, zonaHoraria)
     if (key in ingresosMap) {
       ingresosMap[key] += Number(venta.total || 0)
     }
   })
   // Sumar los cobros directos a órdenes (sin factura)
   cobros7d.forEach((cobro) => {
-    const key = new Date(cobro.created_at).toISOString().split("T")[0]
+    const key = diaDeLaOrg(cobro.created_at, zonaHoraria)
     if (key in ingresosMap) {
       ingresosMap[key] += Number(cobro.monto || 0)
     }
@@ -408,7 +415,7 @@ export default async function DashboardPage() {
     estado: o.estado,
     fechaPrometida: o.fecha_prometida,
     cliente: o.clientes?.nombre || "Sin cliente",
-    diasAtraso: Math.floor((Date.now() - new Date(o.fecha_prometida).getTime()) / (1000 * 60 * 60 * 24)),
+    diasAtraso: -(diasParaVencer(o.fecha_prometida, o.estado, zonaHoraria) ?? 0),
   }))
 
   // Procesar ingresos de hoy (ventas + facturas + cobros de órdenes)

@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaEscritura } from "@/lib/sucursal"
 import { esErrorColumnaOrigen, sinOrigen } from "@/lib/caja-utils"
+import { DEFAULT_TIMEZONE, todayInTimeZone } from "@/lib/timezone"
 
 /**
  * Materializa todos los gastos recurrentes vencidos (proximo_vencimiento <= hoy)
@@ -34,7 +35,14 @@ export async function POST() {
       )
     }
 
-    const hoy = new Date().toISOString().split("T")[0]
+    // "Hoy" es el día de la organización: con el día UTC, después de las 21:00
+    // de Argentina se generaban los gastos que vencen mañana.
+    const { data: orgTz } = await supabaseAdmin
+      .from("organizations")
+      .select("zona_horaria")
+      .eq("id", organizationId!)
+      .single()
+    const hoy = todayInTimeZone(orgTz?.zona_horaria || DEFAULT_TIMEZONE)
 
     const { data: vencidos } = await supabaseAdmin
       .from("gastos_recurrentes")
@@ -73,13 +81,39 @@ export async function POST() {
     }
 
     const generados: any[] = []
+    const fallidos: Array<{ id: string; concepto: string }> = []
 
     for (const g of vencidos as any[]) {
       const afectaRent = g.categoria_gasto_id
         ? categoriasMap[g.categoria_gasto_id] ?? true
         : true
 
-      // 1. Insertar movimiento
+      // 1. Tomar el vencimiento ANTES de crear el movimiento: se avanza
+      //    proximo_vencimiento solo si sigue valiendo lo que se leyó. Si otro
+      //    pedido (doble click, otra pestaña, /caja) ya lo avanzó, no devuelve
+      //    filas y el gasto no se genera dos veces. Antes el update iba después
+      //    del insert y su error se ignoraba: si fallaba, el gasto quedaba
+      //    vencido y cada corrida lo volvía a cargar en caja.
+      const next = calcularProximo(g.proximo_vencimiento, g.frecuencia, g.dia_del_mes)
+      const { data: tomados, error: tomarError } = await supabaseAdmin
+        .from("gastos_recurrentes")
+        .update({
+          ultimo_generado: g.proximo_vencimiento,
+          proximo_vencimiento: next,
+        })
+        .eq("id", g.id)
+        .eq("organization_id", organizationId!)
+        .eq("proximo_vencimiento", g.proximo_vencimiento)
+        .select("id")
+
+      if (tomarError) {
+        console.error("Error avanzando gasto recurrente:", tomarError)
+        fallidos.push({ id: g.id, concepto: g.concepto })
+        continue
+      }
+      if (!tomados || tomados.length === 0) continue // ya lo generó otro pedido
+
+      // 2. Insertar movimiento
       const payload = {
         organization_id: organizationId!,
         sesion_caja_id: sesionAbierta?.id || null,
@@ -113,24 +147,36 @@ export async function POST() {
 
       if (insertError || !mov) {
         console.error("Error insertando movimiento recurrente:", insertError)
+        // El movimiento no se creó: devolver el vencimiento a como estaba para
+        // que la próxima corrida lo reintente (solo si nadie lo tocó en el medio).
+        const { error: revertirError } = await supabaseAdmin
+          .from("gastos_recurrentes")
+          .update({
+            ultimo_generado: g.ultimo_generado ?? null,
+            proximo_vencimiento: g.proximo_vencimiento,
+          })
+          .eq("id", g.id)
+          .eq("organization_id", organizationId!)
+          .eq("proximo_vencimiento", next)
+        if (revertirError) {
+          console.error(
+            `Gasto recurrente ${g.id}: quedó avanzado a ${next} sin movimiento de caja (vencimiento ${g.proximo_vencimiento}):`,
+            revertirError
+          )
+        }
+        fallidos.push({ id: g.id, concepto: g.concepto })
         continue
       }
-
-      // 2. Calcular próximo vencimiento
-      const next = calcularProximo(g.proximo_vencimiento, g.frecuencia, g.dia_del_mes)
-
-      await supabaseAdmin
-        .from("gastos_recurrentes")
-        .update({
-          ultimo_generado: g.proximo_vencimiento,
-          proximo_vencimiento: next,
-        })
-        .eq("id", g.id)
 
       generados.push({ id: mov.id, concepto: g.concepto, monto: g.monto })
     }
 
-    return NextResponse.json({ generados: generados.length, movimientos: generados })
+    return NextResponse.json({
+      generados: generados.length,
+      movimientos: generados,
+      // Gastos vencidos que no se pudieron generar en esta corrida.
+      ...(fallidos.length > 0 ? { fallidos } : {}),
+    })
   } catch (err) {
     console.error("Error materializando gastos recurrentes:", err)
     return NextResponse.json({ error: "Error al materializar gastos" }, { status: 500 })

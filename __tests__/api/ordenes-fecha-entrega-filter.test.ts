@@ -30,7 +30,8 @@ describe("GET /api/ordenes — filtro fecha_entrega", () => {
       createGetRequest("http://localhost:3000/api/ordenes?fechaEntregaDesde=2026-06-01")
     )
 
-    expect(chain.gte).toHaveBeenCalledWith("fecha_entrega", "2026-06-01T00:00:00")
+    // 00:00 del 1/6 en la zona de la organización (Argentina por defecto), no medianoche UTC.
+    expect(chain.gte).toHaveBeenCalledWith("fecha_entrega", "2026-06-01T03:00:00.000Z")
   })
 
   it("filtra fecha_entrega <= cuando se pasa fechaEntregaHasta", async () => {
@@ -42,7 +43,9 @@ describe("GET /api/ordenes — filtro fecha_entrega", () => {
       createGetRequest("http://localhost:3000/api/ordenes?fechaEntregaHasta=2026-06-30")
     )
 
-    expect(chain.lte).toHaveBeenCalledWith("fecha_entrega", "2026-06-30T23:59:59")
+    // Último instante del 30/6 en la zona de la organización: lo entregado esa
+    // noche (21-24 h, ya 1/7 en UTC) entra en el filtro.
+    expect(chain.lte).toHaveBeenCalledWith("fecha_entrega", "2026-07-01T02:59:59.999Z")
   })
 
   it("no filtra por fecha_entrega cuando no se pasan los params", async () => {

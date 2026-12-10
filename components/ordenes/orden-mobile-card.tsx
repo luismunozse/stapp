@@ -15,6 +15,7 @@ import {
 import { useCurrency } from "@/contexts/currency-context"
 import { PracticaBadge } from "@/components/onboarding/practica-badge"
 import { CobroResumen } from "@/components/ui/cobro-resumen"
+import { diasParaVencer } from "@/lib/ordenes/vencimiento"
 import type { OrdenServicio } from "@/types"
 
 interface OrdenMobileCardProps {
@@ -30,13 +31,12 @@ interface OrdenMobileCardProps {
 }
 
 export function OrdenMobileCard({ orden, onDelete, onPrint, deleting, onClick, hideDelete, onBorrarPractica, borrandoPractica }: OrdenMobileCardProps) {
-  const { formatPrice, formatDate } = useCurrency()
+  const { formatPrice, formatDate, timezone } = useCurrency()
 
-  const activa =
-    orden.estado !== "ENTREGADO" && orden.estado !== "ENTREGADO_SIN_REPARACION" &&
-    orden.estado !== "CANCELADO" && orden.estado !== "SIN_REPARACION"
-  const vencida = !!orden.fechaPrometida && activa && new Date(orden.fechaPrometida) < new Date()
-  const porVencer = !!orden.fechaPrometida && activa && new Date(orden.fechaPrometida) >= new Date()
+  // Días calendario en la zona de la organización; null si no hay fecha o la orden ya cerró.
+  const diasParaVencerOrden = diasParaVencer(orden.fechaPrometida, orden.estado, timezone)
+  const vencida = diasParaVencerOrden !== null && diasParaVencerOrden < 0
+  const porVencer = diasParaVencerOrden !== null && diasParaVencerOrden >= 0
 
   return (
     <Card className="cursor-pointer active:bg-muted/50 transition-colors" onClick={onClick}>
@@ -94,10 +94,7 @@ export function OrdenMobileCard({ orden, onDelete, onPrint, deleting, onClick, h
             {porVencer && (
               <span className="flex items-center gap-1 text-amber-600">
                 <Clock className="h-3 w-3" />
-                {(() => {
-                  const days = Math.ceil((new Date(orden.fechaPrometida!).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-                  return days === 0 ? "Hoy" : days === 1 ? "Mañana" : `${days} días`
-                })()}
+                {diasParaVencerOrden === 0 ? "Hoy" : diasParaVencerOrden === 1 ? "Mañana" : `${diasParaVencerOrden} días`}
               </span>
             )}
             {orden.presupuesto && (

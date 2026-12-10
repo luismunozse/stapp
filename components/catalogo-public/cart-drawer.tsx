@@ -82,7 +82,11 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
   const [consent, setConsent] = useState(false)
   const abandonoLastSentRef = useRef<string>("")
 
-  const totalConCupon = Math.max(0, cart.total - (cuponAplicado?.descuento ?? 0))
+  // El descuento solo vale para el subtotal con el que se validó: mientras
+  // useCupon revalida contra el carrito nuevo no se descuenta el monto viejo.
+  const descuentoCupon =
+    cuponAplicado && cuponAplicado.subtotal === cart.total ? cuponAplicado.descuento : 0
+  const totalConCupon = Math.max(0, cart.total - descuentoCupon)
 
   // Auto-snapshot del carrito como "abandonado" cuando el visitante ya completó
   // nombre + teléfono pero todavía no apretó Enviar. Sirve para que el admin
@@ -511,7 +515,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                           <Ticket className="h-3.5 w-3.5" />
                           {cuponAplicado.codigo}
                         </span>
-                        <span>− {formatPrecio(cuponAplicado.descuento)}</span>
+                        <span>− {formatPrecio(descuentoCupon)}</span>
                       </div>
                     )}
                     <div className="flex items-center justify-between font-semibold pt-1 border-t">

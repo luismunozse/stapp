@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
+import { addDaysInTimeZone, todayInTimeZone } from "@/lib/timezone"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
@@ -141,7 +142,7 @@ export function CotizacionForm({
 }: CotizacionFormProps) {
   const isPresupuesto = tipo === "PRESUPUESTO"
   const [loading, setLoading] = useState(false)
-  const { formatPrice, pais } = useCurrency()
+  const { formatPrice, pais, timezone } = useCurrency()
   const t = useTerminologia()
   const { showError, showWarning } = useModal()
   const [items, setItems] = useState<CotizacionItem[]>(
@@ -170,6 +171,12 @@ export function CotizacionForm({
   const [clienteId, setClienteId] = useState<string | null>(initialData?.clienteId || initialClienteId || null)
   const [clienteObj, setClienteObj] = useState<{ tipoCliente?: string | null; razonSocial?: string | null } | null>(null)
   const [selectedSectorId, setSelectedSectorId] = useState<string>(initialData?.sectorId || "")
+  // Sector que llegó junto con un cliente (ver el efecto que carga los sectores).
+  const sectorDelClienteRef = useRef<{ clienteId: string; sectorId: string } | null>(
+    initialData?.sectorId && (initialData?.clienteId || initialClienteId)
+      ? { clienteId: (initialData.clienteId || initialClienteId) as string, sectorId: initialData.sectorId }
+      : null
+  )
   const [sectoresCliente, setSectoresCliente] = useState<Array<{ id: string; nombre: string }>>([])
   const [nuevoSectorNombre, setNuevoSectorNombre] = useState("")
   const [crearSectorLoading, setCrearSectorLoading] = useState(false)
@@ -246,9 +253,11 @@ export function CotizacionForm({
           setIvaPorcentaje(data.ivaPorcentaje ?? 0)
           if (data.cotizacionTerminos) setTerminos(data.cotizacionTerminos)
           if (data.cotizacionValidezDias && !fechaVencimiento) {
-            const d = new Date()
-            d.setDate(d.getDate() + (data.cotizacionValidezDias || 30))
-            setFechaVencimiento(d.toISOString().split("T")[0])
+            // Día calendario de la organización + N: con toISOString() (UTC),
+            // después de las 21:00 de Argentina el vencimiento quedaba un día después.
+            setFechaVencimiento(
+              addDaysInTimeZone(data.cotizacionValidezDias || 30, timezone).split("T")[0]
+            )
           }
           if (isPresupuesto) {
             setCondiciones((prev) => ({
@@ -267,13 +276,17 @@ export function CotizacionForm({
       setConfigLoaded(true)
     }
     fetchConfig()
-  }, [isEditing, configLoaded, fechaVencimiento, isPresupuesto])
+  }, [isEditing, configLoaded, fechaVencimiento, isPresupuesto, timezone])
 
   const esClienteEmpresa = clienteObj?.tipoCliente === "EMPRESA" || !!clienteObj?.razonSocial
 
   // Fetch sectors when client changes (empresa only)
   useEffect(() => {
-    setSelectedSectorId("")
+    // Cambiar de cliente limpia el sector, salvo el que vino atado a ESE cliente
+    // (el de la orden elegida o el de la cotización que se edita): este efecto
+    // corre después del onChange del selector de orden y lo borraba.
+    const preservado = sectorDelClienteRef.current
+    setSelectedSectorId(preservado && preservado.clienteId === clienteId ? preservado.sectorId : "")
     setSectoresCliente([])
     if (!clienteId || !esClienteEmpresa) return
 
@@ -425,7 +438,7 @@ export function CotizacionForm({
     // En una aceptada el vencimiento viejo no frena: si sigue aceptada no
     // importa, y si vuelve a pedir firma el servidor le asigna uno vigente.
     if (fechaVencimiento && !editaAceptada) {
-      const today = new Date().toISOString().split("T")[0]
+      const today = todayInTimeZone(timezone)
       if (fechaVencimiento < today) {
         await showWarning("La fecha de vencimiento no puede ser anterior a hoy")
         return
@@ -538,8 +551,13 @@ export function CotizacionForm({
                       })
                     }
                   }
-                  if (orden.sectorId) setSelectedSectorId(orden.sectorId)
+                  sectorDelClienteRef.current =
+                    orden.clienteId && orden.sectorId
+                      ? { clienteId: orden.clienteId, sectorId: orden.sectorId }
+                      : null
+                  setSelectedSectorId(orden.sectorId || "")
                 } else {
+                  sectorDelClienteRef.current = null
                   setClienteId(null)
                   setClienteObj(null)
                   setSelectedSectorId("")
@@ -1023,7 +1041,7 @@ export function CotizacionForm({
                   label="Válido hasta"
                   value={fechaVencimiento}
                   onChange={setFechaVencimiento}
-                  min={new Date().toISOString().split("T")[0]}
+                  min={todayInTimeZone(timezone)}
                   disabled={loading}
                 />
               </div>

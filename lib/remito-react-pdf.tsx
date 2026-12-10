@@ -133,6 +133,26 @@ const styles = StyleSheet.create({
   continuationTitle: { position: "absolute", top: 14, left: 40, fontFamily: "Helvetica-Bold", fontSize: TYPE.docTitle },
 })
 
+/**
+ * ¿El `subtotal` ya tiene restado el descuento?
+ *
+ * El remito de una venta guarda como subtotal el neto de la venta (`iva_neto`,
+ * ya descontado) cuando existe, y el bruto cuando no. Con el neto, imprimir
+ * además la fila "−Descuento" restaba dos veces a la vista y las líneas no
+ * daban el TOTAL. Se decide por la cuenta, no por el origen del dato:
+ * si Subtotal + IVA + Redondeo ya da el Total, el descuento está adentro.
+ */
+export function descuentoYaIncluidoEnSubtotal(
+  data: Pick<FacturaPDFData, "subtotal" | "iva" | "total" | "descuento" | "redondeo">
+): boolean {
+  const descuento = data.descuento || 0
+  if (descuento <= 0) return false
+  const sinDescuento = data.subtotal + (data.iva || 0) + (data.redondeo || 0)
+  const cierraSinRestar = Math.abs(sinDescuento - data.total) < 0.01
+  const cierraRestando = Math.abs(sinDescuento - descuento - data.total) < 0.01
+  return cierraSinRestar && !cierraRestando
+}
+
 export function RemitoDocument({
   data,
   logo = null,
@@ -161,6 +181,7 @@ export function RemitoDocument({
   const saldoLabel = saldo === 0 ? "SALDO" : "SALDO PENDIENTE"
   const estadoLabel = estadoPagoLabels[data.estadoPago] || data.estadoPago
   const fechaImpresion = formatDateTimeValue(new Date(), tz)
+  const descuentoIncluido = descuentoYaIncluidoEnSubtotal(data)
 
   // Running saldo for the HISTORIAL DE PAGOS column — plain data prep, same
   // cost in either engine (not a layout concern).
@@ -279,7 +300,13 @@ export function RemitoDocument({
             <FilaDetalle label="Subtotal" valor={fmt(data.subtotal)} />
             {data.iva > 0 ? <FilaDetalle label="IVA" valor={fmt(data.iva)} /> : null}
             {data.descuento && data.descuento > 0 ? (
-              <FilaDetalle label="Descuento" valor={`-${fmt(data.descuento)}`} />
+              descuentoIncluido ? (
+                // El subtotal ya viene descontado: la fila es informativa (sin
+                // signo), no un renglón más de la suma.
+                <FilaDetalle label="Incluye descuento de" valor={fmt(data.descuento)} />
+              ) : (
+                <FilaDetalle label="Descuento" valor={`-${fmt(data.descuento)}`} />
+              )
             ) : null}
             {data.redondeo && data.redondeo !== 0 ? (
               <FilaDetalle

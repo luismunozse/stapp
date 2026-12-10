@@ -355,7 +355,12 @@ export function VentasList() {
               <label htmlFor="venta-filter-estado" className="mb-1.5 block text-sm font-medium">Estado</label>
               <Select
                 value={estado || "all"}
-                onValueChange={(value) => setEstado(value === "all" ? "" : value)}
+                onValueChange={(value) => {
+                  setEstado(value === "all" ? "" : value)
+                  // Un filtro nuevo vuelve a la página 1: quedarse en la 3 de un
+                  // resultado más corto mostraba la lista vacía.
+                  setPage(1)
+                }}
               >
                 <SelectTrigger id="venta-filter-estado">
                   <SelectValue placeholder="Todos" />
@@ -375,7 +380,10 @@ export function VentasList() {
               <DatePicker
                 id="venta-filter-desde"
                 value={fechaDesde}
-                onChange={(date) => setFechaDesde(date || "")}
+                onChange={(date) => {
+                  setFechaDesde(date || "")
+                  setPage(1)
+                }}
               />
             </div>
             <div>
@@ -383,7 +391,10 @@ export function VentasList() {
               <DatePicker
                 id="venta-filter-hasta"
                 value={fechaHasta}
-                onChange={(date) => setFechaHasta(date || "")}
+                onChange={(date) => {
+                  setFechaHasta(date || "")
+                  setPage(1)
+                }}
               />
             </div>
             <div className={cn("col-span-2 flex items-end sm:col-span-1", !hasActiveFilters && "max-sm:hidden")}>

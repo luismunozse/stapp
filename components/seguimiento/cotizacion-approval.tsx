@@ -270,7 +270,10 @@ export function CotizacionApproval({
           {(hasGlobalDiscount || hasIVA) && (
             <div className="flex justify-between text-sm text-muted-foreground">
               <span>Subtotal</span>
-              <span>{fmt(cotizacion.subtotal + (cotizacion.iva || 0) + globalDiscountAmount)}</span>
+              {/* `subtotal` ya es la suma de los ítems antes del descuento global y
+                  del IVA (así lo guarda el servidor): sumarle ambos lo inflaba y
+                  las líneas no cerraban con el total. */}
+              <span>{fmt(cotizacion.subtotal)}</span>
             </div>
           )}
           {hasGlobalDiscount && (

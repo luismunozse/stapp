@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { requireInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 
-// GET /api/conteos/[id]/items?soloPendientes=true|false&soloDiferencia=true|false&search=...
+// GET /api/conteos/[id]/items?soloPendientes=true|false&soloDiferencia=true|false&search=...&inventarioId=...
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -17,6 +17,7 @@ const { error, organizationId } = await requireInventarioAccess()
     const soloPendientes = searchParams.get("soloPendientes") === "true"
     const soloDiferencia = searchParams.get("soloDiferencia") === "true"
     const search = (searchParams.get("search") || "").trim()
+    const inventarioId = (searchParams.get("inventarioId") || "").trim()
 
     // Verificar pertenencia
     const { data: conteo } = await supabaseAdmin
@@ -42,6 +43,8 @@ const { error, organizationId } = await requireInventarioAccess()
 
     if (soloPendientes) query = query.is("stock_contado", null)
     if (soloDiferencia) query = query.neq("diferencia", 0)
+    // El escáner busca UN artículo en todo el conteo, sin los filtros de la pantalla.
+    if (inventarioId) query = query.eq("inventario_id", inventarioId)
 
     const { data, error: dbErr } = await query
     if (dbErr) throw dbErr
