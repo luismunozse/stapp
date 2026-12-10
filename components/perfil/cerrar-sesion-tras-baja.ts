@@ -11,6 +11,14 @@ import { isNativePlatform } from "@/lib/capacitor"
  */
 export async function cerrarSesionTrasBaja(): Promise<void> {
   try {
+    // Antes de signOut: la baja del push necesita la sesión. Nunca lanza, pero
+    // el import sí puede fallar sin red.
+    const { darDeBajaPushDelDispositivo } = await import("@/lib/push/baja-dispositivo")
+    await darDeBajaPushDelDispositivo()
+  } catch {
+    // best effort
+  }
+  try {
     const { clearPWATokens } = await import("@/components/auth/session-refresher")
     await clearPWATokens()
   } catch {

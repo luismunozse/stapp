@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react"
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { isNativePlatform, getPlatform } from "@/lib/capacitor"
+import { recordarPushToken } from "@/lib/push/baja-dispositivo"
 
 /**
  * Hook que registra push notifications en plataformas nativas (Capacitor).
@@ -38,6 +39,8 @@ export function usePushNotifications() {
         // Listener para recibir el token
         const tokenListener = await PushNotifications.addListener("registration", async (token: { value: string }) => {
           registeredRef.current = true
+          // Para poder darlo de baja en el logout (lib/push/baja-dispositivo.ts).
+          recordarPushToken(token.value)
           try {
             await fetch("/api/push-token", {
               method: "POST",
