@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAuth, requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaEscritura, sucursalParaLectura } from "@/lib/sucursal"
+import { despromoverPrincipalDeSucursal } from "@/lib/depositos"
 import { z } from "zod"
 
 const createSchema = z.object({
@@ -88,15 +89,15 @@ export async function POST(request: Request) {
     // Un principal por SUCURSAL (migración 221): si se marca principal, se
     // despromueve solo el actual de ESA sucursal. Sin el filtro se caía el
     // principal de todas las demás. Secuencial; el unique index parcial protege
-    // ante carrera.
+    // ante carrera. Si el alta de abajo falla se restaura el principal
+    // anterior, para que la sucursal no quede sin ninguno.
+    let restaurarPrincipal: (() => Promise<void>) | null = null
     if (data.principal) {
-      await supabaseAdmin
-        .from("depositos")
-        .update({ principal: false })
-        .eq("organization_id", organizationId!)
-        .eq("sucursal_id", sucursalId)
-        .eq("principal", true)
-        .is("deleted_at", null)
+      const demote = await despromoverPrincipalDeSucursal({
+        organizationId: organizationId!,
+        sucursalId,
+      })
+      restaurarPrincipal = demote.restaurar
     }
 
     const { data: row, error: insertErr } = await supabaseAdmin
@@ -115,6 +116,7 @@ export async function POST(request: Request) {
       .single()
 
     if (insertErr) {
+      if (restaurarPrincipal) await restaurarPrincipal()
       if ((insertErr as any).code === "23505") {
         // El índice parcial de principal (uno por sucursal) y el de nombre
         // comparten código; el mensaje de Postgres nombra el índice violado.

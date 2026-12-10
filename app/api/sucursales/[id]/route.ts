@@ -143,6 +143,41 @@ export async function DELETE(
       )
     }
 
+    // Bloquear archivado si algún depósito de la sucursal todavía tiene stock.
+    // Archivarla deja esos depósitos sin sucursal visible: el stock sigue
+    // contando en el total de cada artículo pero nadie lo puede vender ni
+    // transferir desde la pantalla. Se pregunta primero por los depósitos y
+    // después por su stock; un error en cualquiera de las dos LANZA (responder
+    // "sin stock" con la consulta caída archivaría igual).
+    const { data: depositosSucursal, error: depErr } = await supabaseAdmin
+      .from("depositos")
+      .select("id")
+      .eq("organization_id", organizationId!)
+      .eq("sucursal_id", id)
+      .is("deleted_at", null)
+    if (depErr) throw depErr
+
+    const depositoIds = (depositosSucursal || []).map((d: { id: string }) => d.id)
+    if (depositoIds.length > 0) {
+      const { count: conStock, error: stockErr } = await supabaseAdmin
+        .from("inventario_depositos")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", organizationId!)
+        .in("deposito_id", depositoIds)
+        .gt("stock", 0)
+      if (stockErr) throw stockErr
+
+      if ((conStock ?? 0) > 0) {
+        return NextResponse.json(
+          {
+            error: `Los depósitos de la sucursal tienen stock en ${conStock} artículo(s). Transferí el stock a otra sucursal antes de archivarla.`,
+            code: "HAS_STOCK",
+          },
+          { status: 409 }
+        )
+      }
+    }
+
     // Bloquear archivado si la sucursal tiene órdenes o usuarios asignados.
     const [{ count: ordenesCount }, { count: usersCount }] = await Promise.all([
       supabaseAdmin

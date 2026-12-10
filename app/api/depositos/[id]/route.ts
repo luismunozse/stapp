@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { despromoverPrincipalDeSucursal } from "@/lib/depositos"
 import { z } from "zod"
 
 const updateSchema = z.object({
@@ -102,14 +103,15 @@ export async function PUT(
 
     // Promote: demote del principal actual de ESA sucursal (uno por sucursal,
     // migración 221). Sin el filtro se caía el principal de todas las demás.
+    // Son dos escrituras: si la de abajo falla se restaura el principal
+    // anterior, para que la sucursal no quede sin ninguno.
+    let restaurarPrincipal: (() => Promise<void>) | null = null
     if (data.principal === true && !existing.principal) {
-      await supabaseAdmin
-        .from("depositos")
-        .update({ principal: false })
-        .eq("organization_id", organizationId!)
-        .eq("sucursal_id", existing.sucursal_id)
-        .eq("principal", true)
-        .is("deleted_at", null)
+      const demote = await despromoverPrincipalDeSucursal({
+        organizationId: organizationId!,
+        sucursalId: existing.sucursal_id ?? null,
+      })
+      restaurarPrincipal = demote.restaurar
     }
 
     const updateData: Record<string, any> = {}
@@ -129,6 +131,7 @@ export async function PUT(
       .single()
 
     if (updateErr) {
+      if (restaurarPrincipal) await restaurarPrincipal()
       if ((updateErr as any).code === "23505") {
         return NextResponse.json(
           { error: "Ya existe un depósito con ese nombre" },

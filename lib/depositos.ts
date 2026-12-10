@@ -194,3 +194,50 @@ export async function moverStockInicialLote(params: {
     if (error) throw error
   }
 }
+
+/**
+ * Despromueve el depósito principal actual de una sucursal para poder marcar
+ * otro (uno por sucursal, migración 221) y devuelve cómo deshacerlo.
+ *
+ * Promover son dos escrituras (bajar el actual, subir el nuevo) y PostgREST no
+ * las puede hacer en una transacción. Si la segunda falla (nombre repetido, la
+ * fila ya no existe, la base se cae) la sucursal quedaba SIN principal, y las
+ * operaciones de stock sin depósito explícito dependen de que exista. El
+ * llamador invoca `restaurar()` cuando su escritura falla.
+ *
+ * Un error al despromover LANZA: todavía no cambió nada y seguir adelante solo
+ * puede terminar en un choque contra el índice único.
+ */
+export async function despromoverPrincipalDeSucursal(params: {
+  organizationId: string
+  sucursalId: string | null
+}): Promise<{ restaurar: () => Promise<void> }> {
+  let query = supabaseAdmin
+    .from("depositos")
+    .update({ principal: false })
+    .eq("organization_id", params.organizationId)
+    .eq("principal", true)
+    .is("deleted_at", null)
+  query = params.sucursalId === null ? query.is("sucursal_id", null) : query.eq("sucursal_id", params.sucursalId)
+
+  const { data, error } = await query.select("id")
+  if (error) throw error
+
+  const ids = Array.isArray(data) ? data.map((d: { id: string }) => d.id).filter(Boolean) : []
+
+  return {
+    restaurar: async () => {
+      if (ids.length === 0) return
+      const { error: restoreError } = await supabaseAdmin
+        .from("depositos")
+        .update({ principal: true })
+        .eq("organization_id", params.organizationId)
+        .in("id", ids)
+      if (restoreError) {
+        // No hay más que hacer desde acá: queda en el log con los ids para
+        // volver a marcar el principal a mano.
+        console.error("No se pudo restaurar el depósito principal:", { ids, restoreError })
+      }
+    },
+  }
+}
