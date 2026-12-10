@@ -118,8 +118,8 @@ describe("formatVenta: facturaId es el remito vigente", () => {
   const base = { total: "100", monto_abonado: "0" }
 
   it("ignora los remitos anulados", () => {
-    expect(formatVenta({ ...base, facturas: [{ id: "f1", estado_pago: "ANULADA" }] }).facturaId).toBeNull()
-    expect(formatVenta({ ...base, facturas: { id: "f1", estado_pago: "ANULADA" } }).facturaId).toBeNull()
+    expect(formatVenta({ ...base, facturas: [{ id: "f1", estado_pago: "ANULADA" }] })!.facturaId).toBeNull()
+    expect(formatVenta({ ...base, facturas: { id: "f1", estado_pago: "ANULADA" } })!.facturaId).toBeNull()
   })
 
   it("devuelve el vigente aunque haya anulados antes", () => {
@@ -130,11 +130,11 @@ describe("formatVenta: facturaId es el remito vigente", () => {
         { id: "f2", estado_pago: "PENDIENTE" },
       ],
     }
-    expect(formatVenta(venta).facturaId).toBe("f2")
+    expect(formatVenta(venta)!.facturaId).toBe("f2")
   })
 
   it("sin estado_pago en el select, cualquier remito cuenta (como antes)", () => {
-    expect(formatVenta({ ...base, facturas: { id: "f1" } }).facturaId).toBe("f1")
-    expect(formatVenta({ ...base, facturas: null }).facturaId).toBeNull()
+    expect(formatVenta({ ...base, facturas: { id: "f1" } })!.facturaId).toBe("f1")
+    expect(formatVenta({ ...base, facturas: null })!.facturaId).toBeNull()
   })
 })
