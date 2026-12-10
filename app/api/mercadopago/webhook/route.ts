@@ -8,6 +8,20 @@ import {
   revokeSubscriptionPayment,
   type ReversalKind,
 } from "@/lib/subscription-reversals"
+import { sumarMeses } from "@/lib/subscriptions/periodo"
+import { escapeHtml } from "@/lib/escape-html"
+
+/**
+ * Antigüedad máxima de un pago aprobado para que una notificación lo acredite
+ * sola. MercadoPago reintenta sus avisos durante unos pocos días; un aviso por
+ * un pago más viejo que esto no es un reintento. Como el IPN no se puede
+ * verificar por firma, cualquiera que conozca el id de un pago aprobado viejo
+ * que no quedó en subscription_payments (porque se acreditó a mano, o es
+ * anterior a la tabla) podía reenviarlo y llevarse un período nuevo contado
+ * desde hoy. Esos pagos se acreditan desde SuperAdmin → Pagos (reconciliación
+ * manual), que sí pasa `permitirPagoAntiguo`.
+ */
+export const DIAS_MAX_PAGO_SIN_REGISTRAR = 15
 
 export async function POST(request: NextRequest) {
   // Capturamos el body como texto primero para poder parsearlo y loguearlo
@@ -209,9 +223,12 @@ export async function POST(request: NextRequest) {
             body: JSON.stringify({
               from: process.env.EMAIL_FROM || "noreply@stapp.com.ar",
               to: adminEmail,
-              subject: `[ALERTA] Webhook MercadoPago falla ${retryCount}x — payment ${eventId}`,
-              html: `<p>El webhook para payment_id <strong>${eventId}</strong> falló <strong>${retryCount}</strong> veces.</p>
-                     <p><strong>Error:</strong> ${error instanceof Error ? error.message : String(error)}</p>
+              // El id viaja en el query string de un IPN que no se puede
+              // verificar por firma: lo escribe quien manda el request. Al
+              // asunto va solo lo alfanumérico y al HTML, escapado.
+              subject: `[ALERTA] Webhook MercadoPago falla ${retryCount}x — payment ${idParaAsunto(eventId)}`,
+              html: `<p>El webhook para payment_id <strong>${escapeHtml(String(eventId))}</strong> falló <strong>${retryCount}</strong> veces.</p>
+                     <p><strong>Error:</strong> ${escapeHtml(error instanceof Error ? error.message : String(error))}</p>
                      <p>Requiere intervención manual desde el panel de SuperAdmin → Pagos.</p>`,
             }),
           }).catch(() => {})
@@ -227,6 +244,11 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     )
   }
+}
+
+/** Deja el id apto para el asunto de un mail: sin saltos de línea ni HTML. */
+function idParaAsunto(id: unknown): string {
+  return String(id ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64)
 }
 
 function collectHeaders(req: NextRequest): Record<string, string> {
@@ -262,8 +284,8 @@ export interface HandleResult {
  *
  * SEPARACIÓN DE PASOS:
  *   (a) Registrar el pago como recibido (SUCCEEDED) → siempre se guarda
- *   (b) Activar/renovar la suscripción → si falla, el pago queda
- *       registrado igual y la suscripción en PENDING_ACTIVATION
+ *   (b) Activar/renovar la suscripción → si falla, se deshace el registro
+ *       del pago y se relanza el error para que MercadoPago reintente
  */
 export interface PaymentExternalRef {
   organization_id?: string
@@ -272,9 +294,18 @@ export interface PaymentExternalRef {
   plan_slug?: string
 }
 
+export interface PaymentHandlingOptions {
+  /**
+   * Acreditar aunque el pago sea más viejo que DIAS_MAX_PAGO_SIN_REGISTRAR.
+   * Solo la reconciliación manual del superadmin.
+   */
+  permitirPagoAntiguo?: boolean
+}
+
 export async function handlePaymentNotification(
   paymentId: string,
-  externalRefOverride?: PaymentExternalRef
+  externalRefOverride?: PaymentExternalRef,
+  options: PaymentHandlingOptions = {}
 ): Promise<HandleResult> {
   if (!paymentId) {
     return { status: "SKIPPED", reason: "missing_payment_id" }
@@ -313,8 +344,12 @@ export async function handlePaymentNotification(
   }
 
   // Reembolso parcial: el pago sigue approved con monto devuelto. No se revoca
-  // el acceso; queda en el log para revisión.
-  if (payment.status === "approved" && Number(payment.transaction_amount_refunded) > 0) {
+  // el acceso ni se acorta el período (no se le corta el sistema a quien pagó
+  // la mayor parte); queda con su propio motivo en webhook_events para que el
+  // superadmin lo revise.
+  const reembolsoParcial =
+    payment.status === "approved" && Number(payment.transaction_amount_refunded) > 0
+  if (reembolsoParcial) {
     console.warn(
       `[MP webhook] Payment ${paymentId} con reembolso parcial ` +
         `(${payment.transaction_amount_refunded} de ${payment.transaction_amount}) - no se revoca el acceso`
@@ -394,7 +429,7 @@ export async function handlePaymentNotification(
     console.log(`[MP webhook] Payment ${paymentId} ya registrado (id=${existingPayment.id}) - skip`)
     return {
       status: "SKIPPED",
-      reason: "already_processed",
+      reason: reembolsoParcial ? "refund_partial_no_revoca" : "already_processed",
       organizationId,
       subscriptionPaymentId: existingPayment.id,
     }
@@ -464,6 +499,23 @@ export async function handlePaymentNotification(
   const paidAt = paidAtRaw ? new Date(paidAtRaw) : new Date()
   const paidAtIso = isNaN(paidAt.getTime()) ? new Date().toISOString() : paidAt.toISOString()
 
+  // Un pago aprobado hace mucho que nunca se registró no se acredita solo
+  // (ver DIAS_MAX_PAGO_SIN_REGISTRAR).
+  if (!options.permitirPagoAntiguo && !isNaN(paidAt.getTime())) {
+    const diasDesdeElPago = (Date.now() - paidAt.getTime()) / (24 * 60 * 60 * 1000)
+    if (diasDesdeElPago > DIAS_MAX_PAGO_SIN_REGISTRAR) {
+      console.error(
+        `[MP webhook] Payment ${paymentId} aprobado hace ${Math.floor(diasDesdeElPago)} días y sin registrar ` +
+          `(org ${organizationId}): no se acredita solo. Reconciliar desde SuperAdmin → Pagos si corresponde.`
+      )
+      return {
+        status: "SKIPPED",
+        reason: "payment_too_old_manual_reconcile",
+        organizationId,
+      }
+    }
+  }
+
   // Necesitamos un subscription_id. Intentar obtener la existente o crearla.
   let subscriptionId: string | null = null
   const { data: existingSub } = await supabaseAdmin
@@ -487,8 +539,7 @@ export async function handlePaymentNotification(
   ) {
     periodStart = new Date(existingSub.current_period_end)
   }
-  const periodEnd = new Date(periodStart)
-  periodEnd.setMonth(periodEnd.getMonth() + periodMonths)
+  const periodEnd = sumarMeses(periodStart, periodMonths)
 
   // Registrar el pago como SUCCEEDED independientemente de si podemos activar la suscripción
   const { data: insertedPayment, error: payInsertError } = await supabaseAdmin
@@ -603,33 +654,38 @@ export async function handlePaymentNotification(
       }
     }
   } catch (subActivationError) {
-    // PASO (b) falló, pero el pago ya quedó registrado en PASO (a).
-    // Marcamos la suscripción como PENDING_ACTIVATION para resolución manual.
+    // PASO (b) falló con el pago ya registrado en PASO (a).
+    //
+    // Antes se dejaba el pago guardado, la suscripción en PAST_DUE y se
+    // respondía 200: quien acababa de pagar quedaba bloqueado, y como el pago
+    // ya figuraba registrado, cada reintento de MercadoPago salía por
+    // already_processed. No lo arreglaba nadie.
+    //
+    // Ahora se deshace el registro del pago y se relanza el error: el webhook
+    // responde 500, MercadoPago reintenta y la notificación se procesa entera
+    // de nuevo. La suscripción no se toca (no se castiga a quien pagó), y a la
+    // tercera falla sale el mail de alerta.
     console.error(
       `[MP webhook] Subscription activation failed for org ${organizationId} (payment ${paymentId}). ` +
-      `Pago registrado (id=${paymentRecordId}), suscripción pendiente de activación.`,
+      `Se deshace el registro del pago (id=${paymentRecordId}) para que el reintento lo procese completo.`,
       subActivationError
     )
 
-    // Intentar marcar la suscripción existente
-    if (existingSub?.id) {
-      try {
-        await supabaseAdmin
-          .from("subscriptions")
-          .update({ status: "PAST_DUE" })
-          .eq("id", existingSub.id)
-      } catch {
-        // ignorar si no se puede actualizar
+    if (paymentRecordId) {
+      const { error: undoError } = await supabaseAdmin
+        .from("subscription_payments")
+        .delete()
+        .eq("id", paymentRecordId)
+      if (undoError) {
+        console.error(
+          `[MP webhook] REVISAR A MANO: el pago ${paymentId} quedó registrado (id=${paymentRecordId}) ` +
+          `sin activar la suscripción de la org ${organizationId} y no se pudo deshacer.`,
+          undoError
+        )
       }
     }
 
-    // El pago ya está registrado, retornamos PROCESSED porque el pago sí se guardó
-    return {
-      status: "PROCESSED",
-      reason: "payment_registered_subscription_activation_failed",
-      organizationId,
-      subscriptionPaymentId: paymentRecordId,
-    }
+    throw subActivationError
   }
 
   console.log(`[MP webhook] MercadoPago payment ${paymentId} processed for org ${organizationId}`)
@@ -677,6 +733,7 @@ async function resolveExternalRefFromPreApproval(
         console.log(
           `[MP webhook] Payment ${paymentId} resuelto por preapproval ${preApprovalId} → org ${ref.organization_id}`
         )
+        await cancelarSiEsAdhesionReemplazada(preApproval, preApprovalId, ref.organization_id)
         return ref
       }
     } catch {
@@ -733,8 +790,16 @@ export async function handlePreApprovalNotification(
   )
 
   if (!response.ok) {
-    console.error("[MP webhook] Error fetching preapproval:", await response.text())
-    return { status: "SKIPPED", reason: "preapproval_fetch_error" }
+    const errText = await response.text()
+    console.error(`[MP webhook] Error fetching preapproval ${preApprovalId}:`, errText)
+    // Una adhesión que no existe no va a aparecer por reintentar.
+    if (response.status === 404) {
+      return { status: "SKIPPED", reason: "preapproval_not_found" }
+    }
+    // Cualquier otro error (MP caído, 429, token) se relanza: antes se
+    // respondía 200 con SKIPPED, MercadoPago daba el aviso por entregado y el
+    // alta o la baja de la adhesión se perdía sin dejar rastro.
+    throw new Error(`MP API error fetching preapproval ${preApprovalId}: ${errText}`)
   }
 
   const preApproval = await response.json()
@@ -771,21 +836,71 @@ export async function handlePreApprovalNotification(
     return { status: "SKIPPED", reason: `preapproval_status_${preApproval.status}`, organizationId }
   }
 
-  const { data: actual } = await supabaseAdmin
+  const { data: actual, error: actualError } = await supabaseAdmin
     .from("subscriptions")
-    .select("id, status, mercadopago_preapproval_id, current_period_end, canceled_at")
+    .select("id, status, payment_provider, mercadopago_preapproval_id, current_period_end, canceled_at")
     .eq("organization_id", organizationId)
     .maybeSingle()
+  if (actualError) throw actualError
 
-  // Una baja o pausa de OTRA adhesion (una vieja que el taller ya reemplazo)
-  // no toca la suscripcion vigente. La alta de una adhesion nueva si la pisa.
+  // Una baja o pausa solo cuenta si es de la adhesion VIGENTE, la que quedo
+  // guardada al autorizarse. La de cualquier otra —una vieja que el taller ya
+  // reemplazo, una que ya se dio de baja, o una que nunca llego a autorizarse
+  // y MercadoPago vence sola— no toca la suscripcion: sin esto, abandonar un
+  // checkout de adhesion le cancelaba el plan a quien paga por link.
+  // La alta de una adhesion nueva si pisa a la anterior.
+  if (status !== "ACTIVE" && actual?.mercadopago_preapproval_id !== preApprovalId) {
+    console.log(
+      `[MP webhook] PreApproval ${preApprovalId} no es la vigente (${actual?.mercadopago_preapproval_id ?? "ninguna"}) - sin accion`
+    )
+    return { status: "SKIPPED", reason: "preapproval_no_vigente", organizationId }
+  }
+
+  // La suscripcion ya no se cobra por MercadoPago (el superadmin la paso a
+  // pago manual y por eso dio de baja la adhesion): la baja no dice nada sobre
+  // el plan. Solo se deja de guardar la adhesion.
   if (
     status !== "ACTIVE" &&
+    actual?.payment_provider &&
+    actual.payment_provider !== "MERCADOPAGO"
+  ) {
+    if (status === "CANCELED") {
+      const { error: limpiarError } = await supabaseAdmin
+        .from("subscriptions")
+        .update({ ...SIN_ADHESION })
+        .eq("id", actual.id)
+        .eq("mercadopago_preapproval_id", preApprovalId)
+      if (limpiarError) throw limpiarError
+    }
+    return { status: "SKIPPED", reason: "preapproval_de_otro_proveedor", organizationId }
+  }
+
+  // Alta de una adhesion nueva con otra todavia guardada (cambio de plan, de
+  // periodo o de tarjeta): la anterior se da de baja en MercadoPago ANTES de
+  // guardar la nueva. Si no, las dos siguen debitando y "Cancelar" solo corta
+  // la ultima.
+  let adhesionAnteriorSinCancelar = false
+  if (
+    status === "ACTIVE" &&
     actual?.mercadopago_preapproval_id &&
     actual.mercadopago_preapproval_id !== preApprovalId
   ) {
-    console.log(`[MP webhook] PreApproval ${preApprovalId} no es la vigente (${actual.mercadopago_preapproval_id}) - sin accion`)
-    return { status: "SKIPPED", reason: "preapproval_no_vigente", organizationId }
+    const baja = await cancelarPreApprovalEnMP(actual.mercadopago_preapproval_id)
+    if (baja === "REINTENTAR") {
+      // Falla transitoria: no se guarda la nueva todavia (se perderia el id de
+      // la vieja) y se deja que MercadoPago reintente el aviso.
+      throw new Error(
+        `No se pudo cancelar la adhesion anterior ${actual.mercadopago_preapproval_id} ` +
+          `al autorizar ${preApprovalId} (org ${organizationId})`
+      )
+    }
+    if (baja === "RECHAZADA") {
+      adhesionAnteriorSinCancelar = true
+      console.error(
+        `[MP webhook] REVISAR A MANO: MercadoPago rechazo la baja de la adhesion anterior ` +
+          `${actual.mercadopago_preapproval_id} de la org ${organizationId}; puede seguir debitando.`
+      )
+    }
   }
 
   // La baja de la adhesion corta los cobros futuros, no lo ya pagado: con el
@@ -797,15 +912,31 @@ export async function handlePreApprovalNotification(
     actual.current_period_end &&
     new Date(actual.current_period_end) > new Date()
   ) {
-    await supabaseAdmin
+    const { error: bajaError } = await supabaseAdmin
       .from("subscriptions")
       .update({
         cancel_at_period_end: true,
         canceled_at: actual.canceled_at ?? new Date().toISOString(),
+        ...SIN_ADHESION,
       })
       .eq("id", actual.id)
+      .eq("mercadopago_preapproval_id", preApprovalId)
+    if (bajaError) throw bajaError
     console.log(`[MP webhook] PreApproval ${preApprovalId} cancelada: acceso hasta ${actual.current_period_end}`)
     return { status: "PROCESSED", organizationId }
+  }
+
+  // Lo mismo con la pausa: el taller freno los cobros futuros, pero el periodo
+  // que ya pago sigue siendo suyo. Al vencer corre la gracia de siempre y, si
+  // no la reanudo, el barrido la pasa a PAST_DUE.
+  if (
+    status === "PAST_DUE" &&
+    actual?.status === "ACTIVE" &&
+    actual.current_period_end &&
+    new Date(actual.current_period_end) > new Date()
+  ) {
+    console.log(`[MP webhook] PreApproval ${preApprovalId} pausada con periodo pago hasta ${actual.current_period_end} - sin accion`)
+    return { status: "SKIPPED", reason: "preapproval_pausada_periodo_vigente", organizationId }
   }
 
   // Se escribe el plan de la adhesion: sin esto la organizacion queda ACTIVE
@@ -815,14 +946,18 @@ export async function handlePreApprovalNotification(
   // NO se escribe current_period_start/end: el periodo lo fija el primer cobro,
   // que llega como subscription_authorized_payment. El guard de la Task 4 cubre
   // la adhesion cuyo cobro nunca llega.
-  await supabaseAdmin
+  const { error: updateError } = await supabaseAdmin
     .from("subscriptions")
     .update({
       status,
       plan_id: externalRef.plan_id ?? undefined,
       billing_period: externalRef.billing_period ?? undefined,
       payment_provider: "MERCADOPAGO",
-      mercadopago_preapproval_id: preApprovalId,
+      // Dada de baja, la adhesion deja de estar guardada: si quedaba, la
+      // suscripcion seguia figurando "con debito automatico" (12 dias de
+      // gracia al vencer, sin ningun cobro en camino) y el panel no ofrecia
+      // volver a adherir.
+      ...(status === "CANCELED" ? SIN_ADHESION : { mercadopago_preapproval_id: preApprovalId }),
       // Cuándo se autorizó la adhesión vigente: desde ahí corre la gracia del
       // primer cobro en el barrido diario, y solo cuentan los pagos posteriores.
       // Un aviso repetido de la misma adhesión no lo mueve.
@@ -833,9 +968,118 @@ export async function handlePreApprovalNotification(
       ...(status === "ACTIVE" ? { cancel_at_period_end: false, canceled_at: null } : {}),
     })
     .eq("organization_id", organizationId)
+  if (updateError) throw updateError
 
   console.log(`[MP webhook] PreApproval ${preApprovalId} updated to ${status}`)
-  return { status: "PROCESSED", organizationId }
+  return {
+    status: "PROCESSED",
+    organizationId,
+    ...(adhesionAnteriorSinCancelar ? { reason: "adhesion_anterior_sin_cancelar" } : {}),
+  }
+}
+
+/** Campos que dejan a la suscripcion sin adhesion al debito automatico. */
+const SIN_ADHESION = {
+  mercadopago_preapproval_id: null,
+  mercadopago_preapproval_at: null,
+} as const
+
+/**
+ * Da de baja una adhesion en MercadoPago.
+ *
+ *  - "CANCELADA": quedo cancelada (o ya lo estaba, o no existe).
+ *  - "REINTENTAR": falla transitoria (red, 5xx, 429).
+ *  - "RECHAZADA": MercadoPago no la acepta y reintentar no cambia nada.
+ */
+async function cancelarPreApprovalEnMP(
+  preApprovalId: string
+): Promise<"CANCELADA" | "REINTENTAR" | "RECHAZADA"> {
+  let res: Response
+  try {
+    res = await fetch(`https://api.mercadopago.com/preapproval/${preApprovalId}`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${process.env.MERCADOPAGO_ACCESS_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ status: "cancelled" }),
+    })
+  } catch (err) {
+    console.error(`[MP webhook] Error de red cancelando la adhesion ${preApprovalId}:`, err)
+    return "REINTENTAR"
+  }
+
+  if (res.ok || res.status === 404) return "CANCELADA"
+
+  const errText = await res.text()
+  console.error(`[MP webhook] MercadoPago no cancelo la adhesion ${preApprovalId} (${res.status}):`, errText)
+  if (res.status >= 500 || res.status === 429) return "REINTENTAR"
+
+  // Un 4xx puede ser "ya esta cancelada": se confirma leyendola.
+  try {
+    const actual = await fetch(`https://api.mercadopago.com/preapproval/${preApprovalId}`, {
+      headers: { Authorization: `Bearer ${process.env.MERCADOPAGO_ACCESS_TOKEN}` },
+    })
+    if (actual.ok) {
+      const data = await actual.json()
+      if (data?.status === "cancelled") return "CANCELADA"
+    }
+  } catch {
+    // se informa como rechazada
+  }
+  return "RECHAZADA"
+}
+
+/**
+ * Un cobro que sale de una adhesion que el taller ya reemplazo por otra: la
+ * vieja se da de baja para que no vuelva a debitar. El pago en si se acredita
+ * igual (la plata entro), pero no se repite.
+ *
+ * Es el arreglo hacia atras de las adhesiones duplicadas que ya existen: las
+ * que se reemplacen de ahora en mas se cancelan al autorizar la nueva.
+ *
+ * Solo actua cuando la adhesion que cobro es claramente ANTERIOR a la vigente
+ * (se creo antes de que la vigente se autorizara). Ante la duda no cancela
+ * nada. Nunca lanza: un fallo aca no puede frenar el registro del pago.
+ */
+async function cancelarSiEsAdhesionReemplazada(
+  preApproval: any,
+  preApprovalId: string,
+  organizationId: string
+): Promise<void> {
+  try {
+    if (preApproval?.status === "cancelled") return
+
+    const { data: sub } = await supabaseAdmin
+      .from("subscriptions")
+      .select("mercadopago_preapproval_id, mercadopago_preapproval_at")
+      .eq("organization_id", organizationId)
+      .maybeSingle()
+
+    const vigente = sub?.mercadopago_preapproval_id
+    if (!vigente || vigente === preApprovalId) return
+
+    const creada = preApproval?.date_created ? new Date(preApproval.date_created).getTime() : NaN
+    const vigenteDesde = sub?.mercadopago_preapproval_at
+      ? new Date(sub.mercadopago_preapproval_at).getTime()
+      : NaN
+    if (isNaN(creada) || isNaN(vigenteDesde) || creada >= vigenteDesde) return
+
+    const baja = await cancelarPreApprovalEnMP(preApprovalId)
+    if (baja === "CANCELADA") {
+      console.warn(
+        `[MP webhook] Adhesion ${preApprovalId} de la org ${organizationId} seguia cobrando despues de ` +
+          `ser reemplazada por ${vigente}: se dio de baja en MercadoPago.`
+      )
+    } else {
+      console.error(
+        `[MP webhook] REVISAR A MANO: la adhesion reemplazada ${preApprovalId} de la org ${organizationId} ` +
+          `sigue activa en MercadoPago (${baja}).`
+      )
+    }
+  } catch (err) {
+    console.error(`[MP webhook] Error revisando la adhesion ${preApprovalId}:`, err)
+  }
 }
 
 /**
@@ -961,6 +1205,12 @@ export async function handleAuthorizedPaymentNotification(
     )
     return { status: "SKIPPED", reason: "missing_organization_id" }
   }
+
+  await cancelarSiEsAdhesionReemplazada(
+    preApproval,
+    String(preApprovalId),
+    externalRef.organization_id
+  )
 
   // Reusar handlePaymentNotification con el payment id real + external_ref
   // del preapproval. Idempotencia se mantiene: registra por provider_payment_id

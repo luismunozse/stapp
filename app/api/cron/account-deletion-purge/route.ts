@@ -12,6 +12,12 @@ const ORG_BATCH = 5
 const USER_BATCH = 50
 const BUDGET_MS = 45_000
 
+// Se leen más candidatos que el lote. El lote cuenta los que se PROCESAN bien;
+// los que fallan no lo consumen. Con el límite puesto en la consulta, cinco
+// talleres que fallaran siempre (p. ej. el proveedor de cobro no deja cancelar)
+// ocupaban el lote entero todos los días y los de atrás no se purgaban nunca.
+const CANDIDATE_FACTOR = 4
+
 // Interruptor de seguridad, leído en cada request. Mientras no sea "true" el
 // cron es DRY RUN: informa candidatos y no cancela, borra ni anonimiza nada.
 const isEnabled = () => process.env.ACCOUNT_DELETION_PURGE_ENABLED === "true"
@@ -41,7 +47,7 @@ export async function GET(request: Request) {
       .lt("deletion_requested_at", cutoff)
       .not("deleted_at", "is", null)
       .order("deletion_requested_at", { ascending: true })
-      .limit(ORG_BATCH)
+      .limit(ORG_BATCH * CANDIDATE_FACTOR)
     if (orgsError) throw new Error(`organizations: ${orgsError.message}`)
     results.orgs.candidates = (orgs ?? []).length
 
@@ -53,13 +59,14 @@ export async function GET(request: Request) {
       .lt("deleted_at", cutoff)
       .not("email", "like", `%@${ANON_EMAIL_DOMAIN}`)
       .order("deleted_at", { ascending: true })
-      .limit(USER_BATCH)
+      .limit(USER_BATCH * CANDIDATE_FACTOR)
     if (usersError) throw new Error(`users: ${usersError.message}`)
     results.users.candidates = (users ?? []).length
 
     if (!dryRun) {
       for (const org of orgs ?? []) {
         if (Date.now() >= deadline) break
+        if (results.orgs.purged + results.orgs.skipped >= ORG_BATCH) break
         try {
           const r = await purgeOrganization(org.id, { deadline, expectArchived: true })
           console.log(JSON.stringify({ cron: "account-deletion-purge", kind: "org", id: org.id, slug: org.slug, result: r }))
@@ -93,6 +100,7 @@ export async function GET(request: Request) {
 
       for (const user of users ?? []) {
         if (Date.now() >= deadline) break
+        if (results.users.anonymized >= USER_BATCH) break
         try {
           const r = await anonymizeUser(user.id)
           console.log(JSON.stringify({ cron: "account-deletion-purge", kind: "user", id: user.id, result: r }))

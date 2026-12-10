@@ -105,7 +105,7 @@ describe("POST /api/mercadopago/preapproval", () => {
         email: "taller@test.com",
         activo: true,
       }),
-      subscriptions: createChainMock({ current_period_end: enUnMes }),
+      subscriptions: createChainMock({ status: "ACTIVE", current_period_end: enUnMes }),
     })
 
     await POST(createPostRequest({}) as never)
@@ -114,6 +114,31 @@ describe("POST /api/mercadopago/preapproval", () => {
       expect.objectContaining({ startDate: enUnMes })
     )
   })
+
+  it.each(["PAST_DUE", "CANCELED"])(
+    "una suscripcion %s con fecha futura no posterga el primer cobro (auditoria 2.11)",
+    async (estado) => {
+      // Tras un reembolso o contracargo la suscripcion queda PAST_DUE. Si la
+      // fecha de fin seguia en el futuro, adherir al debito reactivaba el plan
+      // y MercadoPago recien cobraba en esa fecha: el periodo devuelto, gratis.
+      const enUnMes = new Date(Date.now() + 30 * 86400000).toISOString()
+      mockAuthSuccess()
+      mockSupabaseFrom({
+        organizations: createChainMock({
+          id: "org-1",
+          nombre: "Taller",
+          email: "taller@test.com",
+          activo: true,
+        }),
+        subscriptions: createChainMock({ status: estado, current_period_end: enUnMes }),
+      })
+
+      await POST(createPostRequest({}) as never)
+
+      expect(vi.mocked(createSubscription)).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(createSubscription).mock.calls[0][0]).not.toHaveProperty("startDate")
+    }
+  )
 
   it("con el periodo ya vencido la adhesion arranca ya: no se manda fecha de inicio", async () => {
     const ayer = new Date(Date.now() - 86400000).toISOString()

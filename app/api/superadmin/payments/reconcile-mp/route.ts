@@ -236,7 +236,10 @@ export async function POST(request: Request) {
   })
 
   try {
-    const result = await handlePaymentNotification(paymentId)
+    const result = await handlePaymentNotification(paymentId, undefined, {
+      // El superadmin pegó el id a mano: acá sí se acredita un pago viejo.
+      permitirPagoAntiguo: true,
+    })
 
     // Si el plan no se encontró, devolver 422 en vez de 500
     if (result.status === "SKIPPED" && result.reason === "plan_not_found") {
