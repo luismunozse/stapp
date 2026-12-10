@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { requireAdmin } from "@/lib/auth-utils"
+import { requireInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
 import { isMissingColumnError } from "@/lib/db-errors"
@@ -51,8 +51,14 @@ export async function DELETE(request: Request) {
   try {
     // Borrado físico de todo el inventario: solo ADMIN (un vendedor habilitado
     // para inventario puede cargar y editar, no vaciarlo).
-    const { error, organizationId, userId } = await requireAdmin()
+    const { error, organizationId, userId, role } = await requireInventarioAccess()
     if (error) return error
+    if (role !== "ADMIN") {
+      return NextResponse.json(
+        { error: "Solo un administrador puede eliminar todo el inventario." },
+        { status: 403 }
+      )
+    }
 
     const { data: allRows, error: listErr } = await supabaseAdmin
       .from("inventario")
