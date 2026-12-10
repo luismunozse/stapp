@@ -329,6 +329,25 @@ describe("POST /api/ventas — serieIds + idempotencia", () => {
     )
   })
 
+  it("stock insuficiente en un reintento: devuelve la venta que ya entró con esa clave", async () => {
+    mockAuthSuccess()
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+      data: null,
+      error: { code: "P0001", message: "Stock insuficiente para Notebook" },
+    } as any)
+    mockSupabaseFrom({
+      inventario: createChainMock([]),
+      ventas: createChainMock({ id: "v-existing", numero_venta: 7, total: 100 }),
+      organizations: createChainMock({ nombre: "Org", nombre_mostrar: "Org" }),
+    })
+
+    const res = await POST(createPostRequest({ ...baseBody, idempotencyKey: "idem-ultima-unidad" }))
+    const { status, body } = await parseResponse(res)
+
+    expect(status).toBe(201)
+    expect(body.id).toBe("v-existing")
+  })
+
   it("23505: devuelve la venta existente (reintento idempotente)", async () => {
     mockAuthSuccess()
     vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
