@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
@@ -46,6 +46,7 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
     initialItems?.map(i => ({ ...i, tempId: i.tempId || nextTempId() })) || []
   )
   const [loading, setLoading] = useState(false)
+  const enviandoRef = useRef(false)
   // Raw editing strings for numeric inputs, keyed by `${tempId}:${field}`.
   // Lets the input show empty while a valid numeric value is still pushed into `items` for totals.
   const [numDrafts, setNumDrafts] = useState<Record<string, string>>({})
@@ -135,10 +136,15 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
   const total = items.reduce((sum, i) => sum + i.cantidadPedida * i.precioUnitario, 0)
 
   const handleSubmit = async () => {
+    // Guard de doble envío con ref: `loading` recién deshabilita el botón en el
+    // render siguiente, y un doble clic rápido creaba dos órdenes de compra.
+    if (enviandoRef.current) return
     if (items.length === 0) { await showError("Agregá al menos un item"); return }
     const emptyDesc = items.some(i => !i.descripcion.trim())
     if (emptyDesc) { await showError("Completá la descripción de todos los ítems"); return }
+    if (enviandoRef.current) return
 
+    enviandoRef.current = true
     setLoading(true)
     try {
       const res = await fetch("/api/ordenes-compra", {
@@ -165,6 +171,7 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
     } catch {
       await showError("Error al crear orden de compra")
     } finally {
+      enviandoRef.current = false
       setLoading(false)
     }
   }
