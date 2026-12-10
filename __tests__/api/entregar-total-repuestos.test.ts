@@ -47,6 +47,7 @@ function mockEntrega(repuestos: Array<Record<string, unknown>>) {
   mockSupabaseFrom({
     ordenes_servicio: ordenes,
     repuestos_orden: createChainMock(repuestos),
+    cotizaciones: createChainMock([]),
     organizations: createChainMock({ nombre: "Taller", zona_horaria: "America/Argentina/Buenos_Aires" }),
     garantias: createChainMock(null),
     orden_eventos: createChainMock(null),
@@ -156,5 +157,68 @@ describe("POST /api/ordenes/[id]/entregar — total a cobrar y repuestos", () =>
 
     expect((await parseResponse(res)).status).toBe(200)
     expect(costoFinalPersistido(ordenes)).toBe(2000) // 1000.01 + 999.99
+  })
+})
+
+describe("POST /api/ordenes/[id]/entregar — repuestos que ya están en el monto", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  function mockOrden(costoFinal: string, repuestos: Array<Record<string, unknown>>, cotizaciones: unknown[] = []) {
+    const original = { ...ordenBase, costo_final: costoFinal }
+    const ordenes = createChainMock({ ...original, estado: "ENTREGADO", users: null })
+    mockSupabaseFrom({
+      ordenes_servicio: ordenes,
+      repuestos_orden: createChainMock(repuestos),
+      cotizaciones: createChainMock(cotizaciones),
+      organizations: createChainMock({ nombre: "Taller", zona_horaria: "America/Argentina/Buenos_Aires" }),
+      garantias: createChainMock(null),
+      orden_eventos: createChainMock(null),
+    })
+    ;(ordenes as any).single.mockResolvedValueOnce({ data: original, error: null })
+    return ordenes
+  }
+
+  const rpcConSuma = (suma: number) =>
+    vi.mocked(supabaseAdmin.rpc).mockImplementation(((fn: string) =>
+      Promise.resolve({ data: fn === "suma_lineas_orden" ? suma : { success: true }, error: null })) as any)
+
+  it("no vuelve a sumar los repuestos si el monto confirmado es la suma de líneas ya sincronizada", async () => {
+    mockAuthSuccess()
+    rpcConSuma(58000)
+    const ordenes = mockOrden("58000", [{ cantidad: 1, precio_unitario: "3000", precio_venta_unitario: "8000" }])
+
+    const res = await POST(createPostRequest({ totalACobrar: 58000, incluyeRepuestos: false }), createParams("o1"))
+
+    expect(res.status).toBe(200)
+    expect(costoFinalPersistido(ordenes)).toBe(58000)
+  })
+
+  it("un costo final tipeado a mano (no es la suma de líneas) sí suma los repuestos", async () => {
+    mockAuthSuccess()
+    rpcConSuma(8000)
+    const ordenes = mockOrden("50000", [{ cantidad: 1, precio_unitario: "3000", precio_venta_unitario: "8000" }])
+
+    await POST(createPostRequest({ totalACobrar: 50000, incluyeRepuestos: false }), createParams("o1"))
+
+    expect(costoFinalPersistido(ordenes)).toBe(58000)
+  })
+
+  it("con cotización vigente no suma los repuestos marcados como incluidos en el presupuesto", async () => {
+    mockAuthSuccess()
+    rpcConSuma(0)
+    const ordenes = mockOrden(
+      "0",
+      [
+        { cantidad: 1, precio_unitario: "3000", precio_venta_unitario: "8000", incluido_en_presupuesto: true },
+        { cantidad: 1, precio_unitario: "1000", precio_venta_unitario: "2000", incluido_en_presupuesto: false },
+      ],
+      [{ total: 35000 }]
+    )
+
+    await POST(createPostRequest({ totalACobrar: 35000, incluyeRepuestos: false }), createParams("o1"))
+
+    expect(costoFinalPersistido(ordenes)).toBe(37000)
   })
 })

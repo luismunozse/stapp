@@ -19,15 +19,20 @@ export function sessionCookieDomain(): string | undefined {
   return undefined
 }
 
-/** Expires the session cookie on `res` (and returns it) so the next navigation lands on /login. */
-export function clearSessionCookie<T extends NextResponse>(res: T): T {
-  res.cookies.set(sessionCookieName(), "", {
+/** Options that expire the session cookie: same path, domain and flags it was set with. */
+export function sessionCookieExpiredOptions() {
+  return {
     maxAge: 0,
     path: "/",
     domain: sessionCookieDomain(),
     secure: process.env.NODE_ENV === "production",
     httpOnly: true,
-    sameSite: "lax",
-  })
+    sameSite: "lax" as const,
+  }
+}
+
+/** Expires the session cookie on `res` (and returns it) so the next navigation lands on /login. */
+export function clearSessionCookie<T extends NextResponse>(res: T): T {
+  res.cookies.set(sessionCookieName(), "", sessionCookieExpiredOptions())
   return res
 }

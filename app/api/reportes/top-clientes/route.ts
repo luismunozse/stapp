@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { requireIngresosAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura } from "@/lib/sucursal"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
 
 interface ClienteTop {
   clienteId: string
@@ -29,34 +30,35 @@ export async function GET(request: NextRequest) {
     const tipo = searchParams.get("tipo") || "ordenes" // 'ordenes' | 'monto'
     const limite = parseInt(searchParams.get("limite") || "10")
 
-    // Query 1: Get all clientes
-    const { data: clientes, error: clientesError } = await supabaseAdmin
-      .from("clientes")
-      .select("id, nombre, telefono, email")
-      .eq("organization_id", organizationId!)
-
-    if (clientesError) throw clientesError
+    // Query 1: Get all clientes. Paginado: con más de 1000 clientes u órdenes
+    // PostgREST cortaba en silencio y el ranking salía con datos de menos.
+    const clientes = await traerTodasOFallar<any>(() =>
+      supabaseAdmin
+        .from("clientes")
+        .select("id, nombre, telefono, email")
+        .eq("organization_id", organizationId!)
+        .order("id")
+    )
 
     // Query 2: Get ordenes with facturas, branch-filtered directly on ordenes_servicio
     // Exclude CANCELADO: cancelled orders are not real work and inflate client ranking
-    let ordenesQuery = supabaseAdmin
-      .from("ordenes_servicio")
-      .select("id, cliente_id, fecha_ingreso, facturas(total, estado_pago)")
-      .eq("organization_id", organizationId!)
-      .neq("estado", "CANCELADO")
-
-    if (!filtro.verTodas && filtro.sucursalId) {
-      ordenesQuery = ordenesQuery.eq("sucursal_id", filtro.sucursalId)
-    }
-
-    const { data: ordenes, error: ordenesError } = await ordenesQuery
-
-    if (ordenesError) throw ordenesError
+    const ordenes = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("ordenes_servicio")
+        .select("id, cliente_id, fecha_ingreso, facturas(total, estado_pago)")
+        .eq("organization_id", organizationId!)
+        .neq("estado", "CANCELADO")
+        .order("id")
+      if (!filtro.verTodas && filtro.sucursalId) {
+        q = q.eq("sucursal_id", filtro.sucursalId)
+      }
+      return q
+    })
 
     // Aggregate by client
     const metricsMap = new Map<string, { totalOrdenes: number; totalGastado: number; ultimaVisita: string | null }>()
 
-    for (const orden of ordenes || []) {
+    for (const orden of ordenes) {
       if (!orden.cliente_id) continue
       const m = metricsMap.get(orden.cliente_id) || { totalOrdenes: 0, totalGastado: 0, ultimaVisita: null }
       m.totalOrdenes++
@@ -77,7 +79,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Build final list
-    const clientesConMetricas: ClienteTop[] = (clientes || []).map((cliente) => {
+    const clientesConMetricas: ClienteTop[] = clientes.map((cliente) => {
       const m = metricsMap.get(cliente.id) || { totalOrdenes: 0, totalGastado: 0, ultimaVisita: null }
       return {
         clienteId: cliente.id,
@@ -107,7 +109,7 @@ export async function GET(request: NextRequest) {
 
     // Estadísticas generales
     const estadisticas = {
-      totalClientes: clientes?.length || 0,
+      totalClientes: clientes.length,
       clientesActivos: clientesActivos.length,
       totalOrdenes: clientesActivos.reduce((sum, c) => sum + c.totalOrdenes, 0),
       totalIngresos: clientesActivos.reduce((sum, c) => sum + c.totalGastado, 0),

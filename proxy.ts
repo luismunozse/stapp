@@ -129,6 +129,39 @@ async function deletedUserResponse(
   return clearSessionCookie(res)
 }
 
+// Sesión revocada o vencida: la revalidación del JWT (lib/auth-tokens.ts) la
+// marca con `error` cuando su refresh token ya no existe (reseteo o cambio de
+// contraseña, cambio de rol, "cerrar sesiones", baja). Antes esa marca solo
+// servía para que el cliente cerrara la sesión solo; acá cuenta como que no hay
+// sesión: 401 en la API, /login en páginas, y se borra la cookie.
+// Las rutas públicas pasan (devuelve null): /login tiene que poder mostrarse y
+// /api/auth/* tiene que seguir andando para que el cliente lea el `error` y
+// haga el signOut (components/auth/session-refresher.tsx). Cortarlas acá sería
+// un loop de redirects.
+function sesionRevocada(token: { error?: unknown } | null): boolean {
+  return !!token?.error
+}
+
+function sesionRevocadaResponse(
+  request: NextRequest,
+  token: { error?: unknown } | null,
+  pathname: string,
+  loginPath: string = "/login",
+): NextResponse | null {
+  if (!sesionRevocada(token) || isPublicPath(pathname) || pathname === loginPath) return null
+  if (pathname.startsWith("/api/")) {
+    return clearSessionCookie(
+      NextResponse.json(
+        { error: "Tu sesión venció. Volvé a iniciar sesión.", code: "SESSION_EXPIRED" },
+        { status: 401 }
+      )
+    )
+  }
+  const loginUrl = new URL(loginPath, request.url)
+  loginUrl.searchParams.set("expired", "true")
+  return clearSessionCookie(NextResponse.redirect(loginUrl))
+}
+
 async function esSuperadminVigente(token: { id?: unknown; isSuperadmin?: unknown }): Promise<boolean> {
   if (typeof token.id !== "string" || !token.id) return false
   const status = await getUserDeletedStatus(token.id)
@@ -207,6 +240,7 @@ async function redirectLoggedInFromLanding(
     secret: process.env.NEXTAUTH_SECRET,
     cookieName,
   })
+  if (sesionRevocada(token)) return null
   const organizationId = token?.organizationId
   if (typeof organizationId !== "string" || !organizationId) return null
 
@@ -374,6 +408,9 @@ async function adminPanel(
     return NextResponse.redirect(loginUrl)
   }
 
+  const adminRevocada = sesionRevocadaResponse(request, token, pathname, "/superadmin-login")
+  if (adminRevocada) return adminRevocada
+
   const adminDeleted = await deletedUserResponse(request, token, pathname)
   if (adminDeleted) return adminDeleted
 
@@ -473,11 +510,15 @@ export async function proxy(request: NextRequest) {
 
   // Rate limiting para rutas API
   if (pathname.startsWith("/api/") && !isExemptFromRateLimit(pathname)) {
-    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown"
+    const ip = clientIp(request)
     // La IP va siempre en la clave: si el contador fuera solo por organización,
     // un único cliente agotaría el cupo de todos los usuarios del taller.
     const ruta = pathname.split("/").slice(0, 4).join("/")
-    const identifier = subdomain ? `org:${subdomain}:ip:${ip}:${ruta}` : `ip:${ip}:${ruta}`
+    // En las rutas sin sesión (/api/auth, /api/public) el subdominio lo elige
+    // quien llama: con él en la clave, repartir los pedidos entre subdominios
+    // multiplicaba el cupo por IP (recuperar contraseña, registro, catálogo).
+    const sinSesion = pathname.startsWith("/api/auth/") || pathname.startsWith("/api/public/")
+    const identifier = subdomain && !sinSesion ? `org:${subdomain}:ip:${ip}:${ruta}` : `ip:${ip}:${ruta}`
     const config = getApiRateLimit(pathname)
     const result = await rateLimit(identifier, config.max, config.windowMs)
 
@@ -592,6 +633,8 @@ export async function proxy(request: NextRequest) {
         secret: process.env.NEXTAUTH_SECRET,
         cookieName: sessionCookieName(),
       })
+      const apexRevocada = sesionRevocadaResponse(request, apexToken, pathname)
+      if (apexRevocada) return apexRevocada
       const apexImpersonation = impersonationResponse(request, apexToken, pathname)
       if (apexImpersonation) return apexImpersonation
       if (isApiCall) {
@@ -679,11 +722,17 @@ export async function proxy(request: NextRequest) {
 
   // Leemos el token una sola vez y lo reutilizamos para los chequeos de
   // ownership, landing y rutas protegidas.
-  const token = await getToken({
+  const tokenLeido = await getToken({
     req: request,
     secret: process.env.NEXTAUTH_SECRET,
     cookieName: sessionCookieName(),
   })
+
+  // Una sesión revocada no autentica nada: se corta en las rutas protegidas y
+  // en las públicas se sigue como si no hubiera token.
+  const revocadaRes = sesionRevocadaResponse(request, tokenLeido, pathname)
+  if (revocadaRes) return revocadaRes
+  const token = sesionRevocada(tokenLeido) ? null : tokenLeido
 
   // Chequeo de pertenencia al tenant. La cookie de sesión está scopeada a
   // `.stapp.com.ar` ([lib/auth.ts] COOKIE_DOMAIN), así que el mismo JWT viaja
@@ -797,7 +846,12 @@ export const config = {
      * - Public files with extensions (si falta una, en el subdominio sin
      *   sesión el archivo se redirige a /login y no carga; test en
      *   __tests__/api/proxy-matcher-imagenes-publicas.test.ts)
+     *
+     * Nunca bajo /api/: ahí una extensión de imagen al final es parte de un
+     * segmento dinámico o de un nombre que elige quien llama, y saltear el
+     * proxy es saltear el rate limit, el corte de sesiones y los headers de
+     * superadmin. Por eso la exclusión por extensión lleva `(?!api/)`.
      */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico)$).*)",
   ],
 }

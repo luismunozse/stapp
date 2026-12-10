@@ -18,7 +18,8 @@ const COBRO_RECURRENTE = {
   status: "approved",
   transaction_amount: 19999,
   currency_id: "ARS",
-  date_approved: "2026-11-20T10:00:00.000Z",
+  // Reciente: un pago viejo sin registrar no se acredita solo (auditoria 3.18).
+  date_approved: new Date(Date.now() - 60_000).toISOString(),
   external_reference: null,
   metadata: { preapproval_id: "pre-abc" },
   payer: { id: 123 },

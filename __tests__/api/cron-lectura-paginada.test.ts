@@ -86,6 +86,26 @@ describe("crons: lectura de actividad pasado el tope de 1000 filas", () => {
     expect(fake.writes.some((w) => JSON.stringify(w.payload).includes("deleted_at"))).toBe(false)
   })
 
+  it("auto-archive-dormant: no archiva a un pagador cuyo pago esta pasada la fila 1000", async () => {
+    process.env.AUTO_ARCHIVE_DORMANT_ENABLED = "true"
+    vi.resetModules()
+    const warned = (id: string) => ({
+      id, nombre: id, slug: id, email: `${id}@t.local`, activo: true, deleted_at: null, archival_warned_at: daysAgo(20),
+    })
+    // Sin actividad: lo unico que salva a "pasada" de archivarse es su pago, que es la fila 1051.
+    const fake = installPostgrestFake({
+      organizations: [warned("relleno"), warned("pasada")],
+      subscription_payments: [...relleno({}), pasada({})],
+    })
+    const { GET } = await import("@/app/api/cron/auto-archive-dormant/route")
+
+    const body = await (await GET(request("auto-archive-dormant"))).json()
+
+    expect(body.results.archived).toBe(0)
+    expect(body.results.reprieved).toBe(2)
+    expect(fake.writes.some((w) => JSON.stringify(w.payload).includes("deleted_at"))).toBe(false)
+  })
+
   it("trial-management: lee todas las paginas de actividad de ordenes", async () => {
     const sub = (orgId: string) => ({
       id: `sub-${orgId}`, organization_id: orgId, status: "TRIALING", trial_end: daysAgo(1),

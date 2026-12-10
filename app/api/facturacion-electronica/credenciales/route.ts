@@ -82,8 +82,7 @@ export async function GET() {
 
   if (isMissingColumnError(result.error)) {
     // Migración 299 no aplicada: sin las columnas de certificado esta
-    // feature queda "sin_configurar" a ojos del cliente aunque exista una
-    // fila legacy de TusFacturas — tier A (design ADR-13).
+    // feature queda "sin_configurar" a ojos del cliente — tier A (design ADR-13).
     return NextResponse.json({
       conectado: false,
       provider: null,
@@ -127,13 +126,9 @@ const CUIT_FORMAT = /^\d{11}$/
 const MAX_PEM_LENGTH = 64 * 1024
 
 /**
- * PUT acepta DOS formas durante la transición (review PR2, engram #1125,
- * P1b): la tabla de credenciales tiene una fila real y alcanzable de
- * TusFacturas en producción (facturacion_electronica está viva para el plan
- * Profesional desde la migración 296) — el shape viejo
- * {apitoken,apikey,usertoken} sigue funcionando exactamente igual que antes
- * de este cambio, al lado del shape nuevo {certPem,keyPem,cuit}. Un payload
- * que mezcla campos de ambos shapes es ambiguo y se rechaza sin tocar la DB.
+ * PUT acepta dos formas: delegación ({modo: "delegado"}) y certificado propio
+ * ({certPem,keyPem,cuit}). Los tokens del proveedor externo anterior ya no se
+ * aceptan: se rechazan sin tocar la DB.
  */
 export async function PUT(request: Request) {
   const { error, organizationId } = await requireAdmin()
@@ -161,15 +156,11 @@ export async function PUT(request: Request) {
     return putArcaDelegado(organizationId!, body)
   }
 
-  if (hasArcaShape && hasLegacyShape) {
+  if (hasLegacyShape) {
     return NextResponse.json(
-      { error: "Payload ambiguo: no se puede combinar certPem/keyPem con apitoken/apikey/usertoken" },
+      { error: "Ese proveedor de facturación ya no está disponible. Conectá ARCA." },
       { status: 400 }
     )
-  }
-
-  if (hasLegacyShape) {
-    return putTusFacturas(organizationId!, body)
   }
 
   return putArca(organizationId!, body)
@@ -416,76 +407,6 @@ async function putArca(organizationId: string, body: any) {
     certNotBefore: validated.notBefore,
     certNotAfter: validated.notAfter,
     certFingerprint: validated.fingerprint,
-    puntoVenta: puntoVentaValidado,
-    condicionFiscal: cond,
-  })
-}
-
-/**
- * Shape legacy de TusFacturas, preservada byte a byte (validación y
- * contrato de respuesta) respecto de la versión anterior a este cambio —
- * components/configuracion/configuracion-form.tsx (sin modificar, vivo en
- * producción) depende de este contrato exacto.
- */
-async function putTusFacturas(organizationId: string, body: any) {
-  const { apitoken, apikey, usertoken, puntoVenta, condicionFiscal } = body
-
-  if (!apitoken || !apikey || !usertoken) {
-    return NextResponse.json({ error: "Faltan credenciales" }, { status: 400 })
-  }
-
-  let puntoVentaValidado = 1
-  if (puntoVenta !== undefined) {
-    const n = Number(puntoVenta)
-    if (!Number.isInteger(n) || n <= 0) {
-      return NextResponse.json({ error: "Punto de venta inválido" }, { status: 400 })
-    }
-    puntoVentaValidado = n
-  }
-
-  const cond = condicionFiscal === "RESPONSABLE_INSCRIPTO" ? "RESPONSABLE_INSCRIPTO" : "MONOTRIBUTO"
-
-  let apitokenEnc: string
-  let apikeyEnc: string
-  let usertokenEnc: string
-  try {
-    apitokenEnc = encryptSecret(String(apitoken))
-    apikeyEnc = encryptSecret(String(apikey))
-    usertokenEnc = encryptSecret(String(usertoken))
-  } catch {
-    return NextResponse.json({ error: "Cifrado no configurado" }, { status: 500 })
-  }
-
-  const payload = {
-    organization_id: organizationId,
-    provider: "tusfacturas",
-    apitoken_enc: apitokenEnc,
-    apikey_enc: apikeyEnc,
-    usertoken_enc: usertokenEnc,
-    punto_venta: puntoVentaValidado,
-    condicion_fiscal: cond,
-    estado: "conectado",
-    updated_at: new Date().toISOString(),
-  }
-
-  let { error: dbError } = await supabaseAdmin.from("facturacion_credenciales").upsert(payload)
-
-  if (isMissingColumnError(dbError)) {
-    // Migración 299 no aplicada todavía: `provider` no existe como columna
-    // en este esquema. Reintentar sin ella preserva el comportamiento
-    // exacto previo a este cambio — tier A (design ADR-13). Toda fila en
-    // ese esquema es implícitamente 'tusfacturas', así que no hace falta
-    // taggearla explícitamente.
-    const { provider: _provider, ...legacyPayload } = payload
-    ;({ error: dbError } = await supabaseAdmin.from("facturacion_credenciales").upsert(legacyPayload))
-  }
-
-  if (dbError) {
-    return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 })
-  }
-
-  return NextResponse.json({
-    conectado: true,
     puntoVenta: puntoVentaValidado,
     condicionFiscal: cond,
   })

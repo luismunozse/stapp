@@ -52,6 +52,11 @@ describe("RELACIONES_BLOQUEO_VENTA", () => {
 })
 
 describe("motivoNoAnulable", () => {
+  it("una venta con devoluciones no se anula: lo devuelto ya salió de caja", () => {
+    expect(motivoNoAnulable({ devoluciones_venta: [{ id: "d1" }] })).toMatch(/devoluciones registradas/)
+    expect(motivoNoAnulable({ devoluciones_venta: [] })).toBeNull()
+  })
+
   it.each(["emitido", "pendiente"])("una factura %s bloquea y manda a 'Anular factura'", (estado) => {
     expect(motivoNoAnulable(conComprobantes(factura(estado)))).toBe(MSG_ANULAR_FACTURA)
   })

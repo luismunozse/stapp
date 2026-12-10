@@ -10,8 +10,8 @@ import { z } from "zod"
 const PUBLIC_ACTOR = "system-public"
 
 const aprobarSchema = z.object({
-  firmaAprobacion: z.string().optional().nullable(),
-  firmaMime: z.string().optional().nullable(),
+  firmaAprobacion: z.string().max(1_400_000, "La firma es demasiado grande").optional().nullable(),
+  firmaMime: z.string().max(100).optional().nullable(),
   nombreAprobador: z.string().optional(),
 })
 

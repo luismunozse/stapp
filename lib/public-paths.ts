@@ -38,5 +38,7 @@ const LEGAL_PREFIX = "/legal"
 
 export function isPublicPath(pathname: string): boolean {
   if (pathname === LEGAL_PREFIX || pathname.startsWith(`${LEGAL_PREFIX}/`)) return true
-  return PUBLIC_PATHS.some((path) => pathname.startsWith(path))
+  // Con límite de segmento: "/cotizacion" (el enlace público) no puede abrir
+  // "/cotizaciones" (el panel), ni "/api/auth" un "/api/authx" futuro.
+  return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
 }

@@ -22,6 +22,9 @@ export const RELACIONES_BLOQUEO_VENTA =
 export const MENSAJE_FACTURA_ANULAR_PRIMERO =
   'La venta tiene una factura electrónica emitida: anulala primero con "Anular factura" en el bloque Factura electrónica.'
 
+export const MENSAJE_ANULAR_CON_DEVOLUCION =
+  "La venta tiene devoluciones registradas: lo devuelto ya salió de caja. Para devolver el resto, registrá otra devolución."
+
 interface ComprobanteFila {
   estado?: string
   cbte_tipo?: number | null
@@ -74,6 +77,10 @@ export function motivoNoAnulable(venta: any): string | null {
   if (lista<{ estado_pago?: string }>(venta?.facturas).some((f) => f.estado_pago !== "ANULADA")) {
     return "La venta tiene un remito vigente: anulalo primero desde Facturación."
   }
+  // La devolución ya sacó de caja lo devuelto; la anulación egresa TODOS los
+  // pagos de la venta. Con las dos, el arqueo descontaba lo devuelto dos veces
+  // (venta 1.000, devolución 400, anulación -> egresos por 1.400).
+  if (lista(venta?.devoluciones_venta).length > 0) return MENSAJE_ANULAR_CON_DEVOLUCION
   return null
 }
 

@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase"
-import { venceLaGracia } from "@/lib/subscriptions/sweep-rules"
+import { periodoPagoVigente, venceLaGracia } from "@/lib/subscriptions/sweep-rules"
 import { FREE_PLAN_LIMITS_FALLBACK } from "@/lib/plan-copy"
 
 export type PlanSlug = "free" | "profesional" | string
@@ -383,6 +383,17 @@ async function getFeatureOverride(
   }
 }
 
+/** Período pago vigente o dentro de la gracia (ver periodoPagoVigente). */
+function periodoVigente(subscription: SubscriptionInfo): boolean {
+  return periodoPagoVigente({
+    currentPeriodEnd: subscription.currentPeriodEnd,
+    cancelAtPeriodEnd: !!subscription.cancelAtPeriodEnd,
+    paymentProvider: subscription.paymentProvider,
+    tienePreapproval: subscription.autoDebito,
+    ahora: new Date(),
+  })
+}
+
 // Verifica si el plan actual tiene una feature específica habilitada
 // Usado para feature gating granular (reportes, whatsapp, kiosco, etc)
 export async function hasPlanFeature(
@@ -403,12 +414,13 @@ export async function hasPlanFeature(
     return false
   }
 
-  // ACTIVE Premium con período vencido = sin acceso a features premium
+  // ACTIVE Premium con período vencido y sin gracia = sin acceso a features
+  // premium. La gracia es la misma de hasValidAccess: si el taller entra al
+  // panel porque el débito automático está reintentando, entra con su plan.
   if (
     subscription.status === "ACTIVE" &&
     subscription.planTipo === "PREMIUM" &&
-    subscription.currentPeriodEnd &&
-    new Date(subscription.currentPeriodEnd) <= new Date()
+    !periodoVigente(subscription)
   ) {
     return false
   }
@@ -503,7 +515,7 @@ export async function hasValidAccess(organizationId: string): Promise<{
 
   // Si está en trial y expiró → migrar a plan Free automáticamente
   if (trialInfo.isTrialExpired) {
-    await downgradeToFree(organizationId)
+    await downgradeToFree(organizationId, "TRIAL_VENCIDO")
     return { hasAccess: true, trialInfo }
   }
 
@@ -535,7 +547,7 @@ export async function hasValidAccess(organizationId: string): Promise<{
       return { hasAccess: false, reason: "canceled", trialInfo }
     }
     if (subscription.paymentProvider === "MANUAL") {
-      await downgradeToFree(organizationId)
+      await downgradeToFree(organizationId, "MANUAL_VENCIDO")
       return { hasAccess: true, trialInfo }
     }
     // Con debito automatico MercadoPago sigue reintentando el cobro: misma
@@ -546,6 +558,7 @@ export async function hasValidAccess(organizationId: string): Promise<{
         tienePreapproval: subscription.autoDebito,
         currentPeriodEnd: subscription.currentPeriodEnd,
         ahora: new Date(),
+        proveedor: subscription.paymentProvider,
       })
     ) {
       return { hasAccess: true, trialInfo }
@@ -560,9 +573,17 @@ export async function hasValidAccess(organizationId: string): Promise<{
 
 /**
  * Migra la suscripción de una organización al plan Free.
- * Se llama automáticamente cuando el trial de Profesional expira.
+ * Se llama automáticamente cuando el trial de Profesional expira, o cuando
+ * vence un período pagado a mano.
+ *
+ * El UPDATE lleva como guarda el estado que se leyó. Entre la lectura y la
+ * escritura puede entrar el webhook de un pago: sin la guarda, el taller que
+ * acaba de pagar quedaba ACTIVE... sobre el plan Free.
  */
-async function downgradeToFree(organizationId: string): Promise<void> {
+async function downgradeToFree(
+  organizationId: string,
+  motivo: "TRIAL_VENCIDO" | "MANUAL_VENCIDO"
+): Promise<void> {
   try {
     // Guard: nunca downgradear la organización del Superadmin
     if (await isSuperadminOrg(organizationId)) {
@@ -583,14 +604,24 @@ async function downgradeToFree(organizationId: string): Promise<void> {
     }
 
     // Actualizar la suscripción al plan Free con status ACTIVE
-    await supabaseAdmin
+    const nowIso = new Date().toISOString()
+    const update = supabaseAdmin
       .from("subscriptions")
       .update({
         plan_id: freePlan.id,
         status: "ACTIVE",
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       })
       .eq("organization_id", organizationId)
+
+    if (motivo === "TRIAL_VENCIDO") {
+      await update.eq("status", "TRIALING").lte("trial_end", nowIso)
+    } else {
+      await update
+        .eq("status", "ACTIVE")
+        .eq("payment_provider", "MANUAL")
+        .lte("current_period_end", nowIso)
+    }
   } catch (error) {
     console.error("[Subscriptions] Error downgrading to Free:", error)
   }
@@ -605,6 +636,10 @@ async function markCanceled(organizationId: string): Promise<void> {
       .update({ status: "CANCELED", cancel_at_period_end: false, updated_at: new Date().toISOString() })
       .eq("organization_id", organizationId)
       .eq("status", "ACTIVE")
+      // Si entre la lectura y este UPDATE entró un pago, ya no está cancelada
+      // ni vencida: no se pisa.
+      .eq("cancel_at_period_end", true)
+      .lte("current_period_end", new Date().toISOString())
   } catch (error) {
     console.error("[Subscriptions] Error marking canceled:", error)
   }
@@ -622,6 +657,8 @@ async function markPastDue(organizationId: string): Promise<void> {
       .update({ status: "PAST_DUE", updated_at: new Date().toISOString() })
       .eq("organization_id", organizationId)
       .eq("status", "ACTIVE")
+      // Un pago que entró recién ya corrió la fecha: no se bloquea a quien pagó.
+      .lte("current_period_end", new Date().toISOString())
   } catch (error) {
     console.error("[Subscriptions] Error marking past_due:", error)
   }
@@ -633,12 +670,9 @@ export async function isPremium(organizationId: string): Promise<boolean> {
 
   if (!subscription) return false
 
-  // Premium pagado y activo, con período vigente
+  // Premium pagado y activo, con período vigente o en gracia
   if (subscription.planTipo === "PREMIUM" && subscription.status === "ACTIVE") {
-    if (subscription.currentPeriodEnd) {
-      return new Date(subscription.currentPeriodEnd) > new Date()
-    }
-    return true
+    return periodoVigente(subscription)
   }
 
   // En trial activo (no expirado) con plan Premium

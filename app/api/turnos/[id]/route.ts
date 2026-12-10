@@ -3,12 +3,25 @@ import { z } from "zod"
 import { requireAuth } from "@/lib/auth-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { supabaseAdmin } from "@/lib/supabase"
-import { sucursalParaLectura } from "@/lib/sucursal"
+import { alcanceDeTurno } from "@/lib/turno-alcance"
 import { createAuditLogger } from "@/lib/audit"
 import { notifyTurno } from "@/lib/turnos/notifications"
 
+// Mismo contrato que el alta (app/api/turnos/route.ts).
+const clienteSnapshotSchema = z.object({
+  nombre: z.string().min(1),
+  telefono: z.string().min(1),
+  email: z.string().email().nullable().optional(),
+  direccion: z.string().nullable().optional(),
+  dni: z.string().nullable().optional(),
+})
+
+// `null` vacía el campo; ausente lo deja como está. El formulario manda `null`
+// al borrar un dato en la edición: con `undefined` la clave no viajaba en el
+// JSON y el dato viejo quedaba guardado.
 const turnoPatchSchema = z.object({
   clienteId: z.string().min(1).nullable().optional(),
+  clienteSnapshot: clienteSnapshotSchema.nullable().optional(),
   tecnicoId: z.string().min(1).nullable().optional(),
   inicio: z.string().datetime().optional(),
   fin: z.string().datetime().nullable().optional(),
@@ -24,7 +37,7 @@ const turnoPatchSchema = z.object({
   marca: z.string().nullable().optional(),
   modelo: z.string().nullable().optional(),
   problemaReportado: z.string().nullable().optional(),
-  fotosPrevias: z.array(z.string()).optional(),
+  fotosPrevias: z.array(z.string()).nullable().optional(),
   estado: z.enum([
     "agendado",
     "confirmado",
@@ -35,6 +48,12 @@ const turnoPatchSchema = z.object({
   ]).optional(),
   notas: z.string().nullable().optional(),
 })
+
+function respuestaFueraDeAlcance(motivo: "no-encontrado" | "sin-acceso") {
+  return motivo === "no-encontrado"
+    ? NextResponse.json({ error: "No encontrado" }, { status: 404 })
+    : NextResponse.json({ error: "Sin acceso" }, { status: 403 })
+}
 
 function formatTurno(t: any) {
   return {
@@ -99,21 +118,13 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
     if (dbError) throw dbError
 
     // Same branch scope as GET /api/turnos for non-admins: a turno of another
-    // branch answers like a missing one. An ADMIN reaches any turno by id, whatever
-    // the branch switcher has selected (it only narrows lists).
-    const lectura = await sucursalParaLectura({
+    // branch answers like a missing one (lib/turno-alcance.ts).
+    const fuera = await alcanceDeTurno(data, {
       role,
-      userSucursalId: session!.user.sucursalId ?? null,
+      userId,
+      sucursalId: session!.user.sucursalId ?? null,
     })
-    const fueraDeSucursal =
-      role !== "ADMIN" && !lectura.verTodas && !!lectura.sucursalId && data?.sucursal_id !== lectura.sucursalId
-    if (!data || fueraDeSucursal) {
-      return NextResponse.json({ error: "No encontrado" }, { status: 404 })
-    }
-
-    if (role === "TECNICO" && data.tecnico_id !== userId) {
-      return NextResponse.json({ error: "Sin acceso" }, { status: 403 })
-    }
+    if (fuera) return respuestaFueraDeAlcance(fuera)
 
     return NextResponse.json(conTelefonoSegunPermiso(formatTurno(data), await puedeVerTelefonoClientes(role, organizationId!)))
   } catch (err) {
@@ -124,7 +135,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
 
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const { error, organizationId, userId, role } = await requireAuth()
+    const { error, organizationId, userId, role, session } = await requireAuth()
     if (error) return error
 
     const { id } = await ctx.params
@@ -132,12 +143,14 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     const data = turnoPatchSchema.parse(body)
 
     const { data: actual } = await fetchTurno(id, organizationId!)
-    if (!actual) return NextResponse.json({ error: "No encontrado" }, { status: 404 })
+    const fuera = await alcanceDeTurno(actual, {
+      role,
+      userId,
+      sucursalId: session!.user.sucursalId ?? null,
+    })
+    if (fuera) return respuestaFueraDeAlcance(fuera)
 
     if (role === "TECNICO") {
-      if (actual.tecnico_id !== userId) {
-        return NextResponse.json({ error: "Sin acceso" }, { status: 403 })
-      }
       // Técnico sólo puede cambiar estado y notas
       const camposPermitidos = new Set(["estado", "notas"])
       for (const k of Object.keys(data)) {
@@ -211,8 +224,25 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       }
     }
 
+    // El cliente sin registrar (snapshot) se puede corregir o reemplazar por
+    // uno registrado. Lo que el formulario no edita (dirección, DNI) se conserva.
+    const clienteSnapshot =
+      data.clienteSnapshot === undefined
+        ? undefined
+        : data.clienteSnapshot === null
+          ? null
+          : { ...(actual.cliente_snapshot || {}), ...data.clienteSnapshot }
+
+    // Un turno siempre tiene a quién atender: cliente registrado o snapshot.
+    const clienteFinal = data.clienteId !== undefined ? data.clienteId : actual.cliente_id
+    const snapshotFinal = clienteSnapshot !== undefined ? clienteSnapshot : actual.cliente_snapshot
+    if (!clienteFinal && !snapshotFinal) {
+      return NextResponse.json({ error: "Debe indicar clienteId o clienteSnapshot" }, { status: 400 })
+    }
+
     const update: Record<string, any> = {}
     if (data.clienteId !== undefined) update.cliente_id = data.clienteId
+    if (clienteSnapshot !== undefined) update.cliente_snapshot = clienteSnapshot
     if (data.tecnicoId !== undefined) update.tecnico_id = data.tecnicoId
     if (data.inicio !== undefined) update.inicio = data.inicio
     if (data.fin !== undefined) update.fin = data.fin
@@ -222,7 +252,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     if (data.marca !== undefined) update.marca = data.marca
     if (data.modelo !== undefined) update.modelo = data.modelo
     if (data.problemaReportado !== undefined) update.problema_reportado = data.problemaReportado
-    if (data.fotosPrevias !== undefined) update.fotos_previas = data.fotosPrevias
+    if (data.fotosPrevias !== undefined) update.fotos_previas = data.fotosPrevias ?? []
     if (data.estado !== undefined) update.estado = data.estado
     if (data.notas !== undefined) update.notas = data.notas
 
@@ -268,7 +298,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
 
 export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const { error, organizationId, userId, role } = await requireAuth()
+    const { error, organizationId, userId, role, session } = await requireAuth()
     if (error) return error
     if (role === "TECNICO") {
       return NextResponse.json({ error: "Sin permiso" }, { status: 403 })
@@ -276,7 +306,12 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
 
     const { id } = await ctx.params
     const { data: actual } = await fetchTurno(id, organizationId!)
-    if (!actual) return NextResponse.json({ error: "No encontrado" }, { status: 404 })
+    const fuera = await alcanceDeTurno(actual, {
+      role,
+      userId,
+      sucursalId: session!.user.sucursalId ?? null,
+    })
+    if (fuera) return respuestaFueraDeAlcance(fuera)
 
     if (actual.orden_id) {
       return NextResponse.json(

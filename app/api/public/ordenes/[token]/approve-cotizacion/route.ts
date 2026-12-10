@@ -7,8 +7,10 @@ import { getOrderByPublicToken } from "@/lib/public-token"
 
 const approveSchema = z.object({
   cotizacionId: z.string().min(1, "ID de cotizacion requerido"),
-  firmaAprobacion: z.string().min(1, "Firma requerida"),
-  firmaMime: z.string().min(1, "Tipo de firma requerido"),
+  // Ruta sin sesión y la firma se guarda en la fila: con tope. Un trazo en
+  // PNG pesa decenas de KB; 1 MB de base64 sobra.
+  firmaAprobacion: z.string().min(1, "Firma requerida").max(1_400_000, "La firma es demasiado grande"),
+  firmaMime: z.string().min(1, "Tipo de firma requerido").max(100),
 })
 
 export async function POST(

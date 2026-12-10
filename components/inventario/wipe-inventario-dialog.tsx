@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AlertTriangle } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
+import { MAX_IDS_ACCION_MASIVA } from "@/lib/inventario-bulk"
 
 interface WipeInventarioDialogProps {
   open: boolean
@@ -65,18 +66,24 @@ export function WipeInventarioDialog({ open, onOpenChange, onSuccess }: WipeInve
       })
       if (!wantArchive) return
 
+      // La acción masiva acepta hasta MAX_IDS_ACCION_MASIVA ids por pedido.
       const blockedIds = blocked.map((b) => b.id)
-      const arcRes = await fetch("/api/inventario/bulk", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: blockedIds, action: "archive" }),
-      })
-      const arcJson = await arcRes.json()
-      if (!arcRes.ok) {
-        await showError(arcJson.error || "Error al archivar")
-        return
+      let archivados = 0
+      for (let i = 0; i < blockedIds.length; i += MAX_IDS_ACCION_MASIVA) {
+        const arcRes = await fetch("/api/inventario/bulk", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: blockedIds.slice(i, i + MAX_IDS_ACCION_MASIVA), action: "archive" }),
+        })
+        const arcJson = await arcRes.json()
+        if (!arcRes.ok) {
+          await showError(arcJson.error || "Error al archivar")
+          if (archivados > 0) onSuccess()
+          return
+        }
+        archivados += arcJson.updated ?? 0
       }
-      await showSuccess(`${arcJson.updated} item${arcJson.updated === 1 ? "" : "s"} archivados`)
+      await showSuccess(`${archivados} item${archivados === 1 ? "" : "s"} archivados`)
       onSuccess()
     } catch {
       await showError("Error de red al eliminar el inventario")
