@@ -24,6 +24,7 @@ vi.mock("@/lib/webhooks/dispatcher", () => ({
 }))
 
 import { PUT } from "@/app/api/ordenes/[id]/route"
+import { supabaseAdmin } from "@/lib/supabase"
 import { queueNotification } from "@/lib/notifications/queue"
 import { diffObjects } from "@/lib/audit"
 
@@ -165,6 +166,7 @@ describe("PUT /api/ordenes/[id] - State Machine", () => {
       ordenes_servicio: chain,
       orden_eventos: createChainMock(null),
     })
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValueOnce({ data: { success: true, itemsReservados: 1 }, error: null } as any)
 
     const response = await PUT(
       createPutRequest({ estado: "RECIBIDO" }),
@@ -173,6 +175,110 @@ describe("PUT /api/ordenes/[id] - State Machine", () => {
     const { status } = await parseResponse(response)
 
     expect(status).toBe(200)
+    // Auditoría 3.1: reactivar vuelve a reservar los repuestos (y no por el
+    // update suelto de la ruta, que no mueve stock).
+    expect(supabaseAdmin.rpc).toHaveBeenCalledWith("reactivar_orden_cancelada", {
+      p_orden_id: "o1",
+      p_estado_nuevo: "RECIBIDO",
+      p_user_id: "user-1",
+    })
+    expect(chain.update).toHaveBeenCalled()
+  })
+
+  it("no reactiva si falta stock para volver a reservar: 409 con lo que falta y sin update", async () => {
+    mockAuthSuccess()
+
+    const mockOrden = createMockOrden({ estado: "CANCELADO" })
+    const chain = createChainMock(mockOrden)
+    mockSupabaseFrom({ ordenes_servicio: chain, orden_eventos: createChainMock(null) })
+    const faltantes = [{ inventarioId: "inv-1", nombre: "Pantalla", necesario: 2, disponible: 1 }]
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValueOnce({
+      data: {
+        error: "No hay stock para volver a reservar los repuestos de la orden: Pantalla (hacen falta 2, hay 1 disponibles).",
+        code: "STOCK_INSUFICIENTE",
+        faltantes,
+      },
+      error: null,
+    } as any)
+
+    const response = await PUT(createPutRequest({ estado: "RECIBIDO" }), createParams("o1"))
+    const { status, body } = await parseResponse(response)
+
+    expect(status).toBe(409)
+    expect(body.error).toMatch(/Pantalla/)
+    expect(body.code).toBe("STOCK_INSUFICIENTE")
+    expect(body.faltantes).toEqual(faltantes)
+    expect(chain.update).not.toHaveBeenCalled()
+  })
+
+  it("si otra pestaña ya la reactivó responde 409 sin update", async () => {
+    mockAuthSuccess()
+
+    const chain = createChainMock(createMockOrden({ estado: "CANCELADO" }))
+    mockSupabaseFrom({ ordenes_servicio: chain })
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValueOnce({
+      data: { error: "La orden ya no está cancelada", code: "ORDEN_NO_CANCELADA" },
+      error: null,
+    } as any)
+
+    const response = await PUT(createPutRequest({ estado: "RECIBIDO" }), createParams("o1"))
+    const { status } = await parseResponse(response)
+
+    expect(status).toBe(409)
+    expect(chain.update).not.toHaveBeenCalled()
+  })
+
+  it("un error de la RPC de reactivación no deja la orden a medias: 500 sin update", async () => {
+    mockAuthSuccess()
+
+    const chain = createChainMock(createMockOrden({ estado: "CANCELADO" }))
+    mockSupabaseFrom({ ordenes_servicio: chain })
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValueOnce({
+      data: null,
+      error: { code: "42883", message: "function reactivar_orden_cancelada does not exist" },
+    } as any)
+
+    const response = await PUT(createPutRequest({ estado: "RECIBIDO" }), createParams("o1"))
+
+    expect(response.status).toBe(500)
+    expect(chain.update).not.toHaveBeenCalled()
+  })
+
+  it("editar una orden cancelada sin cambiarle el estado no reserva nada", async () => {
+    mockAuthSuccess()
+
+    const mockOrden = createMockOrden({ estado: "CANCELADO" })
+    const chain = createChainMock(mockOrden)
+    mockSupabaseFrom({ ordenes_servicio: chain, orden_eventos: createChainMock(null) })
+
+    const response = await PUT(createPutRequest({ diagnostico: "nota" }), createParams("o1"))
+
+    expect(response.status).toBe(200)
+    expect(supabaseAdmin.rpc).not.toHaveBeenCalledWith("reactivar_orden_cancelada", expect.anything())
+  })
+
+  it("cancelar espera la liberación de reservas", async () => {
+    mockAuthSuccess()
+
+    const mockOrden = createMockOrden({ estado: "RECIBIDO" })
+    let callCount = 0
+    const chain = createChainMock(null)
+    chain.single = vi.fn().mockImplementation(() => {
+      callCount++
+      if (callCount === 1) return Promise.resolve({ data: mockOrden, error: null })
+      return Promise.resolve({ data: { ...mockOrden, estado: "CANCELADO" }, error: null })
+    })
+    mockSupabaseFrom({ ordenes_servicio: chain, orden_eventos: createChainMock(null) })
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValueOnce({ data: { success: true, itemsLiberados: 1 }, error: null } as any)
+
+    const response = await PUT(createPutRequest({ estado: "CANCELADO" }), createParams("o1"))
+
+    expect(response.status).toBe(200)
+    expect(supabaseAdmin.rpc).toHaveBeenCalledWith("liberar_reservas_orden", {
+      p_orden_id: "o1",
+      p_user_id: "user-1",
+    })
+    expect(supabaseAdmin.rpc).not.toHaveBeenCalledWith("reactivar_orden_cancelada", expect.anything())
   })
 })
 

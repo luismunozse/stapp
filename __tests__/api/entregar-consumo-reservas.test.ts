@@ -108,4 +108,44 @@ describe("POST /api/ordenes/[id]/entregar — el fallo del consumo de reservas n
     expect(status).toBe(200)
     expect(body.warning).toMatch(/incompleto/i)
   })
+
+  // Auditoría 2026-12-09, 3.6: desde la 431 un repuesto sin stock no aborta el
+  // consumo de los demás; la RPC lo devuelve en itemsPendientes.
+  it("nombra los repuestos que quedaron sin descontar cuando el consumo es parcial", async () => {
+    mockAuthSuccess()
+    mockOrdenEntregable()
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+      data: {
+        success: true,
+        itemsConsumidos: 1,
+        itemsPendientes: [
+          { repuestoId: "r2", inventarioId: "inv-2", nombre: "Batería", cantidad: 2, stock: 1, motivo: "STOCK_INSUFICIENTE" },
+        ],
+      },
+      error: null,
+    } as any)
+
+    const res = await POST(createPostRequest({}), createParams("o1"))
+    const { status, body } = await parseResponse(res)
+
+    expect(status).toBe(200)
+    expect(body.estado).toBe("ENTREGADO")
+    expect(body.warning).toMatch(/Batería \(se usaron 2, hay 1 en stock\)/)
+    expect(body.warning).toMatch(/resto de los repuestos se descontó/i)
+  })
+
+  it("sin pendientes no hay warning (itemsPendientes vacío)", async () => {
+    mockAuthSuccess()
+    mockOrdenEntregable()
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+      data: { success: true, itemsConsumidos: 2, itemsPendientes: [] },
+      error: null,
+    } as any)
+
+    const res = await POST(createPostRequest({}), createParams("o1"))
+    const { status, body } = await parseResponse(res)
+
+    expect(status).toBe(200)
+    expect(body.warning).toBeUndefined()
+  })
 })

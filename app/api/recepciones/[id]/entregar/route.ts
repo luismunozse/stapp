@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
 import { calcularTotalLote, prorratearLote, round2, type DescuentoTipo } from "@/lib/lote-utils"
 import { esEstadoEntregado, esEstadoExcluidoDeLote, liquidarEntregadosPrevios } from "@/lib/lote-estados"
+import { detalleRepuestosSinDescontar } from "@/lib/ordenes/consumo-stock"
 
 const FEATURE_KEY = "recepcion_multiple"
 
@@ -15,6 +16,9 @@ const MENSAJE_LOTE_YA_ENTREGADO = "Este lote ya fue entregado"
 
 const WARNING_STOCK = (numero: string) =>
   `Se entrego la orden ${numero}, pero no se pudo descontar el stock de sus repuestos. Revisa el inventario.`
+
+const WARNING_STOCK_PARCIAL = (numero: string, detalle: string) =>
+  `Se entrego la orden ${numero}, pero no se pudo descontar el stock de: ${detalle}. El resto de sus repuestos se desconto. Revisa el inventario.`
 
 const MAX_ORDENES_LOTE = 200
 const MAX_COSTO_FINAL = 99999999.99
@@ -226,6 +230,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             `[entregar-lote] consumir_reservas_orden devolvio un resultado inesperado para la orden ${orden.id}:`,
             consumoResult,
           )
+        } else {
+          // 431: un repuesto sin stock se saltea y el resto se descuenta igual.
+          const sinDescontar = detalleRepuestosSinDescontar(consumoResult)
+          if (sinDescontar) {
+            warnings.push(WARNING_STOCK_PARCIAL(numero, sinDescontar))
+            console.error(
+              `[entregar-lote] consumir_reservas_orden dejo repuestos sin descontar en la orden ${orden.id}:`,
+              consumoResult,
+            )
+          }
         }
       } catch (consumeErr) {
         warnings.push(WARNING_STOCK(numero))
