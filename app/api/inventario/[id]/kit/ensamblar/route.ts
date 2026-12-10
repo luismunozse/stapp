@@ -77,6 +77,15 @@ export async function POST(
       if (code === "22023") {
         return NextResponse.json({ error: msg }, { status: 400 })
       }
+      // Sin depósito elegido la RPC usa el principal (migración 427). Una
+      // organización sin depósito principal no puede mover stock: es un
+      // problema de configuración, no un 500.
+      if (code === "P0011") {
+        return NextResponse.json(
+          { error: "La organización no tiene un depósito principal. Creá o marcá uno en Depósitos." },
+          { status: 400 }
+        )
+      }
       throw rpcErr
     }
 
