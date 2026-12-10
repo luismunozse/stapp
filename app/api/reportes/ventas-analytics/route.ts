@@ -6,7 +6,8 @@ import {
 import { supabaseAdmin } from "@/lib/supabase"
 import { NextResponse } from "next/server"
 import { sucursalParaLectura } from "@/lib/sucursal"
-import { traerTodas } from "@/lib/supabase-paginar"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import { contextoCostoInventario, costoInventarioLocal } from "@/lib/reportes/costo-inventario"
 import {
   DEFAULT_TIMEZONE,
   dayRangeUtc,
@@ -104,7 +105,7 @@ export async function GET() {
     const margenQuery = () => {
       let q = supabaseAdmin
         .from("items_venta")
-        .select("id, cantidad, precio_unitario, subtotal, inventario_id, costo_unitario_snapshot, items_devolucion(cantidad), inventario!inner(precio_compra), ventas!inner(organization_id, estado, created_at, sucursal_id)")
+        .select("id, cantidad, precio_unitario, subtotal, inventario_id, costo_unitario_snapshot, items_devolucion(cantidad), inventario!inner(precio_compra, moneda), ventas!inner(organization_id, estado, created_at, sucursal_id)")
         .eq("ventas.organization_id", organizationId!)
         .eq("ventas.estado", "COMPLETADA")
         .gte("ventas.created_at", inicioMes)
@@ -114,20 +115,16 @@ export async function GET() {
       return q
     }
 
-    const [
-      ventasDelMesResult,
-      itemsVentaMesResult,
-      ventasPorDiaResult,
-      margenResult,
-    ] = await Promise.all([
-      traerTodas(ventasMesQuery),
-      traerTodas(itemsVentaMesQuery),
-      traerTodas(ventasDiaQuery),
-      traerTodas(margenQuery),
+    // Si una lectura falla el reporte responde 500: antes el error se ignoraba
+    // y el indicador salía en 0 (o con las filas que hubieran llegado).
+    const [ventasMes, itemsMes, ventasPorDiaFilas, margenItems] = await Promise.all([
+      traerTodasOFallar<any>(ventasMesQuery),
+      traerTodasOFallar<any>(itemsVentaMesQuery),
+      traerTodasOFallar<any>(ventasDiaQuery),
+      traerTodasOFallar<any>(margenQuery),
     ])
 
     // Fetch vendedor names
-    const ventasMes = ventasDelMesResult.data as any[]
     const vendedorIds = [...new Set(ventasMes.filter(v => v.vendedor_id).map(v => v.vendedor_id))]
     const vendedoresMap: Record<string, string> = {}
     if (vendedorIds.length > 0) {
@@ -157,7 +154,6 @@ export async function GET() {
 
     // --- Top Productos ---
     const productosMap: Record<string, { descripcion: string; cantidad: number; totalVentas: number }> = {}
-    const itemsMes = itemsVentaMesResult.data as any[]
     itemsMes.forEach((item: any) => {
       const neta = cantidadNeta(item)
       if (neta <= 0) return
@@ -203,7 +199,7 @@ export async function GET() {
       const key = sumarDias(hoy, -i)
       diasMap[key] = { fecha: key, count: 0, total: 0 }
     }
-    ;(ventasPorDiaResult.data as any[]).forEach((v: any) => {
+    ventasPorDiaFilas.forEach((v: any) => {
       const key = v.created_at ? diaDe(v.created_at) : null
       if (key && diasMap[key]) {
         diasMap[key].count++
@@ -213,7 +209,13 @@ export async function GET() {
     const ventasPorDia = Object.values(diasMap)
 
     // --- Margen Bruto (sobre lo que quedó vendido) ---
-    const margenItems = margenResult.data as any[]
+    // Los items sin costo guardado caen al precio de compra actual del
+    // inventario, que está en la moneda del ítem: se pasa a moneda local (sin
+    // cotización el costo es desconocido y no suma, no se cuenta como pesos).
+    const ctxCosto = await contextoCostoInventario(
+      organizationId!,
+      margenItems.filter((i) => i.costo_unitario_snapshot == null).map((i) => i.inventario)
+    )
     let totalVentas = 0
     let totalCosto = 0
     margenItems.forEach((item: any) => {
@@ -224,7 +226,7 @@ export async function GET() {
       const costoUnitario =
         item.costo_unitario_snapshot != null
           ? item.costo_unitario_snapshot
-          : (item.inventario as any)?.precio_compra || 0
+          : costoInventarioLocal(item.inventario, ctxCosto) ?? 0
       totalCosto += neta * costoUnitario
     })
     // Mismo gate y misma regla que /api/reportes/analisis-inventario: quien no
