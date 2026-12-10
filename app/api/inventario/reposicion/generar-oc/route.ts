@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { requireAdmin } from "@/lib/auth-utils"
+import { requireInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { insertarOrdenCompraNumerada } from "@/lib/ordenes-compra/crear-cabecera"
 import { z } from "zod"
@@ -34,8 +34,17 @@ const schema = z.object({
 // aunque no puede crearlas por el formulario.
 export async function POST(request: Request) {
   try {
-    const { error, organizationId, userId } = await requireAdmin()
+    // Las rutas de inventario pasan todas por requireInventarioAccess (lo exige
+    // el barrido de lib/__tests__/inventario-access-sweep.test.ts); el corte a
+    // ADMIN se hace acá.
+    const { error, organizationId, userId, role } = await requireInventarioAccess()
     if (error) return error
+    if (role !== "ADMIN") {
+      return NextResponse.json(
+        { error: "Solo un administrador puede generar órdenes de compra" },
+        { status: 403 }
+      )
+    }
 
     const body = await request.json()
     const data = schema.parse(body)
