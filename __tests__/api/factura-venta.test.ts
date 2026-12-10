@@ -124,6 +124,110 @@ describe("POST /api/facturacion/generar — venta gates (V2-V4)", () => {
   })
 })
 
+describe("POST /api/facturacion/generar — venta con remito anulado (migración 432)", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  function mockRpc(result: { data: any; error: any }) {
+    vi.mocked(supabaseAdmin.rpc).mockImplementation(((fn: string) => {
+      if (fn === "crear_factura_venta_atomica") return Promise.resolve(result)
+      return Promise.resolve({ data: null, error: null })
+    }) as any)
+  }
+
+  it("un remito ANULADA no bloquea generar otro", async () => {
+    mockAuthSuccess({ role: "ADMIN" })
+    mockRpc({ data: { id: "f-nuevo" }, error: null })
+    vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
+      if (table === "ventas") {
+        return createChainMock(ventaBase({ facturas: [{ id: "f-viejo", estado_pago: "ANULADA" }] })) as any
+      }
+      if (table === "items_factura") return createChainMock([]) as any
+      return createChainMock(null, { message: `No mock for table: ${table}` }) as any
+    })
+
+    const res = await generarPost(createPostRequest({ ventaId: "v1" }))
+    const { status, body } = await parseResponse(res)
+    expect(status).toBe(201)
+    expect(body.id).toBe("f-nuevo")
+  })
+
+  it("un remito ANULADA como objeto (embed uno-a-uno) tampoco bloquea", async () => {
+    mockAuthSuccess({ role: "ADMIN" })
+    mockRpc({ data: { id: "f-nuevo" }, error: null })
+    vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
+      if (table === "ventas") {
+        return createChainMock(ventaBase({ facturas: { id: "f-viejo", estado_pago: "ANULADA" } })) as any
+      }
+      if (table === "items_factura") return createChainMock([]) as any
+      return createChainMock(null, { message: `No mock for table: ${table}` }) as any
+    })
+
+    const res = await generarPost(createPostRequest({ ventaId: "v1" }))
+    expect((await parseResponse(res)).status).toBe(201)
+  })
+
+  it("anulado + vigente: bloquea por el vigente", async () => {
+    mockAuthSuccess({ role: "ADMIN" })
+    vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
+      if (table === "ventas") {
+        return createChainMock(
+          ventaBase({
+            facturas: [
+              { id: "f-viejo", estado_pago: "ANULADA" },
+              { id: "f-actual", estado_pago: "PAGADO" },
+            ],
+          })
+        ) as any
+      }
+      return createChainMock(null, { message: `No mock for table: ${table}` }) as any
+    })
+
+    const res = await generarPost(createPostRequest({ ventaId: "v1" }))
+    const { status, body } = await parseResponse(res)
+    expect(status).toBe(400)
+    expect(body.error).toBe("Ya existe un remito para esta venta")
+    expect(supabaseAdmin.rpc).not.toHaveBeenCalledWith("crear_factura_venta_atomica", expect.anything())
+  })
+
+  it("carrera: el índice único de venta_id responde 400, no 500", async () => {
+    mockAuthSuccess({ role: "ADMIN" })
+    mockRpc({
+      data: null,
+      error: {
+        code: "23505",
+        message: 'duplicate key value violates unique constraint "facturas_venta_id_activa_uniq"',
+      },
+    })
+    vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
+      if (table === "ventas") return createChainMock(ventaBase()) as any
+      return createChainMock(null, { message: `No mock for table: ${table}` }) as any
+    })
+
+    const res = await generarPost(createPostRequest({ ventaId: "v1" }))
+    const { status, body } = await parseResponse(res)
+    expect(status).toBe(400)
+    expect(body.error).toBe("Ya existe un remito para esta venta")
+  })
+
+  it("otro 23505 (por ejemplo el número de remito) sigue siendo 500", async () => {
+    mockAuthSuccess({ role: "ADMIN" })
+    mockRpc({
+      data: null,
+      error: {
+        code: "23505",
+        message: 'duplicate key value violates unique constraint "facturas_numero_factura_key"',
+      },
+    })
+    vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
+      if (table === "ventas") return createChainMock(ventaBase()) as any
+      return createChainMock(null, { message: `No mock for table: ${table}` }) as any
+    })
+
+    const res = await generarPost(createPostRequest({ ventaId: "v1" }))
+    expect((await parseResponse(res)).status).toBe(500)
+  })
+})
+
 describe("POST /api/facturacion/generar — venta happy path (V5-V6)", () => {
   beforeEach(() => vi.clearAllMocks())
 

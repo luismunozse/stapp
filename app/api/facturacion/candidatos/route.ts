@@ -58,7 +58,7 @@ export async function GET(request: Request) {
     const armarVentas = () => {
       let ventasQuery = supabaseAdmin
         .from("ventas")
-        .select("id, numero_venta, cliente_nombre, total, facturas (id)")
+        .select("id, numero_venta, cliente_nombre, total, facturas (id, estado_pago)")
         .eq("organization_id", organizationId!)
         .eq("estado", "COMPLETADA")
       if (sid) ventasQuery = ventasQuery.eq("sucursal_id", sid)
@@ -71,7 +71,11 @@ export async function GET(request: Request) {
       // Sin remito vigente: un remito anulado no cuenta (migracion 418).
       (o) => !remitoActivo(o.facturas)
     )
-    const ventas = await primerosCandidatos(armarVentas, (v) => !v.facturas || v.facturas.length === 0)
+    const ventas = await primerosCandidatos(
+      armarVentas,
+      // Igual para ventas desde la migracion 432.
+      (v) => !remitoActivo(v.facturas)
+    )
 
     return NextResponse.json(
       {

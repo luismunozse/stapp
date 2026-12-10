@@ -2,7 +2,6 @@ import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { getNextInvoiceNumber } from "@/lib/counters"
-import { toArray } from "@/lib/db-utils"
 import { remitoActivo } from "@/lib/facturacion/remito-activo"
 import { z } from "zod"
 import { construirItemsFactura } from "@/lib/facturacion/items-factura"
@@ -479,7 +478,7 @@ async function generarFacturaDesdeVenta(opts: {
         precio_unitario,
         subtotal
       ),
-      facturas (id)
+      facturas (id, estado_pago)
     `)
     .eq("id", ventaId)
     .eq("organization_id", organizationId)
@@ -493,9 +492,10 @@ async function generarFacturaDesdeVenta(opts: {
     return NextResponse.json({ error: "La venta está anulada" }, { status: 400 })
   }
 
-  // facturas (id) is a reverse embed over the UNIQUE venta_id FK — PostgREST
-  // may return it as an object instead of an array; normalize before checking.
-  if (toArray(venta.facturas).length > 0) {
+  // Solo cuenta un remito vigente: desde la migración 432 una venta puede tener
+  // remitos ANULADA más uno nuevo (antes el UNIQUE de venta_id lo impedía).
+  // remitoActivo acepta el embed como objeto (con el UNIQUE viejo) o lista.
+  if (remitoActivo(venta.facturas)) {
     return NextResponse.json(
       { error: "Ya existe un remito para esta venta" },
       { status: 400 }
@@ -565,6 +565,18 @@ async function generarFacturaDesdeVenta(opts: {
         },
       },
       { status: 201 }
+    )
+  }
+
+  // Dos "Generar remito" simultáneos: el índice de la migración 432 (o el
+  // UNIQUE viejo) frena el segundo. Es el mismo caso que el chequeo de arriba.
+  if (
+    (rpcError as { code?: string }).code === "23505" &&
+    (rpcError.message ?? "").includes("facturas_venta_id")
+  ) {
+    return NextResponse.json(
+      { error: "Ya existe un remito para esta venta" },
+      { status: 400 }
     )
   }
 

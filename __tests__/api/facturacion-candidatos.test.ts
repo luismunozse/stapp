@@ -77,6 +77,34 @@ describe("GET /api/facturacion/candidatos", () => {
     expect(body.ventas).toHaveLength(1)
     expect(body.ventas[0].id).toBe("v1")
   })
+
+  it("una venta con el remito anulado vuelve a ser candidata (migración 432)", async () => {
+    mockAuthSuccess({ role: "ADMIN" })
+
+    const { ventasChain } = mockCandidatosQueries(
+      { data: [], error: null },
+      {
+        data: [
+          { id: "v1", numero_venta: 5, cliente_nombre: "Ana", total: 200, facturas: [{ id: "f1", estado_pago: "ANULADA" }] },
+          { id: "v2", numero_venta: 6, cliente_nombre: "Beto", total: 300, facturas: { id: "f2", estado_pago: "ANULADA" } },
+          {
+            id: "v3", numero_venta: 7, cliente_nombre: "Carla", total: 400,
+            facturas: [{ id: "f3", estado_pago: "ANULADA" }, { id: "f4", estado_pago: "PENDIENTE" }],
+          },
+          { id: "v4", numero_venta: 8, cliente_nombre: "Dani", total: 500, facturas: { id: "f5", estado_pago: "PAGADO" } },
+          { id: "v5", numero_venta: 9, cliente_nombre: "Eli", total: 600, facturas: null },
+        ],
+        error: null,
+      }
+    )
+
+    const res = await candidatosGet(createGetRequest("http://localhost:3000/api/facturacion/candidatos"))
+    const { status, body } = await parseResponse(res)
+
+    expect(status).toBe(200)
+    expect(body.ventas.map((v: any) => v.id)).toEqual(["v1", "v2", "v5"])
+    expect(ventasChain.select).toHaveBeenCalledWith(expect.stringContaining("facturas (id, estado_pago)"))
+  })
 })
 
 describe("GET /api/facturacion/candidatos — sucursal filter reaches both queries", () => {

@@ -400,7 +400,10 @@ export function formatVenta(venta: any) {
       (a: any, b: any) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
     ) || [],
     devoluciones: venta.devoluciones_venta?.map(formatDevolucion) || [],
-    facturaId: toArray(venta.facturas)[0]?.id ?? null,
+    // El remito vigente: uno ANULADA no cuenta y la venta puede generar otro
+    // (migración 432). Sin estado_pago en el select, cualquier fila cuenta.
+    facturaId: toArray<{ id: string; estado_pago?: string | null }>(venta.facturas)
+      .find((f) => f.estado_pago !== "ANULADA")?.id ?? null,
   }
 }
 
