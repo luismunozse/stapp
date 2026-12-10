@@ -78,6 +78,13 @@ export async function POST(
       )
     }
 
+    if (cotizacion.estado === "RECHAZADA") {
+      return NextResponse.json(
+        { error: "El presupuesto fue rechazado: no se puede convertir en orden" },
+        { status: 400 }
+      )
+    }
+
     const equipo = cotizacion.equipo_snapshot as Record<string, any> | null
     if (!equipo || !equipo.dispositivo || !equipo.problemaReportado) {
       return NextResponse.json(
@@ -233,7 +240,9 @@ export async function POST(
 
     // Vincular la cotización a la nueva orden y cambiar su tipo a ORDEN
     // para que quede integrada en el flujo normal (firma, reservas, etc.).
-    await supabaseAdmin
+    // Condicionado a que nadie la haya convertido mientras tanto: con doble
+    // clic, los dos pedidos pasaban el chequeo de arriba y creaban dos órdenes.
+    const { data: vinculada, error: vinculoError } = await supabaseAdmin
       .from("cotizaciones")
       .update({
         tipo: "ORDEN",
@@ -241,6 +250,26 @@ export async function POST(
         convertida_a_orden_id: orden.id,
       })
       .eq("id", id)
+      .eq("organization_id", organizationId!)
+      .is("convertida_a_orden_id", null)
+      .select("id")
+
+    if (vinculoError || !vinculada || vinculada.length === 0) {
+      // La orden recién creada no queda atada a ningún presupuesto: se deshace.
+      const { error: borradoError } = await supabaseAdmin
+        .from("ordenes_servicio")
+        .delete()
+        .eq("id", orden.id)
+        .eq("organization_id", organizationId!)
+      if (borradoError) {
+        console.error("[convertir-orden] no se pudo deshacer la orden duplicada", orden.id, borradoError)
+      }
+      if (vinculoError) throw vinculoError
+      return NextResponse.json(
+        { error: "Este presupuesto ya fue convertido en orden" },
+        { status: 409 }
+      )
+    }
 
     // Evento en la orden
     await supabaseAdmin.from("orden_eventos").insert({
