@@ -56,6 +56,7 @@ function setupBase(overrides: {
     facturas: createChainMock([]),
     notas_credito: createChainMock(overrides.notasCredito || []),
     ajustes_inventario: createChainMock(overrides.ajustes || []),
+    devoluciones_venta: createChainMock([]),
   })
 }
 

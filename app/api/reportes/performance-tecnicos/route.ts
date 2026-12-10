@@ -3,6 +3,8 @@ import { requireAdminOrVendedor } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { ESTADOS_ACTIVOS, ESTADOS_COMPLETADOS } from "@/lib/order-states"
 import { sucursalParaLectura } from "@/lib/sucursal"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import { DEFAULT_TIMEZONE, getZonedParts, monthRangeUtc } from "@/lib/timezone"
 
 interface TecnicoPerformance {
   tecnicoId: string
@@ -31,31 +33,36 @@ export async function GET() {
 
     if (tecnicosError) throw tecnicosError
 
-    // Obtener todas las órdenes asignadas del mes actual
-    const primerDiaMes = new Date()
-    primerDiaMes.setDate(1)
-    primerDiaMes.setHours(0, 0, 0, 0)
+    // Obtener todas las órdenes asignadas del mes actual de la organización
+    // (con la hora del servidor, UTC, el mes empezaba 3 horas antes).
+    const { data: orgTz } = await supabaseAdmin
+      .from("organizations")
+      .select("zona_horaria")
+      .eq("id", organizationId!)
+      .single()
+    const tz: string = orgTz?.zona_horaria ?? DEFAULT_TIMEZONE
+    const hoy = getZonedParts(new Date(), tz)
+    const primerDiaMes = monthRangeUtc(hoy.year, hoy.month, tz).desde
 
     const filtro = await sucursalParaLectura({ role, userSucursalId: session!.user.sucursalId ?? null })
 
-    let ordenesQuery = supabaseAdmin
-      .from("ordenes_servicio")
-      .select("tecnico_id, estado, fecha_ingreso, fecha_completado")
-      .eq("organization_id", organizationId!)
-      .not("tecnico_id", "is", null)
-      .gte("fecha_ingreso", primerDiaMes.toISOString())
-
-    if (!filtro.verTodas && filtro.sucursalId) {
-      ordenesQuery = ordenesQuery.eq("sucursal_id", filtro.sucursalId)
-    }
-
-    const { data: ordenes, error: ordenesError } = await ordenesQuery
-
-    if (ordenesError) throw ordenesError
+    const ordenes = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("ordenes_servicio")
+        .select("tecnico_id, estado, fecha_ingreso, fecha_completado")
+        .eq("organization_id", organizationId!)
+        .not("tecnico_id", "is", null)
+        .gte("fecha_ingreso", primerDiaMes.toISOString())
+        .order("id")
+      if (!filtro.verTodas && filtro.sucursalId) {
+        q = q.eq("sucursal_id", filtro.sucursalId)
+      }
+      return q
+    })
 
     // Calcular métricas por técnico
     const performance: TecnicoPerformance[] = (tecnicos || []).map((tecnico) => {
-      const ordenesTecnico = (ordenes || []).filter(
+      const ordenesTecnico = ordenes.filter(
         (o) => o.tecnico_id === tecnico.id
       )
 
@@ -109,7 +116,7 @@ export async function GET() {
     // repair durations — NOT an unweighted mean of per-tech averages. A tech with 1
     // order must not weigh equally to one with 99 orders.
     const ESTADOS_COMPLETADOS_GLOBAL = [...ESTADOS_COMPLETADOS, "ENTREGADO_SIN_REPARACION"] as string[]
-    const allDurations = (ordenes || [])
+    const allDurations = ordenes
       .filter(
         (o) =>
           ESTADOS_COMPLETADOS_GLOBAL.includes(o.estado) &&
@@ -128,7 +135,7 @@ export async function GET() {
         : null
 
     const totales = {
-      totalOrdenes: (ordenes || []).length,
+      totalOrdenes: ordenes.length,
       totalCompletadas: performance.reduce((sum, t) => sum + t.ordenesCompletadas, 0),
       totalEnProceso: performance.reduce((sum, t) => sum + t.ordenesEnProceso, 0),
       promedioTiempo: globalPromedioTiempo,

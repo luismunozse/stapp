@@ -3,6 +3,11 @@ import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura } from "@/lib/sucursal"
 import { ESTADOS_ORDEN_NUNCA_DEVENGAN, NC_ORDEN_ESTADO_EMBED, notaCreditoRestaDevengado } from "@/lib/reportes/notas-credito-devengado"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import { fetchAllRowsIn } from "@/lib/fetch-all-rows"
+import { DEFAULT_TIMEZONE, dayRangeUtc, getZonedParts, monthRangeUtc } from "@/lib/timezone"
+import { comisionVendedorDevengada } from "@/lib/reportes/comision-vendedor"
+import { contextoCostoInventario, costoCotizacionesAceptadas, inventariosDeRespaldo } from "@/lib/reportes/costo-inventario"
 
 /**
  * Estado de Resultados (P&L) — devengado
@@ -24,6 +29,9 @@ import { ESTADOS_ORDEN_NUNCA_DEVENGAN, NC_ORDEN_ESTADO_EMBED, notaCreditoRestaDe
  *     Se cuentan como "costo desconocido" y se reportan aparte para que el usuario
  *     sepa que hay un margen de incertidumbre en el dato histórico.
  *   - "Retiro de socio" y similar (afecta_rentabilidad = false) se excluyen de gastos.
+ *   - Todas las lecturas van paginadas y tiran si fallan: antes PostgREST
+ *     cortaba en 1000 filas en silencio y un error dejaba el rubro en 0 (si
+ *     fallaba la lectura de cobros previos, el ingreso se contaba dos veces).
  */
 export async function GET(request: Request) {
   try {
@@ -38,35 +46,52 @@ export async function GET(request: Request) {
     const desdeParam = searchParams.get("desde")
     const hastaParam = searchParams.get("hasta")
 
-    // Default: mes actual
-    const now = new Date()
-    const fechaDesde = desdeParam
-      ? new Date(desdeParam + "T00:00:00")
-      : new Date(now.getFullYear(), now.getMonth(), 1)
-    const fechaHasta = hastaParam
-      ? new Date(hastaParam + "T23:59:59")
-      : new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59)
+    const { data: orgData } = await supabaseAdmin
+      .from("organizations")
+      .select("zona_horaria, comision_aplica_sin_reparacion")
+      .eq("id", organizationId!)
+      .single()
+    const tz: string = orgData?.zona_horaria ?? DEFAULT_TIMEZONE
+    // ENTREGADO_SIN_REPARACION solo genera comisión si la org lo habilitó
+    const comisionAplicaSinReparacion = orgData?.comision_aplica_sin_reparacion ?? false
+
+    const FECHA = /^\d{4}-\d{2}-\d{2}$/
+    if ((desdeParam && !FECHA.test(desdeParam)) || (hastaParam && !FECHA.test(hastaParam))) {
+      return NextResponse.json({ error: "Fechas inválidas (formato YYYY-MM-DD)" }, { status: 400 })
+    }
+
+    // Días y meses de la organización (default: mes actual). Con la hora del
+    // servidor (UTC) lo vendido después de las 21 h de Argentina caía en el día
+    // o mes siguiente, y este reporte no coincidía con resumen-ingresos.
+    const hoy = getZonedParts(new Date(), tz)
+    const mesActual = monthRangeUtc(hoy.year, hoy.month, tz)
+    const fechaDesde = desdeParam ? new Date(dayRangeUtc(desdeParam, tz).desde) : mesActual.desde
+    const fechaHasta = hastaParam ? new Date(dayRangeUtc(hastaParam, tz).hasta) : mesActual.hasta
 
     const desdeISO = fechaDesde.toISOString()
     const hastaISO = fechaHasta.toISOString()
+    const hastaMs = fechaHasta.getTime()
 
     // ========================================
     // 1. VENTAS (productos) en el período
     // ========================================
-    let ventasQuery = supabaseAdmin
-      .from("ventas")
-      .select(`
-        id, total, iva_neto, created_at, estado,
-        porcentaje_comision, vendedor_id, comision_pagada,
-        items_venta (cantidad, precio_unitario, costo_unitario_snapshot),
-        devoluciones_venta (monto_devolucion)
-      `)
-      .eq("organization_id", organizationId!)
-      .eq("estado", "COMPLETADA")
-      .gte("created_at", desdeISO)
-      .lte("created_at", hastaISO)
-    if (sid) ventasQuery = ventasQuery.eq("sucursal_id", sid)
-    const { data: ventas } = await ventasQuery
+    const ventas = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("ventas")
+        .select(`
+          id, total, iva_neto, created_at, estado,
+          porcentaje_comision, vendedor_id, comision_pagada,
+          items_venta (cantidad, precio_unitario, costo_unitario_snapshot),
+          devoluciones_venta (monto_devolucion)
+        `)
+        .eq("organization_id", organizationId!)
+        .eq("estado", "COMPLETADA")
+        .gte("created_at", desdeISO)
+        .lte("created_at", hastaISO)
+        .order("id")
+      if (sid) q = q.eq("sucursal_id", sid)
+      return q
+    })
 
     let ingresosVentas = 0
     let costoProductos = 0
@@ -74,7 +99,7 @@ export async function GET(request: Request) {
     let itemsConCostoConocido = 0
     let itemsSinCostoConocido = 0
 
-    for (const v of ventas || []) {
+    for (const v of ventas) {
       const total = parseFloat(v.total || "0")
       ingresosVentas += total
       const items = (v.items_venta || []) as any[]
@@ -88,32 +113,10 @@ export async function GET(request: Request) {
         }
       }
 
-      // Comisión vendedor devengada, con la misma base que v_comisiones_ventas
-      // (mig 256/333): neto sin IVA y menos lo devuelto, salvo que ya se
-      // haya liquidado. Antes era total × % (con IVA y sin devoluciones).
-      if (v.vendedor_id) {
-        const pct = parseFloat(v.porcentaje_comision || "0")
-        if (pct > 0) {
-          const neto = v.iva_neto != null ? parseFloat(v.iva_neto) : total
-          const devuelto = ((v.devoluciones_venta || []) as any[]).reduce(
-            (s, d) => s + parseFloat(d.monto_devolucion || "0"),
-            0
-          )
-          const base = v.comision_pagada || total <= 0 || devuelto === 0
-            ? neto
-            : Math.max(neto * (1 - devuelto / total), 0)
-          comisionVendedores += (base * pct) / 100
-        }
-      }
+      // Comisión vendedor devengada: neto sin IVA y menos lo devuelto (regla
+      // compartida con tendencia-financiera).
+      comisionVendedores += comisionVendedorDevengada(v)
     }
-
-    // Fetch org flag for ENTREGADO_SIN_REPARACION commission behavior
-    const { data: orgFlagData } = await supabaseAdmin
-      .from("organizations")
-      .select("comision_aplica_sin_reparacion")
-      .eq("id", organizationId!)
-      .single()
-    const comisionAplicaSinReparacion = orgFlagData?.comision_aplica_sin_reparacion ?? false
 
     // ========================================
     // 2. SERVICIOS (órdenes) — modelo HÍBRIDO devengado + cobros adelantados
@@ -122,38 +125,45 @@ export async function GET(request: Request) {
     //     (resta lo ya contado como adelanto en períodos anteriores).
     // (B) Cobros en período de órdenes NO terminales en período: ingreso adelanto.
     // Evita doble counting cross-período.
-    let ordenesQuery = supabaseAdmin
-      .from("ordenes_servicio")
-      .select(`
-        id, costo_final, fecha_completado, estado,
-        porcentaje_comision, tecnico_id,
-        repuestos_orden (cantidad, precio_unitario),
-        cotizaciones!cotizaciones_orden_id_fkey (
-          estado, deleted_at,
-          items_cotizacion (cantidad, costo_unitario, inventario:inventario_id(precio_compra))
-        )
-      `)
-      .eq("organization_id", organizationId!)
-      .in("estado", ["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION", "ENTREGADO_SIN_COBRO"])
-      .not("fecha_completado", "is", null)
-      .gte("fecha_completado", desdeISO)
-      .lte("fecha_completado", hastaISO)
-    if (sid) ordenesQuery = ordenesQuery.eq("sucursal_id", sid)
-    const { data: ordenes } = await ordenesQuery
+    const ordenes = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("ordenes_servicio")
+        .select(`
+          id, costo_final, fecha_completado, estado,
+          porcentaje_comision, tecnico_id,
+          repuestos_orden (cantidad, precio_unitario),
+          cotizaciones!cotizaciones_orden_id_fkey (
+            estado, deleted_at,
+            items_cotizacion (cantidad, costo_unitario, inventario:inventario_id(precio_compra, moneda))
+          )
+        `)
+        .eq("organization_id", organizationId!)
+        .in("estado", ["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION", "ENTREGADO_SIN_COBRO"])
+        .not("fecha_completado", "is", null)
+        .gte("fecha_completado", desdeISO)
+        .lte("fecha_completado", hastaISO)
+        .order("id")
+      if (sid) q = q.eq("sucursal_id", sid)
+      return q
+    })
 
-    // Cobros previos al inicio del período para órdenes terminales en período
-    const terminalIds = (ordenes || []).map((o: any) => o.id)
+    // Cotización para los ítems de cotización sin costo guardado cuyo
+    // inventario está en divisa (precio_compra no es en pesos).
+    const ctxCosto = await contextoCostoInventario(organizationId!, inventariosDeRespaldo(ordenes))
+
+    // Cobros previos al inicio del período para órdenes terminales en período.
+    // De a tramos de ids: un .in() con miles de ids no entra en la URL.
+    const terminalIds = ordenes.map((o: any) => o.id)
     const cobrosPreviosByOrden = new Map<string, number>()
-    if (terminalIds.length > 0) {
-      const { data: cobrosPrev } = await supabaseAdmin
-        .from("cobros_orden")
-        .select("orden_id, monto")
-        .in("orden_id", terminalIds)
-        .neq("anulado", true)
-        .lt("created_at", desdeISO)
-      for (const c of (cobrosPrev || []) as any[]) {
-        cobrosPreviosByOrden.set(c.orden_id, (cobrosPreviosByOrden.get(c.orden_id) || 0) + Number(c.monto))
-      }
+    const cobrosPrevios = await fetchAllRowsIn<any>(
+      "cobros_orden",
+      "orden_id, monto",
+      "orden_id",
+      terminalIds,
+      (q) => q.neq("anulado", true).lt("created_at", desdeISO)
+    )
+    for (const c of cobrosPrevios) {
+      cobrosPreviosByOrden.set(c.orden_id, (cobrosPreviosByOrden.get(c.orden_id) || 0) + Number(c.monto))
     }
 
     let ingresosServicios = 0
@@ -161,7 +171,7 @@ export async function GET(request: Request) {
     let costoRepuestos = 0
     let comisionTecnicos = 0
 
-    for (const o of (ordenes || []) as any[]) {
+    for (const o of ordenes) {
       const cobrosPrev = cobrosPreviosByOrden.get(o.id) || 0
       const costoFinal = parseFloat(o.costo_final || "0")
       const ingreso = o.estado === "ENTREGADO_SIN_COBRO" ? 0 : Math.max(0, costoFinal - cobrosPrev)
@@ -171,17 +181,9 @@ export async function GET(request: Request) {
       for (const r of (o.repuestos_orden || [])) {
         costoRepO += (r.cantidad || 0) * parseFloat(r.precio_unitario || "0")
       }
-      for (const c of (o.cotizaciones || [])) {
-        if (c.deleted_at || c.estado !== "ACEPTADA") continue
-        for (const it of (c.items_cotizacion || [])) {
-          // Preferir snapshot (costo_unitario). Fallback: inventario.precio_compra actual.
-          const costo = it.costo_unitario != null
-            ? parseFloat(it.costo_unitario)
-            : (it.inventario ? parseFloat(it.inventario.precio_compra || "0") : 0)
-          if (costo <= 0) continue
-          costoRepO += (it.cantidad || 0) * costo
-        }
-      }
+      // Snapshot (costo_unitario) o, si falta, el costo actual del inventario
+      // pasado a moneda local.
+      costoRepO += costoCotizacionesAceptadas(o.cotizaciones, ctxCosto)
       costoRepuestos += costoRepO
 
       // Comisión técnico sobre ganancia devengada (costo_final completo, no neto).
@@ -202,25 +204,28 @@ export async function GET(request: Request) {
     //       - Terminales con fecha_completado <= hasta (ya devengaron full costo_final en su mes)
     //       - CANCELADO / SIN_REPARACION (nunca devengarán)
     const terminalIdsSet = new Set(terminalIds)
-    let cobrosPeriodoQuery = supabaseAdmin
-      .from("cobros_orden")
-      .select("orden_id, monto, ordenes_servicio!inner(estado, fecha_completado, organization_id, sucursal_id)")
-      .eq("ordenes_servicio.organization_id", organizationId!)
-      .neq("anulado", true)
-      .gte("created_at", desdeISO)
-      .lte("created_at", hastaISO)
-    if (sid) cobrosPeriodoQuery = cobrosPeriodoQuery.eq("ordenes_servicio.sucursal_id", sid)
-    const { data: cobrosPeriodo } = await cobrosPeriodoQuery
+    const cobrosPeriodo = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("cobros_orden")
+        .select("orden_id, monto, ordenes_servicio!inner(estado, fecha_completado, organization_id, sucursal_id)")
+        .eq("ordenes_servicio.organization_id", organizationId!)
+        .neq("anulado", true)
+        .gte("created_at", desdeISO)
+        .lte("created_at", hastaISO)
+        .order("id")
+      if (sid) q = q.eq("ordenes_servicio.sucursal_id", sid)
+      return q
+    })
 
     const ESTADOS_TERMINALES_DEV = new Set(["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION", "ENTREGADO_SIN_COBRO"])
 
-    for (const c of (cobrosPeriodo || []) as any[]) {
+    for (const c of cobrosPeriodo) {
       if (terminalIdsSet.has(c.orden_id)) continue // ya contado en (A) del período actual
       const os = c.ordenes_servicio
       if (!os) continue
       if (ESTADOS_ORDEN_NUNCA_DEVENGAN.has(os.estado)) continue // nunca devengará
       // Órdenes ya terminales con devengado en período anterior:
-      if (ESTADOS_TERMINALES_DEV.has(os.estado) && os.fecha_completado && os.fecha_completado <= hastaISO) {
+      if (ESTADOS_TERMINALES_DEV.has(os.estado) && os.fecha_completado && new Date(os.fecha_completado).getTime() <= hastaMs) {
         continue
       }
       ingresosAdelantos += parseFloat(c.monto || "0")
@@ -231,18 +236,21 @@ export async function GET(request: Request) {
     // ========================================
     // 3. OTROS INGRESOS (movimientos manuales tipo INGRESO)
     // ========================================
-    let movIngresosQuery = supabaseAdmin
-      .from("movimientos_caja")
-      .select("monto, afecta_rentabilidad")
-      .eq("organization_id", organizationId!)
-      .eq("tipo", "INGRESO")
-      .gte("fecha", desdeISO)
-      .lte("fecha", hastaISO)
-    if (sid) movIngresosQuery = movIngresosQuery.eq("sucursal_id", sid)
-    const { data: movIngresos } = await movIngresosQuery
+    const movIngresos = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("movimientos_caja")
+        .select("monto, afecta_rentabilidad")
+        .eq("organization_id", organizationId!)
+        .eq("tipo", "INGRESO")
+        .gte("fecha", desdeISO)
+        .lte("fecha", hastaISO)
+        .order("id")
+      if (sid) q = q.eq("sucursal_id", sid)
+      return q
+    })
 
     let otrosIngresos = 0
-    for (const m of movIngresos || []) {
+    for (const m of movIngresos) {
       if (m.afecta_rentabilidad !== false) {
         otrosIngresos += parseFloat(m.monto || "0")
       }
@@ -255,59 +263,68 @@ export async function GET(request: Request) {
     // PROPIA query (vía ventas!inner). El fetch sin scoping traía filas de todas
     // las orgs y PostgREST lo truncaba a 1000, subestimando el costo financiero
     // de esta org (y sobreestimando la ganancia neta). Espeja tendencia-financiera.
-    let pagosVentaCFQuery = supabaseAdmin
-      .from("pagos_venta")
-      .select("costo_financiero_monto, ventas!inner(organization_id, estado, created_at, sucursal_id)")
-      .eq("ventas.organization_id", organizationId!)
-      .eq("ventas.estado", "COMPLETADA")
-      .not("costo_financiero_monto", "is", null)
-      .gt("costo_financiero_monto", 0)
-      .gte("ventas.created_at", desdeISO)
-      .lte("ventas.created_at", hastaISO)
-    if (sid) pagosVentaCFQuery = pagosVentaCFQuery.eq("ventas.sucursal_id", sid)
-    const { data: pagosVentaCF } = await pagosVentaCFQuery
+    const pagosVentaCF = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("pagos_venta")
+        .select("costo_financiero_monto, ventas!inner(organization_id, estado, created_at, sucursal_id)")
+        .eq("ventas.organization_id", organizationId!)
+        .eq("ventas.estado", "COMPLETADA")
+        .not("costo_financiero_monto", "is", null)
+        .gt("costo_financiero_monto", 0)
+        .gte("ventas.created_at", desdeISO)
+        .lte("ventas.created_at", hastaISO)
+        .order("id")
+      if (sid) q = q.eq("ventas.sucursal_id", sid)
+      return q
+    })
 
     let costosFinancierosVentas = 0
-    for (const p of (pagosVentaCF || []) as any[]) {
+    for (const p of pagosVentaCF) {
       costosFinancierosVentas += parseFloat(p.costo_financiero_monto || "0")
     }
 
     // Pagos de facturas (servicios) con costo financiero — scopeado por org +
     // período en la query vía facturas!inner→ordenes_servicio!inner (alineado por
     // fecha_completado). Mismo bug/fix que pagos_venta arriba.
-    let pagosParcialCFQuery = supabaseAdmin
-      .from("pagos_parciales")
-      .select("costo_financiero_monto, facturas!inner(ordenes_servicio!inner(organization_id, fecha_completado, sucursal_id))")
-      .eq("facturas.ordenes_servicio.organization_id", organizationId!)
-      .not("costo_financiero_monto", "is", null)
-      .gt("costo_financiero_monto", 0)
-      .not("facturas.ordenes_servicio.fecha_completado", "is", null)
-      .gte("facturas.ordenes_servicio.fecha_completado", desdeISO)
-      .lte("facturas.ordenes_servicio.fecha_completado", hastaISO)
-    if (sid) pagosParcialCFQuery = pagosParcialCFQuery.eq("facturas.ordenes_servicio.sucursal_id", sid)
-    const { data: pagosParcialCF } = await pagosParcialCFQuery
+    const pagosParcialCF = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("pagos_parciales")
+        .select("costo_financiero_monto, facturas!inner(ordenes_servicio!inner(organization_id, fecha_completado, sucursal_id))")
+        .eq("facturas.ordenes_servicio.organization_id", organizationId!)
+        .not("costo_financiero_monto", "is", null)
+        .gt("costo_financiero_monto", 0)
+        .not("facturas.ordenes_servicio.fecha_completado", "is", null)
+        .gte("facturas.ordenes_servicio.fecha_completado", desdeISO)
+        .lte("facturas.ordenes_servicio.fecha_completado", hastaISO)
+        .order("id")
+      if (sid) q = q.eq("facturas.ordenes_servicio.sucursal_id", sid)
+      return q
+    })
 
     let costosFinancierosServicios = 0
-    for (const p of (pagosParcialCF || []) as any[]) {
+    for (const p of pagosParcialCF) {
       costosFinancierosServicios += parseFloat(p.costo_financiero_monto || "0")
     }
 
     // CF de cobros directos a orden (sin factura) en período
-    let cobrosCFQuery = supabaseAdmin
-      .from("cobros_orden")
-      .select("costo_financiero_monto, created_at, ordenes_servicio!inner(organization_id, sucursal_id)")
-      .eq("organization_id", organizationId!)
-      .eq("ordenes_servicio.organization_id", organizationId!)
-      .neq("anulado", true)
-      .not("costo_financiero_monto", "is", null)
-      .gt("costo_financiero_monto", 0)
-      .gte("created_at", desdeISO)
-      .lte("created_at", hastaISO)
-    if (sid) cobrosCFQuery = cobrosCFQuery.eq("ordenes_servicio.sucursal_id", sid)
-    const { data: cobrosCF } = await cobrosCFQuery
+    const cobrosCF = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("cobros_orden")
+        .select("costo_financiero_monto, created_at, ordenes_servicio!inner(organization_id, sucursal_id)")
+        .eq("organization_id", organizationId!)
+        .eq("ordenes_servicio.organization_id", organizationId!)
+        .neq("anulado", true)
+        .not("costo_financiero_monto", "is", null)
+        .gt("costo_financiero_monto", 0)
+        .gte("created_at", desdeISO)
+        .lte("created_at", hastaISO)
+        .order("id")
+      if (sid) q = q.eq("ordenes_servicio.sucursal_id", sid)
+      return q
+    })
 
     let costosFinancierosCobrosOrden = 0
-    for (const c of (cobrosCF || []) as any[]) {
+    for (const c of cobrosCF) {
       costosFinancierosCobrosOrden += parseFloat(c.costo_financiero_monto || "0")
     }
 
@@ -316,19 +333,22 @@ export async function GET(request: Request) {
     // ========================================
     // 4.4 NOTAS DE CRÉDITO en período → restan ingresos
     // ========================================
-    let notasCreditoQuery = supabaseAdmin
-      .from("notas_credito")
-      .select(`monto, venta_id, orden_id, ${NC_ORDEN_ESTADO_EMBED}`)
-      .eq("organization_id", organizationId!)
-      .eq("anulada", false)
-      .gte("fecha", desdeISO)
-      .lte("fecha", hastaISO)
-    if (sid) notasCreditoQuery = notasCreditoQuery.eq("sucursal_id", sid)
-    const { data: notasCredito } = await notasCreditoQuery
+    const notasCredito = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("notas_credito")
+        .select(`monto, venta_id, orden_id, ${NC_ORDEN_ESTADO_EMBED}`)
+        .eq("organization_id", organizationId!)
+        .eq("anulada", false)
+        .gte("fecha", desdeISO)
+        .lte("fecha", hastaISO)
+        .order("id")
+      if (sid) q = q.eq("sucursal_id", sid)
+      return q
+    })
 
     let ncVentas = 0
     let ncServicios = 0
-    for (const n of (notasCredito || []) as any[]) {
+    for (const n of notasCredito) {
       // La NC de una orden que nunca devenga no resta: su ingreso nunca entró.
       if (!notaCreditoRestaDevengado(n)) continue
       const monto = parseFloat(n.monto || "0")
@@ -345,23 +365,26 @@ export async function GET(request: Request) {
     // devolución, como las notas de crédito. Solo de ventas vigentes: una
     // venta anulada ya sale entera de los ingresos. Lo que volvió al stock
     // deja de ser costo de venta; lo que no (roto, descartado) sigue siéndolo.
-    let devolucionesQuery = supabaseAdmin
-      .from("devoluciones_venta")
-      .select(`
-        monto_devolucion,
-        ventas!inner(estado, sucursal_id),
-        items_devolucion (cantidad, restaurar_stock, items_venta (costo_unitario_snapshot))
-      `)
-      .eq("organization_id", organizationId!)
-      .eq("ventas.estado", "COMPLETADA")
-      .gte("created_at", desdeISO)
-      .lte("created_at", hastaISO)
-    if (sid) devolucionesQuery = devolucionesQuery.eq("ventas.sucursal_id", sid)
-    const { data: devoluciones } = await devolucionesQuery
+    const devoluciones = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("devoluciones_venta")
+        .select(`
+          monto_devolucion,
+          ventas!inner(estado, sucursal_id),
+          items_devolucion (cantidad, restaurar_stock, items_venta (costo_unitario_snapshot))
+        `)
+        .eq("organization_id", organizationId!)
+        .eq("ventas.estado", "COMPLETADA")
+        .gte("created_at", desdeISO)
+        .lte("created_at", hastaISO)
+        .order("id")
+      if (sid) q = q.eq("ventas.sucursal_id", sid)
+      return q
+    })
 
     let devolucionesVentas = 0
     let costoDevueltoAStock = 0
-    for (const d of (devoluciones || []) as any[]) {
+    for (const d of devoluciones) {
       devolucionesVentas += parseFloat(d.monto_devolucion || "0")
       for (const it of (d.items_devolucion || []) as any[]) {
         const costo = it.items_venta?.costo_unitario_snapshot
@@ -374,19 +397,22 @@ export async function GET(request: Request) {
     // ========================================
     // 4.5 MERMAS / AJUSTES DE INVENTARIO (SALIDA con afecta_rentabilidad=true)
     // ========================================
-    let ajustesQuery = supabaseAdmin
-      .from("ajustes_inventario")
-      .select("tipo, cantidad, costo_unitario_snapshot, afecta_rentabilidad")
-      .eq("organization_id", organizationId!)
-      .eq("direccion", "SALIDA")
-      .gte("fecha", desdeISO)
-      .lte("fecha", hastaISO)
-    if (sid) ajustesQuery = ajustesQuery.eq("sucursal_id", sid)
-    const { data: ajustes } = await ajustesQuery
+    const ajustes = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("ajustes_inventario")
+        .select("tipo, cantidad, costo_unitario_snapshot, afecta_rentabilidad")
+        .eq("organization_id", organizationId!)
+        .eq("direccion", "SALIDA")
+        .gte("fecha", desdeISO)
+        .lte("fecha", hastaISO)
+        .order("id")
+      if (sid) q = q.eq("sucursal_id", sid)
+      return q
+    })
 
     let costoMerma = 0
     const mermaPorTipo: Record<string, number> = {}
-    for (const a of (ajustes || []) as any[]) {
+    for (const a of ajustes) {
       if (a.afecta_rentabilidad === false) continue
       const monto = (a.cantidad || 0) * parseFloat(a.costo_unitario_snapshot || "0")
       costoMerma += monto
@@ -396,18 +422,21 @@ export async function GET(request: Request) {
     // ========================================
     // 5. GASTOS (movimientos manuales tipo EGRESO con afecta_rentabilidad = true)
     // ========================================
-    let movEgresosQuery = supabaseAdmin
-      .from("movimientos_caja")
-      .select(`
-        monto, afecta_rentabilidad, categoria_gasto_id,
-        categorias_gasto (id, nombre, tipo, color)
-      `)
-      .eq("organization_id", organizationId!)
-      .eq("tipo", "EGRESO")
-      .gte("fecha", desdeISO)
-      .lte("fecha", hastaISO)
-    if (sid) movEgresosQuery = movEgresosQuery.eq("sucursal_id", sid)
-    const { data: movEgresos } = await movEgresosQuery
+    const movEgresos = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("movimientos_caja")
+        .select(`
+          monto, afecta_rentabilidad, categoria_gasto_id,
+          categorias_gasto (id, nombre, tipo, color)
+        `)
+        .eq("organization_id", organizationId!)
+        .eq("tipo", "EGRESO")
+        .gte("fecha", desdeISO)
+        .lte("fecha", hastaISO)
+        .order("id")
+      if (sid) q = q.eq("sucursal_id", sid)
+      return q
+    })
 
     let gastosFijos = 0
     let gastosVariables = 0
@@ -418,7 +447,7 @@ export async function GET(request: Request) {
       { id: string; nombre: string; tipo: string; color: string | null; monto: number }
     > = {}
 
-    for (const m of movEgresos || []) {
+    for (const m of movEgresos) {
       const monto = parseFloat(m.monto || "0")
       if (m.afecta_rentabilidad === false) {
         gastosNoComputables += monto
@@ -532,13 +561,13 @@ export async function GET(request: Request) {
       margenNeto: round(margenNeto, 1),
       // Datos auxiliares
       meta: {
-        ventasCount: ventas?.length || 0,
-        ordenesCount: ordenes?.length || 0,
+        ventasCount: ventas.length,
+        ordenesCount: ordenes.length,
         itemsConCostoConocido,
         itemsSinCostoConocido,
         gastosNoComputables: round(gastosNoComputables),
-        movEgresosCount: movEgresos?.length || 0,
-        movEgresosSinCategoria: (movEgresos || []).filter((m: any) => !m.categorias_gasto && m.afecta_rentabilidad !== false).length,
+        movEgresosCount: movEgresos.length,
+        movEgresosSinCategoria: movEgresos.filter((m: any) => !m.categorias_gasto && m.afecta_rentabilidad !== false).length,
       },
     })
   } catch (err) {

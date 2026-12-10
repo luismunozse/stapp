@@ -3,6 +3,7 @@ import { requireAdminOrVendedor } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { sucursalParaLectura } from "@/lib/sucursal"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
 
 export async function GET() {
   try {
@@ -23,31 +24,36 @@ export async function GET() {
     const filtro = await sucursalParaLectura({ role, userSucursalId: session!.user.sucursalId ?? null })
 
     // Obtener clientes con cantidad de órdenes
-    const { data: clientes } = await supabaseAdmin
-      .from("clientes")
-      .select("id, nombre, telefono")
-      .eq("organization_id", organizationId!)
+    // Paginado y sin tragarse el error (PostgREST corta en 1000 filas).
+    const clientes = await traerTodasOFallar<any>(() =>
+      supabaseAdmin
+        .from("clientes")
+        .select("id, nombre, telefono")
+        .eq("organization_id", organizationId!)
+        .order("id")
+    )
 
-    if (!clientes || clientes.length === 0) {
+    if (clientes.length === 0) {
       return NextResponse.json({ tasaRetorno: 0, totalClientes: 0, clientesRecurrentes: 0, topClientes: [] })
     }
 
     // Obtener órdenes de los últimos 6 meses agrupadas por cliente
     // Exclude CANCELADO: cancelled orders should not count toward return-rate calculation
-    let ordenesQuery = supabaseAdmin
-      .from("ordenes_servicio")
-      .select("cliente_id")
-      .eq("organization_id", organizationId!)
-      .gte("fecha_ingreso", seisAtras.toISOString())
-      .neq("estado", "CANCELADO")
+    const ordenes = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("ordenes_servicio")
+        .select("cliente_id")
+        .eq("organization_id", organizationId!)
+        .gte("fecha_ingreso", seisAtras.toISOString())
+        .neq("estado", "CANCELADO")
+        .order("id")
+      if (!filtro.verTodas && filtro.sucursalId) {
+        q = q.eq("sucursal_id", filtro.sucursalId)
+      }
+      return q
+    })
 
-    if (!filtro.verTodas && filtro.sucursalId) {
-      ordenesQuery = ordenesQuery.eq("sucursal_id", filtro.sucursalId)
-    }
-
-    const { data: ordenes } = await ordenesQuery
-
-    if (!ordenes || ordenes.length === 0) {
+    if (ordenes.length === 0) {
       return NextResponse.json({ tasaRetorno: 0, totalClientes: clientes.length, clientesRecurrentes: 0, topClientes: [] })
     }
 

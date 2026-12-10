@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireIngresosAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura } from "@/lib/sucursal"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
 import { getDeviceTypeLabel } from "@/lib/device-types"
 import { DEFAULT_TIMEZONE, dayRangeUtc, getZonedParts, monthRangeUtc } from "@/lib/timezone"
 import { nombreMesCivil } from "@/lib/finanzas-period"
@@ -68,64 +69,70 @@ export async function GET(request: Request) {
       }
     }
 
-    // Facturas pagadas (branch-filtered via ordenes_servicio!inner)
-    let facturasQuery = supabaseAdmin
-      .from("facturas")
-      .select(`
-        id, total, subtotal, iva, fecha, orden_id,
-        pagos_parciales (monto, metodo_pago),
-        ordenes_servicio!inner (
-          id, organization_id, sucursal_id, tipo_dispositivo, dispositivo,
-          tipos_dispositivo:tipo_dispositivo_id(nombre)
-        )
-      `)
-      .eq("ordenes_servicio.organization_id", organizationId!)
-      .eq("estado_pago", "PAGADO")
-      .gte("fecha", desdeISO)
-      .lte("fecha", hastaISO)
-    if (!filtro.verTodas && filtro.sucursalId) {
-      facturasQuery = facturasQuery.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
-    }
+    // Todas las lecturas van paginadas (PostgREST corta en 1000 filas sin
+    // avisar: un rango de varios meses daba de menos) y tiran si fallan.
 
-    const { data: facturas, error: facturasError } = await facturasQuery
-    if (facturasError) throw facturasError
+    // Facturas pagadas (branch-filtered via ordenes_servicio!inner)
+    const facturas = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("facturas")
+        .select(`
+          id, total, subtotal, iva, fecha, orden_id,
+          pagos_parciales (monto, metodo_pago),
+          ordenes_servicio!inner (
+            id, organization_id, sucursal_id, tipo_dispositivo, dispositivo,
+            tipos_dispositivo:tipo_dispositivo_id(nombre)
+          )
+        `)
+        .eq("ordenes_servicio.organization_id", organizationId!)
+        .eq("estado_pago", "PAGADO")
+        .gte("fecha", desdeISO)
+        .lte("fecha", hastaISO)
+        .order("id")
+      if (!filtro.verTodas && filtro.sucursalId) {
+        q = q.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
+      }
+      return q
+    })
 
     // Ventas completadas (branch-filtered directly)
-    let ventasQuery = supabaseAdmin
-      .from("ventas")
-      .select("id, total, iva_neto, iva_monto, metodo_pago, created_at, pagos_venta(monto, metodo_pago)")
-      .eq("organization_id", organizationId!)
-      .eq("estado", "COMPLETADA")
-      .gte("created_at", desdeISO)
-      .lte("created_at", hastaISO)
-    if (!filtro.verTodas && filtro.sucursalId) {
-      ventasQuery = ventasQuery.eq("sucursal_id", filtro.sucursalId)
-    }
-
-    const { data: ventas, error: ventasError } = await ventasQuery
-    if (ventasError) throw ventasError
+    const ventas = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("ventas")
+        .select("id, total, iva_neto, iva_monto, metodo_pago, created_at, pagos_venta(monto, metodo_pago)")
+        .eq("organization_id", organizationId!)
+        .eq("estado", "COMPLETADA")
+        .gte("created_at", desdeISO)
+        .lte("created_at", hastaISO)
+        .order("id")
+      if (!filtro.verTodas && filtro.sucursalId) {
+        q = q.eq("sucursal_id", filtro.sucursalId)
+      }
+      return q
+    })
 
     // Cobros directos a órdenes (branch-filtered via ordenes_servicio!inner)
-    let cobrosQuery = supabaseAdmin
-      .from("cobros_orden")
-      .select(`
-        id, monto, created_at, orden_id, metodo_pago,
-        ordenes_servicio!inner (
-          organization_id, sucursal_id, tipo_dispositivo, dispositivo,
-          tipos_dispositivo:tipo_dispositivo_id(nombre)
-        )
-      `)
-      .eq("organization_id", organizationId!)
-      .eq("ordenes_servicio.organization_id", organizationId!)
-      .neq("anulado", true)
-      .gte("created_at", desdeISO)
-      .lte("created_at", hastaISO)
-    if (!filtro.verTodas && filtro.sucursalId) {
-      cobrosQuery = cobrosQuery.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
-    }
-
-    const { data: cobros, error: cobrosError } = await cobrosQuery
-    if (cobrosError) throw cobrosError
+    const cobros = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("cobros_orden")
+        .select(`
+          id, monto, created_at, orden_id, metodo_pago,
+          ordenes_servicio!inner (
+            organization_id, sucursal_id, tipo_dispositivo, dispositivo,
+            tipos_dispositivo:tipo_dispositivo_id(nombre)
+          )
+        `)
+        .eq("organization_id", organizationId!)
+        .eq("ordenes_servicio.organization_id", organizationId!)
+        .neq("anulado", true)
+        .gte("created_at", desdeISO)
+        .lte("created_at", hastaISO)
+        .order("id")
+      if (!filtro.verTodas && filtro.sucursalId) {
+        q = q.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
+      }
+      return q
+    })
 
     // Set de órdenes con cobro directo — para excluir factura duplicada
     const ordenesConCobro = new Set((cobros || []).map((c: any) => c.orden_id))
@@ -278,18 +285,21 @@ export async function GET(request: Request) {
     const totalIva = totalIvaFacturas + totalIvaVentas
 
     // Notas de crédito — restan del total del período (no por mes, muy complejo)
-    let notasCreditoQuery = supabaseAdmin
-      .from("notas_credito")
-      .select("monto")
-      .eq("organization_id", organizationId!)
-      .eq("anulada", false)
-      .gte("fecha", desdeISO)
-      .lte("fecha", hastaISO)
-    if (!filtro.verTodas && filtro.sucursalId) {
-      notasCreditoQuery = notasCreditoQuery.eq("sucursal_id", filtro.sucursalId)
-    }
-    const { data: notasCredito } = await notasCreditoQuery
-    const totalNotasCredito = (notasCredito || []).reduce(
+    const notasCredito = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("notas_credito")
+        .select("monto")
+        .eq("organization_id", organizationId!)
+        .eq("anulada", false)
+        .gte("fecha", desdeISO)
+        .lte("fecha", hastaISO)
+        .order("id")
+      if (!filtro.verTodas && filtro.sucursalId) {
+        q = q.eq("sucursal_id", filtro.sucursalId)
+      }
+      return q
+    })
+    const totalNotasCredito = notasCredito.reduce(
       (sum: number, n: any) => sum + Number(n.monto || 0),
       0
     )
