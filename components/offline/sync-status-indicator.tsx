@@ -2,13 +2,26 @@
 
 import { useState } from "react"
 import { useOffline } from "@/contexts/offline-context"
-import { Cloud, CloudOff, Loader2, AlertTriangle, RefreshCw, ChevronDown, Check } from "lucide-react"
-import { OPERATION_LABELS } from "@/lib/offline/constants"
+import { Cloud, CloudOff, Loader2, AlertTriangle, RefreshCw, ChevronDown, Check, Trash2 } from "lucide-react"
+import { OPERATION_LABELS, MAX_RETRIES, isAbandoned } from "@/lib/offline/constants"
 import type { StoreName } from "@/lib/offline/constants"
 
 export function SyncStatusIndicator() {
-  const { isOnline, pendingCount, isSyncing, pendingOperations, conflicts, syncNow } = useOffline()
+  const {
+    isOnline,
+    pendingCount,
+    isSyncing,
+    pendingOperations,
+    needsAttention,
+    ownershipOf,
+    retryOperation,
+    discardOperation,
+    syncNow,
+  } = useOffline()
   const [isExpanded, setIsExpanded] = useState(false)
+  // Descartar pide una segunda confirmación en el mismo renglón: no se puede deshacer.
+  const [confirmandoDescarte, setConfirmandoDescarte] = useState<string | null>(null)
+  const atencion = needsAttention.length
 
   // Don't show anything if online and no pending operations
   if (isOnline && pendingCount === 0 && !isSyncing) return null
@@ -23,7 +36,7 @@ export function SyncStatusIndicator() {
           text-sm font-medium transition-all active:scale-95
           ${!isOnline
             ? "bg-yellow-500/90 text-yellow-950"
-            : conflicts.length > 0
+            : atencion > 0
               ? "bg-red-500/90 text-white"
               : isSyncing
                 ? "bg-blue-500/90 text-white"
@@ -35,7 +48,7 @@ export function SyncStatusIndicator() {
           <CloudOff className="h-4 w-4" />
         ) : isSyncing ? (
           <Loader2 className="h-4 w-4 animate-spin" />
-        ) : conflicts.length > 0 ? (
+        ) : atencion > 0 ? (
           <AlertTriangle className="h-4 w-4" />
         ) : (
           <Cloud className="h-4 w-4" />
@@ -46,8 +59,8 @@ export function SyncStatusIndicator() {
             ? `Sin conexión · ${pendingCount} pendiente${pendingCount !== 1 ? "s" : ""}`
             : isSyncing
               ? "Sincronizando..."
-              : conflicts.length > 0
-                ? `${conflicts.length} conflicto${conflicts.length !== 1 ? "s" : ""}`
+              : atencion > 0
+                ? `${atencion} ${atencion !== 1 ? "requieren" : "requiere"} atención`
                 : `${pendingCount} pendiente${pendingCount !== 1 ? "s" : ""}`
           }
         </span>
@@ -85,28 +98,114 @@ export function SyncStatusIndicator() {
               </div>
             ) : (
               <ul className="divide-y">
-                {pendingOperations.map((op) => (
-                  <li key={`${op.storeName}-${op.id}`} className="px-3 py-2 text-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium">
-                        {OPERATION_LABELS[op.storeName as StoreName] || op.storeName}
-                      </span>
-                      <StatusBadge status={op.status} />
-                    </div>
-                    {op.description && (
-                      <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                        {op.description}
+                {pendingOperations.map((op) => {
+                  const clave = `${op.storeName}-${op.id}`
+                  const propiedad = ownershipOf(op)
+                  const abandonada = isAbandoned(op)
+                  const detenida = propiedad !== "propia" || abandonada || op.status === "conflict"
+                  return (
+                    <li key={clave} className="px-3 py-2 text-sm">
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium">
+                          {OPERATION_LABELS[op.storeName as StoreName] || op.storeName}
+                        </span>
+                        <StatusBadge
+                          status={
+                            propiedad === "ajena"
+                              ? "ajena"
+                              : propiedad === "sin_dueno"
+                                ? "sin_dueno"
+                                : abandonada
+                                  ? "failed"
+                                  : op.status === "failed"
+                                    ? "pending"
+                                    : op.status
+                          }
+                        />
+                      </div>
+                      {op.description && (
+                        <p className="text-xs text-muted-foreground mt-0.5 truncate">
+                          {op.description}
+                        </p>
+                      )}
+                      {propiedad === "ajena" && (
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          La guardó otra cuenta. Se envía cuando esa persona vuelva a entrar en este dispositivo.
+                        </p>
+                      )}
+                      {propiedad === "sin_dueno" && (
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          Quedó guardada sin cuenta asociada. Reintentala para enviarla con la tuya.
+                        </p>
+                      )}
+                      {propiedad === "propia" && op.lastError && (abandonada || op.status === "conflict") && (
+                        <p className="text-xs text-red-500 mt-0.5 break-words">{op.lastError}</p>
+                      )}
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {new Date(op.createdAt).toLocaleTimeString()}
+                        {op.retryCount > 0 && !abandonada && ` · Intento ${op.retryCount}/${MAX_RETRIES}`}
                       </p>
-                    )}
-                    {op.lastError && op.status === "failed" && (
-                      <p className="text-xs text-red-500 mt-0.5 truncate">{op.lastError}</p>
-                    )}
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {new Date(op.createdAt).toLocaleTimeString()}
-                      {op.retryCount > 0 && ` · Intento ${op.retryCount}/5`}
-                    </p>
-                  </li>
-                ))}
+                      {detenida && (
+                        <div className="mt-1.5 flex items-center gap-3 text-xs">
+                          {confirmandoDescarte === clave ? (
+                            <>
+                              <span className="text-muted-foreground">¿Descartar? No se puede deshacer.</span>
+                              <button
+                                type="button"
+                                onClick={async (e) => {
+                                  e.stopPropagation()
+                                  setConfirmandoDescarte(null)
+                                  await discardOperation(op)
+                                }}
+                                className="text-red-600 hover:underline"
+                              >
+                                Sí, descartar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setConfirmandoDescarte(null)
+                                }}
+                                className="text-muted-foreground hover:underline"
+                              >
+                                Cancelar
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              {propiedad !== "ajena" && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    retryOperation(op)
+                                  }}
+                                  disabled={!isOnline || isSyncing}
+                                  className="flex items-center gap-1 text-primary hover:underline disabled:opacity-50"
+                                >
+                                  <RefreshCw className="h-3 w-3" />
+                                  Reintentar
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setConfirmandoDescarte(clave)
+                                }}
+                                className="flex items-center gap-1 text-red-600 hover:underline"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                Descartar
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </div>
@@ -128,6 +227,8 @@ function StatusBadge({ status }: { status: string }) {
     syncing: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
     failed: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
     conflict: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
+    ajena: "bg-slate-100 text-slate-800 dark:bg-slate-800/50 dark:text-slate-300",
+    sin_dueno: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
   }
 
   const labels: Record<string, string> = {
@@ -135,6 +236,8 @@ function StatusBadge({ status }: { status: string }) {
     syncing: "Sincronizando",
     failed: "Error",
     conflict: "Conflicto",
+    ajena: "De otra cuenta",
+    sin_dueno: "Sin cuenta",
   }
 
   return (

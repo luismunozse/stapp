@@ -390,9 +390,12 @@ async function networkOnlyWithError(request) {
   try {
     return await fetch(request)
   } catch (error) {
+    // El header le dice a la cola offline (lib/offline/sync-manager.ts) que este
+    // 503 es "sin red" y no un error del servidor: sin él, el formulario
+    // mostraba un error en vez de encolar la operación.
     return new Response(JSON.stringify({ error: 'Network unavailable' }), {
       status: 503,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json', 'X-SW-Offline': '1' }
     })
   }
 }
@@ -401,89 +404,199 @@ async function networkOnlyWithError(request) {
 // Background Sync - Generalizado
 // ============================================
 
+// La lógica de esta sección es la misma que lib/offline/sync-manager.ts y
+// lib/offline/constants.ts, copiada a mano porque sw.js no pasa por el bundler.
+// Lo que cambie acá tiene que cambiar allá.
+const MAX_RETRIES = 5
+const SYNC_LEASE_MS = 2 * 60000
+
 self.addEventListener('sync', (event) => {
   const storeName = SYNC_TAG_MAP[event.tag]
   if (storeName) {
-    event.waitUntil(syncStore(storeName))
+    // Rechazar cuando no hubo red hace que el navegador reintente el sync más tarde.
+    event.waitUntil(
+      syncStore(storeName).then((corte) => {
+        if (corte === 'sin_red') throw new Error('sin red')
+      })
+    )
   }
 })
 
-// Sync genérico para cualquier store
-async function syncStore(storeName) {
+// Sesión abierta en este navegador, o null. La cola es del navegador y sobrevive
+// al logout: cada ítem guarda quién lo encoló y solo sale con esa sesión.
+async function sesionActual() {
+  const response = await fetch('/api/auth/session', { credentials: 'same-origin', cache: 'no-store' })
+  if (!response.ok) return null
+  const data = await response.json().catch(() => null)
+  const user = data && data.user
+  if (!user || !user.id || !user.organizationId) return null
+  return { userId: user.id, organizationId: user.organizationId }
+}
+
+// 'propia' | 'ajena' | 'sin_dueno' (ver operationOwnership en lib/offline/constants.ts)
+function propiedadDe(item, sesion) {
+  if (!item.userId) return 'sin_dueno'
+  if (!sesion) return 'ajena'
+  if (item.userId !== sesion.userId) return 'ajena'
+  if (item.organizationId && item.organizationId !== sesion.organizationId) return 'ajena'
+  return 'propia'
+}
+
+// Candado de la cola: leer y marcar en UNA transacción readwrite, que IndexedDB
+// serializa entre pestañas y service worker. Devuelve el ítem tomado, o null si
+// ya no existe o si otro lo tomó hace menos de SYNC_LEASE_MS.
+function tomarItem(db, storeName, id) {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(storeName, 'readwrite')
+    const store = transaction.objectStore(storeName)
+    const getRequest = store.get(id)
+    let tomado = null
+
+    getRequest.onsuccess = () => {
+      const existing = getRequest.result
+      if (!existing) return
+      const ahora = Date.now()
+      const tomadoPorOtro =
+        existing.status === 'syncing' &&
+        typeof existing.syncingAt === 'number' &&
+        ahora - existing.syncingAt < SYNC_LEASE_MS
+      if (tomadoPorOtro) return
+      const next = { ...existing, status: 'syncing', syncingAt: ahora }
+      const putRequest = store.put(next)
+      putRequest.onerror = () => reject(putRequest.error)
+      putRequest.onsuccess = () => { tomado = next }
+    }
+    getRequest.onerror = () => reject(getRequest.error)
+    transaction.oncomplete = () => resolve(tomado)
+    transaction.onerror = () => reject(transaction.error)
+  })
+}
+
+async function mensajeDeError(response) {
   try {
-    const db = await openIndexedDB()
+    const data = await response.clone().json()
+    if (data && typeof data.error === 'string' && data.error.trim()) return data.error
+  } catch (e) {
+    // respuesta sin JSON
+  }
+  return `Error ${response.status}`
+}
+
+async function avisarAClientes(mensaje) {
+  const allClients = await self.clients.matchAll()
+  allClients.forEach(client => client.postMessage(mensaje))
+}
+
+// Sync genérico para cualquier store. Devuelve 'sin_red' o 'sin_sesion' si la
+// pasada se cortó antes de terminar.
+async function syncStore(storeName) {
+  let db
+  try {
+    let sesion
+    try {
+      sesion = await sesionActual()
+    } catch (err) {
+      return 'sin_red'
+    }
+    // Sin sesión no se envía nada: no hay a nombre de quién.
+    if (!sesion) return 'sin_sesion'
+
+    db = await openIndexedDB()
     const items = await getPendingItems(db, storeName)
 
-    for (const item of items) {
-      // Skip items that have exceeded max retries
-      if (item.retryCount >= 5) continue
+    for (const listado of items) {
+      // Solo lo de esta sesión. Lo ajeno espera a su dueño; lo que no tiene
+      // dueño, a que alguien lo reintente a mano desde la app.
+      if (propiedadDe(listado, sesion) !== 'propia') continue
+      // Abandonado: no se reintenta solo (se reintenta o descarta desde la app).
+      if ((listado.retryCount || 0) >= MAX_RETRIES) continue
 
+      // Si una pestaña ya lo está enviando, no se envía de nuevo.
+      const item = await tomarItem(db, storeName, listado.id).catch(() => null)
+      if (!item) continue
+
+      let response
       try {
-        const response = await fetch(item.url || getDefaultUrl(storeName), {
+        response = await fetch(item.url || getDefaultUrl(storeName), {
           method: item.method || 'POST',
           headers: item.headers || { 'Content-Type': 'application/json' },
           body: JSON.stringify(item.body || item.data)
         })
-
-        if (response.ok) {
-          const serverData = await response.json().catch(() => null)
-          await removeFromPending(db, storeName, item.id)
-
-          // Notify all clients about successful sync
-          const allClients = await self.clients.matchAll()
-          allClients.forEach(client => {
-            client.postMessage({
-              type: 'SYNC_ITEM_COMPLETE',
-              storeName,
-              tempId: item.tempId,
-              serverData,
-              description: item.description
-            })
-          })
-        } else if (response.status === 409) {
-          // Conflict - mark but don't remove
-          await updateItemInStore(db, storeName, item.id, {
-            status: 'conflict',
-            lastError: 'Conflicto: recurso modificado por otro usuario'
-          })
-
-          const allClients = await self.clients.matchAll()
-          allClients.forEach(client => {
-            client.postMessage({
-              type: 'SYNC_CONFLICT',
-              storeName,
-              tempId: item.tempId,
-              error: 'Conflicto detectado'
-            })
-          })
-        } else {
-          // Other error - increment retry count
-          await updateItemInStore(db, storeName, item.id, {
-            retryCount: (item.retryCount || 0) + 1,
-            lastError: `Error ${response.status}`,
-            status: 'failed'
-          })
-        }
       } catch (err) {
+        // Sin red: no cuenta como intento fallido.
         console.log(`[SW] Failed to sync ${storeName} item:`, item.id, err.message)
         await updateItemInStore(db, storeName, item.id, {
-          retryCount: (item.retryCount || 0) + 1,
-          lastError: 'Error de red',
-          status: 'pending'
+          status: 'pending',
+          syncingAt: null,
+          lastError: 'Sin conexión'
         }).catch(() => {})
+        return 'sin_red'
+      }
+
+      if (response.ok) {
+        const serverData = await response.json().catch(() => null)
+        await removeFromPending(db, storeName, item.id)
+
+        // Notify all clients about successful sync
+        await avisarAClientes({
+          type: 'SYNC_ITEM_COMPLETE',
+          storeName,
+          tempId: item.tempId,
+          serverData,
+          description: item.description
+        })
+      } else if (response.status === 401) {
+        // La sesión venció entre la consulta y el envío: el ítem no tiene nada malo.
+        await updateItemInStore(db, storeName, item.id, {
+          status: 'pending',
+          syncingAt: null,
+          lastError: 'Sesión vencida'
+        })
+        return 'sin_sesion'
+      } else if (response.status === 409) {
+        // Conflict - mark but don't remove
+        const mensaje = await mensajeDeError(response)
+        await updateItemInStore(db, storeName, item.id, {
+          status: 'conflict',
+          syncingAt: null,
+          lastError: mensaje.startsWith('Error ')
+            ? 'Conflicto: recurso modificado por otro usuario'
+            : mensaje
+        })
+
+        await avisarAClientes({
+          type: 'SYNC_CONFLICT',
+          storeName,
+          tempId: item.tempId,
+          error: 'Conflicto detectado'
+        })
+      } else {
+        // 5xx, 408 y 429 se reintentan hasta MAX_RETRIES. El resto de los 4xx es
+        // una respuesta definitiva: queda fallido a la espera de una decisión.
+        const transitorio = response.status >= 500 || response.status === 408 || response.status === 429
+        const retryCount = transitorio ? (item.retryCount || 0) + 1 : MAX_RETRIES
+        await updateItemInStore(db, storeName, item.id, {
+          retryCount,
+          syncingAt: null,
+          lastError: await mensajeDeError(response),
+          status: retryCount >= MAX_RETRIES ? 'failed' : 'pending'
+        })
+        // Para que la app refresque la lista y muestre el fallo.
+        await avisarAClientes({ type: 'SYNC_CONFLICT', storeName, tempId: item.tempId, error: 'Fallo al sincronizar' })
       }
     }
-
-    db.close()
   } catch (error) {
     console.log(`[SW] Sync ${storeName} failed:`, error)
+  } finally {
+    if (db) db.close()
   }
 }
 
 // Sync all stores
 async function syncAllStores() {
   for (const storeName of ALL_STORES) {
-    await syncStore(storeName)
+    const corte = await syncStore(storeName)
+    if (corte) break
   }
 
   // Notify clients that full sync is done
