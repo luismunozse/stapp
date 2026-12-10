@@ -82,7 +82,7 @@ export async function GET(
         garantias_venta (*),
         pagos_venta (*),
         devoluciones_venta (*, items_devolucion(*)),
-        facturas (id)
+        facturas (id, estado_pago)
       `)
       .eq("id", id)
       .eq("organization_id", organizationId!)
