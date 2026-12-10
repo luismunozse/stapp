@@ -11,11 +11,7 @@
 import { decryptSecret } from "@/lib/facturacion/crypto"
 import { getCertificadoStapp } from "@/lib/facturacion/arca/stapp-cert"
 import { condicionFiscalDeFila } from "@/lib/facturacion/derive"
-import type {
-  ArcaCredenciales,
-  CondicionFiscalEmisor,
-  FacturacionCredenciales,
-} from "@/lib/facturacion/types"
+import type { ArcaCredenciales, CondicionFiscalEmisor } from "@/lib/facturacion/types"
 
 export class CredencialesIncompletasError extends Error {
   constructor(provider: string, faltantes: string[]) {
@@ -40,10 +36,24 @@ export class DelegacionNoVerificadaError extends CredencialesIncompletasError {
   }
 }
 
+/**
+ * La fila es de un proveedor que STApp ya no ofrece (el externo anterior a
+ * ARCA, o una fila previa a la migración 299, sin `provider`). No se descifra
+ * nada: la org tiene que conectar ARCA. Extiende CredencialesIncompletasError
+ * para que las rutas existentes lo traduzcan a un 400 con este mensaje.
+ */
+export class ProveedorRetiradoError extends CredencialesIncompletasError {
+  constructor() {
+    super("facturación", ["ARCA"])
+    this.name = "ProveedorRetiradoError"
+    this.message =
+      "El proveedor de facturación que tenías conectado ya no está disponible. Conectá ARCA desde Configuración para volver a facturar."
+  }
+}
+
 export type CredencialesResueltas =
   | { provider: "arca"; creds: ArcaCredenciales }
   | { provider: "arca_delegado"; creds: ArcaCredenciales }
-  | { provider: "tusfacturas"; creds: FacturacionCredenciales }
 
 interface CredencialesRow {
   provider?: string | null
@@ -51,9 +61,6 @@ interface CredencialesRow {
   cuit?: string | null
   cert_pem_enc?: string | null
   key_pem_enc?: string | null
-  apitoken_enc?: string | null
-  apikey_enc?: string | null
-  usertoken_enc?: string | null
   punto_venta?: number | null
   condicion_fiscal?: string | null
 }
@@ -61,7 +68,7 @@ interface CredencialesRow {
 export interface ResolverCredencialesParams {
   row: CredencialesRow
   organizationId: string
-  /** Ambiente ARCA resuelto por `isArcaProduction()`; irrelevante para TusFacturas. */
+  /** Ambiente ARCA resuelto por `isArcaProduction()`. */
   production: boolean
 }
 
@@ -117,18 +124,7 @@ export function resolverCredenciales(params: ResolverCredencialesParams): Creden
     }
   }
 
-  // Antes de la migración 299 la columna `provider` no existía y toda fila
-  // era implícitamente de TusFacturas.
-  exigir(row, ["apitoken_enc", "apikey_enc", "usertoken_enc"], "TusFacturas")
-
-  return {
-    provider: "tusfacturas",
-    creds: {
-      apitoken: decryptSecret(row.apitoken_enc as string),
-      apikey: decryptSecret(row.apikey_enc as string),
-      usertoken: decryptSecret(row.usertoken_enc as string),
-      puntoVenta,
-      condicionFiscal,
-    },
-  }
+  // Cualquier otra fila (proveedor externo retirado, o anterior a la migración
+  // 299 y sin `provider`) no sirve para emitir.
+  throw new ProveedorRetiradoError()
 }

@@ -2,7 +2,6 @@ import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { canEmitirFacturaElectronica } from "@/lib/facturacion/access"
-import { tusFacturasProvider } from "@/lib/facturacion/tusfacturas-provider"
 import { emitirFacturaArca } from "@/lib/facturacion/arca/factura-ruta"
 import { isArcaProduction } from "@/lib/facturacion/arca/env"
 import { ArcaStappCertError } from "@/lib/facturacion/arca/stapp-cert"
@@ -11,19 +10,14 @@ import {
   CredencialesIncompletasError,
   type CredencialesResueltas,
 } from "@/lib/facturacion/resolver-credenciales"
-import { mensajeSeguroDeError } from "@/lib/facturacion/errores"
 import { mapVentaToEmitirInput } from "@/lib/facturacion/map-venta"
-import { deriveTipo } from "@/lib/facturacion/derive"
 import { isMissingColumnError } from "@/lib/db-errors"
-import { SAFE_COLUMNS, columnasFiscales } from "@/lib/facturacion/comprobante-columns"
+import { SAFE_COLUMNS } from "@/lib/facturacion/comprobante-columns"
 import { FILTRO_SIN_NC } from "@/lib/facturacion/cbte-tipo"
 
 // ARCA puede tardar: si la función se corta después del envío, el comprobante queda
 // "pendiente". 60 s en lugar de los 30 generales (también en vercel.json).
 export const maxDuration = 60
-
-// Código de Postgres para violación de constraint UNIQUE.
-const UNIQUE_VIOLATION = "23505"
 
 export async function POST(request: Request) {
   const { error, organizationId } = await requireAdmin()
@@ -121,9 +115,9 @@ export async function POST(request: Request) {
   if (credErr) return NextResponse.json({ error: "No se pudieron cargar las credenciales" }, { status: 500 })
   if (!cred) return NextResponse.json({ error: "Credenciales no configuradas" }, { status: 400 })
 
-  // El ambiente ARCA se resuelve SOLO para filas 'arca': `isArcaProduction()`
-  // tira si NODE_ENV=production y ARCA_ENV no está seteada, y una org que
-  // factura por TusFacturas no tiene por qué quedar bloqueada por eso.
+  // El ambiente ARCA se resuelve SOLO para filas de ARCA: `isArcaProduction()`
+  // tira si NODE_ENV=production y ARCA_ENV no está seteada, y una fila que no
+  // es de ARCA tiene que llegar a su propio mensaje (ProveedorRetiradoError).
   const esArca = cred.provider === "arca" || cred.provider === "arca_delegado"
   let production = false
   if (esArca) {
@@ -157,158 +151,14 @@ export async function POST(request: Request) {
   }
   const input = mapVentaToEmitirInput(venta, items || [])
 
-  // ARCA (directa y delegada): número explícito y resultado incierto, para que un
-  // corte después del envío nunca termine en una segunda factura (ver factura-ruta.ts).
-  if (resuelto.provider !== "tusfacturas") {
-    return emitirFacturaArca({
-      organizationId: organizationId!,
-      ventaId,
-      total: venta.total,
-      creds: resuelto.creds,
-      provider: resuelto.provider,
-      input,
-    })
-  }
-  const creds = resuelto.creds
-
-  // El INSERT es el gate real contra la carrera: el índice único parcial
-  // uq_comprobante_venta_activo (estado IN ('pendiente','emitido')) rechaza
-  // un segundo comprobante activo para la misma venta a nivel DB, sin
-  // importar cuántos requests concurrentes pasaron el chequeo amigable de
-  // arriba.
-  const { data: pend, error: insErr } = await supabaseAdmin
-    .from("comprobantes_fiscales")
-    .insert({
-      organization_id: organizationId!,
-      venta_id: ventaId,
-      tipo: deriveTipo(creds.condicionFiscal),
-      punto_venta: creds.puntoVenta,
-      provider: resuelto.provider,
-      estado: "pendiente",
-      total: venta.total,
-      receptor_doc_tipo: input.receptor.documentoTipo,
-      receptor_doc_nro: input.receptor.documentoNro,
-      receptor_condicion_iva: input.receptor.condicionIva,
-    })
-    .select("id")
-    .single()
-
-  if (insErr) {
-    if (insErr.code === UNIQUE_VIOLATION) {
-      // Otro request ya está emitiendo (o ya emitió) esta venta: no se llama
-      // al proveedor, se devuelve el comprobante activo existente.
-      const { data: active, error: activeErr } = await supabaseAdmin
-        .from("comprobantes_fiscales")
-        .select(SAFE_COLUMNS)
-        .eq("venta_id", ventaId)
-        .eq("organization_id", organizationId!)
-        .in("estado", ["pendiente", "emitido"])
-        // Una NC en vuelo también está "pendiente": la que bloquea la emisión es
-        // la factura, y con las dos filas `maybeSingle` fallaría.
-        .or(FILTRO_SIN_NC)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle()
-      if (activeErr) {
-        return NextResponse.json({ error: "Comprobante en proceso o ya emitido" }, { status: 409 })
-      }
-      return NextResponse.json({ comprobante: active, yaEmitido: true }, { status: 409 })
-    }
-    return NextResponse.json({ error: "No se pudo iniciar el comprobante" }, { status: 500 })
-  }
-  if (!pend) {
-    return NextResponse.json({ error: "No se pudo iniciar el comprobante" }, { status: 500 })
-  }
-
-  let result
-  try {
-    result = await tusFacturasProvider.emitir(creds, input)
-  } catch (err) {
-    // No dejamos un comprobante "pendiente" colgado: si el proveedor tira
-    // una excepción (timeout, red, etc.), lo marcamos rechazado para que se
-    // pueda reintentar.
-    const { error: catchUpdErr } = await supabaseAdmin
-      .from("comprobantes_fiscales")
-      .update({
-        estado: "rechazado",
-        error_msg: mensajeSeguroDeError(err, "el proveedor lanzo una excepcion al emitir"),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", pend.id)
-    if (catchUpdErr) {
-      // No se confirmó el rechazo y acá nunca hubo CAE (el proveedor tiró
-      // una excepción antes de responder): dejar el "pendiente" colgado
-      // bloquearía la venta para siempre contra el índice único parcial, así
-      // que se borra para liberarla y permitir reintentar.
-      await supabaseAdmin.from("comprobantes_fiscales").delete().eq("id", pend.id)
-      return NextResponse.json({ error: "No se pudo emitir (error del proveedor)" }, { status: 502 })
-    }
-    return NextResponse.json({ error: "Error al emitir el comprobante" }, { status: 422 })
-  }
-
-  if (result.ok) {
-    const basePayload = {
-      estado: "emitido",
-      tipo: result.tipo,
-      numero: result.numero,
-      cae: result.cae,
-      cae_vencimiento: result.caeVencimiento,
-      pdf_url: result.pdfUrl,
-      provider_response: result.raw as any,
-      updated_at: new Date().toISOString(),
-    }
-    const escribirEmitido = (payload: Record<string, unknown>) =>
-      supabaseAdmin
-        .from("comprobantes_fiscales")
-        .update(payload)
-        .eq("id", pend.id)
-        .select(SAFE_COLUMNS)
-        .single()
-
-    // Foto fiscal (lo que ARCA autorizó) junto al CAE. Antes de aplicar la
-    // migración esas columnas no existen: PostgREST rechaza el payload entero
-    // con PGRST204 y, como el CAE ya es real, se reintenta con el payload de
-    // siempre en vez de dejar la fila pendiente para siempre.
-    let { data: updated, error: updErr } = await escribirEmitido(
-      result.fiscal ? { ...basePayload, ...columnasFiscales(result.fiscal, input.items) } : basePayload
-    )
-    if (updErr && result.fiscal && isMissingColumnError(updErr)) {
-      ;({ data: updated, error: updErr } = await escribirEmitido(basePayload))
-    }
-    if (updErr) {
-      // El proveedor SÍ emitió un CAE real acá: nunca se borra el pendiente
-      // (perderíamos la única referencia a esa emisión). Se loguea todo lo
-      // necesario para reconciliar el registro a mano.
-      console.error("[facturacion] emitido pero fallo el update", {
-        ventaId,
-        cae: result.cae,
-        numero: result.numero,
-      })
-      return NextResponse.json(
-        { error: "No se pudo registrar el comprobante emitido", cae: result.cae, numero: result.numero },
-        { status: 500 }
-      )
-    }
-    return NextResponse.json({ comprobante: updated }, { status: 200 })
-  }
-
-  const { data: rej, error: rejErr } = await supabaseAdmin
-    .from("comprobantes_fiscales")
-    .update({
-      estado: "rechazado",
-      error_msg: (result.errores || []).join("; "),
-      provider_response: result.raw as any,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", pend.id)
-    .select(SAFE_COLUMNS)
-    .single()
-  if (rejErr) {
-    // Tampoco acá hubo CAE (el proveedor respondió ok:false): mismo
-    // razonamiento que en el catch de arriba, se borra el pendiente para no
-    // dejar la venta bloqueada contra el índice único parcial.
-    await supabaseAdmin.from("comprobantes_fiscales").delete().eq("id", pend.id)
-    return NextResponse.json({ error: "No se pudo registrar el rechazo" }, { status: 500 })
-  }
-  return NextResponse.json({ comprobante: rej, error: "Rechazado por el proveedor" }, { status: 422 })
+  // Número explícito y resultado incierto, para que un corte después del envío
+  // nunca termine en una segunda factura (ver factura-ruta.ts).
+  return emitirFacturaArca({
+    organizationId: organizationId!,
+    ventaId,
+    total: venta.total,
+    creds: resuelto.creds,
+    provider: resuelto.provider,
+    input,
+  })
 }
