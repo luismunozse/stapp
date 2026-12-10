@@ -2,6 +2,9 @@ import { NextResponse } from "next/server"
 import { requireAuth } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { z } from "zod"
+import { escapeOrIlikeTerm } from "@/lib/pg-search"
+
+const LIMITE_MAXIMO = 200
 
 export async function GET(request: Request) {
   try {
@@ -10,9 +13,13 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url)
     const estado = searchParams.get("estado")
-    const search = searchParams.get("search") || ""
-    const limit = parseInt(searchParams.get("limit") || "50")
-    const offset = parseInt(searchParams.get("offset") || "0")
+    // Escapado: `search` va dentro de un `.or()` de PostgREST, donde una coma
+    // o un paréntesis agregan filtros.
+    const search = escapeOrIlikeTerm(searchParams.get("search") || "")
+    const limitPedido = parseInt(searchParams.get("limit") || "50")
+    const limit = Number.isFinite(limitPedido) ? Math.min(Math.max(limitPedido, 1), LIMITE_MAXIMO) : 50
+    const offsetPedido = parseInt(searchParams.get("offset") || "0")
+    const offset = Number.isFinite(offsetPedido) ? Math.max(offsetPedido, 0) : 0
 
     let query = supabaseAdmin
       .from("leads")

@@ -1,4 +1,12 @@
 import { NextResponse } from "next/server"
+import { createHash, timingSafeEqual } from "crypto"
+
+/** Comparación en tiempo constante (sobre SHA-256, así el largo tampoco se filtra). */
+function igualesEnTiempoConstante(a: string, b: string): boolean {
+  const ha = createHash("sha256").update(a, "utf8").digest()
+  const hb = createHash("sha256").update(b, "utf8").digest()
+  return timingSafeEqual(ha, hb)
+}
 
 /**
  * Valida que un request a un endpoint /api/cron/* venga del scheduler
@@ -17,7 +25,7 @@ export function requireCronAuth(request: Request): NextResponse | null {
     )
   }
   const authHeader = request.headers.get("authorization")
-  if (authHeader !== `Bearer ${expectedKey}`) {
+  if (!authHeader || !igualesEnTiempoConstante(authHeader, `Bearer ${expectedKey}`)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 })
   }
   return null
