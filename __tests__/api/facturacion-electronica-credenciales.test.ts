@@ -225,10 +225,24 @@ describe("facturacion-electronica/credenciales", () => {
       expect(body.code).toBe("CUIT_MISMATCH")
     })
 
+    it("409 CUIT_EN_USO si el CUIT ya está conectado en otro taller, sin guardar nada", async () => {
+      mockAuthSuccess({ role: "ADMIN", organizationId: "o1" })
+      const upsertSpy = vi.fn().mockResolvedValue({ data: null, error: null })
+      const chain = Object.assign(createChainMock([{ organization_id: "o2" }]), { upsert: upsertSpy })
+      mockSupabaseFrom({ facturacion_credenciales: chain as any })
+
+      const { status, body } = await parseResponse(await PUT(putBody()))
+
+      expect(status).toBe(409)
+      expect(body.code).toBe("CUIT_EN_USO")
+      expect(chain.neq).toHaveBeenCalledWith("organization_id", "o1")
+      expect(upsertSpy).not.toHaveBeenCalled()
+    })
+
     it("encrypts, upserts as provider=arca, and never echoes the PEM material back", async () => {
       mockAuthSuccess({ role: "ADMIN", organizationId: "o1" })
       const upsertSpy = vi.fn().mockResolvedValue({ data: null, error: null })
-      mockSupabaseFrom({ facturacion_credenciales: { upsert: upsertSpy } as any })
+      mockSupabaseFrom({ facturacion_credenciales: Object.assign(createChainMock([]), { upsert: upsertSpy }) as any })
 
       const { status, body } = await parseResponse(await PUT(putBody()))
 
@@ -263,7 +277,7 @@ describe("facturacion-electronica/credenciales", () => {
     it("persists the punto de venta sent with the certificate", async () => {
       mockAuthSuccess({ role: "ADMIN", organizationId: "o1" })
       const upsertSpy = vi.fn().mockResolvedValue({ data: null, error: null })
-      mockSupabaseFrom({ facturacion_credenciales: { upsert: upsertSpy } as any })
+      mockSupabaseFrom({ facturacion_credenciales: Object.assign(createChainMock([]), { upsert: upsertSpy }) as any })
 
       const { status, body } = await parseResponse(await PUT(putBody({ puntoVenta: 3 })))
 
@@ -275,7 +289,7 @@ describe("facturacion-electronica/credenciales", () => {
     it("defaults the punto de venta to 1 when it is not sent", async () => {
       mockAuthSuccess({ role: "ADMIN", organizationId: "o1" })
       const upsertSpy = vi.fn().mockResolvedValue({ data: null, error: null })
-      mockSupabaseFrom({ facturacion_credenciales: { upsert: upsertSpy } as any })
+      mockSupabaseFrom({ facturacion_credenciales: Object.assign(createChainMock([]), { upsert: upsertSpy }) as any })
 
       await PUT(putBody())
 
@@ -312,7 +326,7 @@ describe("facturacion-electronica/credenciales", () => {
         data: null,
         error: { code: "PGRST204", message: "Could not find the 'cert_pem_enc' column" },
       })
-      mockSupabaseFrom({ facturacion_credenciales: { upsert: upsertSpy } as any })
+      mockSupabaseFrom({ facturacion_credenciales: Object.assign(createChainMock([]), { upsert: upsertSpy }) as any })
 
       const { status, body } = await parseResponse(await PUT(putBody()))
       expect(status).toBe(503)
@@ -345,7 +359,7 @@ describe("facturacion-electronica/credenciales", () => {
     it("400 sin tocar la base: ese proveedor ya no se ofrece", async () => {
       mockAuthSuccess({ role: "ADMIN", organizationId: "o1" })
       const upsertSpy = vi.fn().mockResolvedValue({ data: null, error: null })
-      mockSupabaseFrom({ facturacion_credenciales: { upsert: upsertSpy } as any })
+      mockSupabaseFrom({ facturacion_credenciales: Object.assign(createChainMock([]), { upsert: upsertSpy }) as any })
       const { status, body } = await parseResponse(
         await PUT(
           createPostRequest({ apitoken: "a", apikey: "k", usertoken: "u", puntoVenta: 1, condicionFiscal: "MONOTRIBUTO" })
