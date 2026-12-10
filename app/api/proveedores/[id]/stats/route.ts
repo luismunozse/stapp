@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAdminOrVendedor, hasInventarioAccess, resolveVendedoresHabilitados } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { resolverContextoValuacion, valuarLocal, contarExcluidos } from "@/lib/currency/valuacion.server"
 import { traerTodas } from "@/lib/supabase-paginar"
 
 // GET /api/proveedores/[id]/stats
@@ -40,7 +41,7 @@ export async function GET(
       traerTodas<any>(() =>
         supabaseAdmin
           .from("inventario")
-          .select("stock, stock_minimo, precio_compra, precio_venta")
+          .select("stock, stock_minimo, precio_compra, precio_venta, moneda")
           .eq("organization_id", organizationId!)
           .eq("proveedor_id", id)
           .is("deleted_at", null)
@@ -59,19 +60,27 @@ export async function GET(
     if (invRes.error) throw invRes.error
     if (ocRes.error) throw ocRes.error
 
-    let valorCostoStock = 0
-    let valorVentaStock = 0
     let itemsSinStock = 0
     let itemsBajoStock = 0
-    for (const r of invRes.data) {
+    // Cada monto se calcula en la moneda del artículo y se suma en moneda local
+    // (igual que /api/inventario/stats). Antes un artículo de USD 10 sumaba $10.
+    const filas = invRes.data.map((r) => {
       const stock = Number(r.stock) || 0
       const pc = Number(r.precio_compra) || 0
       const pv = Number(r.precio_venta) || 0
-      valorCostoStock += stock * pc
-      valorVentaStock += stock * pv
       if (stock === 0) itemsSinStock++
       else if (stock <= (r.stock_minimo ?? globalThreshold)) itemsBajoStock++
-    }
+      return {
+        moneda: (r.moneda ?? null) as "USD" | "EUR" | null,
+        costo: stock * pc,
+        venta: stock * pv,
+      }
+    })
+    const ctx = await resolverContextoValuacion(organizationId!, filas)
+    const vCosto = valuarLocal(filas, (f) => f.costo, ctx)
+    const vVenta = valuarLocal(filas, (f) => f.venta, ctx)
+    const valorCostoStock = vCosto.total
+    const valorVentaStock = vVenta.total
 
     let totalComprado = 0
     let ordenesAbiertas = 0
@@ -113,6 +122,10 @@ export async function GET(
         ordenesAbiertas,
         totalComprado: canViewCost ? Math.round(totalComprado * 100) / 100 : null,
         ultimaCompra,
+        // Hay artículos en divisa convertidos a la cotización de hoy.
+        aproximado: vCosto.aproximado || vVenta.aproximado,
+        // Artículos en divisa sin cotización: quedan fuera de los dos valores.
+        excluidosSinCotizacion: contarExcluidos(filas, ctx),
       },
       { headers: { "Cache-Control": "no-store" } }
     )

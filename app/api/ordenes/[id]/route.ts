@@ -120,8 +120,10 @@ export async function GET(
             precio_unitario,
             subtotal,
             costo_unitario,
+            moneda_origen,
+            tipo_cambio,
             inventario_id,
-            inventario:inventario_id ( precio_compra )
+            inventario:inventario_id ( precio_compra, moneda )
           )
         ),
         garantias (

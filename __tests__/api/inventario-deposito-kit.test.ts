@@ -97,6 +97,20 @@ describe.each(casos)("POST /api/inventario/[id]/kit/$nombre — validacion del d
     expect((vi.mocked(supabaseAdmin.rpc).mock.calls[0][1] as any).p_deposito_id).toBeNull()
   })
 
+  it("organización sin depósito principal (P0011 de la migración 427): 400 con mensaje claro, no 500", async () => {
+    mockAuthSuccess({ role: "ADMIN" })
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+      data: null,
+      error: { code: "P0011", message: "ORG_SIN_DEPOSITO_PRINCIPAL: org-1" },
+    } as any)
+
+    const { status, body } = await parseResponse(await caso.post(req({ cantidad: 1 }), ctx))
+
+    expect(status).toBe(400)
+    expect(body.error).toMatch(/depósito principal/)
+    expect(body.error).not.toMatch(/ORG_SIN_DEPOSITO_PRINCIPAL/)
+  })
+
   it("responde 500 sin llamar a la RPC si la validacion falla", async () => {
     mockAuthSuccess()
     vi.mocked(depositoPermitido).mockRejectedValue(new Error("db down"))
