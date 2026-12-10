@@ -71,13 +71,6 @@ export async function POST() {
     return NextResponse.json({ error: "No se pudieron leer las credenciales" }, { status: 500 })
   }
 
-  if (resuelto.provider === "tusfacturas") {
-    return NextResponse.json(
-      { error: "El diagnóstico solo aplica a la facturación directa con ARCA" },
-      { status: 400 }
-    )
-  }
-
   const resultado = await arcaDirectProvider.probarConexion(resuelto.creds)
 
   // ARCA 600 ("No aparecio CUIT en lista de relaciones"): el ticket cacheado se

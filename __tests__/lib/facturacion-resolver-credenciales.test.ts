@@ -16,6 +16,7 @@ import {
   resolverCredenciales,
   CredencialesIncompletasError,
   DelegacionNoVerificadaError,
+  ProveedorRetiradoError,
 } from "@/lib/facturacion/resolver-credenciales"
 
 beforeAll(() => {
@@ -51,50 +52,22 @@ describe("resolverCredenciales", () => {
     })
   })
 
-  it("arma las credenciales de TusFacturas descifrando los tres tokens", () => {
-    const resuelto = resolverCredenciales({
-      organizationId: "org-1",
-      production: false,
-      row: {
-        provider: "tusfacturas",
-        apitoken_enc: encryptSecret("APITOKEN"),
-        apikey_enc: encryptSecret("APIKEY"),
-        usertoken_enc: encryptSecret("USERTOKEN"),
-        punto_venta: 1,
-        condicion_fiscal: "RESPONSABLE_INSCRIPTO",
-      },
-    })
-
-    expect(resuelto).toEqual({
-      provider: "tusfacturas",
-      creds: {
-        apitoken: "APITOKEN",
-        apikey: "APIKEY",
-        usertoken: "USERTOKEN",
-        puntoVenta: 1,
-        condicionFiscal: "RESPONSABLE_INSCRIPTO",
-      },
-    })
-  })
-
   /**
-   * Antes de la migración 299 la columna `provider` no existía y toda fila
-   * era implícitamente de TusFacturas.
+   * El proveedor externo anterior a ARCA ya no se ofrece. Una fila suya (o una
+   * anterior a la migración 299, sin `provider`) no se descifra: se corta con
+   * un error con nombre que las rutas traducen a un 400.
    */
-  it("trata una fila sin provider como TusFacturas", () => {
-    const resuelto = resolverCredenciales({
-      organizationId: "org-1",
-      production: false,
-      row: {
-        apitoken_enc: encryptSecret("APITOKEN"),
-        apikey_enc: encryptSecret("APIKEY"),
-        usertoken_enc: encryptSecret("USERTOKEN"),
-        punto_venta: 1,
-        condicion_fiscal: "MONOTRIBUTO",
-      },
-    })
+  it.each([["tusfacturas"], [null], [undefined]])("rechaza una fila de un proveedor retirado (provider %s)", (provider) => {
+    const resolver = () =>
+      resolverCredenciales({
+        organizationId: "org-1",
+        production: false,
+        row: { provider, punto_venta: 1, condicion_fiscal: "MONOTRIBUTO" },
+      })
 
-    expect(resuelto.provider).toBe("tusfacturas")
+    expect(resolver).toThrow(ProveedorRetiradoError)
+    expect(resolver).toThrow(CredencialesIncompletasError)
+    expect(resolver).toThrow(/Conectá ARCA/)
   })
 
   /**
@@ -112,23 +85,6 @@ describe("resolverCredenciales", () => {
           cuit: "23944498389",
           cert_pem_enc: null,
           key_pem_enc: null,
-          punto_venta: 1,
-          condicion_fiscal: "MONOTRIBUTO",
-        },
-      })
-    ).toThrow(CredencialesIncompletasError)
-  })
-
-  it("falla con un error propio si la fila de TusFacturas no tiene tokens", () => {
-    expect(() =>
-      resolverCredenciales({
-        organizationId: "org-1",
-        production: false,
-        row: {
-          provider: "tusfacturas",
-          apitoken_enc: null,
-          apikey_enc: null,
-          usertoken_enc: null,
           punto_venta: 1,
           condicion_fiscal: "MONOTRIBUTO",
         },
@@ -209,10 +165,10 @@ describe("resolverCredenciales", () => {
 describe("la letra que anuncia la ficha (tipoEmisionDeFila) es la que sale al emitir", () => {
   it.each([["MONOTRIBUTO"], ["RESPONSABLE_INSCRIPTO"], [null]])("condicion_fiscal %s", (condicion) => {
     const row = {
-      provider: "tusfacturas",
-      apitoken_enc: encryptSecret("APITOKEN"),
-      apikey_enc: encryptSecret("APIKEY"),
-      usertoken_enc: encryptSecret("USERTOKEN"),
+      provider: "arca",
+      cuit: "23944498389",
+      cert_pem_enc: encryptSecret("CERT-PEM"),
+      key_pem_enc: encryptSecret("KEY-PEM"),
       punto_venta: 1,
       condicion_fiscal: condicion,
     }

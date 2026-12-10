@@ -6,14 +6,6 @@ import type { INextVoucher, IVoucher } from "@arcasdk/core/lib/domain/types/vouc
 export type CondicionFiscalEmisor = "MONOTRIBUTO" | "RESPONSABLE_INSCRIPTO"
 export type TipoComprobante = "B" | "C"
 
-export interface FacturacionCredenciales {
-  apitoken: string
-  apikey: string
-  usertoken: string
-  puntoVenta: number
-  condicionFiscal: CondicionFiscalEmisor
-}
-
 export interface EmitirInput {
   ventaId: string
   receptor: {
@@ -86,18 +78,12 @@ export interface ComprobanteResult {
   raw: unknown
 }
 
-// Generic con default = FacturacionCredenciales: tusfacturas-provider.ts declara
-// `FacturacionProvider` sin parámetro y sigue resolviendo exactamente al mismo
-// tipo (design ADR-01) — zero-diff garantizado por el default, no por una unión.
-export interface FacturacionProvider<C = FacturacionCredenciales> {
+export interface FacturacionProvider<C> {
   emitir(creds: C, input: EmitirInput): Promise<ComprobanteResult>
 }
 
 // ============================================================================
 // ARCA directo (design ADR-01) — credenciales y capacidades segregadas.
-// `ArcaCredenciales` es un tipo hermano de `FacturacionCredenciales`, nunca un
-// miembro de una unión: `buildPayload()` en tusfacturas-provider.ts lee
-// `creds.apitoken` sin narrowing, así que una unión rompería la compilación.
 // ============================================================================
 
 export interface ArcaCredenciales {
@@ -194,9 +180,8 @@ export type ResultadoNotaCredito =
   | { kind: "incierta"; error: string }
 
 // Interfaces segregadas (ISP): cada capacidad ARCA-only es su propia interfaz,
-// nunca un método opcional en `FacturacionProvider` — evita forzar a
-// tusfacturas-provider.ts a implementar NC/consulta/puntos de venta, que no
-// soporta, y evita el guard-en-cada-call-site de una interfaz "fat" opcional.
+// nunca un método opcional en `FacturacionProvider` — evita el
+// guard-en-cada-call-site de una interfaz "fat" opcional.
 export interface SoportaNotaCredito<C> {
   /** Envía el voucher ya armado y numerado (`CbteDesde`/`CbteHasta` explícitos). */
   emitirNotaCredito(creds: C, voucher: IVoucher): Promise<ResultadoNotaCredito>
