@@ -226,7 +226,7 @@ export function TicketCreateDialog({ onClose, onSuccess }: TicketCreateDialogPro
                 </span>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   multiple
                   onChange={handleImageUpload}
                   className="hidden"

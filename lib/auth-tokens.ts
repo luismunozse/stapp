@@ -95,23 +95,28 @@ const SELECT_USUARIO_REFRESH = `
 
 type OrigenToken = { tipo: "sesion"; id: string } | { tipo: "legado" }
 
+/** La base no respondió: no se sabe si el token sigue vigente. */
+const CONSULTA_FALLIDA = Symbol("consulta-fallida")
+
 /**
- * Devuelve el usuario dueño del refresh token si el token sigue vigente y el
- * usuario puede iniciar sesión, o null. Incluye `refreshTokenExpira` (ISO) y
- * `refreshTokenOrigen`, que usa la rotación.
+ * Busca el usuario dueño del refresh token. Devuelve null si el token no
+ * existe, venció o el usuario no puede iniciar sesión, y CONSULTA_FALLIDA si
+ * alguna lectura falló: "no lo encontré" y "no pude mirar" no son lo mismo
+ * para quien corta sesiones con la respuesta (revalidarTokenSesion).
  */
-export async function validateRefreshToken(refreshToken: string) {
+async function buscarUsuarioDelRefreshToken(refreshToken: string) {
   if (!esTokenBienFormado(refreshToken)) return null
 
   let origen: OrigenToken
   let expira: string
   let userId: string
 
-  const { data: sesion } = await supabaseAdmin
+  const { data: sesion, error: errorSesion } = await supabaseAdmin
     .from("refresh_tokens")
     .select("id, user_id, expires_at")
     .eq("token_hash", hashRefreshToken(refreshToken))
     .maybeSingle()
+  if (errorSesion) return CONSULTA_FALLIDA
 
   if (sesion) {
     if (new Date(sesion.expires_at) < new Date()) {
@@ -122,11 +127,12 @@ export async function validateRefreshToken(refreshToken: string) {
     expira = sesion.expires_at
     userId = sesion.user_id
   } else {
-    const { data: legado } = await supabaseAdmin
+    const { data: legado, error: errorLegado } = await supabaseAdmin
       .from("users")
       .select("id, refresh_token_expires")
       .eq("refresh_token", refreshToken)
       .maybeSingle()
+    if (errorLegado) return CONSULTA_FALLIDA
     if (!legado) return null
     if (!legado.refresh_token_expires || new Date(legado.refresh_token_expires) < new Date()) {
       await supabaseAdmin
@@ -146,6 +152,8 @@ export async function validateRefreshToken(refreshToken: string) {
     .eq("id", userId)
     .single()
 
+  // PGRST116 = la fila no existe (usuario borrado); cualquier otro error es de la consulta.
+  if (error && (error as { code?: string }).code !== "PGRST116") return CONSULTA_FALLIDA
   if (error || !user) return null
 
   // Usuario dado de baja: no renueva sesión ni entra por el refresh token de la PWA.
@@ -163,6 +171,17 @@ export async function validateRefreshToken(refreshToken: string) {
   }
 
   return { ...user, refreshTokenExpira: expira, refreshTokenOrigen: origen }
+}
+
+/**
+ * Devuelve el usuario dueño del refresh token si el token sigue vigente y el
+ * usuario puede iniciar sesión, o null. Incluye `refreshTokenExpira` (ISO) y
+ * `refreshTokenOrigen`, que usa la rotación. Si la base no responde también
+ * devuelve null: para un login, no poder confirmar el token es rechazarlo.
+ */
+export async function validateRefreshToken(refreshToken: string) {
+  const user = await buscarUsuarioDelRefreshToken(refreshToken)
+  return user === CONSULTA_FALLIDA ? null : user
 }
 
 /**
@@ -189,6 +208,30 @@ export async function invalidateRefreshToken(userId: string): Promise<void> {
 }
 
 /**
+ * Revoca todas las sesiones del usuario MENOS la del refresh token dado: es lo
+ * que corresponde cuando el propio usuario cambia su contraseña (los demás
+ * dispositivos caen, el que hizo el cambio sigue adentro). Sin un token bien
+ * formado no hay sesión que conservar y se revocan todas.
+ */
+export async function invalidarOtrasSesiones(userId: string, refreshTokenActual: unknown): Promise<void> {
+  if (!esTokenBienFormado(refreshTokenActual)) {
+    await invalidateRefreshToken(userId)
+    return
+  }
+  await supabaseAdmin
+    .from("refresh_tokens")
+    .delete()
+    .eq("user_id", userId)
+    .neq("token_hash", hashRefreshToken(refreshTokenActual))
+  // Token previo a la tabla: se borra salvo que sea justo el de esta sesión.
+  await supabaseAdmin
+    .from("users")
+    .update({ refresh_token: null, refresh_token_expires: null })
+    .eq("id", userId)
+    .neq("refresh_token", refreshTokenActual)
+}
+
+/**
  * Rotación: revoca el token usado y emite uno nuevo para la misma sesión.
  * Se usa al restaurar la sesión de la PWA.
  */
@@ -198,6 +241,17 @@ export async function rotarRefreshToken(refreshTokenUsado: string, userId: strin
 }
 
 type TokenSesion = Record<string, unknown>
+
+/**
+ * Una sesión (o un JWT) marcada con `error` por la revalidación: su refresh
+ * token fue revocado o venció. El cliente la usa para cerrar la sesión
+ * (components/auth/session-refresher.tsx), pero quien decide es el servidor:
+ * `auth()` y el proxy la tratan como si no hubiera sesión. Sin eso, una cookie
+ * robada seguía sirviendo 30 días después de resetear la contraseña.
+ */
+export function sesionRevocada(sesion: { error?: unknown } | null | undefined): boolean {
+  return !!sesion?.error
+}
 
 /**
  * Revalidación periódica del JWT (la parte "sin login ni update" del callback
@@ -224,7 +278,12 @@ export async function revalidarTokenSesion<T extends TokenSesion>(
   const revalidarEn = typeof token.revalidarEn === "number" ? token.revalidarEn : 0
   if (revalidarEn > ahoraSeg) return token
 
-  const validUser = await validateRefreshToken(token.refreshToken)
+  const validUser = await buscarUsuarioDelRefreshToken(token.refreshToken)
+
+  // La base no respondió: el token queda como estaba y se reintenta en el
+  // próximo request. Una sesión marcada como vencida se rechaza en el servidor
+  // (ver sesionRevocada), así que un corte de Supabase no puede desloguear.
+  if (validUser === CONSULTA_FALLIDA) return token
 
   if (!validUser) {
     console.log(`[Auth] Refresh token invalid, session expired`)

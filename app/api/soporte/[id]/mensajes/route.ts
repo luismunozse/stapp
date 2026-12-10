@@ -3,15 +3,17 @@ import { requireAuth } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { firmarReferencia } from "@/lib/storage-privado"
 import { uploadSupportMessageAttachment } from "@/lib/storage"
-import { dataUrlToBuffer } from "@/lib/storage"
+import { decodificarAdjuntoImagen, MAX_ADJUNTO_BASE64, type AdjuntoImagen } from "@/lib/adjunto-imagen"
 import { z } from "zod"
 
 const MAX_IMAGES = 3
-const MAX_IMAGE_SIZE_MB = 5
 
 const mensajeSchema = z.object({
   contenido: z.string().min(1, "El mensaje no puede estar vacío"),
-  imagenes: z.array(z.string()).max(MAX_IMAGES).optional(),
+  imagenes: z
+    .array(z.string().max(MAX_ADJUNTO_BASE64, "Cada imagen puede pesar hasta 5 MB"))
+    .max(MAX_IMAGES)
+    .optional(),
 })
 
 export async function POST(
@@ -25,6 +27,18 @@ export async function POST(
     const { id } = await params
     const body = await request.json()
     const data = mensajeSchema.parse(body)
+
+    // El tipo real sale de los bytes, no del `data:` que arma el cliente (con
+    // `image/svg+xml` se subía un documento con scripts). Se valida antes de
+    // guardar el mensaje: una imagen inválida es un 400 con el motivo.
+    const imagenes: AdjuntoImagen[] = []
+    for (const dataUrl of data.imagenes ?? []) {
+      const adjunto = decodificarAdjuntoImagen(dataUrl)
+      if ("error" in adjunto) {
+        return NextResponse.json({ error: adjunto.error }, { status: 400 })
+      }
+      imagenes.push(adjunto)
+    }
 
     // Verificar que el ticket existe y pertenece a la org
     const { data: ticket, error: fetchError } = await supabaseAdmin
@@ -69,17 +83,10 @@ export async function POST(
 
     // Subir imágenes adjuntas si las hay
     const adjuntos: { id: string; url: string; nombreArchivo: string }[] = []
-    if (data.imagenes && data.imagenes.length > 0) {
-      for (const dataUrl of data.imagenes) {
+    if (imagenes.length > 0) {
+      for (const { buffer, mime, ext } of imagenes) {
         try {
-          const { buffer, mime } = dataUrlToBuffer(dataUrl)
-          // Validar tamaño (MAX_IMAGE_SIZE_MB MB)
-          if (buffer.length > MAX_IMAGE_SIZE_MB * 1024 * 1024) continue
-          // Validar que sea imagen
-          if (!mime.startsWith("image/")) continue
-
           const result = await uploadSupportMessageAttachment(id, mensaje.id, buffer, mime)
-          const ext = mime.split("/")[1] || "img"
           const nombreArchivo = `imagen.${ext}`
 
           const { data: attachment } = await supabaseAdmin

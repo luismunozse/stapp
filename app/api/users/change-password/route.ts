@@ -4,6 +4,10 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { safeParseBody } from "@/lib/api-utils"
 import { z } from "zod"
 import bcrypt from "bcryptjs"
+import { getToken } from "next-auth/jwt"
+import { invalidarOtrasSesiones } from "@/lib/auth-tokens"
+import { cuentaBloqueada, registrarIntento, respuestaCuentaBloqueada } from "@/lib/auth-intentos"
+import { sessionCookieName } from "@/lib/session-cookie"
 
 const changePasswordSchema = z
   .object({
@@ -28,7 +32,7 @@ export async function POST(request: Request) {
   // Obtener usuario
   const { data: user, error: dbError } = await supabaseAdmin
     .from("users")
-    .select("password")
+    .select("email, password, locked_until")
     .eq("id", userId!)
     .single()
 
@@ -44,8 +48,13 @@ export async function POST(request: Request) {
     )
   }
 
+  // Mismo bloqueo que el login: con una sesión robada no se puede adivinar la
+  // contraseña actual acá sin límite.
+  if (cuentaBloqueada(user)) return respuestaCuentaBloqueada()
+
   // Verificar contraseña actual
   const isValid = await bcrypt.compare(currentPassword, user.password)
+  await registrarIntento(user.email, isValid)
   if (!isValid) {
     return NextResponse.json({ error: "La contraseña actual es incorrecta" }, { status: 400 })
   }
@@ -58,10 +67,25 @@ export async function POST(request: Request) {
 
   // Hashear y guardar
   const hashedPassword = await bcrypt.hash(newPassword, 12)
-  await supabaseAdmin
+  const { error: updateError } = await supabaseAdmin
     .from("users")
     .update({ password: hashedPassword })
     .eq("id", userId!)
+
+  if (updateError) {
+    console.error("[change-password] No se pudo guardar la contraseña:", updateError.message)
+    return NextResponse.json({ error: "No se pudo cambiar la contraseña" }, { status: 500 })
+  }
+
+  // Cortar las demás sesiones (otro navegador, la PWA de otro teléfono): quien
+  // cambia la contraseña porque se la vieron espera que eso alcance. La sesión
+  // que hizo el cambio conserva su refresh token y sigue adentro.
+  const token = await getToken({
+    req: request,
+    secret: process.env.NEXTAUTH_SECRET,
+    cookieName: sessionCookieName(),
+  })
+  await invalidarOtrasSesiones(userId!, token?.id === userId ? token?.refreshToken : null)
 
   return NextResponse.json({ success: true })
 }
