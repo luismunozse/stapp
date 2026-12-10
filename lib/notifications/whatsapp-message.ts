@@ -9,6 +9,8 @@
 
 import { formatCurrencyValue, type CurrencyCode, DEFAULT_CURRENCY } from "@/lib/currency"
 import { formatDateValue } from "@/lib/timezone"
+import { ESTADO_LABELS } from "@/lib/orden-state-machine"
+import type { EstadoOrden } from "@/types"
 import { renderTemplate, getPlantilla } from "@/lib/whatsapp/plantillas-catalog"
 import { detalleGarantiaCliente, venceTextoCliente } from "@/lib/garantias/aviso-texto"
 
@@ -35,21 +37,14 @@ export function getBaseUrl(organizationSlug?: string | null): string {
   return `https://${rootDomain}`
 }
 
-const estadoLabels: Record<string, string> = {
-  RECIBIDO: "Recibido",
-  EN_DIAGNOSTICO: "En Diagnóstico",
-  PRESUPUESTADO: "Presupuestado",
-  APROBADO: "Aprobado",
-  EN_REPARACION: "En Reparación",
-  ESPERANDO_REPUESTO: "Esperando Repuesto",
-  REPARADO: "Reparado",
-  ENTREGADO: "Entregado",
-  CANCELADO: "Cancelado",
-  SIN_REPARACION: "Sin Reparación",
-}
-
+/**
+ * Etiqueta del estado para mostrarle al cliente o al equipo. Única fuente:
+ * ESTADO_LABELS de la máquina de estados. La tabla propia que había acá se
+ * había quedado sin ENTREGADO_SIN_REPARACION, ENTREGADO_SIN_COBRO y
+ * SIN_FALLA_DETECTADA, y el mensaje salía con el código crudo.
+ */
 export function formatEstado(estado: string): string {
-  return estadoLabels[estado] || estado
+  return ESTADO_LABELS[estado as EstadoOrden] || estado
 }
 
 /**

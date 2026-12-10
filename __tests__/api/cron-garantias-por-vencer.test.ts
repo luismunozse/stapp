@@ -4,8 +4,11 @@ import { join } from "node:path"
 import { createChainMock } from "./helpers"
 import { supabaseAdmin } from "@/lib/supabase"
 
+// Resultado por canal que devuelve el envío real (lib/notifications/send-direct.ts).
+const SALIO = { email: "ENVIADO", whatsapp: null } as const
+
 vi.mock("@/lib/notifications/queue", () => ({
-  queueNotification: vi.fn().mockResolvedValue(undefined),
+  queueNotification: vi.fn(),
 }))
 
 vi.mock("@/lib/cron-auth", () => ({
@@ -98,7 +101,9 @@ function tablaConMarca(marcadas: Set<string>) {
   }
 }
 
-function mockDb(opts: { orgs?: unknown[]; candidatas?: unknown[]; marcadas?: Set<string>; clientes?: unknown[] } = {}) {
+function mockDb(
+  opts: { orgs?: unknown[]; candidatas?: unknown[]; marcadas?: Set<string>; clientes?: unknown[]; logsHoy?: unknown[] } = {}
+) {
   const marcadas = opts.marcadas ?? new Set<string>()
   const vistas: ReturnType<typeof createChainMock>[] = []
   const tablas: Record<string, ReturnType<typeof tablaConMarca>> = {
@@ -123,6 +128,7 @@ function mockDb(opts: { orgs?: unknown[]; candidatas?: unknown[]; marcadas?: Set
       ) as any
     if (t === "ordenes_servicio")
       return createChainMock([{ id: "ord-1", numero_orden: 42, dispositivo: "iPhone 12", public_token: "tok" }]) as any
+    if (t === "notification_logs") return createChainMock(opts.logsHoy ?? []) as any
     return createChainMock([]) as any
   })
   return { marcadas, vistas, orgChain }
@@ -133,6 +139,8 @@ const correr = (q = "") => GET(new Request(`http://localhost/api/cron/garantias-
 describe("GET /api/cron/garantias-por-vencer", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(queueNotification).mockReset()
+    vi.mocked(queueNotification).mockResolvedValue(SALIO as any)
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date(UTC_10_AR))
   })
@@ -211,6 +219,72 @@ describe("GET /api/cron/garantias-por-vencer", () => {
     spy.mockRestore()
     expect(body.errores).toBe(1)
     expect(marcadas.has("g-rep")).toBe(false)
+  })
+
+  // Auditoría 2026-12-09 §3.28: quedaba "avisada" una garantía cuyo envío falló.
+  it("si ningún canal salió, suelta la marca y no la cuenta como enviada", async () => {
+    const { marcadas } = mockDb({ candidatas: [REPARACION] })
+    vi.mocked(queueNotification).mockResolvedValueOnce({ email: "FALLIDO", whatsapp: "FALLIDO" } as any)
+    const body = await (await correr()).json()
+    expect(body.enviados).toBe(0)
+    expect(marcadas.has("g-rep")).toBe(false)
+  })
+
+  it("si no se intentó ningún canal (sin resultado), tampoco queda marcada", async () => {
+    const { marcadas } = mockDb({ candidatas: [REPARACION] })
+    vi.mocked(queueNotification).mockResolvedValueOnce({ email: null, whatsapp: null } as any)
+    await correr()
+    expect(marcadas.has("g-rep")).toBe(false)
+  })
+
+  it("un WhatsApp pendiente de envío manual sí cuenta: queda en manos del taller", async () => {
+    const { marcadas } = mockDb({ candidatas: [REPARACION] })
+    vi.mocked(queueNotification).mockResolvedValueOnce({ email: null, whatsapp: "PENDIENTE" } as any)
+    const body = await (await correr()).json()
+    expect(body.enviados).toBe(1)
+    expect(marcadas.has("g-rep")).toBe(true)
+  })
+
+  it("el intento fallido de hoy no se repite en la corrida de la hora siguiente", async () => {
+    mockDb({
+      logsHoy: [
+        { id: "l1", garantia_id: "g-rep", cliente_id: "cli-1" },
+        // Las de venta no guardan garantia_id: se reconocen por cliente.
+        { id: "l2", garantia_id: null, cliente_id: "cli-2" },
+      ],
+    })
+    const body = await (await correr()).json()
+    expect(queueNotification).not.toHaveBeenCalled()
+    expect(body.omitidos).toBe(2)
+  })
+
+  // Auditoría 2026-12-09 §3.31: lo que no entraba en la corrida de las 10 se perdía.
+  it("la corrida de una hora posterior retoma lo que faltó", async () => {
+    vi.setSystemTime(new Date("2026-11-11T16:00:00.000Z")) // 13:00 en Buenos Aires
+    mockDb()
+    const body = await (await correr()).json()
+    expect(body.orgsProcesadas).toBe(1)
+    expect(body.enviados).toBe(2)
+  })
+
+  it("de noche ya no retoma", async () => {
+    vi.setSystemTime(new Date("2026-11-12T00:30:00.000Z")) // 21:30 en Buenos Aires
+    mockDb()
+    const body = await (await correr()).json()
+    expect(body.orgsProcesadas).toBe(0)
+    expect(queueNotification).not.toHaveBeenCalled()
+  })
+
+  it("corta al agotar el presupuesto de tiempo y deja el resto sin marcar", async () => {
+    const { marcadas } = mockDb()
+    vi.mocked(queueNotification).mockImplementation(async () => {
+      vi.setSystemTime(Date.now() + 50_000) // el primer envío se comió la corrida
+      return SALIO as any
+    })
+    const body = await (await correr()).json()
+    expect(queueNotification).toHaveBeenCalledTimes(1)
+    expect(body.cortadoPorTiempo).toBe(true)
+    expect(marcadas.size).toBe(1)
   })
 
   it("no avisa una garantía tan corta como la ventana (nace por vencer)", async () => {

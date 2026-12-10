@@ -10,13 +10,21 @@
  *
  * Idempotencia: la marca aviso_vencimiento_enviado_at (migración 402) se toma
  * con un UPDATE condicional (... WHERE aviso_vencimiento_enviado_at IS NULL)
- * ANTES de encolar. Si dos corridas se pisan, solo una la toma; si el encolado
- * tira, la marca se suelta y se reintenta al día siguiente. Una garantía nunca
- * se avisa dos veces.
+ * ANTES de encolar. Si dos corridas se pisan, solo una la toma. Una garantía
+ * nunca se avisa dos veces.
+ *
+ * La marca solo queda si el aviso SALIÓ (algún canal ENVIADO, o el WhatsApp
+ * quedó pendiente de envío manual). Si el encolado tira o todos los canales
+ * fallan, se suelta: antes quedaba "avisada" una garantía cuyo cliente no
+ * recibió nada. El reintento es al día siguiente, no en la corrida de la hora
+ * siguiente: el intento fallido deja un notification_log de hoy y con eso se
+ * saltea.
  */
 import { supabaseAdmin } from "@/lib/supabase"
 import { queueNotification } from "@/lib/notifications/queue"
-import { DEFAULT_TIMEZONE } from "@/lib/timezone"
+import { notificacionSalio } from "@/lib/notifications/send-direct"
+import { fetchAllRows } from "@/lib/fetch-all-rows"
+import { DEFAULT_TIMEZONE, dayRangeUtc } from "@/lib/timezone"
 import { aplicarTab } from "./listado"
 import { diaCalendario, diasEntre, type OrigenGarantia } from "./estado"
 
@@ -56,6 +64,10 @@ export interface ResultadoAvisoOrg {
   /** Ya avisadas, sin cliente con contacto o con una garantía más corta que la ventana. */
   omitidos: number
   errores: number
+  /** Se intentó y ningún canal salió: la marca se soltó, reintenta mañana. */
+  sinEnvio: number
+  /** La corrida se quedó sin tiempo antes de terminar la org. */
+  cortadoPorTiempo: boolean
 }
 
 const tablaDe = (origen: OrigenGarantia) => (origen === "VENTA" ? "garantias_venta" : "garantias")
@@ -102,10 +114,46 @@ async function yaAvisadas(origen: OrigenGarantia, ids: string[], organizationId:
   return new Set(((data ?? []) as { id: string }[]).map((r) => r.id))
 }
 
-export async function avisarGarantiasPorVencerDeOrg(org: OrgAviso, ahora: Date = new Date()): Promise<ResultadoAvisoOrg> {
+/**
+ * Garantías con un intento de aviso HOY (día de la org). Las de reparación se
+ * identifican por garantia_id; las de venta no lo guardan (la FK apunta a
+ * `garantias`), así que se identifican por cliente.
+ */
+async function intentadasHoy(
+  organizationId: string,
+  hoy: string,
+  zonaHoraria: string
+): Promise<{ garantias: Set<string>; clientesVenta: Set<string> }> {
+  const { desde } = dayRangeUtc(hoy, zonaHoraria)
+  const logs = await fetchAllRows<{ garantia_id: string | null; cliente_id: string | null }>(
+    "notification_logs",
+    "id, garantia_id, cliente_id",
+    (q) => q.eq("organization_id", organizationId).eq("tipo", "GARANTIA_POR_VENCER").gte("created_at", desde)
+  )
+  const garantias = new Set<string>()
+  const clientesVenta = new Set<string>()
+  for (const l of logs) {
+    if (l.garantia_id) garantias.add(l.garantia_id)
+    else if (l.cliente_id) clientesVenta.add(l.cliente_id)
+  }
+  return { garantias, clientesVenta }
+}
+
+export async function avisarGarantiasPorVencerDeOrg(
+  org: OrgAviso,
+  ahora: Date = new Date(),
+  opts: { limite?: number } = {}
+): Promise<ResultadoAvisoOrg> {
   const zonaHoraria = org.zonaHoraria || DEFAULT_TIMEZONE
   const hoy = diaCalendario(ahora, zonaHoraria)
-  const resultado: ResultadoAvisoOrg = { candidatas: 0, enviados: 0, omitidos: 0, errores: 0 }
+  const resultado: ResultadoAvisoOrg = {
+    candidatas: 0,
+    enviados: 0,
+    omitidos: 0,
+    errores: 0,
+    sinEnvio: 0,
+    cortadoPorTiempo: false,
+  }
 
   let query: any = supabaseAdmin.from("v_garantias").select(COLUMNAS_CANDIDATAS).eq("organization_id", org.id)
   query = aplicarTab(query, "por-vencer", hoy, org.ventana)
@@ -121,9 +169,17 @@ export async function avisarGarantiasPorVencerDeOrg(org: OrgAviso, ahora: Date =
     yaAvisadas("VENTA", candidatas.filter((c) => c.origen === "VENTA").map((c) => c.id), org.id),
   ])
 
+  const yaIntentadas = await intentadasHoy(org.id, hoy, zonaHoraria)
+
   const pendientes = candidatas.filter((c) => {
     const avisada = (c.origen === "VENTA" ? avisadasVenta : avisadasRep).has(c.id)
-    const omitir = avisada || !c.cliente_id || esGarantiaCortaParaAviso(c.dias_validez, org.ventana)
+    // Un intento fallido de hoy no se repite en la corrida de la hora siguiente.
+    const intentadaHoy =
+      c.origen === "VENTA"
+        ? !!c.cliente_id && yaIntentadas.clientesVenta.has(c.cliente_id)
+        : yaIntentadas.garantias.has(c.id)
+    const omitir =
+      avisada || intentadaHoy || !c.cliente_id || esGarantiaCortaParaAviso(c.dias_validez, org.ventana)
     if (omitir) resultado.omitidos++
     return !omitir
   })
@@ -153,6 +209,10 @@ export async function avisarGarantiasPorVencerDeOrg(org: OrgAviso, ahora: Date =
   const ordenes = new Map(((ordenesData ?? []) as Orden[]).map((o) => [o.id, o]))
 
   for (const c of pendientes) {
+    if (opts.limite !== undefined && Date.now() >= opts.limite) {
+      resultado.cortadoPorTiempo = true
+      break
+    }
     const cliente = clientes.get(c.cliente_id as string)
     if (!cliente || (!cliente.email && !cliente.telefono)) {
       resultado.omitidos++
@@ -168,7 +228,7 @@ export async function avisarGarantiasPorVencerDeOrg(org: OrgAviso, ahora: Date =
         resultado.omitidos++
         continue
       }
-      await queueNotification({
+      const envio = await queueNotification({
         organizationId: org.id,
         sucursalId: c.sucursal_id,
         ordenId: orden?.id,
@@ -207,7 +267,13 @@ export async function avisarGarantiasPorVencerDeOrg(org: OrgAviso, ahora: Date =
           },
         },
       })
-      resultado.enviados++
+      if (notificacionSalio(envio)) {
+        resultado.enviados++
+      } else {
+        // Ningún canal salió: no se da por avisada.
+        resultado.sinEnvio++
+        await soltarMarca(c, org.id).catch(() => {})
+      }
     } catch (err) {
       console.error(`aviso garantía por vencer ${c.origen} ${c.id}:`, err)
       resultado.errores++

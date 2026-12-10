@@ -2,8 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { createChainMock } from "./helpers"
 import { supabaseAdmin } from "@/lib/supabase"
 
+// Resultado por canal que devuelve el envío real (lib/notifications/send-direct.ts).
+const SALIO = { email: null, whatsapp: "ENVIADO" } as const
+
 vi.mock("@/lib/notifications/queue", () => ({
-  queueNotification: vi.fn().mockResolvedValue(undefined),
+  queueNotification: vi.fn(),
 }))
 
 vi.mock("@/lib/cron-auth", () => ({
@@ -54,10 +57,15 @@ const UTC_10_AR = "2026-07-29T13:00:00.000Z"
 const UTC_10_CR = "2026-07-29T16:00:00.000Z"
 const UTC_10_ZULU = "2026-07-29T10:00:00.000Z" // 07:00 en AR, 04:00 en CR
 
-function mockTables(orgs: unknown[], ordenes: unknown[], yaEnviados = 0) {
+/** Un log de recordatorio previo de la orden de prueba. */
+function log(created_at: string, estado = "ENVIADO", orden_id = "orden-1") {
+  return { id: `log-${created_at}-${estado}`, orden_id, estado, created_at }
+}
+
+function mockTables(orgs: unknown[], ordenes: unknown[], logs: unknown[] = []) {
   const orgChain = createChainMock(orgs)
   const ordenesChain = createChainMock(ordenes)
-  const countChain = createChainMock(null, null, yaEnviados)
+  const countChain = createChainMock(logs)
 
   vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
     if (table === "organizations") return orgChain as any
@@ -72,6 +80,8 @@ function mockTables(orgs: unknown[], ordenes: unknown[], yaEnviados = 0) {
 describe("GET /api/cron/recordatorios", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(queueNotification).mockReset()
+    vi.mocked(queueNotification).mockResolvedValue(SALIO as any)
     vi.useFakeTimers()
     // Por defecto, las 10 de la mañana en Buenos Aires.
     vi.setSystemTime(new Date(UTC_10_AR))
@@ -82,7 +92,7 @@ describe("GET /api/cron/recordatorios", () => {
   it("encola RECORDATORIO_RETIRO via queueNotification para orden elegible", async () => {
     const orgChain = createChainMock([mockOrg])
     const ordenesChain = createChainMock([mockOrden])
-    const countChain = createChainMock(null, null, 0)
+    const countChain = createChainMock([])
 
     vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
       if (table === "organizations") return orgChain as any
@@ -123,7 +133,7 @@ describe("GET /api/cron/recordatorios", () => {
     }
     const orgChain = createChainMock([mockOrg])
     const ordenesChain = createChainMock([ordenSinContacto])
-    const countChain = createChainMock(null, null, 0)
+    const countChain = createChainMock([])
 
     vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
       if (table === "organizations") return orgChain as any
@@ -140,7 +150,7 @@ describe("GET /api/cron/recordatorios", () => {
   it("no encola si ya se envio recordatorio hoy", async () => {
     const orgChain = createChainMock([mockOrg])
     const ordenesChain = createChainMock([mockOrden])
-    const countChain = createChainMock(null, null, 1)
+    const countChain = createChainMock([log("2026-07-29T13:00:10.000Z")])
 
     vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
       if (table === "organizations") return orgChain as any
@@ -201,15 +211,50 @@ describe("GET /api/cron/recordatorios", () => {
       expect(vi.mocked(queueNotification).mock.calls.length).toBe(0)
     })
 
-    it("en una misma corrida procesa sólo las orgs donde son las 10 locales", async () => {
-      vi.setSystemTime(new Date(UTC_10_CR))
+    it("en una misma corrida procesa sólo las orgs que ya están en horario", async () => {
+      // 13:00 UTC: 10:00 en Argentina, 07:00 en Costa Rica.
+      vi.setSystemTime(new Date(UTC_10_AR))
       mockTables([mockOrg, mockOrgCostaRica], [mockOrden])
 
       await GET(new Request("http://localhost/api/cron/recordatorios"))
 
       const calls = vi.mocked(queueNotification).mock.calls
       expect(calls.length).toBe(1)
-      expect(calls[0][0].organizationId).toBe("org-cr")
+      expect(calls[0][0].organizationId).toBe("org-1")
+    })
+
+    // Auditoría 2026-12-09 §3.31: toda Argentina cae a las 10 y no entra en una
+    // corrida; lo que faltó lo retoma la de la hora siguiente.
+    it("una hora posterior retoma lo que no se llegó a enviar", async () => {
+      vi.setSystemTime(new Date(UTC_10_CR)) // 13:00 en Argentina
+      mockTables([mockOrg], [mockOrden])
+
+      await GET(new Request("http://localhost/api/cron/recordatorios"))
+
+      expect(vi.mocked(queueNotification).mock.calls.length).toBe(1)
+    })
+
+    it("de noche ya no retoma", async () => {
+      vi.setSystemTime(new Date("2026-07-30T00:30:00.000Z")) // 21:30 en Argentina
+      mockTables([mockOrg], [mockOrden])
+
+      await GET(new Request("http://localhost/api/cron/recordatorios"))
+
+      expect(vi.mocked(queueNotification).mock.calls.length).toBe(0)
+    })
+
+    it("corta al agotar el presupuesto de tiempo y lo informa", async () => {
+      mockTables([mockOrg], [mockOrden, { ...mockOrden, id: "orden-2" }, { ...mockOrden, id: "orden-3" }])
+      vi.mocked(queueNotification).mockImplementation(async () => {
+        vi.setSystemTime(Date.now() + 50_000) // el primer envío se comió la corrida
+        return SALIO as any
+      })
+
+      const res = await GET(new Request("http://localhost/api/cron/recordatorios"))
+      const body = await res.json()
+
+      expect(vi.mocked(queueNotification).mock.calls.length).toBe(1)
+      expect(body.cortadoPorTiempo).toBe(true)
     })
 
     it("trata la org sin zona_horaria como Argentina", async () => {
@@ -239,22 +284,87 @@ describe("GET /api/cron/recordatorios", () => {
       const res = await GET(new Request("http://localhost/api/cron/recordatorios"))
 
       expect(res.status).toBe(200)
-      // La org rota cae al default (Argentina): a las 16:00 UTC son las 13:00
-      // allá, así que no le toca. La de Costa Rica sí sale.
+      // La org rota cae al default (Argentina, 13:00 allá): sale igual que la
+      // de Costa Rica, en vez de abortar la corrida.
       const calls = vi.mocked(queueNotification).mock.calls
-      expect(calls.length).toBe(1)
-      expect(calls[0][0].organizationId).toBe("org-cr")
+      expect(calls.map((c) => c[0].organizationId)).toEqual(["org-roto", "org-cr"])
     })
 
     it("deduplica por el día LOCAL de la org, no por medianoche UTC", async () => {
       vi.setSystemTime(new Date(UTC_10_CR))
-      const { countChain } = mockTables([mockOrgCostaRica], [mockOrden])
-
+      // 05:00 UTC del 29/07 = 23:00 del 28/07 en Costa Rica (UTC-6): es de AYER
+      // allá, aunque en UTC ya sea "hoy". Con ese solo log (falló) hoy se reintenta.
+      mockTables([mockOrgCostaRica], [mockOrden], [log("2026-07-29T05:00:00.000Z", "FALLIDO")])
       await GET(new Request("http://localhost/api/cron/recordatorios"))
+      expect(vi.mocked(queueNotification).mock.calls.length).toBe(1)
 
-      // Medianoche del 29/07 en Costa Rica (UTC-6) = 06:00 UTC del 29/07.
-      // Con medianoche UTC se perdían los envíos hechos entre 00:00 y 06:00 UTC.
-      expect(countChain.gte).toHaveBeenCalledWith("created_at", "2026-07-29T06:00:00.000Z")
+      // 07:00 UTC del 29/07 = 01:00 del 29/07 allá: ya es de hoy, no se repite.
+      vi.mocked(queueNotification).mockClear()
+      mockTables([mockOrgCostaRica], [mockOrden], [log("2026-07-29T07:00:00.000Z", "FALLIDO")])
+      await GET(new Request("http://localhost/api/cron/recordatorios"))
+      expect(vi.mocked(queueNotification).mock.calls.length).toBe(0)
+    })
+  })
+
+  // Auditoría 2026-12-09 §3.27: el recordatorio salía todos los días sin tope.
+  describe("tope y espaciado por orden", () => {
+    const correr = async (logs: unknown[]) => {
+      mockTables([mockOrg], [mockOrden], logs)
+      const res = await GET(new Request("http://localhost/api/cron/recordatorios"))
+      return { body: await res.json(), llamadas: vi.mocked(queueNotification).mock.calls.length }
+    }
+
+    // "Hoy" es 2026-07-29 en Buenos Aires.
+    it("al día siguiente del primero no repite", async () => {
+      expect((await correr([log("2026-07-28T13:00:00.000Z")])).llamadas).toBe(0)
+    })
+
+    it("manda el segundo a los 7 días del primero", async () => {
+      expect((await correr([log("2026-07-23T13:00:00.000Z")])).llamadas).toBe(0)
+      expect((await correr([log("2026-07-22T13:00:00.000Z")])).llamadas).toBe(1)
+    })
+
+    it("manda el tercero a los 15 días del primero", async () => {
+      const segundo = log("2026-07-21T13:00:00.000Z")
+      expect((await correr([log("2026-07-15T13:00:00.000Z"), segundo])).llamadas).toBe(0)
+      vi.mocked(queueNotification).mockClear()
+      expect((await correr([log("2026-07-14T13:00:00.000Z"), segundo])).llamadas).toBe(1)
+    })
+
+    it("después del tercero no manda nunca más", async () => {
+      const { llamadas } = await correr([
+        log("2026-05-01T13:00:00.000Z"),
+        log("2026-05-08T13:00:00.000Z"),
+        log("2026-05-16T13:00:00.000Z"),
+      ])
+      expect(llamadas).toBe(0)
+    })
+
+    it("email y WhatsApp del mismo día cuentan como un solo recordatorio", async () => {
+      const { llamadas } = await correr([
+        log("2026-07-01T13:00:00.000Z", "ENVIADO"),
+        log("2026-07-01T13:00:01.000Z", "ENVIADO"),
+        log("2026-07-08T13:00:00.000Z", "ENVIADO"),
+        log("2026-07-08T13:00:01.000Z", "ENVIADO"),
+      ])
+      // Dos recordatorios hechos; el tercero toca a los 15 días del primero (16/07).
+      expect(llamadas).toBe(1)
+    })
+
+    it("un intento fallido no gasta un recordatorio: se reintenta al día siguiente", async () => {
+      expect((await correr([log("2026-07-28T13:00:00.000Z", "FALLIDO")])).llamadas).toBe(1)
+    })
+
+    it("pero un destino que falla siempre deja de reintentarse", async () => {
+      const fallidos = [22, 23, 24, 25, 26, 27].map((d) => log(`2026-07-${d}T13:00:00.000Z`, "FALLIDO"))
+      expect((await correr(fallidos)).llamadas).toBe(0)
+    })
+
+    it("lo que no salió por ningún canal no se informa como enviado", async () => {
+      vi.mocked(queueNotification).mockResolvedValue({ email: null, whatsapp: "FALLIDO" } as any)
+      const { body } = await correr([])
+      expect(body.enviados).toBe(0)
+      expect(body.sinEnvio).toBe(1)
     })
   })
 })

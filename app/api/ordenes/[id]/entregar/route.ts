@@ -4,6 +4,7 @@ import { actorDeSesion, cargarOrdenEnAlcance } from "@/lib/ordenes/alcance"
 import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger, diffObjects } from "@/lib/audit"
 import { queueNotification } from "@/lib/notifications/queue"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { addDaysInTimeZone, DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { MOTIVO_SIN_COBRO_LABELS, type MotivoSinCobro } from "@/lib/seguimiento-state"
 import { resolverEstadoEntrega, esTransicionValida, ESTADO_LABELS } from "@/lib/orden-state-machine"
@@ -393,7 +394,7 @@ export async function POST(
     // Encolar notificación de entrega
     const cliente = orden.clientes as any
     if (cliente) {
-      queueNotification({
+      despuesDeResponder(queueNotification({
         organizationId: organizationId!,
         sucursalId: (orden as any).sucursal_id ?? null,
         ordenId: id,
@@ -419,7 +420,7 @@ export async function POST(
             publicToken: orden.public_token,
           },
         },
-      }).catch(err => console.error("Error queueing notification:", err))
+      }).catch(err => console.error("Error queueing notification:", err)))
     }
 
     // Mismo aviso que el alta manual de garantía (POST /api/garantias).

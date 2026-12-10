@@ -107,6 +107,45 @@ describe("GET /api/cron/account-deletion-purge", () => {
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining("MANUAL ATTENTION"))
   })
 
+  // Auditoría 2026-12-09: tomaba siempre los 5 más viejos; si esos fallaban,
+  // nadie más se purgaba nunca.
+  it("los talleres que fallan no gastan el lote: sigue con los siguientes hasta 5 purgados", async () => {
+    vi.stubEnv("ACCOUNT_DELETION_PURGE_ENABLED", "true")
+    const orgs = Array.from({ length: 12 }, (_, i) => ({ id: `o${i + 1}`, slug: `s${i + 1}` }))
+    const { organizations } = setup(orgs, [])
+    // Los 5 más viejos fallan siempre.
+    vi.mocked(purgeOrganization).mockImplementation(async (id: string) =>
+      ["o1", "o2", "o3", "o4", "o5"].includes(id)
+        ? { ok: false, step: "storage", error: "no se pudo borrar" }
+        : { ok: true, removedFiles: 0 }
+    )
+
+    const { body } = await parseResponse(await GET(req()))
+
+    expect(organizations.limit).toHaveBeenCalledWith(50)
+    expect(body.results.orgs.failed).toHaveLength(5)
+    expect(body.results.orgs.purged).toBe(5)
+    // o6..o10 purgados; o11 y o12 quedan para mañana.
+    expect(vi.mocked(purgeOrganization).mock.calls.map((c) => c[0])).toEqual(
+      ["o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9", "o10"]
+    )
+  })
+
+  it("los usuarios que fallan tampoco gastan el lote de 50", async () => {
+    vi.stubEnv("ACCOUNT_DELETION_PURGE_ENABLED", "true")
+    const users = Array.from({ length: 60 }, (_, i) => ({ id: `u${i + 1}` }))
+    setup([], users)
+    vi.mocked(anonymizeUser).mockImplementation(async (id: string) =>
+      Number(id.slice(1)) <= 5 ? { ok: false, error: "fk" } : { ok: true, alreadyAnonymized: false }
+    )
+
+    const { body } = await parseResponse(await GET(req()))
+
+    expect(body.results.users.failed).toHaveLength(5)
+    expect(body.results.users.anonymized).toBe(50)
+    expect(anonymizeUser).toHaveBeenCalledTimes(55)
+  })
+
   it("un usuario que falla no frena a los demás", async () => {
     vi.stubEnv("ACCOUNT_DELETION_PURGE_ENABLED", "true")
     setup([], [{ id: "u1" }, { id: "u2" }])
@@ -134,7 +173,7 @@ describe("GET /api/cron/account-deletion-purge", () => {
     const { body } = await parseResponse(await GET(req()))
 
     // Se leen más candidatos que el lote de 5.
-    expect(organizations.limit).toHaveBeenCalledWith(20)
+    expect(organizations.limit).toHaveBeenCalledWith(50)
     expect(body.results.orgs.failed).toHaveLength(5)
     expect(body.results.orgs.purged).toBe(3)
   })

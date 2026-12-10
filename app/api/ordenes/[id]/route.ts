@@ -8,6 +8,7 @@ import { createAuditLogger, diffObjects } from "@/lib/audit"
 import { registrarCambioTotal } from "@/lib/ordenes/cambio-total"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
 import { queueNotification } from "@/lib/notifications/queue"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { formatOrden } from "@/lib/db-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { esTransicionValida, getMensajeTransicionInvalida, validarCamposRequeridos, ESTADO_LABELS, ESTADOS_COSTO_FINAL_BLOQUEADO, ESTADOS_MONTO_CERRADO } from "@/lib/orden-state-machine"
@@ -648,7 +649,7 @@ export async function PUT(
 
     // Notificación de cambio de estado
     if (estadoFinal && estadoFinal !== orden.estado && !(estadoFinal === "PRESUPUESTADO" && presupuestoCambio)) {
-      queueNotification({
+      despuesDeResponder(queueNotification({
         organizationId: organizationId!,
         sucursalId: (orden as any).sucursal_id ?? null,
         ordenId: id,
@@ -677,12 +678,12 @@ export async function PUT(
             tecnicoId: (data.tecnicoId !== undefined ? data.tecnicoId : orden.tecnico_id) ?? null,
           },
         },
-      }).catch(err => console.error("Error queueing notification:", err))
+      }).catch(err => console.error("Error queueing notification:", err)))
     }
 
     // Notificación de presupuesto definido
     if (presupuestoCambio) {
-      queueNotification({
+      despuesDeResponder(queueNotification({
         organizationId: organizationId!,
         sucursalId: (orden as any).sucursal_id ?? null,
         ordenId: id,
@@ -708,7 +709,7 @@ export async function PUT(
             publicToken: orden.public_token,
           },
         },
-      }).catch(err => console.error("Error queueing notification:", err))
+      }).catch(err => console.error("Error queueing notification:", err)))
     }
 
     // Mismos dos gates que el GET. Hoy el select del UPDATE no trae los embeds

@@ -1,6 +1,8 @@
 import { supabaseAdmin } from "@/lib/supabase"
 import { sendCustomer } from "@/lib/email/index"
 import { renderTemplate, getPlantilla } from "@/lib/whatsapp/plantillas-catalog"
+import { resolveWhatsAppSender } from "@/lib/whatsapp/resolve-sender"
+import { escapeHtml } from "@/lib/escape-html"
 
 const TURNO_TIPO_TO_CATALOG_KEY: Record<string, string> = {
   confirmacion: "turno_confirmacion",
@@ -25,6 +27,8 @@ interface TurnoCtx {
   organizationId: string
   organizationName: string
   zonaHoraria?: string
+  /** Sucursal del turno: si tiene WhatsApp propio conectado, sale por ese número. */
+  sucursalId?: string | null
   turnoId: string
   inicio: string
   fin?: string | null
@@ -34,6 +38,8 @@ interface TurnoCtx {
   destinatarioNombre: string
   destinatarioEmail?: string | null
   destinatarioTelefono?: string | null
+  /** clientes.acepta_whatsapp. false = el cliente pidió no recibir WhatsApp. */
+  aceptaWhatsapp?: boolean | null
   equipo?: string | null
 }
 
@@ -75,13 +81,21 @@ function buildTemplate(
   const tecLine = ctx.tecnicoNombre ? `👤 Técnico: ${ctx.tecnicoNombre}\n` : ""
   const equipoLine = ctx.equipo ? `🔧 Equipo: ${ctx.equipo}\n` : ""
 
+  // Para el HTML del mail: todo lo que carga el taller o el cliente va escapado.
+  // El texto de WhatsApp usa los valores crudos (no es HTML).
+  const nombreHtml = escapeHtml(ctx.destinatarioNombre)
+  const orgHtml = escapeHtml(ctx.organizationName)
+  const direccionHtml = escapeHtml(ctx.direccion)
+  const tecnicoHtml = escapeHtml(ctx.tecnicoNombre)
+  const equipoHtml = escapeHtml(ctx.equipo)
+
   const baseHtml = (title: string, body: string) => `
     <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
       <h2 style="color: #111;">${title}</h2>
-      <p>Hola ${ctx.destinatarioNombre},</p>
+      <p>Hola ${nombreHtml},</p>
       ${body}
       <hr style="margin: 24px 0; border: none; border-top: 1px solid #eee;" />
-      <p style="color: #666; font-size: 12px;">${ctx.organizationName}</p>
+      <p style="color: #666; font-size: 12px;">${orgHtml}</p>
     </div>
   `.trim()
 
@@ -119,9 +133,9 @@ function buildTemplate(
         html: baseHtml("Turno agendado", `
           <p>Tu turno fue agendado con éxito.</p>
           <p><strong>Fecha:</strong> ${fechaTxt}${ventana}</p>
-          ${ctx.direccion ? `<p><strong>Dirección:</strong> ${ctx.direccion}</p>` : ""}
-          ${ctx.tecnicoNombre ? `<p><strong>Técnico:</strong> ${ctx.tecnicoNombre}</p>` : ""}
-          ${ctx.equipo ? `<p><strong>Equipo:</strong> ${ctx.equipo}</p>` : ""}
+          ${ctx.direccion ? `<p><strong>Dirección:</strong> ${direccionHtml}</p>` : ""}
+          ${ctx.tecnicoNombre ? `<p><strong>Técnico:</strong> ${tecnicoHtml}</p>` : ""}
+          ${ctx.equipo ? `<p><strong>Equipo:</strong> ${equipoHtml}</p>` : ""}
         `),
       }
     case "recordatorio_24h":
@@ -135,7 +149,7 @@ function buildTemplate(
         html: baseHtml("Recordatorio de turno", `
           <p>Te recordamos que tenés un turno mañana.</p>
           <p><strong>Fecha:</strong> ${fechaTxt}${ventana}</p>
-          ${ctx.direccion ? `<p><strong>Dirección:</strong> ${ctx.direccion}</p>` : ""}
+          ${ctx.direccion ? `<p><strong>Dirección:</strong> ${direccionHtml}</p>` : ""}
         `),
       }
     case "recordatorio_1h":
@@ -158,7 +172,7 @@ function buildTemplate(
           `*${ctx.organizationName}*\n` +
           `🚗 ${ctx.tecnicoNombre || "Nuestro técnico"} está en camino para tu turno de ${fechaTxt}.`,
         html: baseHtml("Técnico en camino", `
-          <p>${ctx.tecnicoNombre || "Nuestro técnico"} está en camino para tu turno de ${fechaTxt}.</p>
+          <p>${tecnicoHtml || "Nuestro técnico"} está en camino para tu turno de ${fechaTxt}.</p>
         `),
       }
     case "reprogramado":
@@ -257,9 +271,18 @@ export async function sendTurnoNotification(
     }
   }
 
-  // WhatsApp
-  if (usarWhatsapp && orgConfig?.notificaciones_whatsapp !== false && ctx.destinatarioTelefono) {
+  // WhatsApp. El cliente que pidió no recibir WhatsApp no lo recibe tampoco por
+  // turnos (mismo criterio que sendNotificationDirect).
+  if (
+    usarWhatsapp &&
+    orgConfig?.notificaciones_whatsapp !== false &&
+    ctx.destinatarioTelefono &&
+    ctx.aceptaWhatsapp !== false
+  ) {
     try {
+      // Sucursal con WhatsApp propio conectado: sale por su número, no por el central.
+      const sender = await resolveWhatsAppSender(ctx.organizationId, ctx.sucursalId)
+
       const { data: waConfig } = await supabaseAdmin
         .from("whatsapp_config")
         .select("provider, is_configured, is_verified, evolution_connection_state")
@@ -267,11 +290,12 @@ export async function sendTurnoNotification(
         .single()
 
       const provider = (waConfig?.provider || "meta") as "meta" | "evolution"
-      const canSendViaApi =
+      const canSendCentralApi =
         waConfig?.is_configured &&
         (provider === "evolution"
           ? waConfig.evolution_connection_state === "open"
           : waConfig.is_verified)
+      const canSendViaApi = sender.scope === "sucursal" || !!canSendCentralApi
 
       if (!canSendViaApi) {
         result.whatsapp = { sent: false, error: "WhatsApp no configurado" }
@@ -281,6 +305,7 @@ export async function sendTurnoNotification(
           ctx.organizationId,
           ctx.destinatarioTelefono,
           tpl.whatsapp,
+          sender.scope === "sucursal" ? { instanceNameOverride: sender.instanceName } : undefined,
         )
         if (wa.success) {
           result.whatsapp = { sent: true }
@@ -311,9 +336,9 @@ export async function notifyTurno(
   const { data: turno } = await supabaseAdmin
     .from("turnos")
     .select(`
-      id, organization_id, inicio, fin, tipo, direccion,
+      id, organization_id, sucursal_id, inicio, fin, tipo, direccion,
       cliente_snapshot,
-      clientes (id, nombre, email, telefono),
+      clientes (id, nombre, email, telefono, acepta_whatsapp),
       users:tecnico_id (id, nombre),
       tipo_dispositivo, marca, modelo
     `)
@@ -345,6 +370,7 @@ export async function notifyTurno(
       organizationId: turno.organization_id,
       organizationName: org.nombre_mostrar || org.nombre,
       zonaHoraria: org.zona_horaria || undefined,
+      sucursalId: (turno as any).sucursal_id ?? null,
       turnoId: turno.id,
       inicio: turno.inicio,
       fin: turno.fin,
@@ -354,6 +380,7 @@ export async function notifyTurno(
       destinatarioNombre,
       destinatarioEmail,
       destinatarioTelefono,
+      aceptaWhatsapp: cliente?.acepta_whatsapp ?? null,
       equipo: equipo || null,
     },
     tipo,

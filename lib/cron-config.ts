@@ -11,6 +11,25 @@
  */
 export const HORA_RECORDATORIOS_LOCAL = 10
 
+/**
+ * Última hora local en la que una corrida todavía retoma lo que faltó. Toda
+ * Argentina cae en la misma hora y una corrida de 60 s no alcanza: las corridas
+ * siguientes (el cron es horario) siguen con lo pendiente, sin repetir lo ya
+ * avisado, hasta esta hora. Después no, para no escribirle a nadie de noche.
+ */
+export const HORA_RECORDATORIOS_LOCAL_FIN = 20
+
+/** true si a esa hora local le toca (o todavía puede retomar) el envío diario. */
+export function enHorarioDeRecordatorios(horaLocal: number): boolean {
+  return horaLocal >= HORA_RECORDATORIOS_LOCAL && horaLocal <= HORA_RECORDATORIOS_LOCAL_FIN
+}
+
+/**
+ * Presupuesto de trabajo de un cron de 60 s (maxDuration). Pasado este tiempo
+ * la corrida corta sola y responde; lo que faltó lo retoma la siguiente.
+ */
+export const PRESUPUESTO_CRON_MS = 45_000
+
 export interface CronJobDefinition {
   id: string
   name: string
@@ -45,14 +64,14 @@ export const CRON_JOBS: CronJobDefinition[] = [
     id: "recordatorios",
     name: "Recordatorios",
     path: "/api/cron/recordatorios",
-    schedule: "10:00 AM (hora local de cada taller)",
-    description: "Recuerda a clientes retirar equipos",
+    schedule: "Desde las 10:00 AM (hora local de cada taller)",
+    description: "Recuerda a clientes retirar equipos (hasta 3 veces por orden)",
   },
   {
     id: "garantias-por-vencer",
     name: "Garantías por vencer",
     path: "/api/cron/garantias-por-vencer",
-    schedule: "10:00 AM (hora local de cada taller)",
+    schedule: "Desde las 10:00 AM (hora local de cada taller)",
     description: "Avisa al cliente antes de que venza su garantía (solo talleres con el aviso prendido)",
   },
   {

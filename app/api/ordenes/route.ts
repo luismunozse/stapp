@@ -25,6 +25,7 @@ import { enforcePlanLimit, isPlanLimitError, planLimitErrorResponse } from "@/li
 import { formatOrden } from "@/lib/db-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { queueNotification } from "@/lib/notifications/queue"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { sucursalParaEscritura, sucursalParaLectura } from "@/lib/sucursal"
 import {
   MENSAJE_TECNICO_OTRA_SUCURSAL,
@@ -792,7 +793,7 @@ export async function POST(request: Request) {
     // Fire-and-forget customer notification on order creation (reuses CAMBIO_ESTADO)
     const clienteOrden = orden.clientes as { id: string; nombre: string; email: string | null; telefono: string | null } | null
     if (clienteOrden) {
-      queueNotification({
+      despuesDeResponder(queueNotification({
         organizationId: organizationId!,
         sucursalId: (orden as any).sucursal_id ?? null,
         ordenId: orden.id,
@@ -818,7 +819,7 @@ export async function POST(request: Request) {
             publicToken: orden.public_token,
           },
         },
-      }).catch((err) => console.error("Error queueing notification (orden creada):", err))
+      }).catch((err) => console.error("Error queueing notification (orden creada):", err)))
     }
 
     // La respuesta trae al cliente completo (puede ser uno que ya existía): mismo permiso que el GET.
