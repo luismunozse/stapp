@@ -116,6 +116,32 @@ describe("POST /api/ordenes/[id]/entregar — devuelve el saldo para encadenar e
     )
   })
 
+  it("con saldo a favor el CARGO salda la orden: no queda pendiente para encadenar (mig. 430)", async () => {
+    mockAuthSuccess()
+    mockEntrega({ costo_final: "100000", descuento_cobro: "0", total_cobrado: "20000" })
+    vi.mocked(supabaseAdmin.rpc).mockImplementation((async (nombre: string) =>
+      nombre === "cargar_deuda_cuenta_corriente"
+        ? { data: { id: "mov-1", ordenesSaldadas: [{ ordenId: "o1", monto: 50000 }, { ordenId: "otra", monto: 999 }] }, error: null }
+        : { data: { success: true }, error: null }) as any)
+
+    const res = await POST(createPostRequest({}), createParams("o1"))
+
+    expect((await parseResponse(res)).body.pendienteCobro).toBe(30000)
+  })
+
+  it("si el CARGO falla, el pendiente no cambia", async () => {
+    mockAuthSuccess()
+    mockEntrega({ costo_final: "100000", descuento_cobro: "0", total_cobrado: "20000" })
+    vi.mocked(supabaseAdmin.rpc).mockImplementation((async (nombre: string) =>
+      nombre === "cargar_deuda_cuenta_corriente"
+        ? { data: { ordenesSaldadas: [{ ordenId: "o1", monto: 80000 }] }, error: { message: "boom" } }
+        : { data: { success: true }, error: null }) as any)
+
+    const res = await POST(createPostRequest({}), createParams("o1"))
+
+    expect((await parseResponse(res)).body.pendienteCobro).toBe(80000)
+  })
+
   it("descuenta del pendiente y del CARGO lo que bajaron las NC activas", async () => {
     mockAuthSuccess()
     const ordenes = mockEntrega({

@@ -36,6 +36,39 @@ describe("pagosDeRemitoOrden: el historial muestra el libro que manda", () => {
     expect(r).toEqual([])
   })
 
+  // Migración 430 (auditoría 2.3): espejo de total_cobrado_orden.
+  it("pago viejo del remito + cobro posterior de la orden → lista los dos", () => {
+    const r = pagosDeRemitoOrden(
+      [parcial("p1", 30, "2026-09-01T12:00:00Z")],
+      [cobro("c1", 20, "2026-11-25T12:00:00Z")],
+    )
+    expect(r.map((p) => p.id)).toEqual(["p1", "c1"])
+  })
+
+  it("pago del remito posterior al cobro (pudo ser la misma plata) → regla vieja", () => {
+    const r = pagosDeRemitoOrden(
+      [parcial("p1", 50, "2026-11-01T12:00:00Z")],
+      [cobro("c1", 50, "2026-10-20T12:00:00Z")],
+    )
+    expect(r.map((p) => p.id)).toEqual(["c1"])
+  })
+
+  it("cobro posterior al pago pero anterior a la 345 → regla vieja", () => {
+    const r = pagosDeRemitoOrden(
+      [parcial("p1", 50, "2026-03-01T12:00:00Z")],
+      [cobro("c1", 50, "2026-03-02T12:00:00Z")],
+    )
+    expect(r.map((p) => p.id)).toEqual(["c1"])
+  })
+
+  it("pago del remito sin fecha → ningún cobro se suma", () => {
+    const r = pagosDeRemitoOrden(
+      [parcial("p1", 30, null as unknown as string)],
+      [cobro("c1", 20, "2026-11-25T12:00:00Z")],
+    )
+    expect(r.map((p) => p.id)).toEqual(["p1"])
+  })
+
   it("porFechaDesc ordena del más nuevo al más viejo", () => {
     const r = pagosDeRemitoOrden([], [cobro("a", 1, "2026-01-01T00:00:00Z"), cobro("b", 1, "2026-02-01T00:00:00Z")]).sort(porFechaDesc)
     expect(r.map((p) => p.id)).toEqual(["b", "a"])
