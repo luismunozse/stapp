@@ -140,17 +140,23 @@ export async function POST(
       fechaPrometida = d.toISOString()
     }
 
-    // Calcular seña en moneda local desde anticipo
+    // Anticipo que pide el presupuesto. Es lo ACORDADO, no plata cobrada: no va
+    // a ordenes_servicio.sena. Antes se guardaba ahí sin ningún cobro, y al
+    // generar el remito la seña se copiaba como pago: plata que nunca entró
+    // aparecía cobrada y en el arqueo. La seña se registra cobrándola en la orden.
     const totalCotizacion = Number(cotizacion.total) || 0
-    let sena = 0
+    let anticipoAcordado = 0
     if (anticipoValor > 0 && totalCotizacion > 0) {
-      sena = anticipoTipo === "fijo"
+      anticipoAcordado = anticipoTipo === "fijo"
         ? Math.min(anticipoValor, totalCotizacion)
         : Math.round(totalCotizacion * (anticipoValor / 100) * 100) / 100
     }
 
     // Componer observaciones
     const obsLines: string[] = [`Generada desde presupuesto ${cotizacion.numero_cotizacion}`]
+    if (anticipoAcordado > 0) {
+      obsLines.push(`Anticipo acordado en el presupuesto: ${anticipoAcordado} (se registra al cobrarlo en la orden).`)
+    }
     if (politicaAbandonoDias) {
       obsLines.push(`Plazo de retiro: ${politicaAbandonoDias} días tras aviso de listo.`)
     }
@@ -175,7 +181,7 @@ export async function POST(
         problema_reportado: equipo.problemaReportado,
         diagnostico: diagnostico,
         presupuesto: cotizacion.total || null,
-        sena: sena || 0,
+        sena: 0,
         fecha_prometida: fechaPrometida,
         observaciones: obsLines.join("\n"),
         public_token: publicToken,

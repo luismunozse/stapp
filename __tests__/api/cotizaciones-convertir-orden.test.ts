@@ -51,7 +51,7 @@ const mockCotizacion = {
     imei: null,
     modelo: null,
     numeroSerie: null,
-    condiciones: {},
+    condiciones: { anticipoTipo: "porcentaje", anticipoValor: 50 },
   },
   checklist_snapshot: null,
 }
@@ -137,6 +137,8 @@ describe("POST /api/cotizaciones/[id]/convertir-orden", () => {
     expect(status).toBe(201)
     expect(insertedPayload).not.toBeNull()
     expect(insertedPayload.sucursal_id).toBe("suc-A")
+    // El anticipo del presupuesto no es plata cobrada: la orden nace sin seña.
+    expect(insertedPayload.sena).toBe(0)
   })
 
   it("calls sucursalParaEscritura with correct args", async () => {
