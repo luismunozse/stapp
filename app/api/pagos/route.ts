@@ -16,7 +16,7 @@ import { generarCuotasCobros } from "@/lib/ordenes/cuotas-cobro"
 // migración 417 lleva lo cobrado al remito (monto_abonado / estado_pago).
 //
 // Los pagos_parciales viejos siguen contando: total_cobrado_orden (345) los
-// incluye.
+// incluye, y desde la 430 un cobro posterior al último de ellos se les suma.
 
 const pagoLineSchema = z.object({
   monto: z.number().positive("El monto debe ser mayor a 0"),

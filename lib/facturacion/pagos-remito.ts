@@ -6,11 +6,12 @@ import { supabaseAdmin } from "@/lib/supabase"
  * La plata de una orden puede estar en dos libros: cobros_orden (el cobro de
  * la orden y, desde la migración 417, el pago registrado desde el remito) y
  * pagos_parciales (pagos viejos hechos desde el remito, más la copia de la
- * seña). Lo pagado del remito sale de total_cobrado_orden (345), que es el
- * MAYOR de los dos libros, porque en parte registran la misma plata (la seña
- * espejada, órdenes cargadas dos veces). Mostrar los dos libros duplicaría
- * esos pagos; el historial muestra el mismo libro que eligió esa regla, así
- * la suma de la lista coincide con lo pagado.
+ * seña). Lo pagado del remito sale de total_cobrado_orden: el MAYOR de los
+ * dos libros (345), porque en parte registran la misma plata (la seña
+ * espejada, órdenes cargadas dos veces), más los cobros de la orden
+ * posteriores al último pago del remito (430), que son plata nueva. Mostrar
+ * los dos libros enteros duplicaría pagos; el historial sigue esa misma
+ * regla, así la suma de la lista coincide con lo pagado.
  */
 export interface PagoRemito {
   id: string
@@ -55,12 +56,32 @@ export function cobroOrdenARemito(c: any): PagoRemito {
   }
 }
 
-/** Elige el libro que manda (el de mayor suma; empate → cobros de la orden). */
+/**
+ * Desde cuándo un cobro de la orden posterior al último pago del remito es
+ * plata nueva (migración 430: la 345 se mergeó el 2026-10-11 a las 22:35 -03).
+ */
+export const CORTE_COBROS_NUEVOS = "2026-10-12T03:00:00Z"
+
+const ms = (fecha: string | null | undefined): number => {
+  const t = fecha ? new Date(fecha).getTime() : NaN
+  return Number.isFinite(t) ? t : Infinity
+}
+
+/**
+ * Espejo de total_cobrado_orden (migración 430): los cobros posteriores al
+ * último pago del remito y al corte se suman siempre; para lo anterior se
+ * elige el libro que manda (el de mayor suma; empate → cobros de la orden).
+ */
 export function pagosDeRemitoOrden(pagosParciales: any[] | null | undefined, cobrosOrden: any[] | null | undefined): PagoRemito[] {
   const parciales = (pagosParciales || []).map(pagoParcialARemito)
   const cobros = (cobrosOrden || []).filter((c) => !c.anulado).map(cobroOrdenARemito)
+  const desde = Math.max(ms(CORTE_COBROS_NUEVOS), ...parciales.map((p) => ms(p.fecha)))
+  const esNuevo = (c: PagoRemito) => Number.isFinite(ms(c.fecha)) && ms(c.fecha) > desde
+  const nuevos = cobros.filter(esNuevo)
+  const anteriores = cobros.filter((c) => !esNuevo(c))
   const suma = (xs: PagoRemito[]) => xs.reduce((s, p) => s + p.monto, 0)
-  return suma(cobros) >= suma(parciales) && cobros.length > 0 ? cobros : parciales
+  const base = suma(anteriores) >= suma(parciales) && anteriores.length > 0 ? anteriores : parciales
+  return [...base, ...nuevos]
 }
 
 export const porFechaDesc = (a: PagoRemito, b: PagoRemito) =>

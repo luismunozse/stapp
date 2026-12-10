@@ -12,7 +12,7 @@ import { z } from "zod"
 import { notasGarantiaConAlcance } from "@/lib/garantias/condiciones"
 import { notificarGarantiaCreada } from "@/lib/garantias/notificar"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
-import { pendienteOrden, aplicadoNotasCreditoDeOrden, NOTAS_CREDITO_APLICADO_EMBED } from "@/lib/ordenes/pendiente"
+import { pendienteOrden, aplicadoNotasCreditoDeOrden, montoSaldadoDeOrden, NOTAS_CREDITO_APLICADO_EMBED } from "@/lib/ordenes/pendiente"
 import { registrarCambioTotal } from "@/lib/ordenes/cambio-total"
 import { cotizacionesVigentesDeOrden } from "@/lib/cotizacion-presupuesto"
 
@@ -263,7 +263,7 @@ export async function POST(
     // UI pueda encadenar el cobro sin recalcularlo por su cuenta (el cliente no
     // conoce el costo_final que se acaba de confirmar). Lo que ya bajaron las
     // notas de crédito activas no se carga a cuenta corriente.
-    const pendienteCobro = sinCobro
+    let pendienteCobro = sinCobro
       ? 0
       : Math.round(
           pendienteOrden({
@@ -279,7 +279,7 @@ export async function POST(
     if (!sinCobro && orden.cliente_id) {
       const pendiente = pendienteCobro
       if (pendiente > 0) {
-        const { error: fiadoError } = await supabaseAdmin.rpc("cargar_deuda_cuenta_corriente", {
+        const { data: cargo, error: fiadoError } = await supabaseAdmin.rpc("cargar_deuda_cuenta_corriente", {
           p_org_id: organizationId!,
           p_cliente_id: orden.cliente_id,
           p_monto: pendiente,
@@ -298,6 +298,14 @@ export async function POST(
           // No abortar la entrega por un error de CC; registrar y seguir
           // (mismo criterio que consumir_reservas más abajo).
           console.error("Error cargando fiado a cuenta corriente:", fiadoError)
+        } else {
+          // Migración 430: con saldo a favor el CARGO salda la orden en el acto
+          // (cobro "Saldado con la cuenta corriente"). Lo saldado ya no se
+          // cobra: la UI no abre el cobro por un saldo que no existe.
+          pendienteCobro = Math.max(
+            0,
+            Math.round((pendienteCobro - montoSaldadoDeOrden(cargo, id)) * 100) / 100
+          )
         }
       }
     }

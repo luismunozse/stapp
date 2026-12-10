@@ -19,6 +19,21 @@ export function pendienteOrden(m: MontosPendienteOrden): number {
 }
 
 /**
+ * Lo que `saldar_ordenes_cuenta_corriente` (migración 430) marcó como cobrado
+ * en una orden, leído de la respuesta de `cargar_deuda_cuenta_corriente` o
+ * `depositar_cuenta_corriente` (`ordenesSaldadas`). Sin la migración da 0.
+ */
+export function montoSaldadoDeOrden(resultado: unknown, ordenId: string): number {
+  const saldadas = (resultado as { ordenesSaldadas?: unknown } | null | undefined)?.ordenesSaldadas
+  if (!Array.isArray(saldadas)) return 0
+  const total = saldadas.reduce((suma: number, s: any) => {
+    if (s?.ordenId !== ordenId) return suma
+    return suma + (Number(s.monto) || 0)
+  }, 0)
+  return Math.round(total * 100) / 100
+}
+
+/**
  * Embed de PostgREST que trae lo que necesita `aplicadoNotasCreditoDeOrden`.
  * Va en la misma query que ya lee la orden: sin un SELECT aparte.
  */

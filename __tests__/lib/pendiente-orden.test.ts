@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest"
 import {
   pendienteOrden,
   aplicadoNotasCreditoDeOrden,
+  montoSaldadoDeOrden,
   NOTAS_CREDITO_APLICADO_EMBED,
 } from "@/lib/ordenes/pendiente"
 
@@ -69,5 +70,18 @@ describe("aplicadoNotasCreditoDeOrden", () => {
 describe("NOTAS_CREDITO_APLICADO_EMBED", () => {
   it("pide las dos columnas que usa el helper", () => {
     expect(NOTAS_CREDITO_APLICADO_EMBED).toBe("notas_credito (monto_aplicado_deuda, anulada)")
+  })
+})
+
+describe("montoSaldadoDeOrden (migración 430)", () => {
+  it("suma lo saldado de esa orden y redondea a centavos", () => {
+    const r = { ordenesSaldadas: [{ ordenId: "o1", monto: "10.105" }, { ordenId: "o2", monto: 5 }, { ordenId: "o1", monto: 0.1 }] }
+    expect(montoSaldadoDeOrden(r, "o1")).toBe(10.21)
+    expect(montoSaldadoDeOrden(r, "o3")).toBe(0)
+  })
+
+  it("sin la migración (respuesta vieja o vacía) da 0", () => {
+    expect(montoSaldadoDeOrden({ id: "m1", saldoNuevo: -10 }, "o1")).toBe(0)
+    expect(montoSaldadoDeOrden(null, "o1")).toBe(0)
   })
 })

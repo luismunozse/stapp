@@ -22,6 +22,7 @@ import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/
 import { CobrosOrdenLista, type CobroOrden } from "@/components/ordenes/cobros-orden-lista"
 import { CambiarMetodoDialog } from "@/components/caja/cambiar-metodo-dialog"
 import { parseMoneyInput } from "@/lib/parse-money"
+import { pendienteOrden } from "@/lib/ordenes/pendiente"
 
 interface CobrarOrdenDialogProps {
   open: boolean
@@ -34,6 +35,8 @@ interface CobrarOrdenDialogProps {
     totalCobrado: number
     estadoCobro: string
     descuentoCobro: number
+    /** Lo que bajaron la deuda las notas de crédito activas (no anuladas). */
+    aplicadoNotasCredito?: number
     clienteId?: string | null
     clienteNombre?: string
     /** Estado de la orden: los cobros de una orden entregada no se anulan. */
@@ -73,17 +76,25 @@ export function CobrarOrdenDialog({
   const [mostrarDescuento, setMostrarDescuento] = useState(false)
 
   const descuentoNum = parseMoneyInput(descuento) || 0
-  const costoConDescuento = orden.costoFinal - orden.descuentoCobro - descuentoNum
-  const pendiente = Math.max(0, costoConDescuento - orden.totalCobrado)
-  const yaCobradoTotal = orden.costoFinal - orden.descuentoCobro - orden.totalCobrado <= 0
+  // Lo que bajaron la deuda las notas de crédito activas también deja de
+  // estar pendiente: misma cuenta que pendiente_orden() en la base.
+  const aplicadoNC = orden.aplicadoNotasCredito ?? 0
+  const pendienteCon = (descuentoExtra: number) =>
+    Math.max(0, pendienteOrden({
+      costoFinal: orden.costoFinal,
+      descuentoCobro: orden.descuentoCobro + descuentoExtra,
+      totalCobrado: orden.totalCobrado,
+      aplicadoNotasCredito: aplicadoNC,
+    }))
+  const pendiente = pendienteCon(descuentoNum)
+  const yaCobradoTotal = pendienteCon(0) <= 0
 
   const [pagosLines, setPagosLines] = useState<PagoLineItem[]>([createPagoLine(pendiente)])
 
   // Reset cuando cambia la orden o se abre
   useEffect(() => {
     if (open) {
-      const p = Math.max(0, orden.costoFinal - orden.descuentoCobro - orden.totalCobrado)
-      setPagosLines([createPagoLine(p)])
+      setPagosLines([createPagoLine(pendienteCon(0))])
       setDescuento("")
       setMostrarDescuento(false)
       setObservaciones("")
@@ -93,13 +104,12 @@ export function CobrarOrdenDialog({
     }
     // totalCobrado: al anular un cobro con el diálogo abierto vuelve a haber
     // pendiente, y la línea de pago tiene que arrancar con ese monto.
-  }, [open, orden.id, orden.totalCobrado])
+  }, [open, orden.id, orden.totalCobrado, aplicadoNC])
 
   // Update pago amount when discount changes
   useEffect(() => {
     if (pagosLines.length === 1) {
-      const p = Math.max(0, costoConDescuento - orden.totalCobrado)
-      setPagosLines([{ ...pagosLines[0], monto: p }])
+      setPagosLines([{ ...pagosLines[0], monto: pendiente }])
     }
   }, [descuento])
 
@@ -258,6 +268,11 @@ export function CobrarOrdenDialog({
           {(orden.descuentoCobro > 0 || descuentoNum > 0) && (
             <div className="text-xs text-muted-foreground border-t pt-1">
               Descuento aplicado: {formatPrice(orden.descuentoCobro + descuentoNum)}
+            </div>
+          )}
+          {aplicadoNC > 0 && (
+            <div className="text-xs text-muted-foreground border-t pt-1">
+              Notas de crédito aplicadas: {formatPrice(aplicadoNC)}
             </div>
           )}
         </div>

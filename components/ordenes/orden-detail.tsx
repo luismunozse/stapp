@@ -1603,6 +1603,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
             totalCobrado: orden.totalCobrado || 0,
             estadoCobro: orden.estadoCobro || "PENDIENTE",
             descuentoCobro: orden.descuentoCobro || 0,
+            aplicadoNotasCredito: orden.aplicadoNotasCredito ?? 0,
             clienteId: orden.cliente?.id,
             clienteNombre: orden.cliente?.nombre,
             estado: orden.estado,
