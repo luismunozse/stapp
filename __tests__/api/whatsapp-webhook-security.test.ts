@@ -157,11 +157,11 @@ describe("POST /api/whatsapp/webhook — affirmative word-boundary matching (Fix
    * we can detect the ordenes_servicio update call.
    * Returns the ordenes chain so we can assert on `.update`.
    */
-  function setupAffirmativeMocks() {
+  function setupAffirmativeMocks(clientes: unknown[] = [{ id: "client-1", telefono: "11 0000-0000" }]) {
     const ordenesChain = createChainMock({ id: "order-1", numero_orden: "001" })
     mockSupabaseFrom({
       whatsapp_config: createChainMock({ organization_id: "org-1" }),
-      clientes: createChainMock([{ id: "client-1" }]),
+      clientes: createChainMock(clientes),
       ordenes_servicio: ordenesChain,
       orden_eventos: createChainMock(null),
     })
@@ -230,5 +230,68 @@ describe("POST /api/whatsapp/webhook — affirmative word-boundary matching (Fix
     await postText("Si, gracias")
 
     expect(ordenesChain.update).toHaveBeenCalled()
+  })
+
+  // Auditoría 2026-12-09 §3.29: alcanzaba con que el mensaje contuviera "si".
+  it.each([
+    "y si no lo arreglo cuánto sale?",
+    "si pero más barato",
+    "Sí, ¿cuánto tarda?",
+    "ok, pero no lo arreglen todavía",
+    "si no me avisan antes no",
+    "dale que lo pienso y te aviso",
+    "👍",
+    "",
+  ])('"%s" does NOT auto-approve', async (texto) => {
+    const ordenesChain = setupAffirmativeMocks()
+
+    await postText(texto)
+
+    expect(ordenesChain.update).not.toHaveBeenCalled()
+  })
+
+  it.each(["Sí", "SIII", "si 👍", "Dale, gracias!", "Ok, de acuerdo", "si, acepto", "Confirmo. Muchas gracias"])(
+    '"%s" DOES auto-approve',
+    async (texto) => {
+      const ordenesChain = setupAffirmativeMocks()
+
+      await postText(texto)
+
+      expect(ordenesChain.update).toHaveBeenCalled()
+    }
+  )
+
+  describe("match de teléfono (el remitente llega como 5491100000000)", () => {
+    it.each(["1100000000", "+54 9 11 0000-0000", "011 0000 0000", "54 11 00000000"])(
+      'encuentra al cliente guardado como "%s"',
+      async (telefono) => {
+        const ordenesChain = setupAffirmativeMocks([{ id: "client-1", telefono }])
+
+        await postText("si")
+
+        expect(ordenesChain.in).toHaveBeenCalledWith("cliente_id", ["client-1"])
+        expect(ordenesChain.update).toHaveBeenCalled()
+      }
+    )
+
+    it("no aprueba la orden de otro cliente cuyo teléfono solo se parece", async () => {
+      // El prefiltro de la base es laxo: el match exacto lo decide el código.
+      const ordenesChain = setupAffirmativeMocks([{ id: "otro", telefono: "221 100-000-0009" }])
+
+      await postText("si")
+
+      expect(ordenesChain.update).not.toHaveBeenCalled()
+    })
+
+    it("busca candidatos solo dentro de la organización del número que recibió el mensaje", async () => {
+      setupAffirmativeMocks()
+
+      await postText("si")
+
+      const idx = vi.mocked(supabaseAdmin.from).mock.calls.findIndex(([t]) => t === "clientes")
+      const chain = vi.mocked(supabaseAdmin.from).mock.results[idx].value as any
+      expect(chain.eq).toHaveBeenCalledWith("organization_id", "org-1")
+      expect(chain.ilike).toHaveBeenCalledWith("telefono", "%0%0%0%0%0%0%0%0%")
+    })
   })
 })

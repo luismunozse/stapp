@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAdmin, requireAdminOrSelf } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
-import { isSuperadminEmail } from "@/lib/auth-tokens"
+import { isSuperadminEmail, invalidateRefreshToken } from "@/lib/auth-tokens"
 import { ESTADOS_ACTIVOS, ESTADOS_COMPLETADOS } from "@/lib/order-states"
 import { eliminarPersonal } from "@/lib/usuarios/eliminar-personal"
 import bcrypt from "bcryptjs"
@@ -145,6 +145,13 @@ export async function PUT(
       )
     }
 
+    if (password && (typeof password !== "string" || password.length < 8)) {
+      return NextResponse.json(
+        { error: "La contraseña debe tener al menos 8 caracteres" },
+        { status: 400 }
+      )
+    }
+
     // Verificar que el técnico existe
     const { data: tecnico, error: fetchError } = await supabaseAdmin
       .from("users")
@@ -221,6 +228,9 @@ export async function PUT(
     if (updateError) {
       throw updateError
     }
+
+    // Contraseña nueva: las sesiones abiertas con la anterior dejan de valer.
+    if (password) await invalidateRefreshToken(id)
 
     return NextResponse.json(updatedTecnico)
   } catch (error) {

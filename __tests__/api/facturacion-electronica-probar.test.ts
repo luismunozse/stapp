@@ -235,7 +235,7 @@ describe("POST /api/facturacion-electronica/probar", () => {
     })
   })
 
-  it("400 cuando la organización factura por TusFacturas", async () => {
+  it("400 cuando la fila es de un proveedor que ya no se ofrece", async () => {
     mockAuthSuccess({ role: "ADMIN", organizationId: "org-1" })
     mockSupabaseFrom({
       facturacion_credenciales: createChainMock({
@@ -249,9 +249,10 @@ describe("POST /api/facturacion-electronica/probar", () => {
       }),
     })
 
-    const { status } = await parseResponse(await POST())
+    const { status, body } = await parseResponse(await POST())
 
     expect(status).toBe(400)
+    expect(body.error).toMatch(/Conectá ARCA/)
     expect(arcaDirectProvider.probarConexion).not.toHaveBeenCalled()
   })
 

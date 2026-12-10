@@ -1,8 +1,7 @@
 /**
  * Proveedor de facturación electrónica que emite DIRECTO contra el WSFEv1 de
- * ARCA, sin intermediario (design ADR-01). Hermano de
- * `tusfacturas-provider.ts`: misma interfaz `FacturacionProvider`, misma
- * regla de no propagar excepciones — un fallo se reporta como
+ * ARCA, sin intermediario (design ADR-01). Implementa `FacturacionProvider`
+ * con la regla de no propagar excepciones — un fallo se reporta como
  * `{ ok: false, errores }`.
  *
  * El ciclo de vida del ticket WSAA NO se delega en `@arcasdk/core`: lo maneja
@@ -320,6 +319,9 @@ export function createArcaDirectProvider(deps: ArcaDirectProviderDeps = {}): Arc
         cuit: creds.cuit,
         service: SERVICE,
         production: creds.production,
+        // Certificado propio: nunca el ticket de otra organización con el
+        // mismo CUIT. En delegación el certificado es el de STApp y se comparte.
+        soloOrganizacion: !creds.cuitRepresentado,
       },
       login: () =>
         wsaaLogin({

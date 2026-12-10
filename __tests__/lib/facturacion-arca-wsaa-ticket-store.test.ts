@@ -79,6 +79,49 @@ function mockRpc(handlers: Record<string, (args: any) => { data: any; error: any
   })
 }
 
+describe("soloOrganizacion (certificado propio)", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const fila = {
+    token_enc: null as string | null,
+    sign_enc: null as string | null,
+    expires_at: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString(),
+    generated_at: new Date().toISOString(),
+  }
+
+  it("readWsaaTicket filtra por organización: no usa el ticket de otro taller con el mismo CUIT", async () => {
+    const chain = selectChain({ data: null, error: null })
+    vi.mocked(supabaseAdmin.from).mockReturnValue(chain)
+
+    await expect(readWsaaTicket({ ...key, soloOrganizacion: true })).resolves.toBeNull()
+
+    expect(chain.eq).toHaveBeenCalledWith("organization_id", "org1")
+    expect(chain.eq).toHaveBeenCalledWith("cuit", "20111111112")
+  })
+
+  it("en delegación (sin el flag) sigue compartiendo el ticket por CUIT", async () => {
+    const chain = selectChain({
+      data: { ...fila, token_enc: encryptSecret("TOK"), sign_enc: encryptSecret("SIG") },
+      error: null,
+    })
+    vi.mocked(supabaseAdmin.from).mockReturnValue(chain)
+
+    const ticket = await readWsaaTicket(key)
+
+    expect(ticket?.token).toBe("TOK")
+    expect(chain.eq).not.toHaveBeenCalledWith("organization_id", expect.anything())
+  })
+
+  it("leerVencimientoTicket respeta el mismo alcance", async () => {
+    const chain = selectChain({ data: null, error: null })
+    vi.mocked(supabaseAdmin.from).mockReturnValue(chain)
+
+    await leerVencimientoTicket({ ...key, soloOrganizacion: true })
+
+    expect(chain.eq).toHaveBeenCalledWith("organization_id", "org1")
+  })
+})
+
 describe("readWsaaTicket", () => {
   // resetAllMocks (no solo clearAllMocks): un test usa mockImplementation
   // persistente (fake con estado) que clearAllMocks NO revierte, y eso

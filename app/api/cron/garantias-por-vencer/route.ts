@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { supabaseAdmin } from "@/lib/supabase"
 import { requireCronAuth } from "@/lib/cron-auth"
-import { HORA_RECORDATORIOS_LOCAL } from "@/lib/cron-config"
+import { HORA_RECORDATORIOS_LOCAL, PRESUPUESTO_CRON_MS, enHorarioDeRecordatorios } from "@/lib/cron-config"
 import { DEFAULT_TIMEZONE, getZonedParts } from "@/lib/timezone"
 import { configGarantiasDeFila } from "@/lib/garantias/config"
 import { avisarGarantiasPorVencerDeOrg } from "@/lib/garantias/aviso-vencimiento"
@@ -15,10 +15,14 @@ export const maxDuration = 60
  * defecto). Solo las orgs con organizations.garantia_aviso_vencimiento = true.
  *
  * Igual que /api/cron/recordatorios: Vercel lo dispara cada hora (UTC) y cada
- * org se procesa cuando en SU zona horaria son las HORA_RECORDATORIOS_LOCAL,
- * o sea una vez por día. `?force=1` saltea el filtro de hora (corrida manual
- * del superadmin). Correrlo de más no duplica avisos: cada garantía se marca
- * al avisarla (lib/garantias/aviso-vencimiento.ts).
+ * org se procesa cuando en SU zona horaria son las HORA_RECORDATORIOS_LOCAL o
+ * más (hasta el fin del horario). `?force=1` saltea el filtro de hora (corrida
+ * manual del superadmin). Correrlo de más no duplica avisos: cada garantía se
+ * marca al avisarla y un envío fallido no se reintenta hasta el día siguiente
+ * (lib/garantias/aviso-vencimiento.ts).
+ *
+ * La corrida corta sola al agotar PRESUPUESTO_CRON_MS; la de la hora siguiente
+ * retoma con las garantías que quedaron sin marcar.
  */
 
 function resolverZonaHoraria(zonaHoraria: string | null): string {
@@ -39,6 +43,7 @@ export async function GET(request: Request) {
   try {
     const force = new URL(request.url).searchParams.get("force") === "1"
     const ahora = new Date()
+    const limite = Date.now() + PRESUPUESTO_CRON_MS
 
     // select("*"): si la 402 no corrió, garantia_aviso_vencimiento falta, se lee
     // como apagado y no se avisa a nadie (en vez de tirar la corrida).
@@ -60,6 +65,7 @@ export async function GET(request: Request) {
     let omitidos = 0
     let errores = 0
     let orgsProcesadas = 0
+    let cortadoPorTiempo = false
 
     for (const org of (organizations ?? []) as Record<string, any>[]) {
       const config = configGarantiasDeFila(org)
@@ -68,7 +74,12 @@ export async function GET(request: Request) {
       if (!org.notificaciones_email && !org.notificaciones_whatsapp) continue
 
       const zonaHoraria = resolverZonaHoraria(org.zona_horaria ?? null)
-      if (!force && getZonedParts(ahora, zonaHoraria).hour !== HORA_RECORDATORIOS_LOCAL) continue
+      if (!force && !enHorarioDeRecordatorios(getZonedParts(ahora, zonaHoraria).hour)) continue
+
+      if (Date.now() >= limite) {
+        cortadoPorTiempo = true
+        break
+      }
 
       orgsProcesadas++
       try {
@@ -81,11 +92,16 @@ export async function GET(request: Request) {
             zonaHoraria,
             ventana: config.ventanaPorVencer,
           },
-          ahora
+          ahora,
+          { limite }
         )
         enviados += r.enviados
         omitidos += r.omitidos
         errores += r.errores
+        if (r.cortadoPorTiempo) {
+          cortadoPorTiempo = true
+          break
+        }
       } catch (err) {
         console.error(`cron garantias-por-vencer: org ${org.id}:`, err)
         errores++
@@ -98,6 +114,8 @@ export async function GET(request: Request) {
       omitidos,
       errores,
       orgsProcesadas,
+      // true = se acabó el presupuesto de tiempo; la próxima corrida retoma.
+      cortadoPorTiempo,
       horaLocalObjetivo: HORA_RECORDATORIOS_LOCAL,
       forzado: force,
       timestamp: ahora.toISOString(),

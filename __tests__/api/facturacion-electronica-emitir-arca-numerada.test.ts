@@ -14,7 +14,6 @@ import { supabaseAdmin } from "@/lib/supabase"
 
 vi.mock("@/lib/facturacion/access", () => ({ canEmitirFacturaElectronica: vi.fn().mockResolvedValue(true) }))
 vi.mock("@/lib/facturacion/crypto", () => ({ decryptSecret: (s: string) => s }))
-vi.mock("@/lib/facturacion/tusfacturas-provider", () => ({ tusFacturasProvider: { emitir: vi.fn() } }))
 vi.mock("@/lib/facturacion/arca/stapp-cert", () => ({
   getCertificadoStapp: vi.fn().mockReturnValue({
     cuit: "23944498389",
@@ -36,7 +35,6 @@ vi.mock("@/lib/facturacion/arca/arca-direct-provider", () => ({
 vi.mock("@/lib/facturacion/map-venta", () => ({ mapVentaToEmitirInput: vi.fn() }))
 
 import { canEmitirFacturaElectronica } from "@/lib/facturacion/access"
-import { tusFacturasProvider } from "@/lib/facturacion/tusfacturas-provider"
 import { arcaDirectProvider } from "@/lib/facturacion/arca/arca-direct-provider"
 import { mapVentaToEmitirInput } from "@/lib/facturacion/map-venta"
 import { POST } from "@/app/api/facturacion-electronica/emitir/route"
@@ -154,7 +152,6 @@ describe("POST /api/facturacion-electronica/emitir — ARCA con número explíci
       vi.mocked(arcaDirectProvider.emitirFacturaNumerada).mock.invocationCallOrder[0]
     )
     expect(arcaDirectProvider.emitir).not.toHaveBeenCalled()
-    expect(tusFacturasProvider.emitir).not.toHaveBeenCalled()
   })
 
   it("autorizada: pasa a emitido solo si sigue pendiente (UPDATE condicional)", async () => {

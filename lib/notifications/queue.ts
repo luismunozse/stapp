@@ -6,6 +6,9 @@ import { sendNotificationDirect } from "./send-direct"
  * Actualmente ejecuta directamente vía `sendNotificationDirect` (fire-and-forget
  * desde las API routes). Se mantiene esta función como punto de entrada único
  * por si en el futuro se reintroduce una cola asíncrona.
+ *
+ * Devuelve qué pasó con cada canal (ver ResultadoNotificacion): los crons lo
+ * usan para no dar por avisado a un cliente al que no le llegó nada.
  */
 export async function queueNotification(params: {
   organizationId: string

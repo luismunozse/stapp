@@ -147,6 +147,16 @@ describe("POST /api/clientes", () => {
     expect(body.error).toBe("No autorizado")
   })
 
+  // El nombre viaja a mails y WhatsApp: sin tope entraba cualquier cosa.
+  it("rechaza un nombre de más de 200 caracteres", async () => {
+    mockAuthSuccess()
+
+    const response = await POST(createPostRequest({ nombre: "a".repeat(201), telefono: "1122334455" }))
+    const { status } = await parseResponse(response)
+
+    expect(status).toBe(400)
+  })
+
   it("creates a client successfully", async () => {
     mockAuthSuccess()
 

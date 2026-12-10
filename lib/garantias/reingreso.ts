@@ -20,6 +20,7 @@ import { deletePracticeData } from "@/lib/onboarding/practica"
 import { createAuditLogger } from "@/lib/audit"
 import { isPlanLimitError, planLimitErrorResponse } from "@/lib/plan-limits"
 import { notificarReingresoGarantia } from "./notificar"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { numeroReferencia, type FilaVistaGarantia } from "./listado"
 import { ErrorReclamo } from "./errores"
 
@@ -220,7 +221,7 @@ export async function crearOrdenReingreso(p: ParametrosReingreso): Promise<Orden
     console.error("Error auditando el re-ingreso:", err)
   }
 
-  void notificarReingresoGarantia({ organizationId, garantia, orden })
+  despuesDeResponder(notificarReingresoGarantia({ organizationId, garantia, orden }))
 
   return orden
 }

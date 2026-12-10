@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { calcularDetalleCobro } from "@/lib/ordenes/detalle-cobro"
+import { calcularDetalleCobro, costoUnitarioItemCotizacion } from "@/lib/ordenes/detalle-cobro"
 import { sumaLineasOrden } from "@/lib/servicios/suma-lineas-orden"
 
 const cot = (over: Record<string, unknown> = {}) => ({
@@ -72,6 +72,65 @@ describe("calcularDetalleCobro", () => {
     })
     expect(d.total).toBe(25000)
     expect(d.grupos.map((g) => g.titulo)).toEqual(["Servicios"])
+  })
+
+  // Auditoría 2026-12-09 (SQL, 422:37): mismo criterio que costo_repuestos_orden (428).
+  describe("costo de un ítem sin costo cargado, con artículo en divisa", () => {
+    const item = (over: Record<string, unknown>) => ({
+      id: "i1",
+      descripcion: "Pantalla",
+      cantidad: 2,
+      precio_unitario: "30000",
+      subtotal: "60000",
+      costo_unitario: null,
+      ...over,
+    })
+
+    it("artículo en moneda local: vale el precio de compra del inventario", () => {
+      expect(costoUnitarioItemCotizacion(item({ inventario: { precio_compra: "8000", moneda: null } }))).toBe(8000)
+      // Respuestas viejas sin el campo moneda se siguen leyendo como moneda local.
+      expect(costoUnitarioItemCotizacion(item({ inventario: { precio_compra: "8000" } }))).toBe(8000)
+    })
+
+    it("artículo en USD sin cotización guardada en la línea: costo desconocido, no USD 10 como $10", () => {
+      const it_ = item({ inventario: { precio_compra: "10", moneda: "USD" } })
+      expect(costoUnitarioItemCotizacion(it_)).toBeNull()
+
+      const d = calcularDetalleCobro({ cotizaciones: [cot({ total: "60000", items_cotizacion: [it_] })] })
+      expect(d.costo).toBe(0)
+      expect(d.grupos[0].filas[0].costo).toBeNull()
+    })
+
+    it("artículo en USD con la cotización de la línea: se multiplica", () => {
+      const it_ = item({ inventario: { precio_compra: "10", moneda: "USD" }, moneda_origen: "USD", tipo_cambio: "1200" })
+      expect(costoUnitarioItemCotizacion(it_)).toBe(12000)
+
+      const d = calcularDetalleCobro({ cotizaciones: [cot({ total: "60000", items_cotizacion: [it_] })] })
+      expect(d.costo).toBe(24000)
+      expect(d.ganancia).toBe(36000)
+    })
+
+    it("la cotización de la línea en otra moneda, o inválida, no sirve", () => {
+      const inv = { precio_compra: "10", moneda: "USD" }
+      expect(costoUnitarioItemCotizacion(item({ inventario: inv, moneda_origen: "EUR", tipo_cambio: "1300" }))).toBeNull()
+      expect(costoUnitarioItemCotizacion(item({ inventario: inv, moneda_origen: "USD", tipo_cambio: "0" }))).toBeNull()
+      expect(costoUnitarioItemCotizacion(item({ inventario: inv, moneda_origen: "USD", tipo_cambio: null }))).toBeNull()
+    })
+
+    it("el costo cargado en la cotización manda aunque el artículo esté en divisa", () => {
+      expect(
+        costoUnitarioItemCotizacion(item({ costo_unitario: "7000", inventario: { precio_compra: "10", moneda: "USD" } }))
+      ).toBe(7000)
+    })
+
+    it("una cotización cuyo único costo es desconocido no 'trae costos': el repuesto incluido sí cuenta", () => {
+      const d = calcularDetalleCobro({
+        cotizaciones: [cot({ total: "60000", items_cotizacion: [item({ inventario: { precio_compra: "10", moneda: "USD" } })] })],
+        repuestos: [{ id: "r1", nombre: "Pantalla", cantidad: 2, precioUnitario: 12000, precioVentaUnitario: 30000, incluidoEnPresupuesto: true }],
+      })
+      expect(d.total).toBe(60000)
+      expect(d.costo).toBe(24000)
+    })
   })
 
   it("orden sin nada: todo en cero y margen null", () => {

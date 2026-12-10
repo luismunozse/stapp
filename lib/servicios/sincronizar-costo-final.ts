@@ -134,7 +134,15 @@ export function calcularMontoSincronizado(input: {
 
   // La decisión de "cobrado / editado a mano / última línea" es la misma para
   // los dos montos: se evalúa sobre el campo vivo, no sobre el otro.
-  const valorActual = campo === "presupuesto" ? input.presupuestoActual : input.costoFinalActual
+  // Una orden aprobada desde el panel llega con costo_final null y el monto
+  // acordado en presupuesto: ese null no es "sin precio". El monto vigente es
+  // el presupuesto y se protege igual que un costo final tipeado a mano
+  // (migración 425). Antes la primera línea cargada lo pisaba.
+  const presupuestoVigente = aNumero(input.presupuestoActual) !== 0 ? input.presupuestoActual : null
+  const valorActual =
+    campo === "presupuesto"
+      ? input.presupuestoActual
+      : (input.costoFinalActual ?? presupuestoVigente)
   const decision = calcularCostoFinalSincronizado({
     costoFinalActual: valorActual,
     totalCobrado: input.totalCobrado,

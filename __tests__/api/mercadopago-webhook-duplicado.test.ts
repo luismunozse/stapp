@@ -18,7 +18,8 @@ const PAGO_APROBADO = {
   status: "approved",
   transaction_amount: 19999,
   currency_id: "ARS",
-  date_approved: "2026-08-19T13:31:18.000Z",
+  // Reciente: un pago viejo sin registrar no se acredita solo (auditoria 3.18).
+  date_approved: new Date(Date.now() - 60_000).toISOString(),
   external_reference: JSON.stringify({ organization_id: "org-1", plan_slug: "profesional" }),
   payer: { id: 123 },
 }

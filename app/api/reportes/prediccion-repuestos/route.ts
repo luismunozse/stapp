@@ -7,6 +7,8 @@ import {
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura } from "@/lib/sucursal"
 import { hasPlanFeature } from "@/lib/subscriptions"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import { contextoCostoInventario, costoInventarioLocal } from "@/lib/reportes/costo-inventario"
 
 export async function GET() {
   try {
@@ -24,12 +26,16 @@ export async function GET() {
     }
 
     // Obtener inventario actual
-    const { data: inventario } = await supabaseAdmin
-      .from("inventario")
-      .select("id, nombre, codigo, stock, precio_compra")
-      .eq("organization_id", organizationId!)
+    // Paginado y sin tragarse el error (PostgREST corta en 1000 filas).
+    const inventario = await traerTodasOFallar<any>(() =>
+      supabaseAdmin
+        .from("inventario")
+        .select("id, nombre, codigo, stock, precio_compra, moneda")
+        .eq("organization_id", organizationId!)
+        .order("id")
+    )
 
-    if (!inventario || inventario.length === 0) {
+    if (inventario.length === 0) {
       return NextResponse.json({
         data: [],
         scope: "mixed",
@@ -42,33 +48,36 @@ export async function GET() {
     const tresAtras = new Date()
     tresAtras.setMonth(tresAtras.getMonth() - 3)
 
-    let usoQuery = supabaseAdmin
-      .from("repuestos_orden")
-      .select(`
-        inventario_id,
-        cantidad,
-        ordenes_servicio!inner (
-          organization_id, sucursal_id,
-          fecha_ingreso
-        )
-      `)
-      .eq("ordenes_servicio.organization_id", organizationId!)
-      .gte("ordenes_servicio.fecha_ingreso", tresAtras.toISOString())
-
-    if (!filtro.verTodas && filtro.sucursalId) {
-      usoQuery = usoQuery.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
-    }
-
-    const { data: usoRepuestos } = await usoQuery
+    const usoRepuestos = await traerTodasOFallar<any>(() => {
+      let q = supabaseAdmin
+        .from("repuestos_orden")
+        .select(`
+          inventario_id,
+          cantidad,
+          ordenes_servicio!inner (
+            organization_id, sucursal_id,
+            fecha_ingreso
+          )
+        `)
+        .eq("ordenes_servicio.organization_id", organizationId!)
+        .gte("ordenes_servicio.fecha_ingreso", tresAtras.toISOString())
+        .order("id")
+      if (!filtro.verTodas && filtro.sucursalId) {
+        q = q.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
+      }
+      return q
+    })
 
     // Calcular uso mensual promedio por repuesto
     const usoPorRepuesto: Record<string, number> = {}
-    if (usoRepuestos) {
-      for (const r of usoRepuestos) {
-        const id = r.inventario_id
-        usoPorRepuesto[id] = (usoPorRepuesto[id] || 0) + r.cantidad
-      }
+    for (const r of usoRepuestos) {
+      const id = r.inventario_id
+      usoPorRepuesto[id] = (usoPorRepuesto[id] || 0) + r.cantidad
     }
+
+    // precio_compra está en la moneda del ítem: el costo de reposición va en
+    // moneda local (null si el ítem está en divisa y no hay cotización).
+    const ctxCosto = await contextoCostoInventario(organizationId!, inventario)
 
     // costoReposicion es usoMensualPromedio * precio_compra y el promedio
     // viaja en la misma fila, así que expone el costo de compra por item por
@@ -103,7 +112,7 @@ export async function GET() {
         semanasHastaAgotamiento,
         urgencia,
         costoReposicion: canViewCost
-          ? Math.round(usoMensual * (item.precio_compra ?? 0))
+          ? costoReposicion(usoMensual, costoInventarioLocal({ ...item, precio_compra: item.precio_compra ?? 0 }, ctxCosto))
           : null,
       }
     })
@@ -124,4 +133,9 @@ export async function GET() {
     console.error("Error en reporte prediccion-repuestos:", err)
     return NextResponse.json({ error: "Error interno" }, { status: 500 })
   }
+}
+
+/** Uso mensual × costo unitario local; null cuando el costo no tiene equivalente. */
+function costoReposicion(usoMensual: number, costoUnitario: number | null): number | null {
+  return costoUnitario === null ? null : Math.round(usoMensual * costoUnitario)
 }

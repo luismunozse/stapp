@@ -1,4 +1,5 @@
 import { queueNotification } from "@/lib/notifications/queue"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { supabaseAdmin } from "@/lib/supabase"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
 
@@ -8,7 +9,8 @@ import { DEFAULT_TIMEZONE } from "@/lib/timezone"
  * Lo usan el alta manual (POST /api/garantias) y la entrega de la orden. Los
  * canales (email / WhatsApp) los decide sendNotificationDirect según la
  * configuración de notificaciones de la org. Fire-and-forget: un fallo acá
- * nunca hace fallar la operación que creó la garantía.
+ * nunca hace fallar la operación que creó la garantía. La función serverless
+ * espera el envío después de responder (despuesDeResponder).
  */
 export function notificarGarantiaCreada(params: {
   organizationId: string
@@ -42,7 +44,7 @@ export function notificarGarantiaCreada(params: {
   const { organizationId, sucursalId, org, cliente, orden, garantia } = params
   if (!cliente) return
 
-  queueNotification({
+  despuesDeResponder(queueNotification({
     organizationId,
     sucursalId,
     ordenId: orden.id,
@@ -73,7 +75,7 @@ export function notificarGarantiaCreada(params: {
         fechaVencimiento: garantia.fecha_vencimiento,
       },
     },
-  }).catch((err) => console.error("Error queueing GARANTIA_CREADA notification:", err))
+  }).catch((err) => console.error("Error queueing GARANTIA_CREADA notification:", err)))
 }
 
 /**

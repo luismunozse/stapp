@@ -94,4 +94,43 @@ describe("POST /api/subscriptions/cancel", () => {
     expect(status).toBe(500)
     expect(subscriptions.update).not.toHaveBeenCalled()
   })
+
+  // Auditoría 2026-12-09 (bajos): el id de la adhesión quedaba guardado tras
+  // cancelar. La suscripción seguía figurando con débito automático: 12 días
+  // de gracia al vencer sin ningún cobro en camino, y el panel no ofrecía
+  // volver a adherir.
+  it("al cancelar la adhesión de MercadoPago deja de guardarla", async () => {
+    // clearAllMocks no borra el rechazo que dejó un test anterior.
+    vi.mocked(cancelPreApproval).mockResolvedValue(undefined as never)
+    const subscriptions = createChainMock({
+      ...subBase,
+      payment_provider: "MERCADOPAGO",
+      creem_subscription_id: null,
+      mercadopago_preapproval_id: "pre-1",
+    })
+    mockSupabaseFrom({ subscriptions })
+
+    const { status } = await parseResponse(await POST())
+
+    expect(status).toBe(200)
+    expect(cancelPreApproval).toHaveBeenCalledWith("pre-1")
+    expect(subscriptions.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cancel_at_period_end: true,
+        mercadopago_preapproval_id: null,
+        mercadopago_preapproval_at: null,
+      })
+    )
+  })
+
+  it("si no se puede guardar la cancelación responde 500 en vez de decir que canceló", async () => {
+    vi.mocked(cancelCreemSubscription).mockResolvedValue(undefined as never)
+    const subscriptions = createChainMock(subBase)
+    subscriptions.update.mockReturnValue(createChainMock(null, { message: "db caída" }))
+    mockSupabaseFrom({ subscriptions })
+
+    const { status } = await parseResponse(await POST())
+
+    expect(status).toBe(500)
+  })
 })

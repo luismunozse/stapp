@@ -3,6 +3,7 @@ import { requireAdminOrVendedor } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { sucursalParaLectura } from "@/lib/sucursal"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
 
 export async function GET(request: Request) {
   try {
@@ -25,23 +26,27 @@ export async function GET(request: Request) {
     // Obtener problemas reportados y diagnósticos
     // BUG-9 fix: exclude CANCELADO so the denominator (ordenes.length) only counts
     // real orders — consistent with top-clientes/tasa-retorno fixes (PR #143).
-    let query = supabaseAdmin
-      .from("ordenes_servicio")
-      .select("problema_reportado, diagnostico, tipo_dispositivo")
-      .eq("organization_id", organizationId!)
-      .neq("estado", "CANCELADO")
+    // Paginado y sin tragarse el error: con más de 1000 órdenes PostgREST
+    // cortaba en silencio y los porcentajes salían sobre una muestra.
+    const ordenes = await traerTodasOFallar<any>(() => {
+      let query = supabaseAdmin
+        .from("ordenes_servicio")
+        .select("problema_reportado, diagnostico, tipo_dispositivo")
+        .eq("organization_id", organizationId!)
+        .neq("estado", "CANCELADO")
+        .order("id")
 
-    if (!filtro.verTodas && filtro.sucursalId) {
-      query = query.eq("sucursal_id", filtro.sucursalId)
-    }
+      if (!filtro.verTodas && filtro.sucursalId) {
+        query = query.eq("sucursal_id", filtro.sucursalId)
+      }
 
-    if (tipoDispositivo) {
-      query = query.eq("tipo_dispositivo", tipoDispositivo)
-    }
+      if (tipoDispositivo) {
+        query = query.eq("tipo_dispositivo", tipoDispositivo)
+      }
+      return query
+    })
 
-    const { data: ordenes } = await query
-
-    if (!ordenes || ordenes.length === 0) {
+    if (ordenes.length === 0) {
       return NextResponse.json({ data: [], total: 0 })
     }
 

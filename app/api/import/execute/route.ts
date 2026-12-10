@@ -10,6 +10,7 @@ import { enforcePlanLimit } from "@/lib/plan-limits"
 import { excedeTechoDeImportacion, MAX_IMPORT_FILE_LABEL } from "@/lib/import-limits"
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { buildInventarioPayload } from "@/lib/import-inventario-payload"
+import { fetchAllRowsIn } from "@/lib/fetch-all-rows"
 import { z } from "zod"
 
 const executeSchema = z.object({
@@ -190,12 +191,17 @@ export async function POST(request: Request) {
     if (data.entityType === 'CLIENTES') {
       // Batch dedup por telefono
       const telefonos = Array.from(new Set(validRows.map(v => v.data.telefono)))
-      const { data: existing } = await supabaseAdmin
-        .from('clientes')
-        .select('telefono')
-        .eq('organization_id', organizationId!)
-        .in('telefono', telefonos)
-      const existingSet = new Set((existing ?? []).map(e => e.telefono))
+      // De a tramos, paginado y cortando ante error: un `.in()` con todos los
+      // teléfonos no entra en la URL y, si la lectura fallaba, "no existe
+      // ninguno" terminaba duplicando los clientes.
+      const existing = await fetchAllRowsIn<{ telefono: string }>(
+        'clientes',
+        'telefono',
+        'telefono',
+        telefonos,
+        (q) => q.eq('organization_id', organizationId!)
+      )
+      const existingSet = new Set(existing.map(e => e.telefono))
 
       // Dedup entre filas del mismo archivo (primer ocurrencia gana)
       const seenInBatch = new Set<string>()
@@ -249,12 +255,15 @@ export async function POST(request: Request) {
       const codigos = Array.from(new Set(withCodigo.map(v => v.data.codigo)))
       const existingSet = new Set<string>()
       if (codigos.length > 0) {
-        const { data: existing } = await supabaseAdmin
-          .from('inventario')
-          .select('codigo')
-          .eq('organization_id', organizationId!)
-          .in('codigo', codigos)
-        for (const e of existing ?? []) existingSet.add(e.codigo)
+        // Mismo criterio que clientes: tramos, páginas y sin tragarse el error.
+        const existing = await fetchAllRowsIn<{ codigo: string }>(
+          'inventario',
+          'codigo',
+          'codigo',
+          codigos,
+          (q) => q.eq('organization_id', organizationId!)
+        )
+        for (const e of existing) existingSet.add(e.codigo)
       }
 
       const seenInBatch = new Set<string>()

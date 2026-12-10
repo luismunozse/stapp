@@ -79,6 +79,7 @@ import { ImportModal } from "@/components/import/import-modal"
 import { ExportButton } from "@/components/export/export-button"
 import { useCurrency } from "@/contexts/currency-context"
 import { useMoneda } from "@/hooks/use-moneda"
+import { precioOrdenCompraLocal } from "@/lib/ordenes-compra/precio-local"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import { EquivalenteLocal } from "@/components/moneda/equivalente-local"
 import type { Inventario, TipoDispositivo, TipoDispositivoCustom } from "@/types"
@@ -132,7 +133,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
   const router = useRouter()
   const { confirm, showError } = useModal()
   const { formatPrice } = useCurrency()
-  const { config: configMoneda } = useMoneda()
+  const { config: configMoneda, tipoCambio } = useMoneda()
   const { tipos: tiposDispositivo, loading: tiposLoading } = useTiposDispositivo()
   const { data: proveedores = [] } = useSWR<ProveedorLite[]>(
     "/api/proveedores",
@@ -911,7 +912,10 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                     descripcion: `${i.nombre}${i.codigo ? ` (${i.codigo})` : ''}`,
                     codigo: i.codigo,
                     cantidadPedida: Math.max(1, (i.stockMaximo ?? (i.stockMinimo ?? umbralStockBajo) * 2) - i.stock),
-                    precioUnitario: i.precioCompra || 0,
+                    // La OC va en moneda local: el costo en USD/EUR se pasa a la
+                    // cotización de hoy (0 si no hay, para completarlo a mano).
+                    precioUnitario:
+                      precioOrdenCompraLocal(i.precioCompra, i.moneda ?? null, configMoneda, tipoCambio) || 0,
                   }))
                 if (ocItems.length === 0) return
                 // Navigate to OC with pre-filled items via sessionStorage

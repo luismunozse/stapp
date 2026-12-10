@@ -1,7 +1,7 @@
 import { requireAdminOrVendedor } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura } from "@/lib/sucursal"
-import { traerTodas } from "@/lib/supabase-paginar"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
 import { NextResponse } from "next/server"
 
 export async function GET() {
@@ -21,20 +21,24 @@ export async function GET() {
     // Sin las de ventas anuladas: esa garantía no existe (la venta se deshizo).
     const sucursalId = !filtro.verTodas && filtro.sucursalId ? filtro.sucursalId : null
 
-    let porVencerQuery = supabaseAdmin
-      .from("garantias_venta")
-      .select(`
-        id, numero_garantia, dias_validez, fecha_inicio, fecha_vencimiento, estado,
-        items_venta!inner(descripcion, cantidad, precio_unitario),
-        ventas!inner(numero_venta, cliente_nombre, cliente_telefono, organization_id, sucursal_id, estado)
-      `)
-      .eq("ventas.organization_id", organizationId!)
-      .neq("ventas.estado", "ANULADA")
-      .eq("estado", "ACTIVA")
-      .gte("fecha_vencimiento", now.toISOString())
-      .lte("fecha_vencimiento", en30Dias.toISOString())
-      .order("fecha_vencimiento", { ascending: true })
-    if (sucursalId) porVencerQuery = porVencerQuery.eq("ventas.sucursal_id", sucursalId)
+    const porVencerQuery = () => {
+      let q = supabaseAdmin
+        .from("garantias_venta")
+        .select(`
+          id, numero_garantia, dias_validez, fecha_inicio, fecha_vencimiento, estado,
+          items_venta!inner(descripcion, cantidad, precio_unitario),
+          ventas!inner(numero_venta, cliente_nombre, cliente_telefono, organization_id, sucursal_id, estado)
+        `)
+        .eq("ventas.organization_id", organizationId!)
+        .neq("ventas.estado", "ANULADA")
+        .eq("estado", "ACTIVA")
+        .gte("fecha_vencimiento", now.toISOString())
+        .lte("fecha_vencimiento", en30Dias.toISOString())
+        .order("fecha_vencimiento", { ascending: true })
+        .order("id")
+      if (sucursalId) q = q.eq("ventas.sucursal_id", sucursalId)
+      return q
+    }
 
     // Una sola lectura para el resumen, la tasa de reclamo y la distribución,
     // paginada: con más de 1000 garantías PostgREST cortaba en silencio.
@@ -55,15 +59,16 @@ export async function GET() {
       return q
     }
 
-    const [porVencerResult, todasGarantiasResult] = await Promise.all([
-      porVencerQuery,
-      traerTodas(todasGarantiasQuery),
+    // Si una lectura falla el reporte responde 500: antes el error se
+    // ignoraba y el resumen salía en 0.
+    const [porVencerData, todas] = await Promise.all([
+      traerTodasOFallar<any>(porVencerQuery),
+      traerTodasOFallar<any>(todasGarantiasQuery),
     ])
 
     // --- Resumen ---
     // Nadie pasa las garantías a VENCIDA: una ACTIVA con la fecha cumplida
     // está vencida aunque el estado no lo diga.
-    const todas = todasGarantiasResult.data as any[]
     const vencidaPorFecha = (g: any) =>
       g.estado === "ACTIVA" && g.fecha_vencimiento && new Date(g.fecha_vencimiento) < now
     const resumen = {
@@ -77,7 +82,6 @@ export async function GET() {
     }
 
     // --- Por Vencer ---
-    const porVencerData = porVencerResult.data || []
     const porVencer = porVencerData.map((g: any) => {
       const fechaVenc = new Date(g.fecha_vencimiento)
       const diasRestantes = Math.ceil((fechaVenc.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))

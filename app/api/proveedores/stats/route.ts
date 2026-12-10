@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAdminOrVendedor, hasInventarioAccess, resolveVendedoresHabilitados } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { traerTodas } from "@/lib/supabase-paginar"
 
 // GET /api/proveedores/stats
 // Devuelve KPIs agregados por proveedor para la lista:
@@ -16,20 +17,25 @@ export async function GET() {
     const { error, organizationId, role } = await requireAdminOrVendedor()
     if (error) return error
 
+    // Paginado: `.limit(50000)` no pasa del tope de 1000 filas de PostgREST.
     const [invRes, ocRes] = await Promise.all([
-      supabaseAdmin
-        .from("inventario")
-        .select("proveedor_id")
-        .eq("organization_id", organizationId!)
-        .is("deleted_at", null)
-        .not("proveedor_id", "is", null)
-        .limit(50000),
-      supabaseAdmin
-        .from("ordenes_compra")
-        .select("proveedor_id, estado, total, fecha_emision")
-        .eq("organization_id", organizationId!)
-        .not("proveedor_id", "is", null)
-        .limit(50000),
+      traerTodas<any>(() =>
+        supabaseAdmin
+          .from("inventario")
+          .select("proveedor_id")
+          .eq("organization_id", organizationId!)
+          .is("deleted_at", null)
+          .not("proveedor_id", "is", null)
+          .order("id")
+      ),
+      traerTodas<any>(() =>
+        supabaseAdmin
+          .from("ordenes_compra")
+          .select("proveedor_id, estado, total, fecha_emision")
+          .eq("organization_id", organizationId!)
+          .not("proveedor_id", "is", null)
+          .order("id")
+      ),
     ])
 
     if (invRes.error) throw invRes.error
@@ -50,14 +56,14 @@ export async function GET() {
       : false
     const canViewCost = hasInventarioAccess(role, vendedoresHabilitados)
 
-    for (const row of invRes.data || []) {
+    for (const row of invRes.data) {
       const id = row.proveedor_id as string
       if (!id) continue
       if (!stats[id]) stats[id] = { productosCount: 0, ordenesCount: 0, totalComprado: 0, ultimaCompra: null }
       stats[id].productosCount++
     }
 
-    for (const oc of ocRes.data || []) {
+    for (const oc of ocRes.data) {
       const id = oc.proveedor_id as string
       if (!id) continue
       if (!stats[id]) stats[id] = { productosCount: 0, ordenesCount: 0, totalComprado: 0, ultimaCompra: null }

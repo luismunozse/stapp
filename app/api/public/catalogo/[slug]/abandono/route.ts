@@ -63,15 +63,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     ? createHash("sha256").update(`${ip}|${ua}|${slug}`).digest("hex").slice(0, 32)
     : null
 
-  // Upsert por (organization_id, cliente_telefono) where recovered_at IS NULL.
-  // No usamos onConflict porque el índice único es parcial; hacemos lookup manual.
-  const { data: existing } = await supabaseAdmin
-    .from("catalogo_carritos_abandonados")
-    .select("id")
-    .eq("organization_id", config.organization_id)
-    .eq("cliente_telefono", telefono)
-    .is("recovered_at", null)
-    .maybeSingle()
+  // El carrito a actualizar se busca por el visitante (visitor_hash), NUNCA por
+  // el teléfono que viene en el body: con el teléfono como clave, cualquiera
+  // que supiera el número de un cliente le pisaba el carrito (nombre, email,
+  // ítems) y el taller le escribía a esa persona por productos que no eligió.
+  // Sin visitor_hash no hay nada propio que actualizar: se inserta.
+  const { data: existing } = visitorHash
+    ? await supabaseAdmin
+        .from("catalogo_carritos_abandonados")
+        .select("id")
+        .eq("organization_id", config.organization_id)
+        .eq("visitor_hash", visitorHash)
+        .is("recovered_at", null)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle()
+    : { data: null }
 
   const payload = {
     organization_id: config.organization_id,
@@ -86,15 +93,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     consent_at: new Date().toISOString(),
   }
 
-  if (existing) {
-    await supabaseAdmin
-      .from("catalogo_carritos_abandonados")
-      .update(payload)
-      .eq("id", existing.id)
-  } else {
-    await supabaseAdmin
-      .from("catalogo_carritos_abandonados")
-      .insert(payload)
+  // Si el teléfono ya tiene un carrito abierto de OTRO visitante, el índice
+  // único parcial (organization_id, cliente_telefono) rechaza la escritura
+  // (23505) y ese carrito queda como estaba. La respuesta es la misma: no se
+  // revela que el número ya está cargado.
+  const { error: writeError } = existing
+    ? await supabaseAdmin
+        .from("catalogo_carritos_abandonados")
+        .update(payload)
+        .eq("id", existing.id)
+    : await supabaseAdmin
+        .from("catalogo_carritos_abandonados")
+        .insert(payload)
+  if (writeError && writeError.code !== "23505") {
+    console.error("[catalogo/abandono] No se pudo guardar el carrito:", writeError.message)
   }
 
   return NextResponse.json({ ok: true })

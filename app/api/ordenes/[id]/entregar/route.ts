@@ -4,6 +4,7 @@ import { actorDeSesion, cargarOrdenEnAlcance } from "@/lib/ordenes/alcance"
 import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger, diffObjects } from "@/lib/audit"
 import { queueNotification } from "@/lib/notifications/queue"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { addDaysInTimeZone, DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { MOTIVO_SIN_COBRO_LABELS, type MotivoSinCobro } from "@/lib/seguimiento-state"
 import { resolverEstadoEntrega, esTransicionValida, ESTADO_LABELS } from "@/lib/orden-state-machine"
@@ -13,6 +14,7 @@ import { notificarGarantiaCreada } from "@/lib/garantias/notificar"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
 import { pendienteOrden, aplicadoNotasCreditoDeOrden, NOTAS_CREDITO_APLICADO_EMBED } from "@/lib/ordenes/pendiente"
 import { registrarCambioTotal } from "@/lib/ordenes/cambio-total"
+import { cotizacionesVigentesDeOrden } from "@/lib/cotizacion-presupuesto"
 
 const entregarSchema = z.object({
   firmaClienteEntrega: z.string().optional().nullable(),
@@ -110,15 +112,41 @@ export async function POST(
     // cargo a cuenta corriente de más abajo use el costo_final definitivo.
     let costoFinalConfirmado: number | null = null
     if (!sinCobro && data.totalACobrar !== undefined) {
-      if (data.incluyeRepuestos) {
+      // Desde la migración 420 el costo_final sigue a servicios + repuestos. Si
+      // el monto de la orden ES esa suma y el operador confirma ese mismo
+      // número, los repuestos ya están adentro aunque destilde la casilla:
+      // sumarlos otra vez los duplicaba. Un costo final tipeado a mano (no
+      // coincide con la suma) sigue el camino de siempre.
+      let confirmaElMontoSincronizado = false
+      if (
+        !data.incluyeRepuestos &&
+        orden.costo_final != null &&
+        Math.abs(parseFloat(orden.costo_final) - data.totalACobrar) < 0.005
+      ) {
+        const { data: sumaLineas, error: sumaError } = await supabaseAdmin.rpc("suma_lineas_orden", {
+          p_orden_id: id,
+        })
+        confirmaElMontoSincronizado =
+          !sumaError &&
+          sumaLineas != null &&
+          Math.abs(Number(sumaLineas) - data.totalACobrar) < 0.005
+      }
+      if (data.incluyeRepuestos || confirmaElMontoSincronizado) {
         costoFinalConfirmado = data.totalACobrar
       } else {
-        const { data: repuestos } = await supabaseAdmin
+        const { data: repuestos, error: repuestosError } = await supabaseAdmin
           .from("repuestos_orden")
-          .select("cantidad, precio_unitario, precio_venta_unitario")
+          .select("cantidad, precio_unitario, precio_venta_unitario, incluido_en_presupuesto")
           .eq("orden_id", id)
+        // Sin la lista no se puede confirmar un total: con 0 saldría de menos.
+        if (repuestosError) throw repuestosError
+
+        // Con cotización vigente, un repuesto marcado como incluido ya está en
+        // el presupuesto (migración 421) y no suma aparte.
+        const hayCotizacion = (await cotizacionesVigentesDeOrden(id)).length > 0
 
         const totalRepuestos = (repuestos || []).reduce((sum, r: any) => {
+          if (hayCotizacion && r.incluido_en_presupuesto) return sum
           // Fallback al costo en filas anteriores a la migración 286, que no
           // tienen precio de venta registrado.
           const precio =
@@ -366,7 +394,7 @@ export async function POST(
     // Encolar notificación de entrega
     const cliente = orden.clientes as any
     if (cliente) {
-      queueNotification({
+      despuesDeResponder(queueNotification({
         organizationId: organizationId!,
         sucursalId: (orden as any).sucursal_id ?? null,
         ordenId: id,
@@ -392,7 +420,7 @@ export async function POST(
             publicToken: orden.public_token,
           },
         },
-      }).catch(err => console.error("Error queueing notification:", err))
+      }).catch(err => console.error("Error queueing notification:", err)))
     }
 
     // Mismo aviso que el alta manual de garantía (POST /api/garantias).
