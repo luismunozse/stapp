@@ -88,7 +88,7 @@ export async function POST(request: Request) {
       secret: process.env.NEXTAUTH_SECRET,
       cookieName: sessionCookieName(),
     })
-    await invalidarOtrasSesiones(user.id, token?.id === user.id ? token.refreshToken : null)
+    await invalidarOtrasSesiones(user.id, token?.id === user.id ? token?.refreshToken : null)
 
     // Audit log
     const auditLogger = createSuperadminAuditLogger(email, request)

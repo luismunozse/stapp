@@ -21,7 +21,7 @@ beforeEach(() => {
 
 describe("sinSesionRevocada", () => {
   it("una sesión sana pasa tal cual y no toca cookies", async () => {
-    const session = { user: { id: "u1" }, expires: "x" }
+    const session: { user: { id: string }; expires: string; error?: string } = { user: { id: "u1" }, expires: "x" }
     expect(await sinSesionRevocada(session)).toBe(session)
     expect(await sinSesionRevocada(null)).toBeNull()
     expect(set).not.toHaveBeenCalled()
