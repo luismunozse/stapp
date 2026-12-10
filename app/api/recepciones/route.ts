@@ -13,6 +13,7 @@ import { resolveOperador } from "@/lib/operadores"
 import { tipoValidaImei } from "@/lib/tipos-dispositivo-config"
 import { isValidImei } from "@/lib/imei"
 import { deletePracticeData } from "@/lib/onboarding/practica"
+import { conIdempotenciaDeAlta } from "@/lib/idempotencia-alta"
 import { danoInputSchema, validarDanosParaTipo, MAX_DANOS_POR_ORDEN, mensajeErrorDanos } from "@/lib/ordenes/danos"
 
 const FEATURE_KEY = "recepcion_multiple"
@@ -48,6 +49,9 @@ const recepcionSchema = z.object({
   recibidoPorId: z.string().nullable().optional(),
   observaciones: z.string().optional(),
   telefonoContacto: z.string().optional(),
+  // Una clave por envío: los reintentos de la cola offline reciben la recepción
+  // ya creada (ver lib/idempotencia-alta.ts).
+  idempotencyKey: z.string().max(100).nullable().optional(),
 })
 
 function generatePublicToken(): string {
@@ -56,8 +60,39 @@ function generatePublicToken(): string {
 
 export async function POST(request: Request) {
   try {
-    const { error, session, organizationId, userId, role } = await requireAuth()
-    if (error) return error
+    const auth = await requireAuth()
+    if (auth.error) return auth.error
+
+    const body = await request.json()
+    // Antes que el plan y que cualquier validación: un reintento de una
+    // recepción que ya se creó tiene que recibir esa recepción.
+    return await conIdempotenciaDeAlta(
+      {
+        organizationId: auth.organizationId!,
+        ambito: "recepcion",
+        idempotencyKey: body?.idempotencyKey,
+        resumen: (creada) => ({
+          recepcion: { id: creada?.recepcion?.id },
+          ordenes: Array.isArray(creada?.ordenes)
+            ? creada.ordenes.map((o: any) => ({ id: o?.id, numeroOrden: o?.numeroOrden ?? o?.numero_orden }))
+            : [],
+        }),
+      },
+      () => crearRecepcion(request, auth, body)
+    )
+  } catch (error) {
+    console.error("Error creating recepcion:", error)
+    return NextResponse.json({ error: "Error al crear la recepcion" }, { status: 500 })
+  }
+}
+
+async function crearRecepcion(
+  request: Request,
+  auth: Awaited<ReturnType<typeof requireAuth>>,
+  body: unknown
+): Promise<Response> {
+  try {
+    const { session, organizationId, userId, role } = auth
 
     // Gate de plan. hasPlanFeature aplica los overrides por organizacion.
     const hasFeature = await hasPlanFeature(organizationId!, FEATURE_KEY)
@@ -72,7 +107,6 @@ export async function POST(request: Request) {
       )
     }
 
-    const body = await request.json()
     const data = recepcionSchema.parse(body)
 
     // Pre-chequeo del limite del plan para el bloque completo. El trigger

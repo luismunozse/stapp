@@ -1,9 +1,18 @@
 "use client"
 
 import { createContext, useContext, useEffect, useState, useCallback, useRef } from "react"
+import { useSession } from "next-auth/react"
 import { getPendingCount, getAllPendingOperations } from "@/lib/offline/db"
-import { offlineFetch as offlineFetchFn, syncAllStores, onSyncComplete, onSyncConflict } from "@/lib/offline/sync-manager"
-import { SYNC_INTERVAL_MS, PENDING_CHECK_INTERVAL_MS } from "@/lib/offline/constants"
+import {
+  offlineFetch as offlineFetchFn,
+  syncAllStores,
+  onSyncComplete,
+  onSyncConflict,
+  setOfflineSession,
+  retryOperation as retryOperationFn,
+  discardOperation as discardOperationFn,
+} from "@/lib/offline/sync-manager"
+import { SYNC_INTERVAL_MS, PENDING_CHECK_INTERVAL_MS, operationOwnership, isAbandoned } from "@/lib/offline/constants"
 import type { OfflineFetchConfig } from "@/lib/offline/sync-manager"
 import type { PendingOperation } from "@/lib/offline/constants"
 
@@ -13,6 +22,14 @@ interface OfflineContextValue {
   isSyncing: boolean
   conflicts: PendingOperation[]
   pendingOperations: PendingOperation[]
+  /** Operaciones que no van a salir solas: fallidas, en conflicto, sin dueño o de otra cuenta. */
+  needsAttention: PendingOperation[]
+  /** De quién es cada operación respecto de la sesión actual. */
+  ownershipOf: (op: PendingOperation) => ReturnType<typeof operationOwnership>
+  /** Vuelve a intentar una operación fallida, en conflicto o sin dueño. */
+  retryOperation: (op: PendingOperation) => Promise<void>
+  /** Saca una operación de la cola sin enviarla. */
+  discardOperation: (op: PendingOperation) => Promise<void>
   offlineFetch: (url: string, options: RequestInit, config: OfflineFetchConfig) => Promise<Response>
   syncNow: () => Promise<void>
   refreshPendingCount: () => Promise<void>
@@ -24,6 +41,10 @@ const OfflineContext = createContext<OfflineContextValue>({
   isSyncing: false,
   conflicts: [],
   pendingOperations: [],
+  needsAttention: [],
+  ownershipOf: () => "propia",
+  retryOperation: async () => {},
+  discardOperation: async () => {},
   offlineFetch: offlineFetchFn,
   syncNow: async () => {},
   refreshPendingCount: async () => {},
@@ -41,6 +62,19 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
   const [pendingOperations, setPendingOperations] = useState<PendingOperation[]>([])
   const syncIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const wasOfflineRef = useRef(false)
+  const isSyncingRef = useRef(false)
+
+  // La cola es del navegador y sobrevive al logout: cada operación guarda quién
+  // la encoló y solo sale con esa misma sesión.
+  const { data: session } = useSession()
+  const userId = session?.user?.id ?? null
+  const organizationId = session?.user?.organizationId ?? null
+
+  // Va antes que cualquier efecto que sincronice: los efectos de un componente
+  // corren en el orden en que se declaran.
+  useEffect(() => {
+    setOfflineSession(userId && organizationId ? { userId, organizationId } : null)
+  }, [userId, organizationId])
 
   const refreshPendingCount = useCallback(async () => {
     try {
@@ -59,16 +93,58 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  // El freno es un ref y no el estado `isSyncing`: el estado se lee de la
+  // clausura, así que dos disparos seguidos ("online" + visibilitychange) veían
+  // los dos `false` y arrancaban dos pasadas.
   const syncNow = useCallback(async () => {
-    if (isSyncing || !navigator.onLine) return
+    if (isSyncingRef.current || !navigator.onLine) return
+    isSyncingRef.current = true
     setIsSyncing(true)
     try {
       await syncAllStores()
     } finally {
+      isSyncingRef.current = false
       setIsSyncing(false)
       await refreshPendingCount()
     }
-  }, [isSyncing, refreshPendingCount])
+  }, [refreshPendingCount])
+
+  const ownershipOf = useCallback(
+    (op: PendingOperation) =>
+      operationOwnership(op, userId && organizationId ? { userId, organizationId } : null),
+    [userId, organizationId]
+  )
+
+  const retryOperation = useCallback(
+    async (op: PendingOperation) => {
+      const ok = await retryOperationFn(op)
+      await refreshPendingCount()
+      if (ok) await syncNow()
+    },
+    [refreshPendingCount, syncNow]
+  )
+
+  const discardOperation = useCallback(
+    async (op: PendingOperation) => {
+      await discardOperationFn(op)
+      await refreshPendingCount()
+    },
+    [refreshPendingCount]
+  )
+
+  // Al entrar (o al cambiar de cuenta) se intenta enviar lo que esa cuenta dejó pendiente.
+  useEffect(() => {
+    if (!userId || !organizationId || !navigator.onLine) return
+    let cancelled = false
+    getPendingCount()
+      .then((count) => {
+        if (!cancelled && count > 0) syncNow()
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [userId, organizationId, syncNow])
 
   // Online/offline listeners
   useEffect(() => {
@@ -165,12 +241,20 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
     }
   }, [syncNow])
 
+  const needsAttention = pendingOperations.filter(
+    (op) => op.status === "conflict" || isAbandoned(op) || ownershipOf(op) !== "propia"
+  )
+
   const value: OfflineContextValue = {
     isOnline,
     pendingCount,
     isSyncing,
     conflicts,
     pendingOperations,
+    needsAttention,
+    ownershipOf,
+    retryOperation,
+    discardOperation,
     offlineFetch: offlineFetchFn,
     syncNow,
     refreshPendingCount,

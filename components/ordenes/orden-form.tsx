@@ -1238,6 +1238,41 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         }
       }
 
+      /** Respuestas restauradas que este submit no puede mandar. Se calcula
+       *  antes del POST porque es lo que hay que AVISAR despues: el borrador ya
+       *  no esta, o sea que estas respuestas no quedan guardadas en ningun lado. */
+      const checklistSinResolver =
+        !!checklistDelBorrador && Object.keys(checklistValores).length > 0
+
+      // Guardar checklist si hay template y valores completados.
+      //
+      // `!checklistDelBorrador` es el mismo freno que el efecto de respuestas
+      // huerfanas, que solo las limpia DESPUES de que el template del tipo de
+      // equipo resuelve. Sin el, el submit entraba por la otra puerta: en una
+      // terminal lenta el fetch del montaje sale antes que la lista de tipos y
+      // deja en pantalla el template por defecto de la organizacion, asi que un
+      // "Crear orden" apretado mientras el del tipo sigue en vuelo guardaba las
+      // respuestas del borrador bajo un templateId que no es el suyo -- items
+      // que no existen en ese template, invisibles en la ficha. Mientras el
+      // latch siga puesto no hay contra que validarlas, asi que no se mandan:
+      // guardarlas mal es peor que no guardarlas, pero las dos son una perdida
+      // y el operador tiene que enterarse (el aviso, despues del POST).
+      // La firma de recepcion y las observaciones viven en esta misma seccion:
+      // sin items marcados igual hay que guardarlas, o el PDF de la orden sale
+      // con la linea de firma en blanco.
+      const hayChecklistQueGuardar =
+        Object.keys(checklistValores).length > 0 || !!checklistFirma || !!checklistNotas.trim()
+      const checklistBody =
+        !checklistDelBorrador && checklistTemplate && hayChecklistQueGuardar
+          ? {
+              templateId: checklistTemplate.id,
+              valores: checklistValores,
+              notas: checklistNotas || undefined,
+              firmaCliente: checklistFirma || undefined,
+              firmaMime: checklistFirmaMime || undefined,
+            }
+          : undefined
+
       const ordenPayload = {
         ...data,
         accesorios: accesoriosLabels.length > 0 ? accesoriosLabels.join(", ") : undefined,
@@ -1259,6 +1294,10 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         // El estado guarda DanoInput: el numero de cada pin es solo de pantalla.
         danos: estadoFisico.danos.length > 0 ? estadoFisico.danos : undefined,
         recepcionSinDanos: estadoFisico.danos.length === 0 && estadoFisico.sinDanos,
+        // El checklist y la firma viajan en el mismo pedido que crea la orden.
+        // Antes iban en un segundo pedido que necesita el id de la orden: una
+        // orden guardada sin conexión no lo tiene, y se perdían los dos.
+        checklist: checklistBody,
       }
       const estadoFisicoEnviado = estadoFisico.danos.length > 0 || estadoFisico.sinDanos
 
@@ -1272,6 +1311,12 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         // Queued offline
         clearDraft()
         await showInfo("Orden guardada sin conexión. Se va a sincronizar automáticamente cuando vuelva la conexión.")
+        if (checklistSinResolver) {
+          // Mismo aviso que con conexión (más abajo): el borrador ya no está.
+          await showInfo(
+            `El checklist de ingreso no se guardó: el checklist del tipo de ${term("equipo")} todavía no había terminado de cargar. Completalo desde la ficha de la ${term("orden")} cuando se sincronice.`,
+          )
+        }
         onSuccess?.()
         onClose()
         return
@@ -1305,39 +1350,11 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       // orden -- una segunda orden del mismo equipo.
       clearDraft()
 
-      /** Respuestas restauradas que este submit no puede mandar. Se calcula
-       *  antes del POST porque es lo que hay que AVISAR despues: el borrador ya
-       *  no esta, o sea que estas respuestas no quedan guardadas en ningun lado. */
-      const checklistSinResolver =
-        !!checklistDelBorrador && Object.keys(checklistValores).length > 0
-
-      // Guardar checklist si hay template y valores completados.
-      //
-      // `!checklistDelBorrador` es el mismo freno que el efecto de respuestas
-      // huerfanas, que solo las limpia DESPUES de que el template del tipo de
-      // equipo resuelve. Sin el, el submit entraba por la otra puerta: en una
-      // terminal lenta el fetch del montaje sale antes que la lista de tipos y
-      // deja en pantalla el template por defecto de la organizacion, asi que un
-      // "Crear orden" apretado mientras el del tipo sigue en vuelo guardaba las
-      // respuestas del borrador bajo un templateId que no es el suyo -- items
-      // que no existen en ese template, invisibles en la ficha. Mientras el
-      // latch siga puesto no hay contra que validarlas, asi que no se mandan:
-      // guardarlas mal es peor que no guardarlas, pero las dos son una perdida
-      // y el operador tiene que enterarse (el aviso, despues del POST).
-      // La firma de recepcion y las observaciones viven en esta misma seccion:
-      // sin items marcados igual hay que guardarlas, o el PDF de la orden sale
-      // con la linea de firma en blanco.
-      const hayChecklistQueGuardar =
-        Object.keys(checklistValores).length > 0 || !!checklistFirma || !!checklistNotas.trim()
-      if (!checklistDelBorrador && checklistTemplate && hayChecklistQueGuardar) {
+      // El servidor ya lo guardó junto con la orden salvo que diga lo contrario:
+      // en ese caso (falló, o respondió una versión que no lo recibe) se manda
+      // por la ruta del checklist, como antes.
+      if (checklistBody && nuevaOrden.checklistGuardado !== true) {
         try {
-          const checklistBody = {
-            templateId: checklistTemplate.id,
-            valores: checklistValores,
-            notas: checklistNotas || undefined,
-            firmaCliente: checklistFirma || undefined,
-            firmaMime: checklistFirmaMime || undefined,
-          }
           const checklistRes = await offlineFetch(`/api/ordenes/${nuevaOrden.id}/checklist`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

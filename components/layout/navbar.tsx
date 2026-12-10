@@ -182,6 +182,9 @@ export function Navbar() {
   // Logout que redirige al login del mismo dominio/subdominio
   // Keep cleanup steps in sync with components/perfil/cerrar-sesion-tras-baja.ts
   const handleLogout = async () => {
+    // Antes de signOut: la baja del push necesita la sesión. Nunca lanza.
+    const { darDeBajaPushDelDispositivo } = await import("@/lib/push/baja-dispositivo")
+    await darDeBajaPushDelDispositivo()
     const { clearPWATokens } = await import("@/components/auth/session-refresher")
     await clearPWATokens()
     await signOut({ redirect: false })

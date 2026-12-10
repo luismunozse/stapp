@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { formatCliente } from "@/lib/db-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { enforcePlanLimit, isPlanLimitError, planLimitErrorResponse } from "@/lib/plan-limits"
+import { conIdempotenciaDeAlta } from "@/lib/idempotencia-alta"
 import { z } from "zod"
 
 const clienteSchema = z.object({
@@ -18,6 +19,9 @@ const clienteSchema = z.object({
   aceptaWhatsapp: z.boolean().optional(),
   tipoPrecio: z.enum(["MINORISTA", "MAYORISTA"]).optional(),
   descuentoPct: z.number().min(0, "El descuento debe estar entre 0 y 100").max(100, "El descuento debe estar entre 0 y 100").nullable().optional(),
+  // Una clave por envío: los reintentos de la cola offline reciben el cliente
+  // ya creado (ver lib/idempotencia-alta.ts).
+  idempotencyKey: z.string().max(100).nullable().optional(),
 })
 
 export async function GET(request: Request) {
@@ -127,14 +131,41 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { error, organizationId, role } = await requireAuth()
-    if (error) return error
+    const auth = await requireAuth()
+    if (auth.error) return auth.error
+
+    const body = await request.json()
+    // Antes que el límite del plan: un reintento de un cliente que ya se creó
+    // tiene que recibir ese cliente, no un rechazo ni un "teléfono duplicado".
+    return await conIdempotenciaDeAlta(
+      {
+        organizationId: auth.organizationId!,
+        ambito: "cliente",
+        idempotencyKey: body?.idempotencyKey,
+        resumen: (cliente) => ({ id: cliente?.id }),
+      },
+      () => crearCliente(auth, body)
+    )
+  } catch (error) {
+    console.error("Error creating cliente:", error)
+    return NextResponse.json(
+      { error: "Error al crear cliente" },
+      { status: 500 }
+    )
+  }
+}
+
+async function crearCliente(
+  auth: Awaited<ReturnType<typeof requireAuth>>,
+  body: unknown
+): Promise<Response> {
+  try {
+    const { organizationId, role } = auth
 
     // Verificar límite de clientes del plan
     const limitError = await enforcePlanLimit(organizationId!, "clientes")
     if (limitError) return limitError
 
-    const body = await request.json()
     const data = clienteSchema.parse(body)
 
     // El precio mayorista es una regla de negocio persistente y sensible en

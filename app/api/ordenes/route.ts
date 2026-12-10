@@ -40,6 +40,8 @@ import { isValidImei } from "@/lib/imei"
 import { resolveOperador } from "@/lib/operadores"
 import { deletePracticeData } from "@/lib/onboarding/practica"
 import { danoInputSchema, validarDanosParaTipo, MAX_DANOS_POR_ORDEN, mensajeErrorDanos } from "@/lib/ordenes/danos"
+import { conIdempotenciaDeAlta } from "@/lib/idempotencia-alta"
+import { checklistRecepcionSchema, guardarChecklistRecepcion } from "@/lib/ordenes/checklist-recepcion"
 import { ESTADOS_ACTIVOS, COBRO_PENDIENTE_ESTADOS_COBRO, COBRO_PENDIENTE_ESTADOS_ORDEN } from "@/lib/ordenes/filtros-url"
 import { ESTADOS_SIN_VENCIMIENTO_IN, limitesHoyUtc } from "@/lib/ordenes/vencimiento"
 import { DEFAULT_TIMEZONE, dayRangeUtc } from "@/lib/timezone"
@@ -89,6 +91,12 @@ const ordenSchema = z.object({
   // Estado físico en la recepción: pins de daño, o la confirmación de "sin daños visibles".
   danos: z.array(danoInputSchema).max(MAX_DANOS_POR_ORDEN, `Máximo ${MAX_DANOS_POR_ORDEN} daños por orden`).optional(),
   recepcionSinDanos: z.boolean().optional(),
+  // Checklist de ingreso y firma, en el mismo pedido que crea la orden: una
+  // orden cargada sin conexión no tiene id para mandarlos después.
+  checklist: checklistRecepcionSchema.optional(),
+  // Una clave por envío. Los reintentos de la cola offline la repiten y reciben
+  // la orden ya creada en vez de crear otra (ver lib/idempotencia-alta.ts).
+  idempotencyKey: z.string().max(100).nullable().optional(),
 })
 
 export async function GET(request: Request) {
@@ -427,14 +435,48 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { error, session, organizationId, userId, role } = await requireAuth()
-    if (error) return error
+    const auth = await requireAuth()
+    if (auth.error) return auth.error
+
+    const body = await request.json()
+    // Antes que el límite del plan y que cualquier validación: un reintento de
+    // una orden que ya se creó tiene que recibir esa orden, no un rechazo.
+    return await conIdempotenciaDeAlta(
+      {
+        organizationId: auth.organizationId!,
+        ambito: "orden",
+        idempotencyKey: body?.idempotencyKey,
+        resumen: (orden) => ({
+          id: orden?.id,
+          numeroOrden: orden?.numeroOrden,
+          codigoOrden: orden?.codigoOrden,
+          estadoFisicoGuardado: orden?.estadoFisicoGuardado,
+          checklistGuardado: orden?.checklistGuardado,
+        }),
+      },
+      () => crearOrden(request, auth, body)
+    )
+  } catch (error) {
+    console.error("Error creating orden:", error)
+    return NextResponse.json(
+      { error: "Error al crear orden" },
+      { status: 500 }
+    )
+  }
+}
+
+async function crearOrden(
+  request: Request,
+  auth: Awaited<ReturnType<typeof requireAuth>>,
+  body: unknown
+): Promise<Response> {
+  try {
+    const { session, organizationId, userId, role } = auth
 
     // Verificar límite de órdenes del plan
     const limitError = await enforcePlanLimit(organizationId!, "ordenes")
     if (limitError) return limitError
 
-    const body = await request.json()
     const data = ordenSchema.parse(body)
 
     // Server-side IMEI validation: only when tipo marks campo imei as validacion "imei"
@@ -657,6 +699,22 @@ export async function POST(request: Request) {
       }
     }
 
+    // Checklist de ingreso y firma que vinieron con el pedido. Un fallo no
+    // deshace la orden: se informa en la respuesta (checklistGuardado) y el
+    // formulario lo reintenta por la ruta del checklist.
+    let checklistGuardado = false
+    if (data.checklist) {
+      try {
+        const resultado = await guardarChecklistRecepcion(organizationId!, orden.id, data.checklist)
+        checklistGuardado = resultado.ok
+        if (!resultado.ok) {
+          console.error("Error guardando el checklist de ingreso:", { ordenId: orden.id, error: resultado.error })
+        }
+      } catch (err) {
+        console.error("Error guardando el checklist de ingreso:", { ordenId: orden.id, error: err })
+      }
+    }
+
     // Atomic claim: update turno.orden_id only if it is still null (TOCTOU-safe)
     if (turnoOrigen) {
       const { data: claimed, error: linkError } = await supabaseAdmin
@@ -841,7 +899,13 @@ export async function POST(request: Request) {
     // La respuesta trae al cliente completo (puede ser uno que ya existía): mismo permiso que el GET.
     const verTelefono = await puedeVerTelefonoClientes(role, organizationId!)
     return NextResponse.json(
-      { ...conTelefonoSegunPermiso(ordenFormatted, verTelefono), estadoFisicoGuardado, senaNoRegistrada, telefonoOculto: !verTelefono },
+      {
+        ...conTelefonoSegunPermiso(ordenFormatted, verTelefono),
+        estadoFisicoGuardado,
+        senaNoRegistrada,
+        ...(data.checklist ? { checklistGuardado } : {}),
+        telefonoOculto: !verTelefono,
+      },
       { status: 201 }
     )
   } catch (error) {
