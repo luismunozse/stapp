@@ -29,7 +29,7 @@ describe("fetchCatalogoBaseData — recibe_pedidos", () => {
     expect(catalogoRecibePedidos).toHaveBeenCalledWith("org-1")
     expect(data?.config.recibe_pedidos).toBe(false)
     expect(Object.keys(data?.config ?? {}).sort()).toEqual(
-      ["banner_url", "color_primary", "descripcion", "recibe_pedidos", "slug", "titulo", "trust_badges", "whatsapp"]
+      ["banner_url", "color_primary", "descripcion", "max_unidades", "recibe_pedidos", "slug", "titulo", "trust_badges", "whatsapp"]
     )
     expect(JSON.stringify(data)).not.toMatch(/plan/i)
   })

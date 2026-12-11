@@ -40,6 +40,7 @@ interface CatalogoData {
     banner_url: string | null
     trust_badges: Array<{ icon: string; label: string }>
     recibe_pedidos?: boolean
+    max_unidades?: number
   }
   organizacion: {
     id: string
@@ -92,7 +93,7 @@ export function CatalogoView({
   data: CatalogoData
   initialCategoriaId?: string | null
 }) {
-  const cart = useCart(data.config.slug)
+  const cart = useCart(data.config.slug, data.config.max_unidades)
   const recientes = useRecientes(data.config.slug)
   const favoritos = useFavoritos(data.config.slug)
   const [search, setSearch] = useState("")

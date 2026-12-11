@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { supabaseAdmin } from "@/lib/supabase"
 import { requireCronAuth } from "@/lib/cron-auth"
+import { limpiarAdjuntosHuerfanos } from "@/lib/catalogo/adjuntos-huerfanos"
 
 export const maxDuration = 60
 
@@ -41,5 +42,19 @@ export async function GET(request: Request) {
     console.error("Error limpiando superadmin_rate_limits:", loginLimitsError)
   }
 
-  return NextResponse.json({ ok: true, result: data, rateLimitBuckets: bucketsError ? null : buckets })
+  // Fotos que el público subió al catálogo y que ningún pedido usa (24 h de
+  // gracia). Best-effort, como los buckets: si falla no tumba el purge.
+  let adjuntosHuerfanos = null
+  try {
+    adjuntosHuerfanos = await limpiarAdjuntosHuerfanos()
+  } catch (err) {
+    console.error("Error limpiando adjuntos huérfanos del catálogo:", err)
+  }
+
+  return NextResponse.json({
+    ok: true,
+    result: data,
+    rateLimitBuckets: bucketsError ? null : buckets,
+    adjuntosHuerfanos,
+  })
 }

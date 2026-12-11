@@ -24,7 +24,7 @@ export async function fetchCatalogoBaseData(slug: string): Promise<CatalogoPubli
 
   const { data: config } = await supabaseAdmin
     .from("catalogo_config")
-    .select("slug, titulo, descripcion, color_primary, whatsapp, banner_url, trust_badges, activo, organization_id")
+    .select("slug, titulo, descripcion, color_primary, whatsapp, banner_url, trust_badges, activo, organization_id, max_unidades_por_producto")
     .eq("slug", slug)
     .maybeSingle()
 
@@ -192,6 +192,7 @@ export async function fetchCatalogoBaseData(slug: string): Promise<CatalogoPubli
       banner_url: config.banner_url,
       trust_badges: Array.isArray(config.trust_badges) ? config.trust_badges : [],
       recibe_pedidos: recibePedidos,
+      max_unidades: Number(config.max_unidades_por_producto) || 20,
     },
     organizacion: orgPublica!,
     categorias: (categorias ?? []) as any,

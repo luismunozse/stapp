@@ -45,6 +45,7 @@ interface Data {
     color_primary: string
     whatsapp: string | null
     recibe_pedidos?: boolean
+    max_unidades?: number
   }
   organizacion: {
     id: string
@@ -59,7 +60,7 @@ interface Data {
 }
 
 export function CatalogoItemView({ data }: { data: Data }) {
-  const cart = useCart(data.config.slug)
+  const cart = useCart(data.config.slug, data.config.max_unidades)
   const [cantidad, setCantidad] = useState(1)
   const [imgIdx, setImgIdx] = useState(0)
   const [cartOpen, setCartOpen] = useState(false)
