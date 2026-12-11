@@ -23,6 +23,7 @@ import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import { getCountryConfig } from "@/lib/countries"
 import { useModal } from "@/contexts/modal-context"
 import { ItemRow, calcItemNeto } from "./item-row"
+import { PedidoClienteNota } from "./pedido-cliente-nota"
 import { ClienteSelector } from "./cliente-selector"
 import { OrdenSelector, type OrdenLite } from "./orden-selector"
 import { ChecklistPicker, type ChecklistPickerValue } from "./checklist-picker"
@@ -46,6 +47,10 @@ interface CotizacionItem {
   tipoRepuesto?: "ORIGINAL" | "ALTERNATIVO" | "RECICLADO" | "NO_APLICA"
   // Solo runtime: capturado al seleccionar del inventario para mostrar margen.
   precioCompra?: number | null
+  // Solo lectura, de pedidos del catálogo público: el servidor los conserva
+  // al guardar, no viajan en el payload.
+  comentarioCliente?: string | null
+  adjuntos?: string[]
 }
 
 /**
@@ -853,16 +858,18 @@ export function CotizacionForm({
             </div>
 
             {items.map((item, index) => (
-              <ItemRow
-                key={`item-${index}`}
-                item={item}
-                index={index}
-                onUpdate={updateItem}
-                onRemove={removeItem}
-                disabled={loading}
-                showTipoRepuesto={isPresupuesto}
-                mostrarCostos={mostrarCostos}
-              />
+              <div key={`item-${index}`}>
+                <ItemRow
+                  item={item}
+                  index={index}
+                  onUpdate={updateItem}
+                  onRemove={removeItem}
+                  disabled={loading}
+                  showTipoRepuesto={isPresupuesto}
+                  mostrarCostos={mostrarCostos}
+                />
+                <PedidoClienteNota comentario={item.comentarioCliente} adjuntos={item.adjuntos} />
+              </div>
             ))}
 
             <div className="flex gap-2 flex-wrap">
