@@ -285,5 +285,68 @@ describe("PUT /api/cotizaciones/[id] — editar items no borra la procedencia", 
     const insertados = itemsChain.insert.mock.calls.at(-1)?.[0] as any[]
     expect(insertados[0].catalogo_item_id).toBeNull()
     expect(insertados[0].variante_id).toBeNull()
+    expect(insertados[0].comentario_cliente).toBeNull()
+    expect(insertados[0].adjuntos).toEqual([])
+  })
+
+  it("conserva el comentario y las fotos que mandó el cliente", async () => {
+    const { PUT } = await import("@/app/api/cotizaciones/[id]/route")
+
+    const itemsChain = createChainMock([
+      {
+        id: "it-1",
+        descripcion: "Pantalla",
+        costo_unitario: null,
+        inventario_id: null,
+        catalogo_item_id: "cat-1",
+        variante_id: null,
+        variante_etiqueta: null,
+        comentario_cliente: "Es para el A52",
+        adjuntos: ["https://x.test/catalogo/foto.jpg"],
+      },
+    ])
+    mockSupabaseFrom({
+      cotizaciones: createChainMock({
+        id: "cot-1", estado: "ENVIADA", tipo: "PRESUPUESTO", organization_id: "org-1",
+        created_by: "user-1", orden_id: null, iva_porcentaje: 0,
+        descuento_global_tipo: "porcentaje", descuento_global_valor: 0,
+      }),
+      items_cotizacion: itemsChain,
+    })
+
+    const req = new Request("http://localhost/api/cotizaciones/cot-1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: [{ id: "it-1", descripcion: "Pantalla", cantidad: 1, precioUnitario: 100 }] }),
+    })
+    await PUT(req, { params: Promise.resolve({ id: "cot-1" }) })
+
+    const insertados = itemsChain.insert.mock.calls.at(-1)?.[0] as any[]
+    expect(insertados[0]).toMatchObject({
+      comentario_cliente: "Es para el A52",
+      adjuntos: ["https://x.test/catalogo/foto.jpg"],
+    })
+  })
+
+  it("el cupón del catálogo (descuento fijo, 434) sigue descontado después de editar", async () => {
+    const { PUT } = await import("@/app/api/cotizaciones/[id]/route")
+
+    const cotizaciones = createChainMock({
+      id: "cot-1", estado: "ENVIADA", tipo: "PRESUPUESTO", organization_id: "org-1",
+      created_by: "user-1", orden_id: null, iva_porcentaje: 0,
+      descuento_global_tipo: "fijo", descuento_global_valor: 2000,
+    })
+    mockSupabaseFrom({ cotizaciones, items_cotizacion: createChainMock([]) })
+
+    const req = new Request("http://localhost/api/cotizaciones/cot-1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: [{ descripcion: "Funda", cantidad: 2, precioUnitario: 5000 }] }),
+    })
+    await PUT(req, { params: Promise.resolve({ id: "cot-1" }) })
+
+    const update = cotizaciones.update.mock.calls.at(-1)?.[0] as any
+    expect(update.subtotal).toBe(10000)
+    expect(update.total).toBe(8000)
   })
 })

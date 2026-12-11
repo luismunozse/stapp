@@ -15,6 +15,7 @@ import { validarInforme, veredictoSchema, causaDanoSchema } from "@/lib/cotizaci
 import { randomBytes } from "crypto"
 import { z } from "zod"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
+import { adjuntosDeLinea } from "@/lib/cotizaciones/adjuntos-linea"
 import {
   aplicarAlcanceOrdenes,
   ordenEnAlcance,
@@ -182,6 +183,9 @@ function formatCotizacion(c: any, includeCosts: boolean) {
       descuentoValor: i.descuento_valor,
       inventarioId: i.inventario_id ?? null,
       tipoRepuesto: i.tipo_repuesto || "NO_APLICA",
+      // Lo que el cliente escribió y adjuntó a la línea desde el catálogo.
+      comentarioCliente: i.comentario_cliente ?? null,
+      adjuntos: adjuntosDeLinea(i.adjuntos),
     })),
   }
 }

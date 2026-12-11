@@ -14,6 +14,7 @@ import { rejectIfPractica } from "@/lib/onboarding/practica"
 import { z } from "zod"
 import { motivoNoEditableAceptada } from "@/lib/cotizacion-puede-revisar"
 import { cotizacionEnAlcance, ordenEnAlcance, resolverAlcanceOrdenesPorId } from "@/lib/ordenes/alcance-lectura"
+import { adjuntosDeLinea } from "@/lib/cotizaciones/adjuntos-linea"
 
 // The typed client infers an embedded to-one relation as an array; the row carries one order.
 type ConAlcance = Parameters<typeof cotizacionEnAlcance>[1]
@@ -272,6 +273,9 @@ function formatCotizacion(c: any, includeCosts: boolean) {
       inventarioId: i.inventario_id ?? null,
       servicioId: i.servicio_id ?? null,
       tipoRepuesto: i.tipo_repuesto || "NO_APLICA",
+      // Lo que el cliente escribió y adjuntó a la línea desde el catálogo.
+      comentarioCliente: i.comentario_cliente ?? null,
+      adjuntos: adjuntosDeLinea(i.adjuntos),
     })),
   }
 }
@@ -613,8 +617,12 @@ export async function PUT(
     // If updating items, recalculate totals with discounts/IVA
     if (data.items) {
       const ivaPct = data.ivaPorcentaje ?? existing.iva_porcentaje ?? 0
-      const descGlobalTipo = data.descuentoGlobalTipo ?? "porcentaje"
-      const descGlobalValor = data.descuentoGlobalValor ?? 0
+      // Igual que el IVA: si el pedido no trae el descuento global, vale el
+      // guardado. Antes caía a 0 y un PUT con solo las líneas borraba el
+      // descuento del total (p. ej. el cupón del catálogo, migración 434)
+      // aunque la cotización lo siguiera mostrando.
+      const descGlobalTipo = data.descuentoGlobalTipo ?? existing.descuento_global_tipo ?? "porcentaje"
+      const descGlobalValor = data.descuentoGlobalValor ?? (Number(existing.descuento_global_valor) || 0)
 
       // Cost/margin data is ADMIN-only, uniformly (VENDEDOR included — they
       // have no cotizaciones nav access today, so losing cost entry here is
@@ -685,6 +693,8 @@ export async function PUT(
         catalogoItemId: string | null
         varianteId: string | null
         varianteEtiqueta: string | null
+        comentarioCliente: string | null
+        adjuntos: string[]
       }
       const origenById = new Map<string, StoredItemOrigen>()
       const origenByNaturalKey = new Map<string, StoredItemOrigen | null>()
@@ -697,7 +707,7 @@ export async function PUT(
       const { data: existingItemRows, error: existingItemsError } = await supabaseAdmin
         .from("items_cotizacion")
         .select(
-          "id, descripcion, costo_unitario, inventario_id, servicio_id, catalogo_item_id, variante_id, variante_etiqueta"
+          "id, descripcion, costo_unitario, inventario_id, servicio_id, catalogo_item_id, variante_id, variante_etiqueta, comentario_cliente, adjuntos"
         )
         .eq("cotizacion_id", id)
       if (existingItemsError) throw existingItemsError
@@ -727,6 +737,8 @@ export async function PUT(
           catalogoItemId: row.catalogo_item_id ?? null,
           varianteId: row.variante_id ?? null,
           varianteEtiqueta: row.variante_etiqueta ?? null,
+          comentarioCliente: row.comentario_cliente ?? null,
+          adjuntos: adjuntosDeLinea(row.adjuntos),
         }
         const key = naturalKey(row.descripcion, stored.inventarioId)
 
@@ -766,6 +778,8 @@ export async function PUT(
         catalogoItemId: null,
         varianteId: null,
         varianteEtiqueta: null,
+        comentarioCliente: null,
+        adjuntos: [],
       }
       const findOrigen = (item: (typeof data.items)[number]): StoredItemOrigen => {
         if (!item.id) return SIN_ORIGEN
@@ -929,6 +943,10 @@ export async function PUT(
             catalogo_item_id: item.origen.catalogoItemId,
             variante_id: item.origen.varianteId,
             variante_etiqueta: item.origen.varianteEtiqueta,
+            // Comentario y fotos del cliente: mismo motivo, se perdían en
+            // cada edición.
+            comentario_cliente: item.origen.comentarioCliente,
+            adjuntos: item.origen.adjuntos,
           }))
         )
       if (insertItemsErr && editaAceptada) {
