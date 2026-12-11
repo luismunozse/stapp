@@ -12,7 +12,9 @@ import { CatalogoHero } from "./catalogo-hero"
 import { CatalogoFilters, type SortOption } from "./catalogo-filters"
 import { MiniCart } from "./mini-cart"
 import { ItemCard } from "./item-card"
+import { formatPrecioCatalogo } from "@/lib/catalogo/formato-precio"
 import { useCart, type CartItem } from "./use-cart"
+import { useSincronizarCarrito } from "./use-sincronizar-carrito"
 import { useRecientes, useFavoritos } from "./use-catalogo-storage"
 import { useFuseSearch } from "./use-fuse-search"
 import { Clock, Heart, Check } from "lucide-react"
@@ -94,6 +96,7 @@ export function CatalogoView({
   initialCategoriaId?: string | null
 }) {
   const cart = useCart(data.config.slug, data.config.max_unidades)
+  useSincronizarCarrito(cart, data.items)
   const recientes = useRecientes(data.config.slug)
   const favoritos = useFavoritos(data.config.slug)
   const [search, setSearch] = useState("")
@@ -117,7 +120,7 @@ export function CatalogoView({
   const titulo = data.config.titulo || data.organizacion.nombre_mostrar || data.organizacion.nombre
   const moneda = data.organizacion.moneda || "ARS"
   const formatPrecio = (n: number) =>
-    new Intl.NumberFormat("es-AR", { style: "currency", currency: moneda, maximumFractionDigits: 0 }).format(n)
+    formatPrecioCatalogo(n, moneda)
 
   // Calcular rango de precios disponibles
   const { precioMin, precioMax } = useMemo(() => {
@@ -403,7 +406,7 @@ export function CatalogoView({
                 <p className="mb-4 text-base">
                   {search.trim()
                     ? <>No encontramos <span className="font-medium text-foreground">"{search}"</span> en el catálogo.</>
-                    : "No hay items que coincidan con esos filtros."}
+                    : "No hay productos que coincidan con esos filtros."}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   {hasActiveFilters && (

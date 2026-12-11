@@ -12,7 +12,13 @@ export interface CuponAplicado {
 
 type Validacion =
   | { ok: true; cupon: CuponAplicado }
-  | { ok: false; error: string }
+  /** transitorio: 429, error del servidor o de red. No dice nada del cupón. */
+  | { ok: false; error: string; transitorio?: boolean }
+
+/** Espera antes de revalidar: tocar +/- seguido no dispara una validación por toque. */
+const ESPERA_REVALIDAR_MS = 600
+
+const AVISO_TRANSITORIO = "No pudimos recalcular el descuento ahora. Se aplica al enviar la solicitud."
 
 async function validarCupon(slug: string, codigo: string, subtotal: number): Promise<Validacion> {
   const res = await fetch(`/api/public/catalogo/${slug}/cupon/validar`, {
@@ -20,7 +26,13 @@ async function validarCupon(slug: string, codigo: string, subtotal: number): Pro
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ codigo, subtotal }),
   })
-  if (!res.ok && res.status !== 400) return { ok: false, error: "Error al validar cupón" }
+  if (!res.ok && res.status !== 400) {
+    return {
+      ok: false,
+      error: res.status === 429 ? "Demasiados intentos. Esperá un minuto y volvé a probar." : "Error al validar cupón",
+      transitorio: true,
+    }
+  }
   const data = await res.json().catch(() => ({ ok: false, error: "Respuesta inválida" }))
   if (!data.ok) return { ok: false, error: data.error || "Cupón inválido" }
   return {
@@ -85,21 +97,31 @@ export function useCupon(slug: string, getSubtotal: () => number) {
   const subtotal = getSubtotal()
   const codigoAplicado = aplicado?.codigo ?? null
   const subtotalValidado = aplicado?.subtotal ?? null
+  // Un error pasajero (429 del límite de validaciones, red, 5xx) NO quita el
+  // cupón: antes, tocar +/- varias veces agotaba el límite y el cupón se perdía
+  // sin que el cliente hiciera nada. El código se sigue mandando con el pedido y
+  // el servidor calcula el descuento real al crearlo.
   useEffect(() => {
     if (codigoAplicado === null || subtotalValidado === subtotal) return
     const pedido = ++pedidoRef.current
-    validarCupon(slug, codigoAplicado, subtotal)
-      .catch((): Validacion => ({ ok: false, error: "No se pudo volver a validar el cupón. Aplicalo de nuevo." }))
-      .then((r) => {
-        if (pedido !== pedidoRef.current) return
-        if (r.ok) {
-          setAplicado(r.cupon)
-        } else {
-          setAplicado(null)
-          setError(r.error)
-        }
-        setValidating(false)
-      })
+    const timer = setTimeout(() => {
+      validarCupon(slug, codigoAplicado, subtotal)
+        .catch((): Validacion => ({ ok: false, error: AVISO_TRANSITORIO, transitorio: true }))
+        .then((r) => {
+          if (pedido !== pedidoRef.current) return
+          if (r.ok) {
+            setAplicado(r.cupon)
+            setError(null)
+          } else if (r.transitorio) {
+            setError(AVISO_TRANSITORIO)
+          } else {
+            setAplicado(null)
+            setError(r.error)
+          }
+          setValidating(false)
+        })
+    }, ESPERA_REVALIDAR_MS)
+    return () => clearTimeout(timer)
   }, [slug, codigoAplicado, subtotalValidado, subtotal])
 
   return { input, setInput, aplicado, error, validating, aplicar, quitar }

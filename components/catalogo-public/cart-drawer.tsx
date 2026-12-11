@@ -182,6 +182,16 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
     onClose()
   }
 
+  // Qué falta para poder enviar: el botón desactivado sin explicación dejaba al
+  // cliente sin saber qué completar.
+  const faltantes: string[] = soloWhatsapp
+    ? []
+    : [
+        !nombre.trim() && "tu nombre",
+        !telefono.trim() && "tu teléfono",
+        !consent && "aceptar el uso de tus datos",
+      ].filter((x): x is string => Boolean(x))
+
   const handleSubmit = async () => {
     if (soloWhatsapp) return handleEnviarWhatsApp()
     if (!nombre.trim() || !telefono.trim()) {
@@ -239,16 +249,30 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
       if (!res.ok) throw new Error(data.error || "Error al enviar")
       cart.clear()
       setExtras({})
-      toast.success("¡Solicitud enviada!")
-      // Abrir WhatsApp del taller en nueva pestaña con resumen para que el
-      // mensaje llegue a su canal. Está dentro del gesture del submit → no lo
-      // bloquea el popup blocker. Si la org no tiene WA configurado, omite.
-      if (data.whatsappTallerUrl) {
+      // Abrir WhatsApp del taller con el resumen, para que el pedido llegue a su
+      // canal. Corre después del await del fetch: Safari/iOS lo bloquea como
+      // popup. Sin "noopener" window.open devuelve la ventana o null si se
+      // bloqueó; en ese caso el aviso trae el botón, que es un toque nuevo.
+      const waUrl: string | null = data.whatsappTallerUrl ?? null
+      let waAbierto = false
+      if (waUrl) {
         try {
-          window.open(data.whatsappTallerUrl, "_blank", "noopener,noreferrer")
+          const w = window.open(waUrl, "_blank")
+          if (w) {
+            w.opener = null
+            waAbierto = true
+          }
         } catch {
-          /* ignore */
+          /* bloqueado */
         }
+      }
+      if (waUrl && !waAbierto) {
+        toast.success("¡Solicitud enviada! Avisale al taller por WhatsApp.", {
+          duration: 30_000,
+          action: { label: "Abrir WhatsApp", onClick: () => window.open(waUrl, "_blank", "noopener,noreferrer") },
+        })
+      } else {
+        toast.success("¡Solicitud enviada!")
       }
       router.push(data.url)
     } catch (err) {
@@ -280,13 +304,13 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
               <div className="flex items-center justify-between p-4">
                 <h2 className="font-semibold flex items-center gap-2">
                   <ShoppingCart className="h-5 w-5" />
-                  {step === "cart" ? "Tu solicitud" : "Tus datos"}
+                  {step === "cart" || soloWhatsapp ? (soloWhatsapp ? "Tu pedido" : "Tu solicitud") : "Tus datos"}
                 </h2>
                 <IconButton label="Cerrar" variant="ghost" onClick={onClose} className="h-10 w-10">
                   <X className="h-4 w-4" />
                 </IconButton>
               </div>
-              {cart.items.length > 0 && (
+              {cart.items.length > 0 && !soloWhatsapp && (
                 <ol className="px-4 pb-3 flex items-center gap-2 text-xs">
                   <li className="flex items-center gap-1.5 font-semibold" style={{ color: brandColor }}>
                     <span
@@ -346,7 +370,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                       <ShoppingCart className="h-10 w-10 opacity-40" />
                     </div>
                     <p className="font-medium text-foreground mb-1">Tu carrito está vacío</p>
-                    <p className="text-sm mb-5">Explorá el catálogo y agregá items para solicitar tu presupuesto.</p>
+                    <p className="text-sm mb-5">Explorá el catálogo y agregá productos para pedir tu presupuesto.</p>
                     <Button
                       onClick={onClose}
                       className="gap-1.5"
@@ -435,7 +459,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                                 onChange={(e) => setExtra(k, { comentario: e.target.value })}
                                 rows={2}
                                 maxLength={500}
-                                placeholder="Detalles del item (ej: pantalla rota lado superior, talle XL)"
+                                placeholder="Detalles del producto (ej: pantalla rota lado superior, talle XL)"
                                 className="text-xs resize-none"
                               />
                               <div className="flex flex-wrap gap-1.5 items-center">
@@ -496,13 +520,41 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                         </div>
                       )
                     })}
+                    {soloWhatsapp && (
+                      <div className="pt-1 space-y-3">
+                        <div>
+                          <Label htmlFor="nombre-wa">Tu nombre (opcional)</Label>
+                          <Input
+                            id="nombre-wa"
+                            value={nombre}
+                            onChange={(e) => setNombre(e.target.value)}
+                            maxLength={120}
+                            autoComplete="name"
+                            placeholder="Ej: Juan Pérez"
+                            className="h-11 mt-1"
+                          />
+                        </div>
+                        <div>
+                        <Label htmlFor="notas-wa">Notas (opcional)</Label>
+                        <Textarea
+                          id="notas-wa"
+                          value={notas}
+                          onChange={(e) => setNotas(e.target.value)}
+                          rows={2}
+                          maxLength={NOTAS_PEDIDO_MAX}
+                          placeholder="Algún detalle que quieras compartir..."
+                          className="mt-1"
+                        />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )
               ) : (
                 <div className="p-4 space-y-3">
                   <div className="rounded-lg bg-muted/40 p-3 text-sm space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground">Items</span>
+                      <span className="text-muted-foreground">Productos</span>
                       <span>{cart.count}</span>
                     </div>
                     <div className="flex items-center justify-between">
@@ -682,13 +734,15 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                         Este catálogo no está tomando pedidos online por el momento.
                       </p>
                     )}
+                    {/* Solo WhatsApp: no hay datos que pedir, el pedido sale desde acá
+                        (antes eran tres pantallas: carrito, "tus datos" y WhatsApp). */}
                     <Button
-                      onClick={() => setStep("checkout")}
+                      onClick={soloWhatsapp && !sinCanalDePedido ? handleEnviarWhatsApp : () => setStep("checkout")}
                       className="w-full h-12 text-base font-semibold gap-1.5 shadow-md hover:shadow-lg transition-shadow"
                       style={{ backgroundColor: brandColor }}
                       disabled={!!uploadingItem || sinCanalDePedido}
                     >
-                      Continuar
+                      {soloWhatsapp && !sinCanalDePedido ? "Enviar pedido por WhatsApp" : "Continuar"}
                     </Button>
                   </>
                 ) : (
@@ -697,6 +751,13 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                     <p role="alert" className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg p-3 inline-flex items-start gap-1.5">
                       <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                       {avisoLimite}
+                    </p>
+                  )}
+                  {faltantes.length > 0 && !submitting && (
+                    <p className="text-xs text-muted-foreground" aria-live="polite">
+                      Para enviar falta {faltantes.length > 1
+                        ? `${faltantes.slice(0, -1).join(", ")} y ${faltantes[faltantes.length - 1]}`
+                        : faltantes[0]}.
                     </p>
                   )}
                   <div className="flex gap-2">
@@ -710,7 +771,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                     </Button>
                     <Button
                       onClick={handleSubmit}
-                      disabled={submitting || (!soloWhatsapp && (!nombre.trim() || !telefono.trim() || !consent))}
+                      disabled={submitting || faltantes.length > 0}
                       className="flex-1 h-12 gap-1.5 text-base font-semibold shadow-md hover:shadow-lg transition-shadow"
                       style={{ backgroundColor: brandColor }}
                     >

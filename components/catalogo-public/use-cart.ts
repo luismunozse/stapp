@@ -16,6 +16,38 @@ export interface CartItem {
 
 const STORAGE_PREFIX = "stapp:catalogo-cart:"
 
+/** Precio y stock actuales por clave de carrito (cartKey). */
+export type Vigentes = Map<string, { precio: number | null; stock: number | null }>
+
+/**
+ * Pone al día un carrito guardado con el precio y el stock actuales del
+ * catálogo. Antes el carrito de localStorage conservaba el precio del día en
+ * que se agregó: el cliente veía un total viejo y el taller recibía otro.
+ * Saca lo que ya no se vende (no está, sin precio o sin stock) y baja la
+ * cantidad si el stock no alcanza. `cambios` cuenta las líneas que el cliente
+ * tiene que notar (precio, cantidad o quitadas). Sin cambios devuelve el mismo array.
+ */
+export function sincronizarCarrito(prev: CartItem[], vigentes: Vigentes): { items: CartItem[]; cambios: number } {
+  let cambios = 0
+  let tocado = false
+  const items = prev.flatMap((i) => {
+    const v = vigentes.get(cartKey(i))
+    if (!v || v.precio == null || v.stock === 0) {
+      cambios++
+      tocado = true
+      return []
+    }
+    const cantidad = Math.min(i.cantidad, v.stock ?? Infinity)
+    if (v.precio !== i.precio || cantidad !== i.cantidad) cambios++
+    if (v.precio !== i.precio || cantidad !== i.cantidad || v.stock !== i.stock_disponible) {
+      tocado = true
+      return [{ ...i, precio: v.precio, stock_disponible: v.stock, cantidad }]
+    }
+    return [i]
+  })
+  return { items: tocado ? items : prev, cambios }
+}
+
 function readCart(slug: string): CartItem[] {
   if (typeof window === "undefined") return []
   try {
@@ -101,8 +133,13 @@ export function useCart(slug: string, maxUnidades?: number) {
 
   const clear = useCallback(() => setItems([]), [])
 
+  /** Aplica sincronizarCarrito (arriba) al carrito guardado. */
+  const sincronizar = useCallback((vigentes: Vigentes) => {
+    setItems((prev) => sincronizarCarrito(prev, vigentes).items)
+  }, [])
+
   const total = items.reduce((s, i) => s + i.precio * i.cantidad, 0)
   const count = items.reduce((s, i) => s + i.cantidad, 0)
 
-  return { items, add, remove, setCantidad, clear, total, count, hydrated, cartKey, maxUnidades }
+  return { items, add, remove, setCantidad, clear, sincronizar, total, count, hydrated, cartKey, maxUnidades }
 }

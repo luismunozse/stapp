@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og"
+import { formatPrecioCatalogo } from "@/lib/catalogo/formato-precio"
 import { supabaseAdmin } from "@/lib/supabase"
 import { stockDisponibleCatalogo } from "@/lib/catalogo/stock-disponible"
 
@@ -10,15 +11,7 @@ export const contentType = "image/png"
 const FALLBACK_COLOR = "#2563eb"
 
 function formatPrecio(n: number, moneda: string) {
-  try {
-    return new Intl.NumberFormat("es-AR", {
-      style: "currency",
-      currency: moneda || "ARS",
-      maximumFractionDigits: 0,
-    }).format(n)
-  } catch {
-    return `$${n.toLocaleString("es-AR")}`
-  }
+  return formatPrecioCatalogo(n, moneda)
 }
 
 function clip(s: string | null | undefined, max: number): string {

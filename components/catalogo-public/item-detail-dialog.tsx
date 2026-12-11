@@ -124,7 +124,11 @@ export function ItemDetailDialog({
     : item.stock_disponible
 
   const sinPrecio = precioEfectivo == null
-  const agotado = stockEfectivo === 0
+  // Todas las variantes sin stock: ninguna se puede elegir y antes quedaba un
+  // "Agregar" desactivado sin explicación. Se trata como agotado: muestra "Sin
+  // stock" y la consulta por WhatsApp.
+  const todasAgotadas = tieneVariantes && variantes.every((v) => v.stock === 0)
+  const agotado = stockEfectivo === 0 || todasAgotadas
   const stockMax = stockEfectivo ?? Infinity
   const debeElegirVariante = tieneVariantes && !varianteSel
 
@@ -434,11 +438,11 @@ export function ItemDetailDialog({
             </div>
           )}
 
-          {item.tipo === "PRODUCTO" && stockEfectivo != null && (
+          {item.tipo === "PRODUCTO" && (stockEfectivo != null || todasAgotadas) && (
             <div className="text-sm">
               {agotado ? (
                 <Badge variant="secondary">Sin stock</Badge>
-              ) : stockEfectivo <= 5 ? (
+              ) : stockEfectivo != null && stockEfectivo <= 5 ? (
                 <span className="text-orange-600">Quedan {stockEfectivo} unidades</span>
               ) : (
                 <span className="text-green-600">Stock disponible</span>
@@ -482,7 +486,7 @@ export function ItemDetailDialog({
             <div className="sticky bottom-0 -mx-6 -mb-6 px-6 py-3 bg-background/95 backdrop-blur border-t flex flex-col gap-2">
               {sinPrecio && (
                 <p className="text-sm text-center text-muted-foreground">
-                  Este item requiere consulta directa.
+                  Consultá el precio de este producto con el taller.
                 </p>
               )}
               {whatsappLink ? (
