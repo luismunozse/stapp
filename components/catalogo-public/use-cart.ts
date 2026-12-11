@@ -57,16 +57,21 @@ export function useCart(slug: string) {
     if (hydrated) writeCart(slug, items)
   }, [slug, items, hydrated])
 
-  const add = useCallback((item: Omit<CartItem, "cantidad">, cantidad = 1) => {
+  // `cantidad` sale del argumento o, si no viene, de la que trae el ítem (el
+  // detalle de producto arma un CartItem completo). Antes el 1 por defecto
+  // pisaba la cantidad elegida.
+  const add = useCallback((item: Omit<CartItem, "cantidad"> & { cantidad?: number }, cantidadArg?: number) => {
+    const { cantidad: cantidadItem, ...base } = item
+    const cantidad = cantidadArg ?? cantidadItem ?? 1
     setItems((prev) => {
       const k = cartKey(item)
       const existing = prev.find((i) => cartKey(i) === k)
+      const max = item.stock_disponible ?? Infinity
       if (existing) {
-        const max = item.stock_disponible ?? Infinity
         const nueva = Math.min(max, existing.cantidad + cantidad)
         return prev.map((i) => (cartKey(i) === k ? { ...i, cantidad: nueva } : i))
       }
-      return [...prev, { ...item, cantidad }]
+      return [...prev, { ...base, cantidad: Math.max(1, Math.min(max, cantidad)) }]
     })
   }, [])
 

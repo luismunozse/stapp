@@ -2,6 +2,9 @@ import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 
+type VistaRow = { created_at: string; visitor_hash: string | null; item_id: string | null }
+const PAGINA = 1000
+const MAX_VISTAS = 50000
 type SerieDia = { fecha: string; vistas: number }
 type ItemTop = { id: string; nombre: string; vistas: number }
 type StatsResponse = {
@@ -26,14 +29,38 @@ export async function GET() {
   const ago30ISO = ago30.toISOString()
   const ago7ISO = ago7.toISOString()
 
-  // Vistas: traemos solo últimos 30 días (lo suficiente para serie + agregados)
-  const { data: views30 } = await supabaseAdmin
-    .from("catalogo_views")
-    .select("created_at, visitor_hash, item_id")
-    .eq("organization_id", orgId)
-    .gte("created_at", ago30ISO)
-    .order("created_at", { ascending: false })
-    .limit(50000)
+  // Vistas de los últimos 30 días, para la serie, los únicos y el top.
+  // PostgREST corta cada respuesta en 1000 filas (max_rows) aunque se pida
+  // más con .limit(): con un solo pedido las vistas de 30 días topeaban en
+  // 1000 y la serie quedaba cortada. Se traen por páginas hasta MAX_VISTAS.
+  const views30: VistaRow[] = []
+  for (let desde = 0; desde < MAX_VISTAS; desde += PAGINA) {
+    const { data: pagina, error: errPagina } = await supabaseAdmin
+      .from("catalogo_views")
+      .select("created_at, visitor_hash, item_id")
+      .eq("organization_id", orgId)
+      .gte("created_at", ago30ISO)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(desde, desde + PAGINA - 1)
+    if (errPagina) return NextResponse.json({ error: errPagina.message }, { status: 500 })
+    views30.push(...((pagina ?? []) as VistaRow[]))
+    if (!pagina || pagina.length < PAGINA) break
+  }
+
+  // Los totales salen de conteos: no dependen de cuántas filas se trajeron.
+  const [{ count: count30 }, { count: count7 }] = await Promise.all([
+    supabaseAdmin
+      .from("catalogo_views")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", orgId)
+      .gte("created_at", ago30ISO),
+    supabaseAdmin
+      .from("catalogo_views")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", orgId)
+      .gte("created_at", ago7ISO),
+  ])
 
   // Conteo total histórico (puede ser caro a futuro; OK por ahora)
   const { count: vistasTotal } = await supabaseAdmin
@@ -41,9 +68,9 @@ export async function GET() {
     .select("id", { count: "exact", head: true })
     .eq("organization_id", orgId)
 
-  const v30 = views30 ?? []
-  const vistas30d = v30.length
-  const vistas7d = v30.filter((v) => v.created_at >= ago7ISO).length
+  const v30 = views30
+  const vistas30d = count30 ?? v30.length
+  const vistas7d = count7 ?? v30.filter((v) => v.created_at >= ago7ISO).length
 
   const visitantesSet = new Set<string>()
   for (const v of v30) if (v.visitor_hash) visitantesSet.add(v.visitor_hash)

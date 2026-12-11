@@ -105,9 +105,11 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
       const creados = data.creados ?? 0
       const saltados = data.saltados ?? 0
       const sinPrecio = data.sinPrecioPorDivisa ?? 0
+      const conFoto = data.conFoto ?? 0
       if (creados > 0) {
         toast.success(
-          `${creados} item${creados > 1 ? "s" : ""} importado${creados > 1 ? "s" : ""}` +
+          `${creados} producto${creados > 1 ? "s" : ""} importado${creados > 1 ? "s" : ""}` +
+            (conFoto > 0 ? ` · ${conFoto} con foto del inventario` : "") +
             (saltados > 0 ? ` · ${saltados} ya estaban` : "") +
             (sinPrecio > 0 ? ` · ${sinPrecio} en moneda extranjera quedaron como "consultar precio"` : "")
         )

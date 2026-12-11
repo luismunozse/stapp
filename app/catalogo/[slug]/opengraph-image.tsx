@@ -6,8 +6,10 @@ export const alt = "Catálogo"
 export const size = { width: 1200, height: 630 }
 export const contentType = "image/png"
 
-export default async function Image({ params }: { params: { slug: string } }) {
-  const { slug } = params
+// Next 16: `params` llega como promesa. Sin el await, slug quedaba undefined y
+// la vista previa al compartir salía siempre genérica.
+export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
 
   const { data: config } = await supabaseAdmin
     .from("catalogo_config")

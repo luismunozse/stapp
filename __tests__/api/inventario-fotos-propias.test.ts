@@ -52,9 +52,11 @@ describe("catalog import: a variant without its own photo gets no photo (VI-6 S2
     expect(body).toMatchObject({ ok: true, creados: 1 })
     expect(insertado).toHaveLength(1)
     expect(insertado[0]).toMatchObject({ inventario_id: "azul", imagen_url: null, imagenes: [] })
-    // The import neither reads the group tables nor the photo columns, and never computes a fallback.
+    // The import copies only each product's OWN photos (its own imagen_path and its own gallery
+    // rows, filtered by the selected ids): it never reads the group tables and never computes a
+    // fallback, so a variant without its own photo comes in without one.
     expect(tablas).not.toContain("inventario_grupos")
-    expect(selects.filter((s) => s.startsWith("inventario:")).every((s) => !s.includes("imagen"))).toBe(true)
+    expect(selects.filter((s) => s.startsWith("inventario:")).every((s) => !s.includes("imagen_url"))).toBe(true)
     expect(adjuntarFotoDeRespaldo).not.toHaveBeenCalled()
   })
 })
