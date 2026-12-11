@@ -44,7 +44,16 @@ function writeCart(slug: string, items: CartItem[]) {
   }
 }
 
-export function useCart(slug: string) {
+/**
+ * `maxUnidades`: tope de unidades por producto que acepta el catálogo (436).
+ * El carrito nunca pasa del menor entre ese tope y el stock disponible.
+ */
+export function useCart(slug: string, maxUnidades?: number) {
+  const tope = useCallback(
+    (stock: number | null | undefined) => Math.min(stock ?? Infinity, maxUnidades ?? Infinity),
+    [maxUnidades],
+  )
+
   const [items, setItems] = useState<CartItem[]>([])
   const [hydrated, setHydrated] = useState(false)
 
@@ -66,14 +75,14 @@ export function useCart(slug: string) {
     setItems((prev) => {
       const k = cartKey(item)
       const existing = prev.find((i) => cartKey(i) === k)
-      const max = item.stock_disponible ?? Infinity
+      const max = tope(item.stock_disponible)
       if (existing) {
         const nueva = Math.min(max, existing.cantidad + cantidad)
         return prev.map((i) => (cartKey(i) === k ? { ...i, cantidad: nueva } : i))
       }
       return [...prev, { ...base, cantidad: Math.max(1, Math.min(max, cantidad)) }]
     })
-  }, [])
+  }, [tope])
 
   const remove = useCallback((key: string) => {
     setItems((prev) => prev.filter((i) => cartKey(i) !== key))
@@ -84,16 +93,16 @@ export function useCart(slug: string) {
       if (cantidad <= 0) return prev.filter((i) => cartKey(i) !== key)
       return prev.map((i) => {
         if (cartKey(i) !== key) return i
-        const max = i.stock_disponible ?? Infinity
+        const max = tope(i.stock_disponible)
         return { ...i, cantidad: Math.min(max, cantidad) }
       })
     })
-  }, [])
+  }, [tope])
 
   const clear = useCallback(() => setItems([]), [])
 
   const total = items.reduce((s, i) => s + i.precio * i.cantidad, 0)
   const count = items.reduce((s, i) => s + i.cantidad, 0)
 
-  return { items, add, remove, setCantidad, clear, total, count, hydrated, cartKey }
+  return { items, add, remove, setCantidad, clear, total, count, hydrated, cartKey, maxUnidades }
 }

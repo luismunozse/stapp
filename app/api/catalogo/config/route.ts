@@ -28,6 +28,8 @@ const upsertSchema = z.object({
   activo: z.boolean().optional(),
   // Horas que una solicitud pendiente retiene stock (migración 337).
   reserva_horas: z.number().int().min(1).max(720).optional(),
+  // Unidades máximas de un producto por pedido del catálogo (migración 436).
+  max_unidades_por_producto: z.number().int().min(1).max(9999).optional(),
 })
 
 function normalizarSlug(texto: string): string {

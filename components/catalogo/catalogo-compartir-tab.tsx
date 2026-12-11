@@ -70,6 +70,7 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
   const [uploadingBanner, setUploadingBanner] = useState(false)
   const [activo, setActivo] = useState(false)
   const [reservaHoras, setReservaHoras] = useState("48")
+  const [maxUnidades, setMaxUnidades] = useState("20")
   const [trustBadges, setTrustBadges] = useState<TrustBadge[]>([])
 
   useEffect(() => {
@@ -87,6 +88,7 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
         setBannerUrl(data.config.banner_url ?? null)
         setActivo(data.config.activo)
         setReservaHoras(String(data.config.reserva_horas ?? 48))
+        setMaxUnidades(String(data.config.max_unidades_por_producto ?? 20))
         setTrustBadges(Array.isArray(data.config.trust_badges) ? data.config.trust_badges : [])
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Error cargando configuración")
@@ -162,6 +164,11 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
       toast.error("La reserva de stock debe ser un número entero de horas entre 1 y 720")
       return
     }
+    const unidades = Number(maxUnidades)
+    if (!Number.isInteger(unidades) || unidades < 1 || unidades > 9999) {
+      toast.error("El máximo por producto debe ser un número entero entre 1 y 9999")
+      return
+    }
     setSaving(true)
     try {
       const payload = {
@@ -176,6 +183,8 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
         // Antes de aplicar la migración 337 la columna no existe: no se manda,
         // para no romper el guardado de los demás campos.
         ...(typeof config?.reserva_horas === "number" && { reserva_horas: horas }),
+        // Igual con la 436.
+        ...(typeof config?.max_unidades_por_producto === "number" && { max_unidades_por_producto: unidades }),
       }
       const res = await fetch("/api/catalogo/config", {
         method: "PUT",
@@ -360,6 +369,24 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
             <p className="text-xs text-muted-foreground mt-1">
               Los pedidos pendientes liberan el stock reservado pasado este tiempo (entre 1 y 720 horas).
               El pedido sigue en tus presupuestos.
+            </p>
+          </div>
+
+          <div>
+            <Label htmlFor="max-unidades">Máximo por producto en cada pedido</Label>
+            <Input
+              id="max-unidades"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={9999}
+              step={1}
+              value={maxUnidades}
+              onChange={(e) => setMaxUnidades(e.target.value)}
+              className="mt-1 w-32"
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              Evita que un solo pedido reserve todo tu stock. Para cantidades mayores, el cliente te escribe.
             </p>
           </div>
 

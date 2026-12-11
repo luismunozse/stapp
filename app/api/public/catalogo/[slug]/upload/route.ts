@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { supabaseAdmin, STORAGE_BUCKETS, getPublicUrl } from "@/lib/supabase"
-import { rateLimit } from "@/lib/rate-limit"
+import { rateLimitDb } from "@/lib/rate-limit-db"
 import { detectImageMime } from "@/lib/image-magic-bytes"
 import crypto from "node:crypto"
 import { catalogoOrgHash } from "@/lib/account-deletion/storage"
@@ -9,31 +9,21 @@ const ALLOWED = ["image/jpeg", "image/png", "image/webp"]
 const MAX_BYTES = 4 * 1024 * 1024
 const MAX_FILES_HINT = 3
 
+/** IP del comprador: x-vercel-forwarded-for lo pone el CDN; el resto es fallback local. */
+function clientIp(req: Request): string {
+  return (
+    req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
+    "unknown"
+  )
+}
+
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
 
   if (!slug || !/^[a-z0-9]([a-z0-9-]{1,48}[a-z0-9])?$/.test(slug)) {
     return NextResponse.json({ error: "Slug inválido" }, { status: 400 })
-  }
-
-  // Rate limit más estricto que el del middleware (20/min/IP genérico).
-  // 6 uploads/min/IP/slug es suficiente para que un cliente cargue 3 fotos
-  // por item × 2 items, pero corta abuso de storage exhaustion.
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown"
-  const rl = await rateLimit(`catupload:${ip}:${slug}`, 6, 60_000)
-  if (!rl.success) {
-    return NextResponse.json(
-      { error: "Demasiadas subidas. Esperá un minuto." },
-      {
-        status: 429,
-        headers: {
-          "Retry-After": String(Math.ceil((rl.reset - Date.now()) / 1000)),
-          "X-RateLimit-Limit": String(rl.limit),
-          "X-RateLimit-Remaining": "0",
-          "X-RateLimit-Reset": String(rl.reset),
-        },
-      }
-    )
   }
 
   const { data: config } = await supabaseAdmin
@@ -44,6 +34,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
 
   if (!config || !config.activo) {
     return NextResponse.json({ error: "Catálogo no disponible" }, { status: 404 })
+  }
+
+  // Después de validar el catálogo, para no crear contadores de slugs falsos.
+  // Límites guardados en la base (compartidos entre instancias; el anterior
+  // vivía en memoria y cada instancia tenía su propio contador) y con la IP que
+  // pone el CDN, que el cliente no puede falsear. Por minuto alcanza para 3
+  // fotos × 2 productos; por día corta el llenado del bucket desde una IP, y
+  // el tope por catálogo lo corta aunque las subidas vengan de muchas IPs.
+  const ip = clientIp(req)
+  const limites: Array<[string, number, number, string]> = [
+    [`catupload:min:${slug}:${ip}`, 6, 60, "Demasiadas subidas. Esperá un minuto."],
+    [`catupload:dia:${slug}:${ip}`, 40, 24 * 60 * 60, "Llegaste al máximo de fotos por hoy."],
+    [`catupload:slug:${slug}`, 500, 24 * 60 * 60, "El catálogo no acepta más fotos por hoy."],
+  ]
+  for (const [key, max, ventana, mensaje] of limites) {
+    if (!(await rateLimitDb(key, max, ventana))) {
+      return NextResponse.json({ error: mensaje }, { status: 429, headers: { "Retry-After": String(ventana) } })
+    }
   }
 
   let formData: FormData

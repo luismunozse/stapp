@@ -809,6 +809,8 @@ export interface CatalogoConfig {
   activo: boolean
   /** Horas de retención de stock por solicitud pendiente. Ausente hasta aplicar la migración 337. */
   reserva_horas?: number
+  /** Unidades máximas de un producto por pedido (migración 436). */
+  max_unidades_por_producto?: number
   created_at: string
   updated_at: string
 }

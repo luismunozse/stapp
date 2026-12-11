@@ -1,3 +1,4 @@
+import { rutaRateLimit } from "@/lib/rate-limit-ruta"
 /**
  * Rate limiting con sliding window en memoria.
  * Para entornos serverless (Vercel), cada instancia tiene su propio Map,
@@ -129,6 +130,15 @@ export function getApiRateLimit(pathname: string): RateLimitConfig {
     // fotos por enlace, no este contador.
     if (pathname.startsWith("/api/public/fotos-celular")) {
       return { max: 60, windowMs: 60000 }
+    }
+    // Catálogo público: cada visita dispara varias lecturas (ítems, vista,
+    // ícono, carrito abandonado). Las lecturas tienen más cupo; las escrituras
+    // (pedido, subida de fotos, cupón) además tienen su propio límite en la
+    // ruta. Ver rutaRateLimit: cada subruta tiene contador propio.
+    if (pathname.startsWith("/api/public/catalogo/")) {
+      const sub = rutaRateLimit(pathname).split("/")[5]
+      const escrituras = ["cotizar", "upload", "cupon"]
+      return escrituras.includes(sub ?? "") ? { max: 20, windowMs: 60000 } : { max: 60, windowMs: 60000 }
     }
     // Endpoints accedidos mediante public_token (cotizaciones, órdenes, kiosco):
     // sin auth, usados por clientes finales. 20 req/min por IP es suficiente

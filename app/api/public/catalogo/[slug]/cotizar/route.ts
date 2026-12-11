@@ -55,11 +55,25 @@ const cotizarSchema = z.object({
   items: z.array(z.object({
     itemId: z.string(),
     varianteId: z.string().nullable().optional(),
-    cantidad: z.number().int().positive(),
+    cantidad: z.number().int().positive().max(9999),
     comentario: z.string().max(500).optional(),
-    adjuntos: z.array(z.string().url()).max(5).optional(),
-  })).min(1),
+    // Solo fotos subidas por /upload de este sistema: con cualquier URL, el
+    // pedido metía links arbitrarios en la pantalla del taller.
+    adjuntos: z.array(z.string().url().refine(esAdjuntoPropio, "Adjunto inválido")).max(5).optional(),
+  })).min(1).max(50),
 })
+
+/** URL pública de una foto subida desde el catálogo (bucket catalogo, carpeta cotizacion-publica). */
+function esAdjuntoPropio(url: string): boolean {
+  try {
+    const u = new URL(url)
+    const base = process.env.NEXT_PUBLIC_SUPABASE_URL
+    if (base && u.origin !== new URL(base).origin) return false
+    return /^\/storage\/v1\/object\/public\/catalogo\/[0-9a-f]{16}\/cotizacion-publica\/[\w.-]+$/.test(u.pathname)
+  } catch {
+    return false
+  }
+}
 
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
@@ -85,12 +99,31 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   // 1. Validar catálogo activo
   const { data: config } = await supabaseAdmin
     .from("catalogo_config")
-    .select("organization_id, activo, whatsapp, titulo")
+    .select("organization_id, activo, whatsapp, titulo, max_unidades_por_producto")
     .eq("slug", slug)
     .maybeSingle()
 
   if (!config || !config.activo) {
     return NextResponse.json({ error: "Catálogo no encontrado" }, { status: 404 })
+  }
+
+  // Tope de unidades por producto/variante (436). Se suma por clave: el mismo
+  // producto en dos líneas cuenta junto. Sin tope, un solo pedido anónimo
+  // reservaba todo el stock durante la vigencia de la reserva.
+  const topeUnidades = Number(config.max_unidades_por_producto) || 20
+  const unidadesPorClave = new Map<string, number>()
+  for (const it of data.items) {
+    const k = `${it.itemId}:${it.varianteId ?? ""}`
+    unidadesPorClave.set(k, (unidadesPorClave.get(k) ?? 0) + it.cantidad)
+  }
+  if ([...unidadesPorClave.values()].some((n) => n > topeUnidades)) {
+    return NextResponse.json(
+      {
+        error: `Podés pedir hasta ${topeUnidades} unidades de cada producto. Para más, escribile al taller.`,
+        code: "MAX_UNIDADES",
+      },
+      { status: 400 },
+    )
   }
 
   const organizationId = config.organization_id

@@ -8,6 +8,7 @@ import {
   extractPublicToken,
   extractPublicCatalogoSlug,
 } from "@/lib/rate-limit"
+import { rutaRateLimit } from "@/lib/rate-limit-ruta"
 import { getTenantStatusBySlug } from "@/lib/tenant-status-edge"
 import { getOrgSlugById } from "@/lib/org-slug-edge"
 import { getUserDeletedStatus } from "@/lib/user-status-edge"
@@ -513,7 +514,7 @@ export async function proxy(request: NextRequest) {
     const ip = clientIp(request)
     // La IP va siempre en la clave: si el contador fuera solo por organización,
     // un único cliente agotaría el cupo de todos los usuarios del taller.
-    const ruta = pathname.split("/").slice(0, 4).join("/")
+    const ruta = rutaRateLimit(pathname)
     // En las rutas sin sesión (/api/auth, /api/public) el subdominio lo elige
     // quien llama: con él en la clave, repartir los pedidos entre subdominios
     // multiplicaba el cupo por IP (recuperar contraseña, registro, catálogo).

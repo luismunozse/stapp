@@ -43,6 +43,8 @@ export interface CatalogoPublicConfig {
   trust_badges: Array<{ icon: string; label: string }>
   /** Plan con `cotizaciones_online`: false = el pedido solo sale por WhatsApp. */
   recibe_pedidos: boolean
+  /** Unidades máximas de un producto por pedido (migración 436). */
+  max_unidades: number
 }
 
 export interface CatalogoPublicOrganizacion {
