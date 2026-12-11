@@ -22,8 +22,15 @@ function ultimaDefinicion(fn: string): { archivo: string; sql: string } {
 describe("crear_cotizacion_publica_atomica — el cupón queda como descuento", () => {
   const { archivo, sql } = ultimaDefinicion("crear_cotizacion_publica_atomica")
 
-  it("la versión vigente es la 434", () => {
-    expect(archivo).toMatch(/^434_/)
+  it("la versión vigente es la 434 o posterior", () => {
+    expect(parseInt(archivo, 10)).toBeGreaterThanOrEqual(434)
+  })
+
+  // adjuntos es TEXT[] en prod (156) y no hay cast jsonb → text[]: desde la 198
+  // cada pedido del catálogo fallaba al insertar las líneas (arreglado en la 435).
+  it("convierte los adjuntos del pedido (JSONB) a TEXT[] al insertar las líneas", () => {
+    expect(sql).not.toMatch(/COALESCE\(v_item->'adjuntos', '\[\]'::jsonb\)/)
+    expect(sql).toMatch(/ARRAY\(\s*SELECT jsonb_array_elements_text\(/)
   })
 
   it("guarda el cupón como descuento global fijo por el monto aplicado", () => {
@@ -35,7 +42,7 @@ describe("crear_cotizacion_publica_atomica — el cupón queda como descuento", 
     expect(sql).toContain("GRANT EXECUTE ON FUNCTION crear_cotizacion_publica_atomica(JSONB, JSONB, JSONB, TEXT) TO service_role;")
   })
 
-  it("el backfill solo toca cotizaciones cuyo total todavía tiene el cupón descontado", () => {
+  it.skipIf(!archivo.startsWith("434_"))("el backfill solo toca cotizaciones cuyo total todavía tiene el cupón descontado", () => {
     expect(sql).toMatch(/UPDATE cotizaciones[\s\S]*origen = 'CATALOGO_PUBLICO'[\s\S]*ABS\(total - \(GREATEST\(0, subtotal - cupon_descuento\) \+ COALESCE\(iva, 0\)\)\) < 0\.01/)
   })
 })
