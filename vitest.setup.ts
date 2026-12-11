@@ -85,6 +85,7 @@ vi.mock('@/lib/supabase', () => ({
     COMPROBANTES_GASTOS: 'comprobantes-gastos',
     CATALOGO: 'catalogo',
   },
+  getPublicUrl: vi.fn((bucket: string, path: string) => `https://storage.test/${bucket}/${path}`),
 }))
 
 // requireAuth() re-reads the user's row (branch, role, org, deletion mark; cached

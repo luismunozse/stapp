@@ -26,8 +26,9 @@ function clip(s: string | null | undefined, max: number): string {
   return s.length > max ? s.slice(0, max - 1) + "…" : s
 }
 
-export default async function Image({ params }: { params: { slug: string; itemId: string } }) {
-  const { slug, itemId } = params
+// Next 16: `params` llega como promesa (ver opengraph-image del catálogo).
+export default async function Image({ params }: { params: Promise<{ slug: string; itemId: string }> }) {
+  const { slug, itemId } = await params
 
   const { data: config } = await supabaseAdmin
     .from("catalogo_config")
