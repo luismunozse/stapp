@@ -84,4 +84,20 @@ describe("CatalogoItemView — variantes", () => {
     expect(add).toHaveBeenCalledTimes(1)
     expect(add.mock.calls[0][0].varianteId ?? null).toBeNull()
   })
+
+  // Revisión 2026-12-10: con todas las variantes agotadas ninguna se podía
+  // elegir y quedaba un "Agregar" desactivado sin explicación.
+  it("todas las variantes agotadas: muestra Sin stock y la consulta, no un Agregar muerto", () => {
+    const agotadas = variantes.map((v) => ({ ...v, stock: 0 }))
+    const data = makeData({ variantes: agotadas })
+    render(<CatalogoItemView data={{ ...data, config: { ...data.config, whatsapp: "5491112345678" } } as never} />)
+    expect(screen.queryByRole("button", { name: /^agregar$/i })).toBeNull()
+    expect(screen.getByText(/sin stock/i)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /consultar por whatsapp/i })).toBeInTheDocument()
+  })
+
+  it("todas agotadas y sin WhatsApp: lo dice en el botón", () => {
+    render(<CatalogoItemView data={makeData({ variantes: variantes.map((v) => ({ ...v, stock: 0 })) }) as never} />)
+    expect(screen.getByRole("button", { name: /sin stock por ahora/i })).toBeDisabled()
+  })
 })

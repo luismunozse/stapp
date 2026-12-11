@@ -154,12 +154,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   if (itemsErr) return NextResponse.json({ error: itemsErr.message }, { status: 500 })
 
   if (!catalogItems || catalogItems.length !== itemIds.length) {
-    return NextResponse.json({ error: "Algunos items no existen" }, { status: 400 })
+    return NextResponse.json({ error: "Algunos productos ya no existen. Actualizá la página." }, { status: 400 })
   }
 
   const inactivos = catalogItems.filter((it) => !it.activo)
   if (inactivos.length > 0) {
-    return NextResponse.json({ error: "Algunos items ya no están disponibles" }, { status: 400 })
+    return NextResponse.json({ error: "Algunos productos ya no están disponibles. Actualizá la página." }, { status: 400 })
   }
 
   // Mapa para lookup rápido
@@ -427,7 +427,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     if (orgAdmins && orgAdmins.length > 0) {
       const totalCount = data.items.reduce((s, i) => s + i.cantidad, 0)
       const body =
-        `${data.cliente.nombre.trim()} solicitó ${totalCount} item${totalCount > 1 ? "s" : ""} ` +
+        `${data.cliente.nombre.trim()} solicitó ${totalCount} producto${totalCount > 1 ? "s" : ""} ` +
         `por $${total.toLocaleString("es-AR")}. Tel: ${telefonoNorm}`
 
       await supabaseAdmin.from("user_notifications").insert(

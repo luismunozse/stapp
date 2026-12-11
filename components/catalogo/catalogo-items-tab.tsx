@@ -180,6 +180,18 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
 
   const dnd = useDragReorder(items, handleReorder)
 
+  // El arrastre usa el drag & drop nativo de HTML5, que en celulares y tablets
+  // no existe: ahí no había forma de ordenar. Las flechas hacen lo mismo de a
+  // un lugar y funcionan con el dedo.
+  const moverItem = (idx: number, delta: -1 | 1) => {
+    const destino = idx + delta
+    if (destino < 0 || destino >= items.length) return
+    const next = [...items]
+    const [movido] = next.splice(idx, 1)
+    next.splice(destino, 0, movido)
+    handleReorder(next)
+  }
+
   const [deleting, setDeleting] = useState(false)
 
   const handleDelete = async () => {
@@ -702,8 +714,26 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                     {isSelected && <CheckSquare className="h-3.5 w-3.5" />}
                   </button>
                   {canReorder && (
-                    <div className="absolute top-2 right-2 z-10 bg-background/80 backdrop-blur rounded p-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <GripVertical className="h-4 w-4 text-muted-foreground" />
+                    <div className={`absolute top-2 right-2 z-20 flex items-center gap-0.5 bg-background/90 backdrop-blur rounded-md p-0.5 opacity-0 group-hover:opacity-100 transition-opacity ${VISIBLE_EN_TACTIL}`}>
+                      <button
+                        type="button"
+                        onClick={() => moverItem(idx, -1)}
+                        disabled={idx === 0}
+                        aria-label={`Mover ${item.nombre} antes`}
+                        className="h-8 w-8 inline-flex items-center justify-center rounded hover:bg-muted disabled:opacity-30"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <GripVertical className="h-4 w-4 text-muted-foreground hidden [@media(hover:hover)]:block" aria-hidden />
+                      <button
+                        type="button"
+                        onClick={() => moverItem(idx, 1)}
+                        disabled={idx === items.length - 1}
+                        aria-label={`Mover ${item.nombre} después`}
+                        className="h-8 w-8 inline-flex items-center justify-center rounded hover:bg-muted disabled:opacity-30"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
                     </div>
                   )}
                   {item.imagen_url ? (

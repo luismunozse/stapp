@@ -63,15 +63,41 @@ describe("useCupon — el descuento sigue al carrito", () => {
     expect(hook.result.current.error).toBe("Compra mínima $5000")
   })
 
-  it("si no se puede revalidar no deja el descuento viejo", async () => {
+  // Un error pasajero no quita el cupón (se manda con el pedido y el servidor
+  // lo calcula), pero el descuento viejo tampoco vale: queda atado al subtotal
+  // anterior y el carrito solo descuenta cuando el subtotal coincide.
+  it("si no se puede revalidar no deja el descuento viejo, pero conserva el código", async () => {
     const fetchMock = mockValidar()
     const hook = await aplicarCon(10000)
     fetchMock.mockRejectedValueOnce(new Error("sin red"))
 
     hook.rerender({ subtotal: 8000 })
 
+    await waitFor(() => expect(hook.result.current.error).toMatch(/se aplica al enviar/i))
+    expect(hook.result.current.aplicado?.codigo).toBe("PROMO20")
+    expect(hook.result.current.aplicado?.subtotal).toBe(10000)
+  })
+
+  it("un 429 al revalidar no quita el cupón", async () => {
+    const fetchMock = mockValidar()
+    const hook = await aplicarCon(10000)
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "x" }), { status: 429 }))
+
+    hook.rerender({ subtotal: 8000 })
+
+    await waitFor(() => expect(hook.result.current.error).toMatch(/se aplica al enviar/i))
+    expect(hook.result.current.aplicado?.codigo).toBe("PROMO20")
+  })
+
+  it("un cupón que ya no aplica sí se quita", async () => {
+    const fetchMock = mockValidar()
+    const hook = await aplicarCon(10000)
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, error: "Compra mínima $9000" }), { status: 400 }))
+
+    hook.rerender({ subtotal: 8000 })
+
     await waitFor(() => expect(hook.result.current.aplicado).toBeNull())
-    expect(hook.result.current.error).toMatch(/volver a validar/i)
+    expect(hook.result.current.error).toMatch(/mínima/)
   })
 
   it("sin cambios en el total no vuelve a consultar", async () => {

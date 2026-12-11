@@ -361,7 +361,7 @@ function FiltrosAvanzadosContent({
           className="h-5 w-5 rounded"
           style={{ accentColor: brandColor }}
         />
-        <span className="font-medium">Solo items disponibles</span>
+        <span className="font-medium">Solo productos disponibles</span>
       </label>
 
       {precioMax > precioMin && (

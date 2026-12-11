@@ -48,6 +48,28 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  // Las variantes también se copian: antes la copia de un producto con talles o
+  // colores salía sin ninguno y había que cargarlos de nuevo a mano. Si falla,
+  // se borra la copia para no dejar un producto a medias.
+  const { data: variantes, error: varErr } = await supabaseAdmin
+    .from("catalogo_variantes")
+    .select("etiqueta, sku, precio, stock, imagen_url, activo, orden")
+    .eq("item_id", id)
+    .eq("organization_id", orgId)
+  if (!varErr && variantes && variantes.length > 0) {
+    const { error: insErr } = await supabaseAdmin
+      .from("catalogo_variantes")
+      .insert(variantes.map((v) => ({ ...v, organization_id: orgId, item_id: nuevo.id })))
+    if (insErr) {
+      await supabaseAdmin.from("catalogo_items").delete().eq("id", nuevo.id).eq("organization_id", orgId)
+      return NextResponse.json({ error: "No se pudieron copiar las variantes" }, { status: 500 })
+    }
+  } else if (varErr) {
+    await supabaseAdmin.from("catalogo_items").delete().eq("id", nuevo.id).eq("organization_id", orgId)
+    return NextResponse.json({ error: "No se pudieron leer las variantes" }, { status: 500 })
+  }
+
   await revalidateCatalogo(orgId, { itemId: nuevo?.id })
   return NextResponse.json({ item: nuevo }, { status: 201 })
 }

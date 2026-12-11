@@ -15,6 +15,7 @@ import {
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { toast } from "sonner"
+import { formatPrecioCatalogo } from "@/lib/catalogo/formato-precio"
 import { useCart } from "./use-cart"
 import { CartDrawer } from "./cart-drawer"
 import { VariantPicker, type Variante } from "./variant-picker"
@@ -70,7 +71,7 @@ export function CatalogoItemView({ data }: { data: Data }) {
   const { item, organizacion, config } = data
   const moneda = organizacion.moneda || "ARS"
   const formatPrecio = (n: number) =>
-    new Intl.NumberFormat("es-AR", { style: "currency", currency: moneda, maximumFractionDigits: 0 }).format(n)
+    formatPrecioCatalogo(n, moneda)
 
   const titulo = config.titulo || organizacion.nombre_mostrar || organizacion.nombre
   const galeria = [item.imagen_url, ...(item.imagenes ?? [])].filter(Boolean) as string[]
@@ -82,7 +83,11 @@ export function CatalogoItemView({ data }: { data: Data }) {
   const precioEfectivo =
     varianteSel?.precio != null ? Number(varianteSel.precio) : item.precio != null ? Number(item.precio) : null
   const stockEfectivo = tieneVariantes ? varianteSel?.stock ?? null : item.stock_disponible
-  const agotado = stockEfectivo === 0
+  // Todas las variantes sin stock: ninguna se puede elegir y antes quedaba un
+  // "Agregar" desactivado sin explicación. Se trata como agotado: muestra "Sin
+  // stock" y la consulta por WhatsApp.
+  const todasAgotadas = tieneVariantes && variantes.every((v) => v.stock === 0)
+  const agotado = stockEfectivo === 0 || todasAgotadas
   const sinPrecio = precioEfectivo == null
   const stockMax = stockEfectivo ?? Infinity
 
@@ -331,11 +336,11 @@ export function CatalogoItemView({ data }: { data: Data }) {
               </div>
             )}
 
-            {item.tipo === "PRODUCTO" && stockEfectivo != null && (
+            {item.tipo === "PRODUCTO" && (stockEfectivo != null || todasAgotadas) && (
               <div className="text-sm">
                 {agotado ? (
                   <Badge variant="secondary">Sin stock</Badge>
-                ) : stockEfectivo <= 5 ? (
+                ) : stockEfectivo != null && stockEfectivo <= 5 ? (
                   <span className="text-orange-600 font-medium">Quedan {stockEfectivo} unidades</span>
                 ) : (
                   <span className="text-green-600 font-medium">Stock disponible</span>
@@ -369,12 +374,16 @@ export function CatalogoItemView({ data }: { data: Data }) {
                   Agregar
                 </Button>
               </div>
-            ) : whatsappLink && (
+            ) : whatsappLink ? (
               <Button asChild className="gap-2 w-full h-11" style={{ backgroundColor: config.color_primary }}>
                 <a href={whatsappLink} target="_blank" rel="noreferrer">
                   <WhatsAppIcon className="h-4 w-4" />
                   Consultar por WhatsApp
                 </a>
+              </Button>
+            ) : (
+              <Button disabled className="w-full h-11">
+                {agotado ? "Sin stock por ahora" : "Consultar precio"}
               </Button>
             )}
           </div>

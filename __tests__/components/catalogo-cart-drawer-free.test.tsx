@@ -57,13 +57,15 @@ describe("CartDrawer — plan sin pedidos online", () => {
     openSpy.mockRestore()
   })
 
+  // Un solo paso: el carrito ya trae nombre y notas opcionales y el botón manda
+  // directo a WhatsApp (antes eran carrito → "tus datos" → WhatsApp).
   it("Free + WhatsApp: abre wa.me con el pedido, sin llamar a /cotizar, y no vacía el carrito hasta confirmar", () => {
     renderDrawer({ recibePedidos: false, whatsapp: "5491112345678" })
-    fireEvent.click(screen.getByRole("button", { name: /continuar/i }))
+    expect(screen.queryByRole("button", { name: /continuar/i })).toBeNull()
     expect(document.getElementById("telefono")).toBeNull()
     expect(document.getElementById("cupon")).toBeNull()
-    fireEvent.change(document.getElementById("nombre") as HTMLElement, { target: { value: "Ana" } })
-    fireEvent.click(screen.getByRole("button", { name: /whatsapp/i }))
+    fireEvent.change(document.getElementById("nombre-wa") as HTMLElement, { target: { value: "Ana" } })
+    fireEvent.click(screen.getByRole("button", { name: /enviar pedido por whatsapp/i }))
 
     expect(openSpy).toHaveBeenCalledTimes(1)
     const url = String(openSpy.mock.calls[0][0])
