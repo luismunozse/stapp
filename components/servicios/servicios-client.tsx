@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
@@ -19,7 +20,8 @@ import { convertirPrecioCatalogo, cotizacionDe, type MonedaCatalogo } from "@/li
 import { unidadRedondeo } from "@/lib/currency/convert"
 import { useModal } from "@/contexts/modal-context"
 import { AjustePreciosDialog } from "@/components/servicios/ajuste-precios-dialog"
-import { categoriasDe, filtrarServicios, type EstadoFiltro } from "@/lib/servicios/filtrar-servicios"
+import { categoriasDe, filtrarServicios, SIN_CATEGORIA, type EstadoFiltro } from "@/lib/servicios/filtrar-servicios"
+import { formatearDuracion, siguienteCodigo } from "@/lib/servicios/codigo-y-duracion"
 
 interface Servicio {
   id: string
@@ -66,10 +68,12 @@ export function ServiciosClient() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
   const [form, setForm] = useState<ServicioFormState>(emptyForm)
   const [precioDraft, setPrecioDraft] = useState("")
   const [duracionDraft, setDuracionDraft] = useState("")
-  /** Currency filter: "" all, "local" or "divisa" (the API's ?moneda=). */
+  /** Currency filter: "" all, "local" or "divisa". Applied here, not in the API, so the list
+   *  always holds the whole catalog (the suggested code must see every existing one). */
   const [monedaFiltro, setMonedaFiltro] = useState<"" | "local" | "divisa">("")
   // The currency the service was saved with: the PUT only sends the currency when it changed.
   const monedaGuardada = useRef<MonedaCatalogo>(null)
@@ -83,9 +87,7 @@ export function ServiciosClient() {
     try {
       // incluirInactivos: esta pantalla administra el catalogo completo, a
       // diferencia del selector de la orden que solo debe ofrecer activos.
-      const params = new URLSearchParams({ incluirInactivos: "true" })
-      if (monedaFiltro) params.set("moneda", monedaFiltro)
-      const res = await fetch(`/api/servicios?${params.toString()}`, { cache: "no-store" })
+      const res = await fetch("/api/servicios?incluirInactivos=true", { cache: "no-store" })
       const data = await res.json()
       setServicios(data.servicios ?? [])
     } catch (error) {
@@ -97,7 +99,7 @@ export function ServiciosClient() {
 
   useEffect(() => {
     fetchServicios()
-  }, [monedaFiltro])
+  }, [])
 
   const resetForm = () => {
     setForm(emptyForm)
@@ -110,6 +112,7 @@ export function ServiciosClient() {
 
   const handleOpenCreate = () => {
     resetForm()
+    setForm({ ...emptyForm, codigo: siguienteCodigo(servicios.map((s) => s.codigo)) })
     setShowForm(true)
   }
 
@@ -191,7 +194,12 @@ export function ServiciosClient() {
   const handleDelete = async (servicio: Servicio) => {
     const confirmed = await confirm({
       title: "Eliminar servicio",
-      description: `¿Estás seguro de eliminar "${servicio.nombre}"? Esta acción no se puede deshacer.`,
+      description:
+        `"${servicio.nombre}" desaparece del catálogo y no se puede recuperar desde la app. ` +
+        "Las órdenes que ya lo usan conservan su nombre y precio." +
+        (servicio.activo
+          ? " Si solo querés dejar de ofrecerlo, desactivalo con el interruptor: se conserva y lo podés reactivar."
+          : ""),
       confirmText: "Eliminar",
       variant: "danger",
     })
@@ -215,6 +223,29 @@ export function ServiciosClient() {
       await alert({ title: "Error", description: "Error al eliminar el servicio", variant: "error" })
     } finally {
       setDeletingId(null)
+    }
+  }
+
+  const handleToggleActivo = async (servicio: Servicio, activo: boolean) => {
+    setTogglingId(servicio.id)
+    // Optimista: el interruptor responde al instante y vuelve atrás si falla.
+    setServicios((prev) => prev.map((s) => (s.id === servicio.id ? { ...s, activo } : s)))
+    try {
+      const res = await fetch(`/api/servicios/${servicio.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activo }),
+      })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error)
+    } catch (error) {
+      setServicios((prev) => prev.map((s) => (s.id === servicio.id ? { ...s, activo: servicio.activo } : s)))
+      await alert({
+        title: "Error",
+        description: (error as Error).message || "No se pudo cambiar el estado del servicio",
+        variant: "error",
+      })
+    } finally {
+      setTogglingId(null)
     }
   }
 
@@ -246,7 +277,11 @@ export function ServiciosClient() {
   const categorias = categoriasDe(servicios)
   // Si la categoría elegida dejó de existir (se editó o se borró su último servicio), se ignora.
   const categoriaActiva = categorias.some((c) => c.clave === categoriaFiltro) ? categoriaFiltro : ""
-  const visibles = filtrarServicios(servicios, { busqueda: search, categoria: categoriaActiva, estado: estadoFiltro })
+  const visibles = filtrarServicios(servicios, { busqueda: search, categoria: categoriaActiva, estado: estadoFiltro }).filter(
+    (s) =>
+      monedaFiltro === "" ||
+      (monedaFiltro === "local" ? (s.moneda ?? null) === null : (s.moneda ?? null) !== null)
+  )
   const hayFiltros = search.trim() !== "" || categoriaActiva !== "" || estadoFiltro !== "todos" || monedaFiltro !== ""
   const limpiarFiltros = () => {
     setSearch("")
@@ -335,19 +370,16 @@ export function ServiciosClient() {
             variant="outline"
             onClick={() => setAjusteAbierto(true)}
             // Con el formulario abierto, guardar después pisaría el precio recién ajustado.
-            disabled={visibles.length === 0 || showForm}
-            title={showForm ? "Cerrá el formulario para ajustar precios" : undefined}
+            disabled={visibles.length === 0}
             className="flex-1 sm:flex-none"
           >
             <Percent className="h-4 w-4 mr-2" />
             Ajustar precios
           </Button>
-          {!showForm && (
-            <Button onClick={handleOpenCreate} className="flex-1 sm:flex-none">
-              <Plus className="h-4 w-4 mr-2" />
-              Nuevo servicio
-            </Button>
-          )}
+          <Button onClick={handleOpenCreate} className="flex-1 sm:flex-none">
+            <Plus className="h-4 w-4 mr-2" />
+            Nuevo servicio
+          </Button>
         </div>
       </div>
 
@@ -373,26 +405,41 @@ export function ServiciosClient() {
         onAplicado={handleAjusteAplicado}
       />
 
-      {showForm && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">
-              {editingId ? "Editar servicio" : "Nuevo servicio"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
+      <Dialog
+        open={showForm}
+        onOpenChange={(open) => {
+          if (!open && !saving) handleCancelForm()
+        }}
+      >
+        <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editingId ? "Editar servicio" : "Nuevo servicio"}</DialogTitle>
+            <DialogDescription>
+              {editingId ? "Los cambios no modifican las órdenes que ya tienen este servicio." : "Se agrega al catálogo del taller."}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              handleSave()
+            }}
+          >
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <Label className="text-xs">Código</Label>
+                <Label htmlFor="servicio-codigo" className="text-xs">Código</Label>
                 <Input
+                  id="servicio-codigo"
                   placeholder="Ej: SRV-001"
                   value={form.codigo}
                   onChange={(e) => setForm({ ...form, codigo: e.target.value })}
                 />
               </div>
               <div>
-                <Label className="text-xs">Nombre</Label>
+                <Label htmlFor="servicio-nombre" className="text-xs">Nombre</Label>
                 <Input
+                  id="servicio-nombre"
+                  autoFocus
                   placeholder="Ej: Instalación de Windows"
                   value={form.nombre}
                   onChange={(e) => setForm({ ...form, nombre: e.target.value })}
@@ -401,8 +448,9 @@ export function ServiciosClient() {
             </div>
 
             <div>
-              <Label className="text-xs">Descripción</Label>
+              <Label htmlFor="servicio-descripcion" className="text-xs">Descripción</Label>
               <Input
+                id="servicio-descripcion"
                 placeholder="Opcional"
                 value={form.descripcion}
                 onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
@@ -411,16 +459,28 @@ export function ServiciosClient() {
 
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <Label className="text-xs">Categoría</Label>
+                <Label htmlFor="servicio-categoria" className="text-xs">Categoría</Label>
                 <Input
+                  id="servicio-categoria"
                   placeholder="Opcional"
+                  list="servicios-categorias"
+                  autoComplete="off"
                   value={form.categoria}
                   onChange={(e) => setForm({ ...form, categoria: e.target.value })}
                 />
+                {/* Sugiere las categorías existentes para no crear "Software" y "software" por separado. */}
+                <datalist id="servicios-categorias">
+                  {categorias
+                    .filter((c) => c.clave !== SIN_CATEGORIA)
+                    .map((c) => (
+                      <option key={c.clave} value={c.etiqueta} />
+                    ))}
+                </datalist>
               </div>
               <div>
-                <Label className="text-xs">Precio</Label>
+                <Label htmlFor="servicio-precio" className="text-xs">Precio</Label>
                 <Input
+                  id="servicio-precio"
                   type="number"
                   min="0"
                   step="0.01"
@@ -434,8 +494,9 @@ export function ServiciosClient() {
                 {form.moneda !== null && <EquivalenteLocal monto={form.precio} moneda={form.moneda} />}
               </div>
               <div>
-                <Label className="text-xs">Duración estimada (min)</Label>
+                <Label htmlFor="servicio-duracion" className="text-xs">Duración estimada (min)</Label>
                 <Input
+                  id="servicio-duracion"
                   type="number"
                   min="1"
                   placeholder="Opcional"
@@ -446,6 +507,9 @@ export function ServiciosClient() {
                     setForm({ ...form, duracionEstimadaMin: raw === "" ? null : parseInt(raw, 10) || null })
                   }}
                 />
+                {form.duracionEstimadaMin != null && form.duracionEstimadaMin >= 60 && (
+                  <p className="text-xs text-muted-foreground mt-1">{formatearDuracion(form.duracionEstimadaMin)}</p>
+                )}
               </div>
             </div>
 
@@ -472,22 +536,26 @@ export function ServiciosClient() {
               />
             </div>
 
-            <div className="flex gap-2 pt-2">
-              <Button size="sm" onClick={handleSave} disabled={saving}>
-                {editingId ? "Guardar cambios" : "Crear"}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={handleCancelForm}>
+            <DialogFooter className="pt-2">
+              <Button type="button" variant="ghost" onClick={handleCancelForm} disabled={saving}>
                 Cancelar
               </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+              <Button type="submit" disabled={saving}>
+                {saving ? "Guardando…" : editingId ? "Guardar cambios" : "Crear servicio"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
-      {servicios.length === 0 && monedaFiltro === "" ? (
+      {servicios.length === 0 ? (
         <Card>
-          <CardContent className="py-8 text-center text-muted-foreground">
-            Todavía no cargaste ningún servicio
+          <CardContent className="py-8 text-center text-muted-foreground space-y-3">
+            <p>Todavía no cargaste ningún servicio.</p>
+            <Button variant="outline" onClick={handleOpenCreate}>
+              <Plus className="h-4 w-4 mr-2" />
+              Cargar el primero
+            </Button>
           </CardContent>
         </Card>
       ) : visibles.length === 0 ? (
@@ -523,7 +591,7 @@ export function ServiciosClient() {
                 )}
                 {servicio.duracionEstimadaMin != null && (
                   <div className="text-xs text-muted-foreground">
-                    {servicio.duracionEstimadaMin} min estimados
+                    {formatearDuracion(servicio.duracionEstimadaMin)} estimados
                   </div>
                 )}
               </div>
@@ -534,6 +602,13 @@ export function ServiciosClient() {
                   </div>
                   <EquivalenteLocal monto={servicio.precio} moneda={servicio.moneda ?? null} />
                 </div>
+                <Switch
+                  checked={servicio.activo}
+                  disabled={togglingId === servicio.id}
+                  onCheckedChange={(checked) => handleToggleActivo(servicio, checked)}
+                  aria-label={`${servicio.activo ? "Desactivar" : "Activar"} ${servicio.nombre}`}
+                  title={servicio.activo ? "Activo: se ofrece en las órdenes" : "Inactivo: no se ofrece en las órdenes"}
+                />
                 <IconButton
                   label="Editar servicio"
                   variant="ghost"
