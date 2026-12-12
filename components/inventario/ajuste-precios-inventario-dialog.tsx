@@ -68,7 +68,7 @@ export function AjustePreciosInventarioDialog({
   const [aplicando, setAplicando] = useState(false)
   return (
     <Dialog open={open} onOpenChange={(o) => !aplicando && onOpenChange(o)}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-2xl">
         {/* Se desmonta al cerrar: cada apertura arranca sin el porcentaje anterior. */}
         {open && (
           <Contenido
@@ -193,8 +193,8 @@ function Contenido({ alcance, cargar, aplicando, setAplicando, onCerrar, onAplic
         </div>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-3">
+            <div className="min-w-0">
               <Label className="text-xs">Qué precio</Label>
               <Select value={campo} onValueChange={(v) => setCampo(v as CampoPrecio)}>
                 <SelectTrigger aria-label="Qué precio">
@@ -206,7 +206,7 @@ function Contenido({ alcance, cargar, aplicando, setAplicando, onCerrar, onAplic
                 </SelectContent>
               </Select>
             </div>
-            <div>
+            <div className="min-w-0">
               <Label htmlFor="ajuste-inv-porcentaje" className="text-xs">Porcentaje</Label>
               <div className="relative">
                 <Input
@@ -221,7 +221,7 @@ function Contenido({ alcance, cargar, aplicando, setAplicando, onCerrar, onAplic
                 <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">%</span>
               </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <Label className="text-xs">Redondeo</Label>
               <Select value={String(redondeo)} onValueChange={(v) => setRedondeo(Number(v) as RedondeoAjuste)}>
                 <SelectTrigger aria-label="Redondeo">
@@ -248,7 +248,7 @@ function Contenido({ alcance, cargar, aplicando, setAplicando, onCerrar, onAplic
           )}
 
           {porcentajeValido && (
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium">
                 {cambios.length === 0
                   ? "Ningún precio cambia con este ajuste."
@@ -267,7 +267,7 @@ function Contenido({ alcance, cargar, aplicando, setAplicando, onCerrar, onAplic
                     const it = porId.get(c.id)
                     return (
                       <div key={c.id} className="flex items-center justify-between gap-3 px-3 py-1.5">
-                        <span className="truncate">{it?.nombre}</span>
+                        <span className="min-w-0 truncate">{it?.nombre}</span>
                         <span className="flex items-center gap-1.5 whitespace-nowrap tabular-nums">
                           <span className="text-muted-foreground line-through">
                             <PrecioEnMoneda monto={c.antes} moneda={it?.moneda ?? null} />
