@@ -40,3 +40,15 @@ export function isCreemLiveEvent(body: unknown): boolean {
   const mode = (body as { object?: { mode?: unknown } } | null)?.object?.mode
   return mode === "prod" || mode === "live"
 }
+
+/**
+ * Se puede ofrecer el checkout de Creem: hay key y secreto del webhook, y en
+ * producción la key es real. Sin esto el modal no muestra la opción en USD:
+ * ofrecerla y que el checkout falle (o que el pago no llegue nunca a activar
+ * el plan por falta de secreto) es peor que no ofrecerla.
+ */
+export function isCreemCheckoutEnabled(): boolean {
+  if (!process.env.CREEM_API_KEY || !process.env.CREEM_WEBHOOK_SECRET) return false
+  if (isProductionDeployment() && isCreemTestKey()) return false
+  return true
+}
