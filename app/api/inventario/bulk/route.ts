@@ -16,7 +16,7 @@ const bulkSchema = z.object({
       MAX_IDS_ACCION_MASIVA,
       `No se pueden procesar más de ${MAX_IDS_ACCION_MASIVA} items por vez. Seleccioná menos items y repetí la acción.`
     ),
-  action: z.enum(["archive", "set_category", "price_adjust", "set_proveedor", "delete"]),
+  action: z.enum(["archive", "set_category", "price_adjust", "set_proveedor", "set_stock_minimo", "delete"]),
   payload: z
     .object({
       categoria: z.string().optional(),
@@ -25,6 +25,8 @@ const bulkSchema = z.object({
       target: z.enum(["precioVenta", "precioCompra"]).optional(),
       // set_proveedor: id del proveedor o null para quitar
       proveedorId: z.string().min(1).nullable().optional(),
+      // set_stock_minimo: mínimo propio, o null para volver al umbral general
+      stockMinimo: z.number().int().min(0).max(100000).nullable().optional(),
     })
     .optional(),
 })
@@ -147,6 +149,20 @@ export async function PATCH(request: Request) {
       const { data, error: dbError } = await supabaseAdmin
         .from("inventario")
         .update({ proveedor_id: proveedorId, updated_at: new Date().toISOString() })
+        .in("id", ids)
+        .eq("organization_id", organizationId!)
+        .is("deleted_at", null)
+        .select("id")
+
+      if (dbError) throw dbError
+      updatedCount = data?.length || 0
+    } else if (action === "set_stock_minimo") {
+      if (payload?.stockMinimo === undefined) {
+        return NextResponse.json({ error: "Stock mínimo requerido" }, { status: 400 })
+      }
+      const { data, error: dbError } = await supabaseAdmin
+        .from("inventario")
+        .update({ stock_minimo: payload.stockMinimo, updated_at: new Date().toISOString() })
         .in("id", ids)
         .eq("organization_id", organizationId!)
         .is("deleted_at", null)

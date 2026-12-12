@@ -47,6 +47,8 @@ import {
   Filter,
   CircleDollarSign,
   Merge,
+  Gauge,
+  Wrench,
 } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
@@ -76,6 +78,7 @@ import { SeriesDialog } from "./series-dialog"
 import { AgruparDialog } from "./agrupar-dialog"
 import { ChipVariante, FotoInventario } from "./variante-visual"
 import { KitDialog } from "./kit-dialog"
+import { StockMinimoDialog } from "./stock-minimo-dialog"
 import { CostoInline } from "./costo-inline"
 import { UnificarCategoriasDialog } from "./unificar-categorias-dialog"
 import {
@@ -135,6 +138,16 @@ const categoriasPorTipo: Record<string, string[]> = {
   "TODOS": todasLasCategorias,
 }
 
+/** Pantallas de herramientas de inventario: en un menú, no como botones sueltos. */
+const HERRAMIENTAS = [
+  { href: "/inventario/conteos", icon: ClipboardCheck, label: "Conteos", detalle: "Contar el stock físico y ajustar diferencias" },
+  { href: "/inventario/reposicion", icon: Sparkles, label: "Reposición", detalle: "Qué comprar según stock y consumo" },
+  { href: "/inventario/analisis-abc", icon: BarChart3, label: "Análisis ABC", detalle: "Qué productos mueven más plata" },
+  { href: "/inventario/lotes", icon: Calendar, label: "Lotes", detalle: "Vencimientos por lote" },
+  { href: "/inventario/series", icon: Hash, label: "Series", detalle: "Números de serie e IMEI" },
+  { href: "/inventario/kits", icon: Boxes, label: "Kits", detalle: "Productos armados con otros" },
+] as const
+
 interface InventarioListProps {
   allowImport?: boolean
   /** Opens the inventory analysis panel. On phones it lives in the "⋯" menu instead of the page header. */
@@ -166,6 +179,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
   /** Solo ítems sin costo o con costo de relleno (motivoCostoPorRevisar). */
   const [costoRevisar, setCostoRevisar] = useState(false)
   const [showUnificar, setShowUnificar] = useState(false)
+  const [showStockMinimo, setShowStockMinimo] = useState(false)
   /** Currency filter: "" all, "local" or "divisa" (the API's ?moneda=). */
   const [monedaFiltro, setMonedaFiltro] = useState<"" | "local" | "divisa">("")
   const [showForm, setShowForm] = useState(false)
@@ -836,14 +850,13 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                   </>
                 )}
                 <div className="my-1 border-t" />
-                {[
-                  { href: "/inventario/conteos", icon: ClipboardCheck, label: "Conteos" },
-                  { href: "/inventario/reposicion", icon: Sparkles, label: "Reposición" },
-                  { href: "/inventario/analisis-abc", icon: BarChart3, label: "Análisis ABC" },
-                  { href: "/inventario/lotes", icon: Calendar, label: "Lotes" },
-                  { href: "/inventario/series", icon: Hash, label: "Series" },
-                  { href: "/inventario/kits", icon: Boxes, label: "Kits" },
-                ].map(({ href, icon: Icon, label }) => (
+                {allowImport && (
+                  <Button onClick={() => setShowStockMinimo(true)} variant="ghost" className="w-full justify-start">
+                    <Gauge className="h-4 w-4 mr-2" />
+                    Stock mínimo sugerido
+                  </Button>
+                )}
+                {HERRAMIENTAS.map(({ href, icon: Icon, label }) => (
                   <Button key={href} asChild variant="ghost" className="w-full justify-start">
                     <Link href={href}>
                       <Icon className="h-4 w-4 mr-2" />
@@ -999,6 +1012,18 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               Unificar categorías ({categoriasParaUnificar.length})
             </Button>
           )}
+          {bajoStock && allowImport && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => setShowStockMinimo(true)}
+              title="Fijar el mínimo de cada ítem según lo que se consume"
+            >
+              <Gauge className="h-4 w-4" />
+              Ajustar mínimos
+            </Button>
+          )}
           {bajoStock && items.length > 0 && (
             <Button
               variant="outline"
@@ -1061,42 +1086,35 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <Link href="/inventario/conteos" className="max-sm:hidden">
-            <Button variant="outline" className="gap-2">
-              <ClipboardCheck className="h-4 w-4" />
-              <span className="hidden sm:inline">Conteos</span>
-            </Button>
-          </Link>
-          <Link href="/inventario/reposicion" className="max-sm:hidden">
-            <Button variant="outline" className="gap-2">
-              <Sparkles className="h-4 w-4" />
-              <span className="hidden sm:inline">Reposición</span>
-            </Button>
-          </Link>
-          <Link href="/inventario/analisis-abc" className="max-sm:hidden">
-            <Button variant="outline" className="gap-2">
-              <BarChart3 className="h-4 w-4" />
-              <span className="hidden sm:inline">ABC</span>
-            </Button>
-          </Link>
-          <Link href="/inventario/lotes" className="max-sm:hidden">
-            <Button variant="outline" className="gap-2">
-              <Calendar className="h-4 w-4" />
-              <span className="hidden sm:inline">Lotes</span>
-            </Button>
-          </Link>
-          <Link href="/inventario/series" className="max-sm:hidden">
-            <Button variant="outline" className="gap-2">
-              <Hash className="h-4 w-4" />
-              <span className="hidden sm:inline">Series</span>
-            </Button>
-          </Link>
-          <Link href="/inventario/kits" className="max-sm:hidden">
-            <Button variant="outline" className="gap-2">
-              <Boxes className="h-4 w-4" />
-              <span className="hidden sm:inline">Kits</span>
-            </Button>
-          </Link>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="gap-2 max-sm:hidden">
+                <Wrench className="h-4 w-4" />
+                <span>Herramientas</span>
+                <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72">
+              {allowImport && (
+                <DropdownMenuItem onClick={() => setShowStockMinimo(true)} className="gap-2">
+                  <Gauge className="h-4 w-4" />
+                  <div className="flex flex-col">
+                    <span className="font-medium">Stock mínimo sugerido</span>
+                    <span className="text-xs text-muted-foreground">Mínimos según lo que se consume</span>
+                  </div>
+                </DropdownMenuItem>
+              )}
+              {HERRAMIENTAS.map(({ href, icon: Icon, label, detalle }) => (
+                <DropdownMenuItem key={href} onClick={() => router.push(href)} className="gap-2">
+                  <Icon className="h-4 w-4" />
+                  <div className="flex flex-col">
+                    <span className="font-medium">{label}</span>
+                    <span className="text-xs text-muted-foreground">{detalle}</span>
+                  </div>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <div className="flex items-center border rounded-md max-sm:hidden">
             <Button aria-label="Vista de cuadrícula"
               variant={viewMode === "grid" ? "default" : "ghost"}
@@ -1179,6 +1197,14 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               await showError("No se pudo abrir el item existente")
             }
           }}
+        />
+      )}
+
+      {showStockMinimo && (
+        <StockMinimoDialog
+          open={showStockMinimo}
+          onOpenChange={setShowStockMinimo}
+          onAplicado={() => setRefreshKey((k) => k + 1)}
         />
       )}
 
@@ -1365,6 +1391,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
           selectedIds={selectedKeys}
           selectedMonedas={items.filter((i) => selectedKeys.includes(i.id)).map((i) => i.moneda ?? null)}
           monedaLocal={configMoneda?.monedaLocal}
+          umbralGeneral={umbralStockBajo}
           categoriasDisponibles={categoriasDisponibles}
           proveedores={proveedoresActivos}
           onClear={() => setSelectedKeys([])}

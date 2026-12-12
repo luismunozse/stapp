@@ -111,10 +111,17 @@ describe("lecturas pasadas las 1000 filas de PostgREST", () => {
       expect(filas.some((f) => f.includes("Archivado"))).toBe(false)
     })
 
+    // bajo_stock es un campo calculado de PostgREST (migración 441): stock <=
+    // COALESCE(stock_minimo, umbral de la org, 5). La base en memoria no corre
+    // funciones, así que cada fila lo trae resuelto con esa misma regla.
     it.each([
       ["el umbral de la organización", 20, ["Cero", "Cinco", "Veinte"]],
       ["5 si la organización no configuró uno", null, ["Cero", "Cinco"]],
     ])("inventario bajo_stock usa %s", async (_caso, umbral, esperados) => {
+      const conBajoStock = (row: Record<string, any>) => ({
+        ...row,
+        bajo_stock: row.stock <= (row.stock_minimo ?? umbral ?? 5),
+      })
       montarSupabaseEnMemoria({
         organizations: [{ ...ORG, umbral_stock_bajo: umbral }],
         inventario: [
@@ -122,7 +129,9 @@ describe("lecturas pasadas las 1000 filas de PostgREST", () => {
           item(2, { nombre: "Cinco", stock: 5 }),
           item(3, { nombre: "Veinte", stock: 20 }),
           item(4, { nombre: "Cien", stock: 100 }),
-        ],
+          // Mínimo propio por encima de su stock: no está bajo aunque el umbral general diga que sí.
+          item(5, { nombre: "Propio", stock: 3, stock_minimo: 1 }),
+        ].map(conBajoStock),
       })
 
       const { filas } = await exportar("inventario", "?bajo_stock=true")

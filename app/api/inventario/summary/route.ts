@@ -46,7 +46,8 @@ export async function GET(request: Request) {
         }
       }
 
-      if (bajoStock) query = query.lte("stock", globalThreshold)
+      // Mínimo de cada ítem, o el umbral general (campo calculado, migración 441).
+      if (bajoStock) query = query.eq("bajo_stock", true)
       return query
     }
 
