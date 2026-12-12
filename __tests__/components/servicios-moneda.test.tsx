@@ -100,7 +100,7 @@ describe("ServiciosClient: moneda del precio", () => {
     fireEvent.change(screen.getByPlaceholderText("Ej: Instalación de Windows"), { target: { value: "Diagnóstico" } })
     fireEvent.change(screen.getByLabelText("Moneda del precio"), { target: { value: "USD" } })
     fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "20" } })
-    fireEvent.click(screen.getByRole("button", { name: "Crear" }))
+    fireEvent.click(screen.getByRole("button", { name: "Crear servicio" }))
     await waitFor(() => expect(enviados).toHaveLength(1))
     expect(enviados[0].method).toBe("POST")
     expect(enviados[0].body).toMatchObject({ precio: 20, moneda: "USD" })
@@ -113,7 +113,7 @@ describe("ServiciosClient: moneda del precio", () => {
     fireEvent.change(screen.getByPlaceholderText("Ej: SRV-001"), { target: { value: "S-9" } })
     fireEvent.change(screen.getByPlaceholderText("Ej: Instalación de Windows"), { target: { value: "Diagnóstico" } })
     fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "20" } })
-    fireEvent.click(screen.getByRole("button", { name: "Crear" }))
+    fireEvent.click(screen.getByRole("button", { name: "Crear servicio" }))
     await waitFor(() => expect(enviados).toHaveLength(1))
     expect(enviados[0].body.moneda).toBeNull()
   })
@@ -164,14 +164,19 @@ describe("ServiciosClient: moneda del precio", () => {
     expect(enviados[0].body).not.toHaveProperty("moneda")
   })
 
-  it("con la función activa aparece el filtro Moneda y Divisa pide moneda=divisa", async () => {
+  it("con la función activa aparece el filtro Moneda y Divisa deja solo los servicios en divisa", async () => {
+    servicios = [servicio(), servicio({ id: "s2", codigo: "SRV-002", nombre: "Diagnóstico", precio: 50, moneda: "USD" })]
     render(<ServiciosClient />)
     const filtro = await screen.findByRole("combobox", { name: "Moneda" })
     abrir(filtro)
     const opciones = (await screen.findAllByRole("option")).map((o) => o.textContent)
     expect(opciones).toEqual(["Todas las monedas", "Moneda local", "USD"])
     fireEvent.click(screen.getByRole("option", { name: "USD" }))
-    await waitFor(() => expect(urls.some((u) => u.includes("moneda=divisa"))).toBe(true))
+    await waitFor(() => expect(screen.queryByText("Instalación")).not.toBeInTheDocument())
+    expect(screen.getByText("Diagnóstico")).toBeInTheDocument()
+    // Se filtra en la pantalla: la lista se pidió una sola vez, completa.
+    expect(urls.filter((u) => u.includes("/api/servicios"))).toHaveLength(1)
+    expect(urls[0]).not.toContain("moneda=")
   })
 
   it("con la función apagada y sin servicios en divisa no hay filtro ni selector", async () => {
