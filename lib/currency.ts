@@ -10,6 +10,7 @@ export type CurrencyCode =
   | "BOB"
   | "PYG"
   | "EUR"
+  | "CRC"
 
 export interface CurrencyConfig {
   code: CurrencyCode
@@ -31,6 +32,7 @@ export const CURRENCIES: Record<CurrencyCode, CurrencyConfig> = {
   BOB: { code: "BOB", name: "Boliviano", locale: "es-BO", symbol: "Bs", decimals: 2 },
   PYG: { code: "PYG", name: "Guaraní", locale: "es-PY", symbol: "₲", decimals: 0 },
   EUR: { code: "EUR", name: "Euro", locale: "es-ES", symbol: "€", decimals: 2 },
+  CRC: { code: "CRC", name: "Colón Costarricense", locale: "es-CR", symbol: "₡", decimals: 2 },
 }
 
 export const DEFAULT_CURRENCY: CurrencyCode = "ARS"

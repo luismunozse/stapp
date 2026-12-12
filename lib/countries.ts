@@ -266,7 +266,7 @@ export const COUNTRIES: Record<CountryCode, CountryConfig> = {
     name: "Costa Rica",
     phoneCode: "506",
     phoneNationalMinDigits: 8,
-    defaultCurrency: "USD",
+    defaultCurrency: "CRC",
     defaultTimezone: "America/Costa_Rica",
     locale: "es-CR",
     personalIdLabel: "Cédula",
