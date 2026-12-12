@@ -25,6 +25,8 @@ import {
   ClipboardCheck,
 } from "lucide-react"
 import { formatCurrencyValue, type CurrencyCode } from "@/lib/currency"
+import { StatusBanner } from "@/components/ui/status-banner"
+import { TITULO_SIN_REVISAR, detalleSinRevisar } from "@/lib/cotizacion-sin-revisar"
 import { formatDateValue, dateNumberInTimeZone } from "@/lib/timezone"
 
 interface CotizacionData {
@@ -71,6 +73,9 @@ interface CotizacionData {
     garantiaAlcance: string
     politicaAbandonoDias: number | null
   } | null
+  /** El equipo no ingresó al taller: presupuesto estimativo. */
+  sinRevisar?: boolean
+  vocabulario?: { equipo: string; serie: string } | null
   orden: {
     numeroOrden: number
     dispositivo: string
@@ -368,13 +373,20 @@ export function CotizacionPublica({ token }: { token: string }) {
         </Card>
       )}
 
+      {data.tipo === "PRESUPUESTO" && data.sinRevisar && (
+        <StatusBanner tone="warning" icon={AlertCircle}>
+          <strong>{TITULO_SIN_REVISAR}.</strong>{" "}
+          {detalleSinRevisar(data.vocabulario?.equipo || "Equipo")}
+        </StatusBanner>
+      )}
+
       {/* Equipo - PRESUPUESTO (snapshot en la cotización) */}
       {data.tipo === "PRESUPUESTO" && data.equipo && (
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-lg flex items-center gap-2">
               <Wrench className="h-5 w-5" />
-              Equipo
+              {data.vocabulario?.equipo || "Equipo"}
             </CardTitle>
           </CardHeader>
           <CardContent className="text-sm space-y-2">
@@ -409,7 +421,7 @@ export function CotizacionPublica({ token }: { token: string }) {
               )}
               {data.equipo.numeroSerie && (
                 <div>
-                  <p className="text-muted-foreground">N° de serie</p>
+                  <p className="text-muted-foreground">{data.vocabulario?.serie || "N° de serie"}</p>
                   <p className="font-medium break-all">{data.equipo.numeroSerie}</p>
                 </div>
               )}

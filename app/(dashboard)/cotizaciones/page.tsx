@@ -39,6 +39,7 @@ import {
   Paperclip,
   Filter,
   MoreHorizontal,
+  CalendarPlus,
 } from "lucide-react"
 
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
@@ -65,6 +66,7 @@ import { useHasFeature } from "@/hooks/use-subscription"
 import Link from "next/link"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
+import { TurnoFormDialog, type TurnoPrefill } from "@/components/agenda/turno-form-dialog"
 
 interface Cotizacion {
   id: string
@@ -105,6 +107,7 @@ interface Cotizacion {
     color?: string | null
     imei?: string | null
     numeroSerie?: string | null
+    sinRevisar?: boolean
     problemaReportado: string
   } | null
   checklist?: {
@@ -140,7 +143,9 @@ interface PaginatedResponse {
 const fetcher = (url: string) => fetch(url).then(res => res.json())
 
 export default function CotizacionesPage() {
-  const { formatPrice, formatDate, pais } = useCurrency()
+  const { formatPrice, formatDate, pais, moduloAgenda } = useCurrency()
+  // Turno que se está agendando desde un presupuesto (null = diálogo cerrado).
+  const [turnoDesde, setTurnoDesde] = useState<TurnoPrefill | null>(null)
   const { data: session } = useSession()
   // Cost/margin data is ADMIN-only (see components/ordenes/orden-detail.tsx's isAdmin gate).
   const mostrarCostos = session?.user?.role === "ADMIN"
@@ -470,6 +475,21 @@ export default function CotizacionesPage() {
     }
   }
 
+  // "Agendar turno" desde un presupuesto independiente: el turno arranca con el
+  // cliente y el equipo del presupuesto, y la nota dice de qué presupuesto viene.
+  const agendarTurnoDesde = (c: Pick<Cotizacion, "numeroCotizacion" | "clienteId" | "equipo">) => {
+    const e = c.equipo
+    setTurnoDesde({
+      clienteId: c.clienteId || null,
+      tipoDispositivo: e?.tipoDispositivo ? nombreDeCodigo(e.tipoDispositivo) : null,
+      marca: e?.marca || null,
+      modelo: e?.modelo || null,
+      numeroSerie: e?.numeroSerie || e?.imei || null,
+      problemaReportado: e?.problemaReportado || null,
+      notas: `Presupuesto ${c.numeroCotizacion}`,
+    })
+  }
+
   const handleConvertirOrden = async (cotizacion: Cotizacion) => {
     const confirmed = await confirm({
       title: "Convertir a orden",
@@ -659,6 +679,15 @@ export default function CotizacionesPage() {
         </div>
       </div>
 
+      <TurnoFormDialog
+        open={!!turnoDesde}
+        prefill={turnoDesde}
+        onClose={() => setTurnoDesde(null)}
+        onSaved={() => toast.success("Turno agendado", {
+          action: { label: "Ver agenda", onClick: () => router.push("/agenda") },
+        })}
+      />
+
       {/* Selector de tipo */}
       <Dialog open={showTipoSelector} onOpenChange={setShowTipoSelector}>
         <DialogContent className="sm:max-w-lg">
@@ -710,10 +739,18 @@ export default function CotizacionesPage() {
             initialClienteId={nuevoClienteId || undefined}
             mostrarCostos={mostrarCostos}
             onClose={() => { setShowForm(false); setNuevoClienteId(null) }}
-            onSuccess={() => {
+            onSuccess={(guardada) => {
               setShowForm(false)
               setNuevoClienteId(null)
               mutate()
+              // Recién hecho el presupuesto, ofrecer agendar el turno para que traigan el equipo.
+              if (moduloAgenda && guardada?.tipo === "PRESUPUESTO" && guardada.numeroCotizacion) {
+                toast.success(`Presupuesto ${guardada.numeroCotizacion} guardado`, {
+                  description: "¿Querés agendarle un turno?",
+                  duration: 15000,
+                  action: { label: "Agendar turno", onClick: () => agendarTurnoDesde(guardada) },
+                })
+              }
             }}
           />
         )}
@@ -921,6 +958,12 @@ export default function CotizacionesPage() {
                                 {convertingOrdenId === cotizacion.id ? "Creando orden..." : "Convertir a orden"}
                               </Button>
                             )}
+                            {moduloAgenda && cotizacion.tipo === "PRESUPUESTO" && !cotizacion.convertidaAOrdenId && cotizacion.estado !== "RECHAZADA" && (
+                              <Button variant="ghost" size="sm" className={itemMenu} onClick={() => agendarTurnoDesde(cotizacion)}>
+                                <CalendarPlus className="mr-2 h-4 w-4" />
+                                Agendar turno
+                              </Button>
+                            )}
                             {cotizacion.tipo !== "PRESUPUESTO" && !cotizacion.ordenId && ["BORRADOR", "ENVIADA"].includes(cotizacion.estado) && (
                               <Button
                                 variant="ghost"
@@ -1009,6 +1052,11 @@ export default function CotizacionesPage() {
                               {cotizacion.tipo === "PRESUPUESTO" && (
                                 <Badge variant="outline" className="text-xs border-purple-300 text-purple-700">
                                   Independiente
+                                </Badge>
+                              )}
+                              {cotizacion.tipo === "PRESUPUESTO" && cotizacion.equipo?.sinRevisar && (
+                                <Badge variant="outline" className="text-xs border-warning/40 text-warning-700">
+                                  Sin revisar
                                 </Badge>
                               )}
                               {cotizacion.origen === "CATALOGO_PUBLICO" && (
@@ -1102,6 +1150,17 @@ export default function CotizacionesPage() {
                                   title="Convertir a orden"
                                 >
                                   <Wrench className="h-4 w-4" />
+                                </Button>
+                              )}
+                              {moduloAgenda && cotizacion.tipo === "PRESUPUESTO" && !cotizacion.convertidaAOrdenId && cotizacion.estado !== "RECHAZADA" && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => agendarTurnoDesde(cotizacion)}
+                                  title="Agendar turno"
+                                  aria-label="Agendar turno"
+                                >
+                                  <CalendarPlus className="h-4 w-4" />
                                 </Button>
                               )}
                               {cotizacion.tipo !== "PRESUPUESTO" && !cotizacion.ordenId && ["BORRADOR", "ENVIADA"].includes(cotizacion.estado) && (
@@ -1198,6 +1257,11 @@ export default function CotizacionesPage() {
                           <Badge variant="outline" className="text-xs border-purple-300 text-purple-700">
                             <FileText className="mr-1 h-3 w-3" />
                             Independiente
+                          </Badge>
+                        )}
+                        {cotizacion.tipo === "PRESUPUESTO" && cotizacion.equipo?.sinRevisar && (
+                          <Badge variant="outline" className="text-xs border-warning/40 text-warning-700">
+                            Sin revisar
                           </Badge>
                         )}
                         {cotizacion.origen === "CATALOGO_PUBLICO" && (
@@ -1371,6 +1435,12 @@ export default function CotizacionesPage() {
                         >
                           <Wrench className="mr-2 h-3 w-3" />
                           {convertingOrdenId === cotizacion.id ? "Creando orden..." : "Convertir a orden"}
+                        </Button>
+                      )}
+                      {moduloAgenda && cotizacion.tipo === "PRESUPUESTO" && !cotizacion.convertidaAOrdenId && cotizacion.estado !== "RECHAZADA" && (
+                        <Button size="sm" variant="outline" onClick={() => agendarTurnoDesde(cotizacion)}>
+                          <CalendarPlus className="mr-2 h-3 w-3" />
+                          Agendar turno
                         </Button>
                       )}
                       {cotizacion.tipo !== "PRESUPUESTO" && !cotizacion.ordenId && ["BORRADOR", "ENVIADA"].includes(cotizacion.estado) && (
@@ -1553,4 +1623,10 @@ export default function CotizacionesPage() {
       </PageShell>
     </div>
   )
+}
+
+/** "AUTO" → "Auto", "MOTO_ELECTRICA" → "Moto electrica": el turno guarda el tipo como texto libre. */
+function nombreDeCodigo(codigo: string): string {
+  const t = codigo.replace(/_/g, " ").toLowerCase().trim()
+  return t.charAt(0).toUpperCase() + t.slice(1)
 }

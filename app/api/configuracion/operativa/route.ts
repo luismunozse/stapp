@@ -56,6 +56,11 @@ export async function GET() {
       zonaHoraria: org.zona_horaria || "America/Argentina/Buenos_Aires",
       pais: org.pais || "AR",
       terminologia: resolveTerminologia(org.terminologia ?? null),
+      // Rubro de la org (pack de lib/rubros). Decide, por ejemplo, que la agenda
+      // de un taller automotor muestre el vehículo en vez del cliente.
+      rubro: typeof org.rubro === "string" ? org.rubro : null,
+      // Módulo de agenda prendido: ofrece "Agendar turno" desde un presupuesto.
+      moduloAgenda: org.modulo_agenda === true,
       ivaRegimen: org.iva_regimen ?? "EXENTO",
       // NULL = sin tasa propia, usar la del país (migración 310).
       ivaTasa: org.iva_tasa ?? getIvaGeneral(org.pais),

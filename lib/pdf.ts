@@ -8,6 +8,7 @@ import { getTaxIdLabel, getPersonalIdLabel, getCombinedIdLabel } from "@/lib/cou
 import { parseRecepcionTerminos } from "@/lib/terminos"
 import QRCode from "qrcode"
 import { resolveTerminologia, t, type Terminologia } from "@/lib/terminologia"
+import { TITULO_SIN_REVISAR, detalleSinRevisar } from "@/lib/cotizacion-sin-revisar"
 import { MONO, TYPE, RULE_WIDTH, drawRule, drawSectionLabel, drawOutlinedBadge, measureBadgeWidth, drawPatternLock, isPatternLockCode } from "@/lib/pdf-style"
 import { ESTADO_FLOW, ESTADOS_COMPLETADOS, MOTIVO_SIN_COBRO_LABELS, type MotivoSinCobro } from "@/lib/seguimiento-state"
 import { esInforme } from "@/lib/cotizacion-informe"
@@ -224,6 +225,10 @@ interface CotizacionPDFData {
     garantiaAlcance: string
     politicaAbandonoDias: number | null
   } | null
+  /** PRESUPUESTO cuyo equipo no ingresó al taller: se imprime la aclaración. */
+  sinRevisar?: boolean
+  /** Terminología de la org ("Vehículo", "Patente"); sin dato, "Equipo" y "N° serie". */
+  vocabulario?: { equipo: string; serie: string } | null
   // Dictamen tecnico. Con `items` vacio el documento se dibuja como informe:
   // sin tabla de items ni totales. Con items, el bloque se imprime igual, sobre
   // la tabla — es un presupuesto con dictamen.
@@ -464,7 +469,7 @@ export async function generateCotizacionPDF(data: CotizacionPDFData): Promise<Bu
       (equipoImei || equipoSerie ? 1 : 0)
     const equipoCardH = Math.max(clienteCardH, 16 + (1 + extraLines + 2) * infoRowH)
 
-    drawSectionLabel(page, helveticaBold, "EQUIPO", ox + 10, cursor - 12)
+    drawSectionLabel(page, helveticaBold, safe(data.vocabulario?.equipo || "Equipo").toUpperCase(), ox + 10, cursor - 12)
     let oy = cursor - 28
     page.drawText(equipoDispositivo.substring(0, 38), { x: ox + 10, y: oy, size: TYPE.body, font: helveticaBold, color: MONO.ink })
     oy -= infoRowH
@@ -479,7 +484,7 @@ export async function generateCotizacionPDF(data: CotizacionPDFData): Promise<Bu
       oy -= infoRowH
     }
     if (equipoImei || equipoSerie) {
-      const txt = equipoImei ? `IMEI: ${equipoImei}` : `N° serie: ${equipoSerie}`
+      const txt = equipoImei ? `IMEI: ${equipoImei}` : `${safe(data.vocabulario?.serie || "N° serie")}: ${equipoSerie}`
       page.drawText(txt.substring(0, 40), { x: ox + 10, y: oy, size: TYPE.small, font: helvetica, color: MONO.label })
       oy -= infoRowH
     }
@@ -509,6 +514,46 @@ export async function generateCotizacionPDF(data: CotizacionPDFData): Promise<Bu
   cursor -= Math.max(clienteCardH, rightCardH || clienteCardH)
   drawRule(page, marginL, pageW - marginR, cursor, { dotted: true })
   cursor -= 12
+
+  // ====== PRESUPUESTO SIN REVISAR ======
+  // El equipo no ingresó al taller: el cliente tiene que leer, antes que los
+  // precios, que son estimativos.
+  if (data.sinRevisar) {
+    const detalle = safe(detalleSinRevisar(data.vocabulario?.equipo || "Equipo"))
+    const maxW = contentWidth - 20
+    const lineas: string[] = []
+    let linea = ""
+    for (const palabra of detalle.split(/\s+/)) {
+      const tentativa = linea ? `${linea} ${palabra}` : palabra
+      if (helvetica.widthOfTextAtSize(tentativa, TYPE.body) > maxW && linea) {
+        lineas.push(linea)
+        linea = palabra
+      } else {
+        linea = tentativa
+      }
+    }
+    if (linea) lineas.push(linea)
+
+    const boxH = 22 + lineas.length * 12
+    page.drawRectangle({
+      x: marginL,
+      y: cursor - boxH,
+      width: contentWidth,
+      height: boxH,
+      color: MONO.totalBg,
+      borderColor: MONO.ink,
+      borderWidth: 0.8,
+    })
+    page.drawText(safe(TITULO_SIN_REVISAR).toUpperCase(), {
+      x: marginL + 10, y: cursor - 13, size: TYPE.small, font: helveticaBold, color: MONO.ink,
+    })
+    let ly = cursor - 26
+    for (const l of lineas) {
+      page.drawText(l, { x: marginL + 10, y: ly, size: TYPE.body, font: helvetica, color: MONO.ink })
+      ly -= 12
+    }
+    cursor -= boxH + 14
+  }
 
   // ====== DICTAMEN TÉCNICO ======
   // Va antes de la tabla porque en un informe es el cuerpo del documento, y en

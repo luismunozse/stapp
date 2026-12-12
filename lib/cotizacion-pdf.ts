@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "./supabase"
+import { resolveTerminologia } from "./terminologia"
 
 /**
  * Resuelve los campos extras necesarios para dibujar un PDF de cotización
@@ -71,6 +72,22 @@ export async function buildCotizacionPdfExtras(cotizacion: any) {
     }
   }
 
+  // Presupuesto sin revisar: el equipo no ingresó al taller (equipo_snapshot.sinRevisar).
+  const sinRevisar = tipo === "PRESUPUESTO" && equipoRaw?.sinRevisar === true
+
+  // Vocabulario de la org para el documento: "Vehículo" y "Patente" en un taller
+  // mecánico en vez de "Equipo" y "N° de serie". Solo hace falta con equipo.
+  let vocabulario: { equipo: string; serie: string } | null = null
+  if (equipo && cotizacion?.organization_id) {
+    const { data: org } = await supabaseAdmin
+      .from("organizations")
+      .select("terminologia")
+      .eq("id", cotizacion.organization_id)
+      .maybeSingle()
+    const term = resolveTerminologia((org as any)?.terminologia ?? null)
+    vocabulario = { equipo: term.equipo, serie: term.serie }
+  }
+
   // Los cuatro campos del informe viajan por aca porque las cuatro rutas que
   // emiten el documento -PDF interno, envio por mail, PDF publico y JSON
   // publico- hacen spread de este objeto. Agregarlos en cada ruta seria
@@ -80,6 +97,8 @@ export async function buildCotizacionPdfExtras(cotizacion: any) {
     equipo,
     checklist,
     condiciones,
+    sinRevisar,
+    vocabulario,
     veredicto: cotizacion?.veredicto ?? null,
     diagnosticoTecnico: cotizacion?.diagnostico_tecnico ?? null,
     causaDano: cotizacion?.causa_dano ?? null,

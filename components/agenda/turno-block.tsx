@@ -4,6 +4,8 @@ import { Clock, MapPin, Wrench, FileText } from "lucide-react"
 import { format, parseISO } from "date-fns"
 import type { TipoTurno, TurnoConRelaciones } from "@/types"
 import { TURNO_ESTADO_STYLES } from "@/lib/turno-colors"
+import { useCurrency } from "@/contexts/currency-context"
+import { etiquetaTurno, rubroAgendaPorVehiculo } from "@/lib/turnos/etiqueta"
 
 const TIPO_SHORT: Record<TipoTurno, string> = {
   visita_diagnostico: "Diag.",
@@ -23,7 +25,9 @@ interface TurnoBlockProps {
 
 export function TurnoBlock({ turno, onClick, variant = "calendar", style, compact }: TurnoBlockProps) {
   const s = TURNO_ESTADO_STYLES[turno.estado]
-  const clienteNombre = turno.cliente?.nombre || turno.clienteSnapshot?.nombre || "Sin cliente"
+  const { rubro } = useCurrency()
+  const porVehiculo = rubroAgendaPorVehiculo(rubro)
+  const { titulo, subtitulo } = etiquetaTurno(turno, porVehiculo)
   const hora = format(parseISO(turno.inicio), "HH:mm")
   const horaFin = turno.fin ? format(parseISO(turno.fin), "HH:mm") : null
 
@@ -49,11 +53,19 @@ export function TurnoBlock({ turno, onClick, variant = "calendar", style, compac
               {TIPO_SHORT[turno.tipo]}
             </span>
           </div>
+          {/* En la vista semana (compact) el recuadro solo lleva la hora, salvo en los
+              rubros de vehículos: ahí el taller quiere ver qué auto viene. */}
+          {compact && porVehiculo && (
+            <p className="text-xs font-medium truncate mt-0.5 leading-tight">{titulo}</p>
+          )}
           {!compact && (
             <>
               <p className="text-xs font-medium truncate mt-0.5 leading-tight">
-                {clienteNombre}
+                {titulo}
               </p>
+              {subtitulo && (
+                <p className="text-xs truncate opacity-75 leading-tight">{subtitulo}</p>
+              )}
               {turno.tecnico && (
                 <p className="text-xs truncate opacity-75 leading-tight">
                   {turno.tecnico.nombre}
@@ -89,7 +101,8 @@ export function TurnoBlock({ turno, onClick, variant = "calendar", style, compac
             </span>
           )}
         </div>
-        <p className="text-sm font-medium truncate">{clienteNombre}</p>
+        <p className="text-sm font-medium truncate">{titulo}</p>
+        {subtitulo && <p className="text-xs text-muted-foreground truncate">{subtitulo}</p>}
         <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground mt-0.5">
           {turno.tecnico && (
             <span className="flex items-center gap-1">

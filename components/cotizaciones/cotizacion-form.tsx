@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/select"
 import { X, Plus, FileText, Calculator, Percent, DollarSign, BookOpen, Smartphone, Wrench } from "lucide-react"
 import { CollapsibleSection } from "@/components/ui/collapsible-section"
+import { Switch } from "@/components/ui/switch"
+import { etiquetaCasillaSinRevisar } from "@/lib/cotizacion-sin-revisar"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import { getCountryConfig } from "@/lib/countries"
 import { useModal } from "@/contexts/modal-context"
@@ -99,6 +101,8 @@ interface EquipoData {
   color?: string | null
   imei?: string | null
   numeroSerie?: string | null
+  /** El equipo no ingresó al taller: presupuesto sin revisar. */
+  sinRevisar?: boolean
   problemaReportado: string
   condiciones?: CondicionesTecnicas | null
 }
@@ -108,7 +112,8 @@ interface CotizacionFormProps {
   ordenId?: string
   initialClienteId?: string
   onClose: () => void
-  onSuccess: () => void
+  /** Recibe la cotización guardada tal como la devuelve la API (null si no se pudo leer). */
+  onSuccess: (cotizacion?: any) => void
   /** Cost/margin data is ADMIN-only. Defaults to hidden (fail-closed). */
   mostrarCostos?: boolean
   initialData?: {
@@ -200,6 +205,7 @@ export function CotizacionForm({
     color: initialData?.equipo?.color || null,
     imei: initialData?.equipo?.imei || null,
     numeroSerie: initialData?.equipo?.numeroSerie || null,
+    sinRevisar: initialData?.equipo?.sinRevisar === true,
     problemaReportado: initialData?.equipo?.problemaReportado || "",
   })
   const [condiciones, setCondiciones] = useState<CondicionesTecnicas>({
@@ -488,9 +494,11 @@ export function CotizacionForm({
           color: equipo.color || null,
           imei: isCelular ? (equipo.imei || null) : null,
           numeroSerie: equipo.numeroSerie || null,
+          sinRevisar: equipo.sinRevisar === true,
           problemaReportado: equipo.problemaReportado.trim(),
           condiciones: {
-            diagnostico: condiciones.diagnostico?.trim() || null,
+            // Sin revisar no hay diagnóstico: lo que hubiera escrito antes de marcar la casilla no viaja.
+            diagnostico: equipo.sinRevisar ? null : (condiciones.diagnostico?.trim() || null),
             plazoEstimadoDias: condiciones.plazoEstimadoDias && condiciones.plazoEstimadoDias > 0 ? condiciones.plazoEstimadoDias : null,
             anticipoTipo: condiciones.anticipoTipo,
             anticipoValor: parseFloat(anticipoValorStr) || 0,
@@ -514,7 +522,7 @@ export function CotizacionForm({
         return
       }
 
-      onSuccess()
+      onSuccess(await res.json().catch(() => null))
     } catch (error) {
       console.error("Error:", error)
       await showError("No se pudo guardar el presupuesto")
@@ -708,7 +716,7 @@ export function CotizacionForm({
                     </div>
                   )}
                   <div>
-                    <Label>N° de serie</Label>
+                    <Label>{t("serie")}</Label>
                     <Input
                       value={equipo.numeroSerie || ""}
                       onChange={(e) => setEquipo((p) => ({ ...p, numeroSerie: e.target.value || null }))}
@@ -737,10 +745,29 @@ export function CotizacionForm({
                 disabled={loading}
               />
 
+              <div className="flex items-start justify-between gap-3 p-3 border rounded-lg bg-muted/20">
+                <div className="space-y-0.5">
+                  <Label htmlFor="sinRevisar" className="text-sm font-medium">
+                    {etiquetaCasillaSinRevisar(t("equipo"))}
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Presupuesto sin revisar: el PDF y el link al cliente aclaran que los valores son estimativos y pueden cambiar al revisarlo.
+                  </p>
+                </div>
+                <Switch
+                  id="sinRevisar"
+                  checked={equipo.sinRevisar === true}
+                  onCheckedChange={(v) => setEquipo((p) => ({ ...p, sinRevisar: v }))}
+                  disabled={loading}
+                  className="mt-1"
+                />
+              </div>
+
               <div className="space-y-3 p-3 border rounded-lg bg-muted/20">
                 <div className="flex items-center gap-2 text-sm font-medium">
                   <Wrench className="h-4 w-4" /> Condiciones técnicas
                 </div>
+                {!equipo.sinRevisar && (
                 <div>
                   <Label>Diagnóstico técnico</Label>
                   <Textarea
@@ -752,6 +779,7 @@ export function CotizacionForm({
                     className="mt-1"
                   />
                 </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <Label>Plazo estimado (días)</Label>

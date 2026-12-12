@@ -70,6 +70,8 @@ const equipoSchema = z.object({
   color: z.string().optional().nullable(),
   imei: z.string().optional().nullable(),
   numeroSerie: z.string().optional().nullable(),
+  // El equipo no ingresó al taller: el PDF y el link lo aclaran (presupuesto sin revisar).
+  sinRevisar: z.boolean().optional(),
   problemaReportado: z.string().min(1),
   condiciones: condicionesSchema,
 })

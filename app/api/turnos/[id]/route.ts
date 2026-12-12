@@ -36,6 +36,7 @@ const turnoPatchSchema = z.object({
   tipoDispositivo: z.string().nullable().optional(),
   marca: z.string().nullable().optional(),
   modelo: z.string().nullable().optional(),
+  numeroSerie: z.string().max(60).nullable().optional(),
   problemaReportado: z.string().nullable().optional(),
   fotosPrevias: z.array(z.string()).nullable().optional(),
   estado: z.enum([
@@ -70,6 +71,7 @@ function formatTurno(t: any) {
     tipoDispositivo: t.tipo_dispositivo,
     marca: t.marca,
     modelo: t.modelo,
+    numeroSerie: t.numero_serie ?? null,
     problemaReportado: t.problema_reportado,
     fotosPrevias: t.fotos_previas || [],
     estado: t.estado,
@@ -251,6 +253,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     if (data.tipoDispositivo !== undefined) update.tipo_dispositivo = data.tipoDispositivo
     if (data.marca !== undefined) update.marca = data.marca
     if (data.modelo !== undefined) update.modelo = data.modelo
+    if (data.numeroSerie !== undefined) update.numero_serie = data.numeroSerie?.trim() || null
     if (data.problemaReportado !== undefined) update.problema_reportado = data.problemaReportado
     if (data.fotosPrevias !== undefined) update.fotos_previas = data.fotosPrevias ?? []
     if (data.estado !== undefined) update.estado = data.estado

@@ -39,6 +39,7 @@ const turnoCreateSchema = z.object({
   tipoDispositivo: z.string().optional(),
   marca: z.string().optional(),
   modelo: z.string().optional(),
+  numeroSerie: z.string().max(60).optional(),
   problemaReportado: z.string().optional(),
   fotosPrevias: z.array(z.string()).optional(),
   notas: z.string().optional(),
@@ -94,6 +95,7 @@ function formatTurno(t: any) {
     tipoDispositivo: t.tipo_dispositivo,
     marca: t.marca,
     modelo: t.modelo,
+    numeroSerie: t.numero_serie ?? null,
     problemaReportado: t.problema_reportado,
     fotosPrevias: t.fotos_previas || [],
     estado: t.estado,
@@ -281,6 +283,9 @@ export async function POST(request: Request) {
       tipo_dispositivo: data.tipoDispositivo || null,
       marca: data.marca || null,
       modelo: data.modelo || null,
+      // Solo si viene: la columna es de la migración 438 y un insert con la
+      // clave antes de correrla tiraría el alta entera.
+      ...(data.numeroSerie?.trim() ? { numero_serie: data.numeroSerie.trim() } : {}),
       problema_reportado: data.problemaReportado || null,
       fotos_previas: data.fotosPrevias || [],
       notas: data.notas || null,

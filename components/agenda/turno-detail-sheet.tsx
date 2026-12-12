@@ -204,11 +204,11 @@ export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit, solo
           )}
 
           {/* Equipo */}
-          {(turno.tipoDispositivo || turno.marca || turno.modelo) && (
+          {(turno.tipoDispositivo || turno.marca || turno.modelo || turno.numeroSerie) && (
             <div>
               <FieldSectionLabel>Equipo</FieldSectionLabel>
               <p className="text-sm">
-                {[turno.tipoDispositivo, turno.marca, turno.modelo].filter(Boolean).join(" — ")}
+                {[turno.tipoDispositivo, turno.marca, turno.modelo, turno.numeroSerie].filter(Boolean).join(" — ")}
               </p>
             </div>
           )}

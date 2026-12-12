@@ -184,7 +184,10 @@ export async function POST(
         tipo_dispositivo: tipoDispositivoCodigo,
         marca: equipo.marca || null,
         color: equipo.color || null,
-        imei: equipo.imei || null,
+        // El campo identificador de la orden (IMEI en celulares, patente en un
+        // taller mecánico, N° de serie en el resto). Fuera de celulares el
+        // presupuesto lo guarda como numeroSerie.
+        imei: equipo.imei || (equipo.tipoDispositivo !== "CELULAR" ? equipo.numeroSerie : null) || null,
         problema_reportado: equipo.problemaReportado,
         diagnostico: diagnostico,
         presupuesto: cotizacion.total || null,
