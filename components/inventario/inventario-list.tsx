@@ -45,6 +45,8 @@ import {
   ChevronDown,
   FileSpreadsheet,
   Filter,
+  CircleDollarSign,
+  Merge,
 } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
@@ -74,6 +76,16 @@ import { SeriesDialog } from "./series-dialog"
 import { AgruparDialog } from "./agrupar-dialog"
 import { ChipVariante, FotoInventario } from "./variante-visual"
 import { KitDialog } from "./kit-dialog"
+import { CostoInline } from "./costo-inline"
+import { UnificarCategoriasDialog } from "./unificar-categorias-dialog"
+import {
+  claveCategoriaInventario,
+  formatearPorcentaje,
+  gananciaSobreCosto,
+  gruposRepetidos,
+  motivoCostoPorRevisar,
+  type GrupoCategoria,
+} from "@/lib/inventario/calidad-datos"
 import { WipeInventarioDialog } from "./wipe-inventario-dialog"
 import { ImportModal } from "@/components/import/import-modal"
 import { ExportButton } from "@/components/export/export-button"
@@ -146,10 +158,14 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
   )
   const [search, setSearch] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
+  /** Clave del grupo de categorías elegido (ver claveCategoriaInventario), o "". */
   const [categoria, setCategoria] = useState("")
   const [tipoDispositivo, setTipoDispositivo] = useState<TipoDispositivo | "">("")
   const [proveedorId, setProveedorId] = useState<string>("")
   const [bajoStock, setBajoStock] = useState(false)
+  /** Solo ítems sin costo o con costo de relleno (motivoCostoPorRevisar). */
+  const [costoRevisar, setCostoRevisar] = useState(false)
+  const [showUnificar, setShowUnificar] = useState(false)
   /** Currency filter: "" all, "local" or "divisa" (the API's ?moneda=). */
   const [monedaFiltro, setMonedaFiltro] = useState<"" | "local" | "divisa">("")
   const [showForm, setShowForm] = useState(false)
@@ -225,7 +241,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
   // la página actual; perder la selección por reordenar es UX molesta.
   useEffect(() => {
     setSelectedKeys([])
-  }, [debouncedSearch, categoria, tipoDispositivo, bajoStock, monedaFiltro, includeArchived, page])
+  }, [debouncedSearch, categoria, tipoDispositivo, bajoStock, costoRevisar, monedaFiltro, includeArchived, page])
 
   // Fetch configurable stock threshold
   useEffect(() => {
@@ -237,13 +253,35 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
       .catch(() => {})
   }, [])
 
-  // Prioritize dynamic categories from device type config, fallback to hardcoded map
+  // Las categorías que de verdad usa el inventario, agrupadas: "Pantalla" y
+  // "Pantallas" son una sola opción del filtro que trae las dos.
+  const { data: categoriasData, mutate: mutateCategorias } = useSWR<{ grupos: GrupoCategoria[] }>(
+    `/api/inventario/categorias?_r=${refreshKey}`,
+    fetcher,
+    { revalidateOnFocus: false, keepPreviousData: true }
+  )
+  const gruposCategoria = useMemo(() => categoriasData?.grupos ?? [], [categoriasData])
+  const categoriasParaUnificar = useMemo(() => gruposRepetidos(gruposCategoria), [gruposCategoria])
+  const grupoCategoria = gruposCategoria.find((g) => g.clave === categoria)
+  // Escrituras de la categoría elegida, tal como están en la base.
+  const variantesCategoria = useMemo(
+    () => (categoria ? grupoCategoria?.variantes.map((v) => v.nombre) ?? [] : []),
+    [categoria, grupoCategoria]
+  )
+
+  // Opciones para "Cambiar categoría" en la acción masiva: las del inventario
+  // primero, después las sugeridas del tipo que todavía no se usan.
   const categoriasDisponibles = (() => {
-    if (!tipoDispositivo) return todasLasCategorias
-    const tipoConfig = tiposDispositivo.find(t => t.codigo === tipoDispositivo)
+    const tipoConfig = tipoDispositivo ? tiposDispositivo.find(t => t.codigo === tipoDispositivo) : undefined
     const dynamicCats = tipoConfig?.config?.categoriasInventario
-    if (dynamicCats && dynamicCats.length > 0) return dynamicCats
-    return categoriasPorTipo[tipoDispositivo] || todasLasCategorias
+    const sugeridas = (dynamicCats && dynamicCats.length > 0)
+      ? dynamicCats
+      : (categoriasPorTipo[tipoDispositivo] || todasLasCategorias)
+    const usadas = new Set(gruposCategoria.map((g) => g.clave))
+    return [
+      ...gruposCategoria.map((g) => g.etiqueta),
+      ...sugeridas.filter((c) => !usadas.has(claveCategoriaInventario(c))),
+    ]
   })()
 
   const handleSearchChange = useCallback((value: string) => {
@@ -260,23 +298,17 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
   const handleTipoChange = (nuevoTipo: TipoDispositivo | "") => {
     setTipoDispositivo(nuevoTipo)
     setPage(1)
-    // Check if current category is valid for the new type
-    const tipoConfig = tiposDispositivo.find(t => t.codigo === nuevoTipo)
-    const dynamicCats = tipoConfig?.config?.categoriasInventario
-    const nuevasCategorias = (dynamicCats && dynamicCats.length > 0) ? dynamicCats : (categoriasPorTipo[nuevoTipo] || todasLasCategorias)
-    if (categoria && !nuevasCategorias.includes(categoria)) {
-      setCategoria("")
-    }
   }
 
   // Build API URL for SWR
   const apiUrl = useMemo(() => {
     const params = new URLSearchParams()
     if (debouncedSearch) params.append("search", debouncedSearch)
-    if (categoria) params.append("categoria", categoria)
+    for (const c of variantesCategoria) params.append("categoria", c)
     if (tipoDispositivo) params.append("tipoDispositivo", tipoDispositivo)
     if (proveedorId) params.append("proveedorId", proveedorId)
     if (bajoStock) params.append("bajoStock", "true")
+    if (costoRevisar) params.append("costo", "revisar")
     if (monedaFiltro) params.append("moneda", monedaFiltro)
     if (includeArchived) params.append("includeArchived", "true")
     params.append("page", page.toString())
@@ -285,7 +317,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
     params.append("sortOrder", sortOrder)
     params.append("_r", refreshKey.toString())
     return `/api/inventario?${params.toString()}`
-  }, [debouncedSearch, categoria, tipoDispositivo, proveedorId, bajoStock, monedaFiltro, includeArchived, page, pageSize, sortBy, sortOrder, refreshKey])
+  }, [debouncedSearch, variantesCategoria, tipoDispositivo, proveedorId, bajoStock, costoRevisar, monedaFiltro, includeArchived, page, pageSize, sortBy, sortOrder, refreshKey])
 
   // SWR for fetching with cache
   const { data, isLoading, mutate } = useSWR(apiUrl, fetcher, {
@@ -340,7 +372,24 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
 
   const [consolidateGroup, setConsolidateGroup] = useState<Inventario[] | null>(null)
 
-  const filtrosActivos = !!(categoria || tipoDispositivo || proveedorId || bajoStock || monedaFiltro || includeArchived)
+  const filtrosActivos = !!(categoria || tipoDispositivo || proveedorId || bajoStock || costoRevisar || monedaFiltro || includeArchived)
+
+  // Cuántos costos hay por revisar (null si el rol no ve costos). Misma clave
+  // que InventarioStats: SWR comparte el pedido.
+  const { data: statsData } = useSWR<{ costoPorRevisar?: number | null }>(
+    `/api/inventario/stats?_r=${refreshKey}`,
+    (url: string) => fetch(url).then((res) => res.json()),
+    { revalidateOnFocus: false, dedupingInterval: 5000 }
+  )
+  const costosPorRevisar = statsData?.costoPorRevisar ?? null
+
+  // Filtros del export: la categoría elegida viaja con todas sus escrituras.
+  const filtrosExport = {
+    ...(variantesCategoria.length > 0 && { categorias: JSON.stringify(variantesCategoria) }),
+    ...(tipoDispositivo && { tipo_dispositivo: tipoDispositivo }),
+    ...(proveedorId && { proveedor_id: proveedorId }),
+    ...(bajoStock && { bajo_stock: "true" }),
+  }
   // Collapsed filter controls on phones (unless the panel is open).
   const ocultoEnMovil = !filtrosMovilAbiertos && "max-sm:hidden"
 
@@ -499,10 +548,29 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
       // precioCompra viene en null cuando el rol no puede ver costos: se
       // oculta la celda. Pintarlo mostraba "$0", un precio real en vez de un
       // permiso faltante — y el $0 de verdad tiene su propio aviso.
-      render: (item) => (
-        item.precioCompra === null ? (
-          <span className="text-muted-foreground">—</span>
-        ) : item.precioCompra === 0 ? (
+      render: (item) => {
+        if (item.precioCompra === null) return <span className="text-muted-foreground">—</span>
+        const motivo = motivoCostoPorRevisar(item.precioCompra, item.precioVenta)
+        // En la revisión de costos el costo se corrige en la misma fila.
+        if (costoRevisar && motivo && !item.deletedAt) {
+          return (
+            <CostoInline
+              itemId={item.id}
+              costo={item.precioCompra}
+              moneda={item.moneda ?? null}
+              onGuardado={() => setRefreshKey((k) => k + 1)}
+            />
+          )
+        }
+        if (motivo === "sospechoso") {
+          return (
+            <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400" title="La venta es más de 20 veces el costo: revisá si el costo es real">
+              <AlertCircle className="h-3.5 w-3.5" />
+              <PrecioEnMoneda monto={item.precioCompra} moneda={item.moneda ?? null} />
+            </span>
+          )
+        }
+        return item.precioCompra === 0 ? (
           <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400" title="Costo en $0 — el margen puede no ser real">
             <AlertCircle className="h-3.5 w-3.5" />
             <PrecioEnMoneda monto={0} moneda={item.moneda ?? null} />
@@ -510,7 +578,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
         ) : (
           <span className="text-muted-foreground"><PrecioEnMoneda monto={item.precioCompra} moneda={item.moneda ?? null} /></span>
         )
-      ),
+      },
     },
     {
       key: "precioVenta",
@@ -540,7 +608,20 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
         if (item.precioCompra === 0 && item.precioVenta > 0) {
           return <span className="text-amber-500 text-xs font-medium" title="Sin costo cargado">~<PrecioEnMoneda monto={margen} moneda={item.moneda ?? null} /></span>
         }
-        return margen > 0 ? <span className="text-emerald-600 text-xs font-medium">+<PrecioEnMoneda monto={margen} moneda={item.moneda ?? null} /></span> : <span className="text-muted-foreground text-xs">-</span>
+        if (margen <= 0) return <span className="text-muted-foreground text-xs">-</span>
+        const pct = gananciaSobreCosto(item.precioCompra, item.precioVenta)
+        // Con un costo de relleno el monto y el porcentaje son de mentira: se
+        // muestran apagados, como el margen sin costo.
+        const dudoso = motivoCostoPorRevisar(item.precioCompra, item.precioVenta) !== null
+        return (
+          <div
+            className={cn("text-xs font-medium leading-tight", dudoso ? "text-amber-500" : "text-emerald-600")}
+            title={dudoso ? "El costo parece no ser real: el margen tampoco" : "Ganancia sobre el costo"}
+          >
+            <div>{dudoso ? "~" : "+"}<PrecioEnMoneda monto={margen} moneda={item.moneda ?? null} /></div>
+            {pct !== null && <div className="opacity-80">{formatearPorcentaje(pct)}</div>}
+          </div>
+        )
       },
     },
     {
@@ -649,7 +730,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
         )
       },
     },
-  ], [tiposDispositivo, umbralStockBajo, formatPrice, duplicateIds, duplicateGroupByItemId])
+  ], [tiposDispositivo, umbralStockBajo, formatPrice, duplicateIds, duplicateGroupByItemId, costoRevisar])
 
   return (
     <PullToRefresh onRefresh={() => mutate()}>
@@ -658,6 +739,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
         refreshKey={refreshKey}
         onFilterSinStock={() => { setBajoStock(true); setPage(1) }}
         onFilterBajoStock={() => { setBajoStock(true); setPage(1) }}
+        onFilterCostoRevisar={() => { setCostoRevisar(true); setPage(1) }}
       />
       <div className="flex flex-col gap-2 sm:gap-4">
         <div className={`grid grid-cols-2 ${mostrarFiltroMoneda ? "lg:grid-cols-6" : "lg:grid-cols-5"} gap-2`}>
@@ -736,12 +818,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                 </Button>
                 <ExportButton
                   entity="inventario"
-                  filters={{
-                    ...(categoria && { categoria }),
-                    ...(tipoDispositivo && { tipo_dispositivo: tipoDispositivo }),
-                    ...(proveedorId && { proveedor_id: proveedorId }),
-                    ...(bajoStock && { bajo_stock: "true" }),
-                  }}
+                  filters={filtrosExport}
                   variant="ghost"
                   label="Exportar"
                   className="w-full justify-start"
@@ -789,16 +866,16 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
           </div>
           <Select
             value={categoria || "all"}
-            onValueChange={(value) => setCategoria(value === "all" ? "" : value)}
+            onValueChange={(value) => { setCategoria(value === "all" ? "" : value); setPage(1) }}
           >
             <SelectTrigger className={cn("w-full", ocultoEnMovil)}>
               <SelectValue placeholder="Todas las categorías" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas las categorías</SelectItem>
-              {categoriasDisponibles.map((cat) => (
-                <SelectItem key={cat} value={cat}>
-                  {cat}
+              {gruposCategoria.map((g) => (
+                <SelectItem key={g.clave} value={g.clave}>
+                  {g.etiqueta}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -863,14 +940,14 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                 ? "Sin proveedor"
                 : proveedores.find((p) => p.id === proveedorId)?.nombre || "Proveedor"
             }
-            categoria={categoria || undefined}
+            categorias={variantesCategoria}
             tipoDispositivo={tipoDispositivo || undefined}
             bajoStock={bajoStock}
             refreshKey={refreshKey}
           />
         )}
         {/* Phones keep only the filter toggles (and "Generar OC") of this row; the rest lives in the "⋯" menu. */}
-        <div className={cn("flex flex-wrap gap-2", !bajoStock && ocultoEnMovil)}>
+        <div className={cn("flex flex-wrap gap-2", !bajoStock && !costoRevisar && ocultoEnMovil)}>
           <Button
             variant={bajoStock ? "default" : "outline"}
             size="sm"
@@ -898,6 +975,30 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
             <ArchiveRestore className="h-4 w-4" />
             Archivados
           </Button>
+          {(costoRevisar || (costosPorRevisar ?? 0) > 0) && (
+            <Button
+              variant={costoRevisar ? "default" : "outline"}
+              size="sm"
+              className={cn("gap-1.5", !costoRevisar && "border-amber-300 text-amber-700 dark:border-amber-800 dark:text-amber-400")}
+              onClick={() => { setCostoRevisar(!costoRevisar); setPage(1) }}
+              title="Ítems sin costo o con un costo que no parece real"
+            >
+              <CircleDollarSign className="h-4 w-4" />
+              Costo por revisar{costosPorRevisar ? ` (${costosPorRevisar})` : ""}
+            </Button>
+          )}
+          {allowImport && categoriasParaUnificar.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 border-amber-300 text-amber-700 dark:border-amber-800 dark:text-amber-400"
+              onClick={() => setShowUnificar(true)}
+              title="Categorías escritas de más de una forma"
+            >
+              <Merge className="h-4 w-4" />
+              Unificar categorías ({categoriasParaUnificar.length})
+            </Button>
+          )}
           {bajoStock && items.length > 0 && (
             <Button
               variant="outline"
@@ -929,12 +1030,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
           )}
           <ExportButton
             entity="inventario"
-            filters={{
-              ...(categoria && { categoria }),
-              ...(tipoDispositivo && { tipo_dispositivo: tipoDispositivo }),
-              ...(proveedorId && { proveedor_id: proveedorId }),
-              ...(bajoStock && { bajo_stock: "true" }),
-            }}
+            filters={filtrosExport}
             variant="outline"
             className="max-sm:hidden"
           />
@@ -1082,6 +1178,18 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               console.error("Error cargando item existente:", err)
               await showError("No se pudo abrir el item existente")
             }
+          }}
+        />
+      )}
+
+      {showUnificar && (
+        <UnificarCategoriasDialog
+          open={showUnificar}
+          onOpenChange={setShowUnificar}
+          grupos={categoriasParaUnificar}
+          onUnificado={() => {
+            mutateCategorias()
+            setRefreshKey((k) => k + 1)
           }}
         />
       )}
@@ -1287,12 +1395,33 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
         <Card>
           <CardContent className="py-12 text-center">
             <Package className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
-            <p className="font-semibold mb-1">Todavía no hay productos en el inventario</p>
-            <p className="text-sm text-muted-foreground mb-4">Agregá tu primer producto para controlar stock y precios</p>
+            {costoRevisar ? (
+              <>
+                <p className="font-semibold mb-1">No quedan costos por revisar</p>
+                <p className="text-sm text-muted-foreground mb-4">Todos los ítems de este filtro tienen un costo cargado.</p>
+              </>
+            ) : filtrosActivos || debouncedSearch ? (
+              <>
+                <p className="font-semibold mb-1">No hay ítems con estos filtros</p>
+                <p className="text-sm text-muted-foreground mb-4">Probá con otra búsqueda o quitá algún filtro.</p>
+              </>
+            ) : (
+              <>
+                <p className="font-semibold mb-1">Todavía no hay productos en el inventario</p>
+                <p className="text-sm text-muted-foreground mb-4">Agregá tu primer producto para controlar stock y precios</p>
+              </>
+            )}
           </CardContent>
         </Card>
       ) : (
         <>
+          {costoRevisar && viewMode === "list" && (
+            <p className="text-sm text-muted-foreground">
+              Estos ítems no tienen costo o tienen uno que no parece real (la venta es más de 20 veces el costo), y
+              eso distorsiona el valor a costo y el margen. Tocá el costo para corregirlo: al guardarlo, el ítem sale
+              de la lista.
+            </p>
+          )}
           {viewMode === "list" ? (
             <DataTable
               data={items}

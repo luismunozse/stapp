@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAuth, hasInventarioAccess, resolveVendedoresHabilitados } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { traerTodas } from "@/lib/supabase-paginar"
+import { motivoCostoPorRevisar } from "@/lib/inventario/calidad-datos"
 import { resolverContextoValuacion, valuarLocal, contarExcluidos } from "@/lib/currency/valuacion.server"
 
 // Stats agregadas para el header de /inventario:
@@ -37,6 +38,8 @@ export async function GET() {
     let totalSkus = 0
     let sinStock = 0
     let bajoStock = 0
+    // Ítems sin costo o con costo de relleno: el valor a costo los cuenta mal.
+    let costoPorRevisar = 0
 
     // Cada monto se calcula en la moneda del ítem y se suma en local (cotización una sola vez,
     // y solo si algún ítem está en divisa).
@@ -47,6 +50,7 @@ export async function GET() {
       const minimoEfectivo = item.stock_minimo ?? globalThreshold
       let riesgo = 0
       totalSkus++
+      if (motivoCostoPorRevisar(item.precio_compra ?? 0, item.precio_venta)) costoPorRevisar++
       if (stock === 0) {
         sinStock++
         // Para items sin stock, el "valor en riesgo" es lo que costaría reponer al mínimo.
@@ -102,6 +106,7 @@ export async function GET() {
         sinStock,
         bajoStock,
         valorEnRiesgo: canViewCost ? Math.round(valorEnRiesgo * 100) / 100 : null,
+        costoPorRevisar: canViewCost ? costoPorRevisar : null,
         aproximado,
         excluidosSinCotizacion,
       },

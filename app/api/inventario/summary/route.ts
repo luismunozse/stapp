@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     if (error) return error
 
     const { searchParams } = new URL(request.url)
-    const categoria = searchParams.get("categoria") || ""
+    const categorias = searchParams.getAll("categoria").filter(Boolean)
     const tipoDispositivo = searchParams.get("tipoDispositivo") || ""
     const proveedorId = searchParams.get("proveedorId") || ""
     const bajoStock = searchParams.get("bajoStock") === "true"
@@ -34,7 +34,8 @@ export async function GET(request: Request) {
         .is("deleted_at", null)
         .order("id")
 
-      if (categoria) query = query.eq("categoria", categoria)
+      if (categorias.length === 1) query = query.eq("categoria", categorias[0])
+      else if (categorias.length > 1) query = query.in("categoria", categorias)
       if (tipoDispositivo) query = query.eq("tipo_dispositivo", tipoDispositivo)
 
       if (proveedorId) {
