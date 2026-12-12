@@ -48,6 +48,46 @@ describe("GET /api/servicios", () => {
     expect(body.servicios[0].nombre).toBe("Instalacion de Windows")
     expect(body.servicios[0].precio).toBe(25000)
     expect(chain.eq).toHaveBeenCalledWith("organization_id", "org-1")
+    expect(body.servicios[0].uso).toBeUndefined()
+  })
+
+  const filaSrv = (id: string) => ({
+    id, codigo: id, nombre: id, descripcion: null, categoria: null,
+    precio: 10, duracion_estimada_min: null, activo: true,
+  })
+
+  it("con incluirUso agrega órdenes y último uso, con 0 para los no usados", async () => {
+    mockSupabaseFrom({ servicios: createChainMock([filaSrv("srv-1"), filaSrv("srv-2")]) })
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValueOnce({
+      data: [{ servicio_id: "srv-1", ordenes: "7", ultimo_uso: "2026-12-01T10:00:00Z" }],
+      error: null,
+    } as any)
+
+    const { status, body } = await parseResponse(
+      await GET(createGetRequest("http://localhost:3000/api/servicios?incluirUso=true"))
+    )
+
+    expect(status).toBe(200)
+    expect(supabaseAdmin.rpc).toHaveBeenCalledWith("servicios_uso", { p_organization_id: "org-1" })
+    expect(body.usoDisponible).toBe(true)
+    expect(body.servicios[0].uso).toEqual({ ordenes: 7, ultimoUso: "2026-12-01T10:00:00Z" })
+    expect(body.servicios[1].uso).toEqual({ ordenes: 0, ultimoUso: null })
+  })
+
+  it("si la función de uso falla, devuelve la lista sin uso", async () => {
+    mockSupabaseFrom({ servicios: createChainMock([filaSrv("srv-1")]) })
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValueOnce({
+      data: null,
+      error: { code: "PGRST202", message: "function not found" },
+    } as any)
+
+    const { status, body } = await parseResponse(
+      await GET(createGetRequest("http://localhost:3000/api/servicios?incluirUso=true"))
+    )
+
+    expect(status).toBe(200)
+    expect(body.usoDisponible).toBe(false)
+    expect(body.servicios).toHaveLength(1)
   })
 })
 
