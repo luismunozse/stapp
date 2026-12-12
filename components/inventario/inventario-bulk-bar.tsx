@@ -25,20 +25,10 @@ interface InventarioBulkBarProps {
   onGenerateLabels?: () => void
   /** Opens the dialog that groups the selected products as variants. Offered with 2 or more selected. */
   onAgrupar?: () => void
-  /** Currency of each selected item (null = local). Lets the price-adjust confirmation flag a mixed selection. */
-  selectedMonedas?: Array<string | null>
-  /** Code of the organization's local currency, for naming the local items in that confirmation. */
-  monedaLocal?: string
   /** Umbral general de bajo stock de la organización, para el texto de "usar el general". */
   umbralGeneral?: number
-}
-
-/** "3 en ARS y 2 en USD" when the selection mixes currencies; null when it has one currency or none. */
-function resumenMonedas(monedas: Array<string | null>, monedaLocal: string): string | null {
-  const cuenta = new Map<string, number>()
-  for (const m of monedas) cuenta.set(m ?? monedaLocal, (cuenta.get(m ?? monedaLocal) ?? 0) + 1)
-  if (cuenta.size < 2) return null
-  return Array.from(cuenta, ([codigo, n]) => `${n} en ${codigo}`).join(" y ")
+  /** Abre el ajuste de precios (porcentaje, redondeo y vista previa) para lo seleccionado. */
+  onAjustarPrecios?: () => void
 }
 
 export function InventarioBulkBar({
@@ -50,15 +40,12 @@ export function InventarioBulkBar({
   onSuccess,
   onGenerateLabels,
   onAgrupar,
-  selectedMonedas,
-  monedaLocal = "moneda local",
   umbralGeneral,
+  onAjustarPrecios,
 }: InventarioBulkBarProps) {
   const { confirm, showError, showSuccess } = useModal()
   const [pending, setPending] = useState(false)
   const [categoria, setCategoria] = useState("")
-  const [percent, setPercent] = useState("")
-  const [target, setTarget] = useState<"precioVenta" | "precioCompra">("precioVenta")
   const [proveedorSel, setProveedorSel] = useState<string>("")
   const [minimo, setMinimo] = useState("")
 
@@ -214,25 +201,6 @@ export function InventarioBulkBar({
     setMinimo("")
   }
 
-  const handlePriceAdjust = async () => {
-    const num = parseFloat(percent)
-    if (isNaN(num) || num === 0) {
-      await showError("Ingresá un porcentaje distinto de cero")
-      return
-    }
-    const mezcla = selectedMonedas ? resumenMonedas(selectedMonedas, monedaLocal) : null
-    const ok = await confirm({
-      title: "Ajustar precio",
-      description: `${num > 0 ? "Aumentar" : "Reducir"} el ${target === "precioVenta" ? "precio de venta" : "costo"} de ${selectedCount} item${selectedCount === 1 ? "" : "s"} en ${Math.abs(num)}%?${mezcla ? ` ${mezcla}: el porcentaje se aplica en la moneda de cada uno.` : ""}`,
-      confirmText: "Aplicar",
-      cancelText: "Cancelar",
-      variant: "info",
-    })
-    if (!ok) return
-    await runBulk("price_adjust", { percent: num, target })
-    setPercent("")
-  }
-
   return (
     // Below `lg` the fixed mobile header (h-14 + safe-area) covers the top; from `lg` the floating top-right
     // bar (top-3, ~2.75rem tall, z-40) does. Stick under whichever applies. z-10 keeps popovers/dialogs above.
@@ -268,43 +236,13 @@ export function InventarioBulkBar({
           </PopoverContent>
         </Popover>
 
-        {/* Ajustar precio */}
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button size="sm" variant="outline" disabled={pending}>
-              <Percent className="mr-2 h-4 w-4" />
-              Precio
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-64 space-y-2">
-            <div className="text-sm font-medium">Ajustar precio</div>
-            <Select value={target} onValueChange={(v) => setTarget(v as "precioVenta" | "precioCompra")}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="precioVenta">Precio de venta</SelectItem>
-                <SelectItem value="precioCompra">Costo</SelectItem>
-              </SelectContent>
-            </Select>
-            <div className="flex items-center gap-2">
-              <Input
-                type="number"
-                step="0.01"
-                placeholder="ej: 10 o -5"
-                value={percent}
-                onChange={(e) => setPercent(e.target.value)}
-              />
-              <span className="text-sm text-muted-foreground">%</span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Positivo para aumentar, negativo para reducir.
-            </p>
-            <Button size="sm" className="w-full" onClick={handlePriceAdjust} disabled={pending || !percent}>
-              Aplicar
-            </Button>
-          </PopoverContent>
-        </Popover>
+        {/* Ajustar precio: porcentaje con redondeo y vista previa */}
+        {onAjustarPrecios && (
+          <Button size="sm" variant="outline" onClick={onAjustarPrecios} disabled={pending}>
+            <Percent className="mr-2 h-4 w-4" />
+            Precio
+          </Button>
+        )}
 
         {/* Cambiar proveedor */}
         <Popover>

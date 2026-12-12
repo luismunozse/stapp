@@ -49,6 +49,7 @@ import {
   Merge,
   Gauge,
   Wrench,
+  Percent,
 } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
@@ -79,6 +80,8 @@ import { AgruparDialog } from "./agrupar-dialog"
 import { ChipVariante, FotoInventario } from "./variante-visual"
 import { KitDialog } from "./kit-dialog"
 import { StockMinimoDialog } from "./stock-minimo-dialog"
+import { AjustePreciosInventarioDialog, type ItemAjustable } from "./ajuste-precios-inventario-dialog"
+import { MAX_IDS_ACCION_MASIVA } from "@/lib/inventario-bulk"
 import { CostoInline } from "./costo-inline"
 import { UnificarCategoriasDialog } from "./unificar-categorias-dialog"
 import {
@@ -139,6 +142,17 @@ const categoriasPorTipo: Record<string, string[]> = {
 }
 
 /** Pantallas de herramientas de inventario: en un menú, no como botones sueltos. */
+function aItemAjustable(i: Inventario): ItemAjustable {
+  return {
+    id: i.id,
+    nombre: i.nombre,
+    codigo: i.codigo ?? null,
+    precioVenta: i.precioVenta,
+    precioCompra: i.precioCompra ?? null,
+    moneda: (i.moneda ?? null) as ItemAjustable["moneda"],
+  }
+}
+
 const HERRAMIENTAS = [
   { href: "/inventario/conteos", icon: ClipboardCheck, label: "Conteos", detalle: "Contar el stock físico y ajustar diferencias" },
   { href: "/inventario/reposicion", icon: Sparkles, label: "Reposición", detalle: "Qué comprar según stock y consumo" },
@@ -180,6 +194,8 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
   const [costoRevisar, setCostoRevisar] = useState(false)
   const [showUnificar, setShowUnificar] = useState(false)
   const [showStockMinimo, setShowStockMinimo] = useState(false)
+  /** Ajuste de precios abierto: sobre qué ítems y cómo traerlos. */
+  const [ajustePrecios, setAjustePrecios] = useState<{ alcance: string; cargar: () => Promise<ItemAjustable[]> } | null>(null)
   /** Currency filter: "" all, "local" or "divisa" (the API's ?moneda=). */
   const [monedaFiltro, setMonedaFiltro] = useState<"" | "local" | "divisa">("")
   const [showForm, setShowForm] = useState(false)
@@ -339,6 +355,32 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
     dedupingInterval: 2000,
     keepPreviousData: true,
   })
+
+  /** Los ítems del filtro actual, de a páginas de 100 (hasta el tope de una acción masiva). */
+  const abrirAjustePreciosFiltro = () => {
+    const base = new URL(apiUrl, window.location.origin)
+    base.searchParams.delete("_r")
+    const cargar = async (): Promise<ItemAjustable[]> => {
+      const todos: ItemAjustable[] = []
+      for (let pagina = 1; ; pagina++) {
+        base.searchParams.set("page", String(pagina))
+        base.searchParams.set("limit", "100")
+        const res = await fetch(base.pathname + base.search, { cache: "no-store" })
+        const json = await res.json().catch(() => null)
+        if (!res.ok || !json) throw new Error(json?.error || "No se pudieron cargar los ítems")
+        if ((json.total ?? 0) > MAX_IDS_ACCION_MASIVA) {
+          throw new Error(
+            `El filtro tiene ${json.total} ítems y se pueden ajustar hasta ${MAX_IDS_ACCION_MASIVA} por vez. Filtrá por categoría o proveedor y repetí.`
+          )
+        }
+        const pag = (json.data ?? []) as Inventario[]
+        todos.push(...pag.filter((i) => !i.deletedAt).map(aItemAjustable))
+        if (pag.length < 100) break
+      }
+      return todos
+    }
+    setAjustePrecios({ alcance: `los ${total} ítems del filtro actual`, cargar })
+  }
 
   // Extract data from response
   const items: Inventario[] = data?.data || (Array.isArray(data) ? data : [])
@@ -856,6 +898,12 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                     Stock mínimo sugerido
                   </Button>
                 )}
+                {allowImport && (
+                  <Button onClick={abrirAjustePreciosFiltro} variant="ghost" className="w-full justify-start">
+                    <Percent className="h-4 w-4 mr-2" />
+                    Ajustar precios
+                  </Button>
+                )}
                 {HERRAMIENTAS.map(({ href, icon: Icon, label }) => (
                   <Button key={href} asChild variant="ghost" className="w-full justify-start">
                     <Link href={href}>
@@ -1104,6 +1152,15 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                   </div>
                 </DropdownMenuItem>
               )}
+              {allowImport && (
+                <DropdownMenuItem onClick={abrirAjustePreciosFiltro} className="gap-2">
+                  <Percent className="h-4 w-4" />
+                  <div className="flex flex-col">
+                    <span className="font-medium">Ajustar precios</span>
+                    <span className="text-xs text-muted-foreground">Porcentaje y redondeo a los ítems filtrados</span>
+                  </div>
+                </DropdownMenuItem>
+              )}
               {HERRAMIENTAS.map(({ href, icon: Icon, label, detalle }) => (
                 <DropdownMenuItem key={href} onClick={() => router.push(href)} className="gap-2">
                   <Icon className="h-4 w-4" />
@@ -1196,6 +1253,19 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               console.error("Error cargando item existente:", err)
               await showError("No se pudo abrir el item existente")
             }
+          }}
+        />
+      )}
+
+      {ajustePrecios && (
+        <AjustePreciosInventarioDialog
+          open={!!ajustePrecios}
+          onOpenChange={(o) => { if (!o) setAjustePrecios(null) }}
+          alcance={ajustePrecios.alcance}
+          cargar={ajustePrecios.cargar}
+          onAplicado={() => {
+            setSelectedKeys([])
+            setRefreshKey((k) => k + 1)
           }}
         />
       )}
@@ -1389,9 +1459,14 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
         <InventarioBulkBar
           selectedCount={selectedKeys.length}
           selectedIds={selectedKeys}
-          selectedMonedas={items.filter((i) => selectedKeys.includes(i.id)).map((i) => i.moneda ?? null)}
-          monedaLocal={configMoneda?.monedaLocal}
           umbralGeneral={umbralStockBajo}
+          onAjustarPrecios={() => {
+            const seleccion = items.filter((i) => selectedKeys.includes(i.id) && !i.deletedAt).map(aItemAjustable)
+            setAjustePrecios({
+              alcance: `${seleccion.length === 1 ? "el ítem seleccionado" : `los ${seleccion.length} ítems seleccionados`}`,
+              cargar: () => Promise.resolve(seleccion),
+            })
+          }}
           categoriasDisponibles={categoriasDisponibles}
           proveedores={proveedoresActivos}
           onClear={() => setSelectedKeys([])}

@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, fireEvent, waitFor } from "@testing-library/react"
-import { InventarioBulkBar } from "@/components/inventario/inventario-bulk-bar"
+import { describe, it, expect, vi } from "vitest"
+import { render, screen, fireEvent } from "@testing-library/react"
+import { AjustePreciosInventarioDialog, type ItemAjustable } from "@/components/inventario/ajuste-precios-inventario-dialog"
 import { AjustePreciosProveedor } from "@/components/proveedores/ajuste-precios-proveedor"
 
 const confirmMock = vi.hoisted(() => vi.fn())
@@ -10,6 +10,9 @@ vi.mock("@/contexts/modal-context", () => ({
   useModal: () => ({ confirm: confirmMock, showError: vi.fn(), showSuccess: vi.fn() }),
 }))
 vi.mock("@/components/export/export-button", () => ({ ExportButton: () => null }))
+vi.mock("@/hooks/use-moneda", () => ({
+  useMoneda: () => ({ config: { monedaLocal: "ARS", monedaExtranjera: "USD", habilitada: true, redondeoConversion: 0 }, tipoCambio: null }),
+}))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock("@/contexts/currency-context", () => ({
@@ -26,36 +29,48 @@ vi.mock("swr", () => ({
 }))
 
 describe("ajuste masivo de inventario con monedas mezcladas", () => {
-  beforeEach(() => confirmMock.mockReset().mockResolvedValue(false))
+  function item(id: string, moneda: "USD" | null, precioVenta: number): ItemAjustable {
+    return { id, nombre: id, codigo: null, precioVenta, precioCompra: null, moneda }
+  }
 
-  async function ajustar(monedas: Array<string | null>) {
+  async function abrir(items: ItemAjustable[]) {
     render(
-      <InventarioBulkBar
-        selectedCount={monedas.length}
-        selectedIds={monedas.map((_, i) => `i${i}`)}
-        selectedMonedas={monedas}
-        monedaLocal="ARS"
-        categoriasDisponibles={[]}
-        onClear={vi.fn()}
-        onSuccess={vi.fn()}
+      <AjustePreciosInventarioDialog
+        open
+        onOpenChange={vi.fn()}
+        alcance="los ítems seleccionados"
+        cargar={() => Promise.resolve(items)}
+        onAplicado={vi.fn()}
       />
     )
-    fireEvent.click(screen.getByRole("button", { name: /^precio$/i }))
-    fireEvent.change(await screen.findByPlaceholderText("ej: 10 o -5"), { target: { value: "10" } })
-    const aplicar = screen.getAllByRole("button", { name: "Aplicar" })
-    fireEvent.click(aplicar[aplicar.length - 1])
-    await waitFor(() => expect(confirmMock).toHaveBeenCalled())
-    return confirmMock.mock.calls[0][0].description as string
+    await screen.findByLabelText("Porcentaje")
   }
 
   it("dice cuántos ítems hay en cada moneda cuando hay mezcla", async () => {
-    const d = await ajustar([null, null, null, "USD", "USD"])
-    expect(d).toContain("3 en ARS y 2 en USD: el porcentaje se aplica en la moneda de cada uno")
+    await abrir([item("a", null, 100), item("b", null, 100), item("c", null, 100), item("d", "USD", 10), item("e", "USD", 10)])
+    expect(screen.getByText(/3 en ARS y 2 en USD: el porcentaje se aplica en la moneda de cada uno/)).toBeInTheDocument()
+  })
+
+  it("muestra la vista previa redondeada, avisa ventas bajo costo y manda el ajuste", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ actualizados: 1, sinCambios: 0 }) })
+    vi.stubGlobal("fetch", fetchMock)
+    const items: ItemAjustable[] = [
+      { id: "a", nombre: "Modulo", codigo: null, precioVenta: 71000, precioCompra: 70000, moneda: null },
+    ]
+    await abrir(items)
+    fireEvent.change(screen.getByLabelText("Porcentaje"), { target: { value: "-5" } })
+    expect(await screen.findByText("Cambian 1 precio")).toBeInTheDocument()
+    expect(screen.getByText(/1 ítem quedaría con el precio de venta por debajo del costo/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar a 1 ítem" }))
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/inventario/ajuste-precios")
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ ids: ["a"], campo: "precioVenta", porcentaje: -5, redondeo: 0 })
+    vi.unstubAllGlobals()
   })
 
   it("no dice nada cuando todos están en la misma moneda", async () => {
-    const d = await ajustar(["USD", "USD"])
-    expect(d).not.toContain("en la moneda de cada uno")
+    await abrir([item("d", "USD", 10), item("e", "USD", 10)])
+    expect(screen.queryByText(/en la moneda de cada uno/)).toBeNull()
   })
 })
 
