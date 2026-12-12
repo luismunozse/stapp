@@ -10,9 +10,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { Check, Loader2, Crown, Shield, Zap } from "lucide-react"
+import { Check, Loader2, Crown, Shield, Zap, Globe } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useModal } from "@/contexts/modal-context"
+
+type PaymentMethod = "mercadopago" | "creem"
 
 interface UpgradeModalProps {
   open: boolean
@@ -43,13 +45,22 @@ export function UpgradeModal({
   const [loading, setLoading] = useState(false)
   const [planName, setPlanName] = useState("Profesional")
   const [pricesArs, setPricesArs] = useState({ MONTHLY: 19999, YEARLY: 149999 })
+  const [pricesUsd, setPricesUsd] = useState({ MONTHLY: 14, YEARLY: 107 })
+  // Creem (USD) se ofrece solo si el servidor dice que está configurado y el
+  // plan tiene producto en Creem para los dos períodos. Si no, el modal es
+  // como antes: MercadoPago en pesos, sin selector.
+  const [creemDisponible, setCreemDisponible] = useState(false)
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("mercadopago")
 
   // El modal queda montado entre aperturas: sin este reseteo, el modo elegido
   // la vez anterior sigue puesto al reabrirlo y el default deliberado deja de
   // aplicar. Las dependencias son el flag de apertura y una prop estable, así
   // que no puede pisar lo que el usuario elija con el modal ya abierto.
   useEffect(() => {
-    if (open) setModoCobro(modoCobroInicial)
+    if (open) {
+      setModoCobro(modoCobroInicial)
+      setPaymentMethod("mercadopago")
+    }
   }, [open, modoCobroInicial])
 
   useEffect(() => {
@@ -70,7 +81,20 @@ export function UpgradeModal({
             MONTHLY: Number(targetPlan.precio_mensual),
             YEARLY: Number(targetPlan.precio_anual),
           })
+          if (Number(targetPlan.precio_mensual_usd) > 0 && Number(targetPlan.precio_anual_usd) > 0) {
+            setPricesUsd({
+              MONTHLY: Number(targetPlan.precio_mensual_usd),
+              YEARLY: Number(targetPlan.precio_anual_usd),
+            })
+          }
         }
+        setCreemDisponible(
+          data.creemDisponible === true &&
+            !!targetPlan?.creem_product_id_monthly &&
+            !!targetPlan?.creem_product_id_yearly &&
+            Number(targetPlan?.precio_mensual_usd) > 0 &&
+            Number(targetPlan?.precio_anual_usd) > 0
+        )
       })
       .catch(() => {})
   }, [open, planSlug])
@@ -79,15 +103,23 @@ export function UpgradeModal({
     return price.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")
   }
 
-  // Solo MercadoPago en pesos: es el único medio de cobro de la suscripción.
-  const currentPrices = pricesArs
-  const currencySymbol = "$"
+  const enUsd = creemDisponible && paymentMethod === "creem"
+  const currentPrices = enUsd ? pricesUsd : pricesArs
+  const currencySymbol = enUsd ? "USD $" : "$"
 
   const monthlySavings = Math.round(
     ((currentPrices.MONTHLY * 12 - currentPrices.YEARLY) / (currentPrices.MONTHLY * 12)) * 100
   )
 
-  const formatCurrentPrice = formatPriceArs
+  const formatPriceUsd = (price: number) =>
+    price.toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+
+  const formatCurrentPrice = enUsd ? formatPriceUsd : formatPriceArs
+  // En pesos el precio mensual del anual se redondea a entero; en USD se
+  // muestran centavos (107/12 = 8,92, no 9).
+  const anualPorMes = enUsd
+    ? Math.round((currentPrices.YEARLY / 12) * 100) / 100
+    : Math.round(currentPrices.YEARLY / 12)
 
   const openPaymentUrl = async (url: string) => {
     try {
@@ -106,6 +138,22 @@ export function UpgradeModal({
   const handleUpgrade = async () => {
     setLoading(true)
     try {
+      if (enUsd) {
+        // Creem cobra la suscripción con su propia recurrencia: no hay modo de cobro.
+        const response = await fetch("/api/creem/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ billingPeriod, planSlug }),
+        })
+        const data = await response.json()
+        if (data.checkoutUrl) {
+          await openPaymentUrl(data.checkoutUrl)
+        } else {
+          throw new Error(data.error || "No se pudo iniciar el pago")
+        }
+        return
+      }
+
       const ruta =
         modoCobro === "automatico"
           ? "/api/mercadopago/preapproval"
@@ -165,11 +213,58 @@ export function UpgradeModal({
         </div>
 
         <div className="px-6 pb-6 space-y-5">
-          {/* Medio de pago: único, MercadoPago en pesos */}
-          <div className="flex items-center gap-3 rounded-xl border p-3">
-            <Image src="/Mercado_Pago.svg.png" alt="MercadoPago" width={80} height={22} />
-            <span className="text-sm text-muted-foreground">Pagás con MercadoPago, en pesos argentinos.</span>
-          </div>
+          {creemDisponible ? (
+            <div className="space-y-2.5">
+              <label className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
+                Medio de pago
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  aria-pressed={paymentMethod === "mercadopago"}
+                  onClick={() => setPaymentMethod("mercadopago")}
+                  className={cn(
+                    "relative p-4 rounded-xl border-2 text-center transition-all duration-200",
+                    paymentMethod === "mercadopago"
+                      ? "border-primary bg-primary/5 shadow-sm shadow-primary/10"
+                      : "border-border hover:border-muted-foreground/30 hover:bg-muted/50"
+                  )}
+                >
+                  <Image
+                    src="/Mercado_Pago.svg.png"
+                    alt="MercadoPago"
+                    width={80}
+                    height={22}
+                    className="mx-auto mb-2"
+                  />
+                  <div className="text-sm font-semibold">Argentina</div>
+                  <div className="text-xs text-muted-foreground">Pesos (ARS)</div>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={paymentMethod === "creem"}
+                  onClick={() => setPaymentMethod("creem")}
+                  className={cn(
+                    "relative p-4 rounded-xl border-2 text-center transition-all duration-200",
+                    paymentMethod === "creem"
+                      ? "border-primary bg-primary/5 shadow-sm shadow-primary/10"
+                      : "border-border hover:border-muted-foreground/30 hover:bg-muted/50"
+                  )}
+                >
+                  <div className="flex justify-center mb-2">
+                    <Globe className="h-6 w-6 text-blue-500" />
+                  </div>
+                  <div className="text-sm font-semibold">Otros países</div>
+                  <div className="text-xs text-muted-foreground">Tarjeta, en dólares (USD)</div>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3 rounded-xl border p-3">
+              <Image src="/Mercado_Pago.svg.png" alt="MercadoPago" width={80} height={22} />
+              <span className="text-sm text-muted-foreground">Pagás con MercadoPago, en pesos argentinos.</span>
+            </div>
+          )}
 
           {/* Período de facturación */}
           <div className="space-y-2.5">
@@ -208,7 +303,7 @@ export function UpgradeModal({
                 </div>
                 <div className="text-xs font-medium text-muted-foreground mb-1">Anual</div>
                 <div className="text-2xl font-bold tracking-tight">
-                  {currencySymbol}{formatCurrentPrice(Math.round(currentPrices.YEARLY / 12))}
+                  {currencySymbol}{formatCurrentPrice(anualPorMes)}
                 </div>
                 <div className="text-xs text-muted-foreground mt-0.5">
                   por mes <span className="text-muted-foreground/60">({currencySymbol}{formatCurrentPrice(currentPrices.YEARLY)}/año)</span>
@@ -229,42 +324,48 @@ export function UpgradeModal({
             </div>
           </div>
 
-          {/* Modo de cobro */}
-          <div className="space-y-2">
-            <label className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="modo-cobro"
-                value="unico"
-                checked={modoCobro === "unico"}
-                onChange={() => setModoCobro("unico")}
-                className="mt-1"
-              />
-              <span className="text-sm">
-                <span className="font-medium">Pago único</span>
-                <span className="block text-xs text-muted-foreground">
-                  Pagás este mes. Cuando venza, lo renovás vos.
+          {/* Modo de cobro (solo MercadoPago: Creem tiene su propia recurrencia) */}
+          {enUsd ? (
+            <p className="text-xs text-muted-foreground">
+              Se cobra automáticamente cada {billingPeriod === "YEARLY" ? "año" : "mes"} con tu tarjeta. Lo cancelás cuando quieras.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="modo-cobro"
+                  value="unico"
+                  checked={modoCobro === "unico"}
+                  onChange={() => setModoCobro("unico")}
+                  className="mt-1"
+                />
+                <span className="text-sm">
+                  <span className="font-medium">Pago único</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Pagás este mes. Cuando venza, lo renovás vos.
+                  </span>
                 </span>
-              </span>
-            </label>
+              </label>
 
-            <label className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="modo-cobro"
-                value="automatico"
-                checked={modoCobro === "automatico"}
-                onChange={() => setModoCobro("automatico")}
-                className="mt-1"
-              />
-              <span className="text-sm">
-                <span className="font-medium">Débito automático</span>
-                <span className="block text-xs text-muted-foreground">
-                  Se cobra solo todos los meses. Lo cancelás cuando quieras.
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="modo-cobro"
+                  value="automatico"
+                  checked={modoCobro === "automatico"}
+                  onChange={() => setModoCobro("automatico")}
+                  className="mt-1"
+                />
+                <span className="text-sm">
+                  <span className="font-medium">Débito automático</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Se cobra solo todos los meses. Lo cancelás cuando quieras.
+                  </span>
                 </span>
-              </span>
-            </label>
-          </div>
+              </label>
+            </div>
+          )}
 
           {/* Botón de acción */}
           <Button

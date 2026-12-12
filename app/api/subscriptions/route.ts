@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { requireAuth } from "@/lib/auth-utils"
+import { isCreemCheckoutEnabled } from "@/lib/creem-mode"
 import { getSubscriptionInfo, getUsageInfo, getAvailablePlans, getTrialInfo } from "@/lib/subscriptions"
 
 export async function GET() {
@@ -26,6 +27,8 @@ export async function GET() {
       plans,
       trialInfo,
       effectiveStatus,
+      // El modal de upgrade ofrece pagar en USD con Creem solo si está listo.
+      creemDisponible: isCreemCheckoutEnabled(),
     })
   } catch (error) {
     console.error("Error fetching subscription:", error)
