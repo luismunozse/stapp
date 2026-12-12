@@ -1,4 +1,5 @@
 ﻿import { NextResponse } from "next/server"
+import { CURRENCIES } from "@/lib/currency"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { uploadLogo, deleteLogo, dataUrlToBuffer } from "@/lib/storage"
@@ -381,8 +382,7 @@ export async function PUT(request: Request) {
     }
 
     if (moneda !== undefined) {
-      const validCurrencies = ["ARS","USD","MXN","CLP","COP","PEN","UYU","BRL","BOB","PYG","EUR"]
-      if (validCurrencies.includes(moneda)) {
+      if (typeof moneda === "string" && Object.hasOwn(CURRENCIES, moneda)) {
         updateData.moneda = moneda
       }
     }

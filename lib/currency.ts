@@ -10,6 +10,11 @@ export type CurrencyCode =
   | "BOB"
   | "PYG"
   | "EUR"
+  | "CRC"
+  | "DOP"
+  | "GTQ"
+  | "HNL"
+  | "NIO"
 
 export interface CurrencyConfig {
   code: CurrencyCode
@@ -31,6 +36,11 @@ export const CURRENCIES: Record<CurrencyCode, CurrencyConfig> = {
   BOB: { code: "BOB", name: "Boliviano", locale: "es-BO", symbol: "Bs", decimals: 2 },
   PYG: { code: "PYG", name: "Guaraní", locale: "es-PY", symbol: "₲", decimals: 0 },
   EUR: { code: "EUR", name: "Euro", locale: "es-ES", symbol: "€", decimals: 2 },
+  CRC: { code: "CRC", name: "Colón Costarricense", locale: "es-CR", symbol: "₡", decimals: 2 },
+  DOP: { code: "DOP", name: "Peso Dominicano", locale: "es-DO", symbol: "RD$", decimals: 2 },
+  GTQ: { code: "GTQ", name: "Quetzal", locale: "es-GT", symbol: "Q", decimals: 2 },
+  HNL: { code: "HNL", name: "Lempira", locale: "es-HN", symbol: "L", decimals: 2 },
+  NIO: { code: "NIO", name: "Córdoba", locale: "es-NI", symbol: "C$", decimals: 2 },
 }
 
 export const DEFAULT_CURRENCY: CurrencyCode = "ARS"
