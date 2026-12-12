@@ -18,19 +18,22 @@ interface InventarioStatsData {
   /** Algún total incluye ítems en divisa convertidos a local. */
   aproximado?: boolean
   excluidosSinCotizacion?: number
+  /** Ítems sin costo o con costo de relleno; null si el rol no ve costos. */
+  costoPorRevisar?: number | null
 }
 
 interface InventarioStatsProps {
   // Permite que el padre reciba clicks en cada card y aplique filtros
   onFilterSinStock?: () => void
   onFilterBajoStock?: () => void
+  onFilterCostoRevisar?: () => void
   // Trigger de refresh cuando cambia el inventario (mismo refreshKey de la lista)
   refreshKey?: number
 }
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json())
 
-export function InventarioStats({ onFilterSinStock, onFilterBajoStock, refreshKey = 0 }: InventarioStatsProps) {
+export function InventarioStats({ onFilterSinStock, onFilterBajoStock, onFilterCostoRevisar, refreshKey = 0 }: InventarioStatsProps) {
   const { formatPrice } = useCurrency()
   const { data, isLoading } = useSWR<InventarioStatsData>(
     `/api/inventario/stats?_r=${refreshKey}`,
@@ -42,6 +45,9 @@ export function InventarioStats({ onFilterSinStock, onFilterBajoStock, refreshKe
   // verlas. Se ocultan las cards en vez de pintar "$0", que se leería como un
   // inventario sin valor. Mientras carga todavía no se sabe: se mantienen.
   const costosOcultos = !!data && data.valorCosto === null
+  // Con costos sin cargar o de relleno el valor a costo sale de menos: se avisa
+  // en la misma card y un click lleva a la revisión.
+  const porRevisar = data?.costoPorRevisar ?? 0
 
   const cards = [
     {
@@ -59,8 +65,11 @@ export function InventarioStats({ onFilterSinStock, onFilterBajoStock, refreshKe
       icon: DollarSign,
       bgClass: "bg-emerald-100 dark:bg-emerald-950",
       colorClass: "text-emerald-600 dark:text-emerald-400",
-      description: "Inversión inmovilizada",
-      onClick: undefined as (() => void) | undefined,
+      description: porRevisar > 0
+        ? `${porRevisar} ${porRevisar === 1 ? "costo" : "costos"} por revisar`
+        : "Inversión inmovilizada",
+      descriptionClass: porRevisar > 0 ? "text-amber-600 dark:text-amber-400" : undefined,
+      onClick: porRevisar > 0 ? onFilterCostoRevisar : undefined,
     }]),
     {
       title: "Valor a venta",
@@ -125,7 +134,7 @@ export function InventarioStats({ onFilterSinStock, onFilterBajoStock, refreshKe
               <div className="text-base sm:text-lg font-bold text-foreground truncate">
                 {card.value}
               </div>
-              <p className="text-xs text-muted-foreground mt-0.5 max-sm:hidden">
+              <p className={`text-xs mt-0.5 max-sm:hidden ${"descriptionClass" in card && card.descriptionClass ? card.descriptionClass : "text-muted-foreground"}`}>
                 {card.description}
               </p>
             </CardContent>

@@ -24,7 +24,8 @@ interface Summary {
 interface InventarioProveedorStatsProps {
   proveedorNombre: string
   proveedorId: string
-  categoria?: string
+  /** Escrituras de la categoría elegida (una categoría puede estar escrita de varias formas). */
+  categorias?: string[]
   tipoDispositivo?: string
   bajoStock?: boolean
   refreshKey?: number
@@ -39,7 +40,7 @@ const fetcher = (url: string): Promise<Summary> =>
 export function InventarioProveedorStats({
   proveedorNombre,
   proveedorId,
-  categoria,
+  categorias = [],
   tipoDispositivo,
   bajoStock,
   refreshKey = 0,
@@ -47,7 +48,7 @@ export function InventarioProveedorStats({
   const { formatPrice } = useCurrency()
 
   const params = new URLSearchParams({ proveedorId })
-  if (categoria) params.append("categoria", categoria)
+  for (const c of categorias) params.append("categoria", c)
   if (tipoDispositivo) params.append("tipoDispositivo", tipoDispositivo)
   if (bajoStock) params.append("bajoStock", "true")
   params.append("_r", refreshKey.toString())

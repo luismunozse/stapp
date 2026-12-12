@@ -380,6 +380,9 @@ async function exportInventario(
     if (ids.length > 0) query = query.in("id", ids)
 
     if (filters.categoria) query = query.eq("categoria", filters.categoria)
+    // Una categoría escrita de varias formas llega como lista JSON.
+    const categorias = parsearListaCategorias(filters.categorias)
+    if (categorias.length > 0) query = query.in("categoria", categorias)
     if (filters.tipo_dispositivo)
       query = query.eq("tipo_dispositivo", filters.tipo_dispositivo)
     if (filters.proveedor_id) {
@@ -457,4 +460,15 @@ async function exportGarantias(
   if (error) throw error
   const filteredData = data.filter((g: any) => g.ordenes_servicio !== null)
   return { data: filteredData, columns: GARANTIAS_COLUMNS }
+}
+
+/** `categorias` del export: un array JSON de textos; cualquier otra cosa se ignora. */
+function parsearListaCategorias(valor: string | undefined): string[] {
+  if (!valor) return []
+  try {
+    const lista = JSON.parse(valor)
+    return Array.isArray(lista) ? lista.filter((c): c is string => typeof c === "string" && c.length > 0).slice(0, 50) : []
+  } catch {
+    return []
+  }
 }

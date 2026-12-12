@@ -73,10 +73,14 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url)
     const search = searchParams.get("search") || ""
-    const categoria = searchParams.get("categoria") || ""
+    // Repetible: una categoría escrita de varias formas ("Pantalla", "Pantallas")
+    // llega como todas sus escrituras.
+    const categorias = searchParams.getAll("categoria").filter(Boolean)
     const tipoDispositivo = searchParams.get("tipoDispositivo") || ""
     const proveedorId = searchParams.get("proveedorId") || ""
     const bajoStock = searchParams.get("bajoStock") === "true"
+    // Solo para quien ve costos: si no, el filtro revelaría qué costos faltan.
+    const costoPorRevisar = searchParams.get("costo") === "revisar" && canViewCost
 
     // Paginación
     const page = parseInt(searchParams.get("page") || "1")
@@ -142,8 +146,15 @@ export async function GET(request: Request) {
         }
       }
 
-      if (categoria) {
-        q = q.eq("categoria", categoria)
+      if (categorias.length === 1) {
+        q = q.eq("categoria", categorias[0])
+      } else if (categorias.length > 1) {
+        q = q.in("categoria", categorias)
+      }
+
+      // Campo calculado de la migración 440 (sin costo o costo de relleno).
+      if (costoPorRevisar) {
+        q = q.eq("costo_por_revisar", true)
       }
 
       if (tipoDispositivo) {
