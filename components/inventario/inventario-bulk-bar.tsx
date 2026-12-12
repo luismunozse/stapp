@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Archive, Tag, Percent, X, Printer, Truck, Trash2, Layers } from "lucide-react"
+import { Archive, Tag, Percent, X, Printer, Truck, Trash2, Layers, Gauge } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
 import { ExportButton } from "@/components/export/export-button"
 
@@ -29,6 +29,8 @@ interface InventarioBulkBarProps {
   selectedMonedas?: Array<string | null>
   /** Code of the organization's local currency, for naming the local items in that confirmation. */
   monedaLocal?: string
+  /** Umbral general de bajo stock de la organización, para el texto de "usar el general". */
+  umbralGeneral?: number
 }
 
 /** "3 en ARS y 2 en USD" when the selection mixes currencies; null when it has one currency or none. */
@@ -50,6 +52,7 @@ export function InventarioBulkBar({
   onAgrupar,
   selectedMonedas,
   monedaLocal = "moneda local",
+  umbralGeneral,
 }: InventarioBulkBarProps) {
   const { confirm, showError, showSuccess } = useModal()
   const [pending, setPending] = useState(false)
@@ -57,9 +60,10 @@ export function InventarioBulkBar({
   const [percent, setPercent] = useState("")
   const [target, setTarget] = useState<"precioVenta" | "precioCompra">("precioVenta")
   const [proveedorSel, setProveedorSel] = useState<string>("")
+  const [minimo, setMinimo] = useState("")
 
   const runBulk = async (
-    action: "archive" | "set_category" | "price_adjust" | "set_proveedor",
+    action: "archive" | "set_category" | "price_adjust" | "set_proveedor" | "set_stock_minimo",
     payload?: Record<string, unknown>
   ) => {
     setPending(true)
@@ -200,6 +204,16 @@ export function InventarioBulkBar({
     setProveedorSel("")
   }
 
+  /** null = volver al umbral general de la organización. */
+  const handleSetMinimo = async (valor: number | null) => {
+    if (valor !== null && (!Number.isInteger(valor) || valor < 0)) {
+      await showError("Ingresá un número entero, 0 o más")
+      return
+    }
+    await runBulk("set_stock_minimo", { stockMinimo: valor })
+    setMinimo("")
+  }
+
   const handlePriceAdjust = async () => {
     const num = parseFloat(percent)
     if (isNaN(num) || num === 0) {
@@ -324,6 +338,42 @@ export function InventarioBulkBar({
               disabled={pending || !proveedorSel}
             >
               Aplicar
+            </Button>
+          </PopoverContent>
+        </Popover>
+
+        {/* Stock mínimo */}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button size="sm" variant="outline" disabled={pending}>
+              <Gauge className="mr-2 h-4 w-4" />
+              Stock mínimo
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-64 space-y-2">
+            <div className="text-sm font-medium">Fijar stock mínimo</div>
+            <p className="text-xs text-muted-foreground">
+              Avisa &ldquo;bajo stock&rdquo; cuando quedan esta cantidad o menos. Con 0 solo avisa al agotarse.
+            </p>
+            <Input
+              type="number"
+              min={0}
+              step={1}
+              placeholder="ej: 2"
+              aria-label="Stock mínimo"
+              value={minimo}
+              onChange={(e) => setMinimo(e.target.value)}
+            />
+            <Button
+              size="sm"
+              className="w-full"
+              onClick={() => handleSetMinimo(Number(minimo))}
+              disabled={pending || minimo.trim() === ""}
+            >
+              Aplicar
+            </Button>
+            <Button size="sm" variant="ghost" className="w-full" onClick={() => handleSetMinimo(null)} disabled={pending}>
+              Usar el general{umbralGeneral != null ? ` (${umbralGeneral})` : ""}
             </Button>
           </PopoverContent>
         </Popover>

@@ -105,18 +105,6 @@ export async function GET(request: Request) {
     // "local" = priced in the local currency, "divisa" = priced in a foreign one; anything else = all.
     const monedaFiltro = searchParams.get("moneda")
 
-    // bajoStock necesita el umbral de la org antes de armar la query.
-    let stockThreshold: number | null = null
-    if (bajoStock) {
-      const { data: org } = await supabaseAdmin
-        .from("organizations")
-        .select("umbral_stock_bajo")
-        .eq("id", organizationId!)
-        .single()
-      // Use global threshold as server filter. Items with custom stock_minimo
-      // are also highlighted on the frontend via per-item comparison.
-      stockThreshold = org?.umbral_stock_bajo ?? 5
-    }
 
     // Escape PostgREST .or() metacharacters: una coma sin escapar separa
     // expresiones, paréntesis abren grupos. Sin esto, búsquedas como
@@ -175,8 +163,10 @@ export async function GET(request: Request) {
         q = q.not("moneda", "is", null)
       }
 
-      if (stockThreshold !== null) {
-        q = q.lte("stock", stockThreshold)
+      // Campo calculado de la migración 441: compara contra el mínimo del ítem
+      // y, si no tiene, contra el umbral general (igual que la card).
+      if (bajoStock) {
+        q = q.eq("bajo_stock", true)
       }
 
       return q.range(offset, offset + limit - 1)

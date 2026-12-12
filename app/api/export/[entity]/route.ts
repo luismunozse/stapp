@@ -358,10 +358,10 @@ async function exportInventario(
     : "*"
 
   const filtraBajoStock = filters.bajo_stock === "true"
-  // El umbral de la organización hace falta para el pedido y para "bajo stock"
-  // (mismo criterio que el listado: stock <= umbral; antes era un 5 fijo).
+  // El umbral de la organización hace falta para el pedido (antes era un 5 fijo).
+  // "Bajo stock" ya no lo necesita: lo resuelve el campo calculado bajo_stock.
   const umbralOrg =
-    esPedido || filtraBajoStock ? await resolveUmbralStockBajo(organizationId) : UMBRAL_STOCK_BAJO_DEFAULT
+    esPedido ? await resolveUmbralStockBajo(organizationId) : UMBRAL_STOCK_BAJO_DEFAULT
 
   // Selección explícita del usuario. El .eq de organization_id de abajo se
   // mantiene, así que un id de otra org no devuelve nada (anti-IDOR).
@@ -392,7 +392,8 @@ async function exportInventario(
         query = query.eq("proveedor_id", filters.proveedor_id)
       }
     }
-    if (filtraBajoStock) query = query.lte("stock", umbralOrg)
+    // Mínimo de cada ítem, o el umbral general (campo calculado, migración 441).
+    if (filtraBajoStock) query = query.eq("bajo_stock", true)
     return query
   }
 
