@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
-import { Plus, Search, Edit, Trash2 } from "lucide-react"
+import { Plus, Search, Edit, Trash2, Percent } from "lucide-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SelectorMoneda } from "@/components/moneda/selector-moneda"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
@@ -18,6 +18,8 @@ import { useMoneda } from "@/hooks/use-moneda"
 import { convertirPrecioCatalogo, cotizacionDe, type MonedaCatalogo } from "@/lib/currency/catalogo"
 import { unidadRedondeo } from "@/lib/currency/convert"
 import { useModal } from "@/contexts/modal-context"
+import { AjustePreciosDialog } from "@/components/servicios/ajuste-precios-dialog"
+import { categoriasDe, filtrarServicios, type EstadoFiltro } from "@/lib/servicios/filtrar-servicios"
 
 interface Servicio {
   id: string
@@ -72,6 +74,10 @@ export function ServiciosClient() {
   // The currency the service was saved with: the PUT only sends the currency when it changed.
   const monedaGuardada = useRef<MonedaCatalogo>(null)
   const [monedaPedida, setMonedaPedida] = useState<{ a: MonedaCatalogo } | null>(null)
+  /** Clave normalizada de la categoría (ver lib/servicios/filtrar-servicios), "" = todas. */
+  const [categoriaFiltro, setCategoriaFiltro] = useState("")
+  const [estadoFiltro, setEstadoFiltro] = useState<EstadoFiltro>("todos")
+  const [ajusteAbierto, setAjusteAbierto] = useState(false)
 
   const fetchServicios = async () => {
     try {
@@ -237,9 +243,34 @@ export function ServiciosClient() {
   const mostrarFiltroMoneda =
     !!configMoneda && (configMoneda.habilitada || monedaFiltro !== "" || servicios.some((s) => (s.moneda ?? null) !== null))
 
-  const visibles = servicios.filter((s) =>
-    s.nombre.toLowerCase().includes(search.trim().toLowerCase())
-  )
+  const categorias = categoriasDe(servicios)
+  // Si la categoría elegida dejó de existir (se editó o se borró su último servicio), se ignora.
+  const categoriaActiva = categorias.some((c) => c.clave === categoriaFiltro) ? categoriaFiltro : ""
+  const visibles = filtrarServicios(servicios, { busqueda: search, categoria: categoriaActiva, estado: estadoFiltro })
+  const hayFiltros = search.trim() !== "" || categoriaActiva !== "" || estadoFiltro !== "todos" || monedaFiltro !== ""
+  const limpiarFiltros = () => {
+    setSearch("")
+    setCategoriaFiltro("")
+    setEstadoFiltro("todos")
+    setMonedaFiltro("")
+  }
+
+  const handleAjusteAplicado = async ({ actualizados, fallidos }: { actualizados: number; fallidos: number }) => {
+    await fetchServicios()
+    if (fallidos > 0) {
+      await alert({
+        title: "Ajuste incompleto",
+        description: `Se actualizaron ${actualizados} precios, pero ${fallidos} no se pudieron guardar. Revisá la lista antes de repetir el ajuste: los que ya cambiaron volverían a subir.`,
+        variant: "warning",
+      })
+    } else {
+      await alert({
+        title: "Precios actualizados",
+        description: `Se actualizaron ${actualizados} ${actualizados === 1 ? "precio" : "precios"}.`,
+        variant: "success",
+      })
+    }
+  }
 
   if (loading) {
     return (
@@ -251,16 +282,42 @@ export function ServiciosClient() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
+        <div className="relative flex-1 min-w-[200px] max-w-md">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por nombre…"
+            placeholder="Buscar por nombre, código o categoría…"
+            aria-label="Buscar servicios"
             className="pl-8"
           />
         </div>
+        {categorias.length > 0 && (
+          <Select value={categoriaActiva || "all"} onValueChange={(v) => setCategoriaFiltro(v === "all" ? "" : v)}>
+            <SelectTrigger className="w-full sm:w-48" aria-label="Categoría">
+              <SelectValue placeholder="Todas las categorías" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas las categorías</SelectItem>
+              {categorias.map((c) => (
+                <SelectItem key={c.clave} value={c.clave}>
+                  {c.etiqueta} ({c.cantidad})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <Select value={estadoFiltro} onValueChange={(v) => setEstadoFiltro(v as EstadoFiltro)}>
+          <SelectTrigger className="w-full sm:w-36" aria-label="Estado">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos</SelectItem>
+            <SelectItem value="activos">Activos</SelectItem>
+            <SelectItem value="inactivos">Inactivos</SelectItem>
+          </SelectContent>
+        </Select>
         {mostrarFiltroMoneda && configMoneda && (
           <Select value={monedaFiltro || "all"} onValueChange={(v) => setMonedaFiltro(v === "all" ? "" : (v as "local" | "divisa"))}>
             <SelectTrigger className="w-full sm:w-48" aria-label="Moneda">
@@ -273,13 +330,48 @@ export function ServiciosClient() {
             </SelectContent>
           </Select>
         )}
-        {!showForm && (
-          <Button onClick={handleOpenCreate}>
-            <Plus className="h-4 w-4 mr-2" />
-            Nuevo servicio
+        <div className="flex gap-2 sm:ml-auto">
+          <Button
+            variant="outline"
+            onClick={() => setAjusteAbierto(true)}
+            // Con el formulario abierto, guardar después pisaría el precio recién ajustado.
+            disabled={visibles.length === 0 || showForm}
+            title={showForm ? "Cerrá el formulario para ajustar precios" : undefined}
+            className="flex-1 sm:flex-none"
+          >
+            <Percent className="h-4 w-4 mr-2" />
+            Ajustar precios
           </Button>
-        )}
+          {!showForm && (
+            <Button onClick={handleOpenCreate} className="flex-1 sm:flex-none">
+              <Plus className="h-4 w-4 mr-2" />
+              Nuevo servicio
+            </Button>
+          )}
+        </div>
       </div>
+
+      {(servicios.length > 0 || hayFiltros) && (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <span>
+            {hayFiltros
+              ? `Mostrando ${visibles.length} de ${servicios.length} servicios`
+              : `${servicios.length} ${servicios.length === 1 ? "servicio" : "servicios"}`}
+          </span>
+          {hayFiltros && (
+            <Button variant="link" size="sm" className="h-auto p-0" onClick={limpiarFiltros}>
+              Limpiar filtros
+            </Button>
+          )}
+        </div>
+      )}
+
+      <AjustePreciosDialog
+        open={ajusteAbierto}
+        onOpenChange={setAjusteAbierto}
+        servicios={visibles}
+        onAplicado={handleAjusteAplicado}
+      />
 
       {showForm && (
         <Card>
@@ -392,7 +484,7 @@ export function ServiciosClient() {
         </Card>
       )}
 
-      {servicios.length === 0 ? (
+      {servicios.length === 0 && monedaFiltro === "" ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
             Todavía no cargaste ningún servicio
@@ -401,7 +493,7 @@ export function ServiciosClient() {
       ) : visibles.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground text-sm">
-            No hay servicios que coincidan con la búsqueda.
+            No hay servicios que coincidan con los filtros.
           </CardContent>
         </Card>
       ) : (
