@@ -23,6 +23,10 @@ interface CurrencyContextType {
   pais: CountryCode
   organizationName: string
   terminologia: Terminologia
+  /** Rubro de la org (id del pack de lib/rubros), null si el servidor no lo informa. */
+  rubro: string | null
+  /** La org tiene la agenda de turnos prendida. */
+  moduloAgenda: boolean
   /** Hoja en la que la organización imprime las órdenes (A4 si el servidor no la informa). */
   ordenFormatoPapel: OrdenPapel
   /** La organización exige marcar el estado físico al recibir un equipo (false si el servidor no lo informa). */
@@ -40,6 +44,8 @@ const CurrencyContext = createContext<CurrencyContextType>({
   pais: DEFAULT_COUNTRY,
   organizationName: "",
   terminologia: resolveTerminologia(null),
+  rubro: null,
+  moduloAgenda: false,
   ordenFormatoPapel: ORDEN_PAPEL_DEFAULT,
   danosRecepcionObligatorio: false,
   formatPrice: (amount) => formatCurrencyValue(amount, DEFAULT_CURRENCY),
@@ -55,6 +61,8 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   const [pais, setPais] = useState<CountryCode>(DEFAULT_COUNTRY)
   const [organizationName, setOrganizationName] = useState<string>("")
   const [terminologia, setTerminologia] = useState<Terminologia>(resolveTerminologia(null))
+  const [rubro, setRubro] = useState<string | null>(null)
+  const [moduloAgenda, setModuloAgenda] = useState(false)
   const [ordenFormatoPapel, setOrdenFormatoPapel] = useState<OrdenPapel>(ORDEN_PAPEL_DEFAULT)
   const [danosRecepcionObligatorio, setDanosRecepcionObligatorio] = useState(false)
   const [configVersion, setConfigVersion] = useState(0)
@@ -89,6 +97,8 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
         if (data.terminologia) {
           setTerminologia(data.terminologia as Terminologia)
         }
+        setRubro(typeof data.rubro === "string" ? data.rubro : null)
+        setModuloAgenda(data.moduloAgenda === true)
         setOrdenFormatoPapel(normalizeOrdenPapel(data.ordenFormatoPapel))
         setDanosRecepcionObligatorio(data.danosRecepcionObligatorio === true)
       } catch (error) {
@@ -126,7 +136,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   )
 
   return (
-    <CurrencyContext.Provider value={{ currency, timezone, pais, organizationName, terminologia, ordenFormatoPapel, danosRecepcionObligatorio, formatPrice, formatDate, formatDateTime, refreshConfig }}>
+    <CurrencyContext.Provider value={{ currency, timezone, pais, organizationName, terminologia, rubro, moduloAgenda, ordenFormatoPapel, danosRecepcionObligatorio, formatPrice, formatDate, formatDateTime, refreshConfig }}>
       {children}
     </CurrencyContext.Provider>
   )

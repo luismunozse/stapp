@@ -667,6 +667,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     if (d.orden?.tipoDispositivo) setValue("tipoDispositivo", d.orden.tipoDispositivo)
     if (d.orden?.dispositivo) setValue("dispositivo", d.orden.dispositivo)
     if (d.orden?.marca) setValue("marca", d.orden.marca)
+    if (d.orden?.imei) setValue("imei", d.orden.imei)
     if (d.orden?.problemaReportado) setValue("problemaReportado", d.orden.problemaReportado)
     if (d.orden?.observaciones) setValue("observaciones", d.orden.observaciones)
     if (d.orden?.telefonoContacto) setValue("telefonoContacto", d.orden.telefonoContacto)

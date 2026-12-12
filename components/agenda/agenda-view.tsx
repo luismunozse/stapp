@@ -44,6 +44,8 @@ import { es } from "date-fns/locale"
 import { TurnoFormDialog } from "./turno-form-dialog"
 import { TurnoDetailSheet } from "./turno-detail-sheet"
 import { TurnoBlock } from "./turno-block"
+import { etiquetaTurno, rubroAgendaPorVehiculo } from "@/lib/turnos/etiqueta"
+import { useCurrency } from "@/contexts/currency-context"
 import { EmptyState } from "@/components/ui/empty-state"
 import type { TurnoConRelaciones } from "@/types"
 import { TURNO_ESTADO_STYLES } from "@/lib/turno-colors"
@@ -585,6 +587,8 @@ function MesView({
   onDayClick: (day: Date) => void
   onNuevoEnDia: (day: Date) => void
 }) {
+  const { rubro } = useCurrency()
+  const porVehiculo = rubroAgendaPorVehiculo(rubro)
   const weeks: Date[][] = useMemo(() => {
     const out: Date[][] = []
     for (let i = 0; i < days.length; i += 7) {
@@ -656,7 +660,7 @@ function MesView({
               )}
               <div className="flex-1 px-1 pb-1 space-y-0.5 overflow-hidden max-sm:hidden">
                 {visibles.map((t) => {
-                  const clienteNombre = t.cliente?.nombre || t.clienteSnapshot?.nombre || "Sin cliente"
+                  const { titulo } = etiquetaTurno(t, porVehiculo)
                   return (
                     <button
                       key={t.id}
@@ -668,7 +672,7 @@ function MesView({
                     >
                       <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${TURNO_ESTADO_STYLES[t.estado].dot}`} />
                       <span className="font-medium shrink-0">{format(parseISO(t.inicio), "HH:mm")}</span>
-                      <span className="truncate opacity-80">{clienteNombre}</span>
+                      <span className="truncate opacity-80">{titulo}</span>
                     </button>
                   )
                 })}

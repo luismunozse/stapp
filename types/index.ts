@@ -598,6 +598,8 @@ export interface Turno {
   tipoDispositivo: string | null
   marca: string | null
   modelo: string | null
+  /** Identificador del equipo (patente en automotor). Migración 438. */
+  numeroSerie?: string | null
   problemaReportado: string | null
   fotosPrevias: string[]
   estado: EstadoTurno

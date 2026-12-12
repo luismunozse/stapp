@@ -15,6 +15,7 @@ import type { TurnoConRelaciones } from "@/types"
 
 vi.mock("@/contexts/currency-context", () => ({
   useCurrency: () => ({ timezone: "America/Argentina/Buenos_Aires" }),
+  useTerminologia: () => (key: string) => key,
 }))
 vi.mock("@/components/cotizaciones/cliente-selector", () => ({ ClienteSelector: () => <div /> }))
 

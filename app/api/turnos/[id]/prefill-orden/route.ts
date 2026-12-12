@@ -23,7 +23,7 @@ export async function GET(
         id, estado, orden_id, sucursal_id,
         cliente_id, cliente_snapshot,
         tecnico_id, inicio, fin, direccion,
-        tipo, tipo_dispositivo, marca, modelo,
+        tipo, tipo_dispositivo, marca, modelo, numero_serie,
         problema_reportado, fotos_previas, notas,
         clientes (id, nombre, telefono, email, direccion, dni)
       `)
@@ -71,6 +71,7 @@ export async function GET(
         tipoDispositivo: turno.tipo_dispositivo,
         dispositivo: [turno.marca, turno.modelo].filter(Boolean).join(" ") || null,
         marca: turno.marca,
+        imei: (turno as any).numero_serie || null,
         problemaReportado: turno.problema_reportado,
         observaciones: turno.notas,
         telefonoContacto: cliente?.telefono || snap?.telefono || null,

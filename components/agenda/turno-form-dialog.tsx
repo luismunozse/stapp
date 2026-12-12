@@ -24,9 +24,20 @@ import { ClienteSelector } from "@/components/cotizaciones/cliente-selector"
 import { Loader2, AlertTriangle, AlertCircle } from "lucide-react"
 import type { TipoTurno, TurnoConRelaciones } from "@/types"
 import { StatusBanner } from "@/components/ui/status-banner"
-import { useCurrency } from "@/contexts/currency-context"
+import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 
 const fetcher = (u: string) => fetch(u).then(r => r.json())
+
+/** Datos con los que arranca un turno nuevo (por ejemplo, desde un presupuesto). */
+export interface TurnoPrefill {
+  clienteId?: string | null
+  tipoDispositivo?: string | null
+  marca?: string | null
+  modelo?: string | null
+  numeroSerie?: string | null
+  problemaReportado?: string | null
+  notas?: string | null
+}
 
 interface TurnoFormDialogProps {
   open: boolean
@@ -34,6 +45,8 @@ interface TurnoFormDialogProps {
   onSaved: () => void
   turno?: TurnoConRelaciones | null
   defaultInicio?: Date | null
+  /** Solo al crear: precarga cliente y equipo. Se ignora al editar. */
+  prefill?: TurnoPrefill | null
 }
 
 interface TecnicoOpt {
@@ -62,8 +75,10 @@ export function TurnoFormDialog({
   onSaved,
   turno,
   defaultInicio,
+  prefill,
 }: TurnoFormDialogProps) {
   const { timezone } = useCurrency()
+  const t = useTerminologia()
   const isEdit = !!turno
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -85,6 +100,7 @@ export function TurnoFormDialog({
   const [tipoDispositivo, setTipoDispositivo] = useState("")
   const [marca, setMarca] = useState("")
   const [modelo, setModelo] = useState("")
+  const [numeroSerie, setNumeroSerie] = useState("")
   const [problemaReportado, setProblemaReportado] = useState("")
   const [notas, setNotas] = useState("")
   // Recurrencia
@@ -136,6 +152,7 @@ export function TurnoFormDialog({
       setTipoDispositivo(turno.tipoDispositivo || "")
       setMarca(turno.marca || "")
       setModelo(turno.modelo || "")
+      setNumeroSerie(turno.numeroSerie || "")
       setProblemaReportado(turno.problemaReportado || "")
       setNotas(turno.notas || "")
       setRecurrente(false)
@@ -143,7 +160,7 @@ export function TurnoFormDialog({
       setRecIntervalo("1")
       setRecTotal("4")
     } else {
-      setClienteId(null)
+      setClienteId(prefill?.clienteId || null)
       setUsarSnapshot(false)
       setSnapNombre("")
       setSnapTelefono("")
@@ -153,11 +170,12 @@ export function TurnoFormDialog({
       setFin("")
       setDireccion("")
       setTipo("visita_diagnostico")
-      setTipoDispositivo("")
-      setMarca("")
-      setModelo("")
-      setProblemaReportado("")
-      setNotas("")
+      setTipoDispositivo(prefill?.tipoDispositivo || "")
+      setMarca(prefill?.marca || "")
+      setModelo(prefill?.modelo || "")
+      setNumeroSerie(prefill?.numeroSerie || "")
+      setProblemaReportado(prefill?.problemaReportado || "")
+      setNotas(prefill?.notas || "")
       setRecurrente(false)
       setRecFrecuencia("semanal")
       setRecIntervalo("1")
@@ -165,7 +183,7 @@ export function TurnoFormDialog({
     }
     setError(null)
     setDispCheck(null)
-  }, [open, turno, defaultInicio])
+  }, [open, turno, defaultInicio, prefill])
 
   // Check disponibilidad cuando hay técnico + inicio
   useEffect(() => {
@@ -218,6 +236,7 @@ export function TurnoFormDialog({
       tipoDispositivo: tipoDispositivo.trim() || vacio,
       marca: marca.trim() || vacio,
       modelo: modelo.trim() || vacio,
+      numeroSerie: numeroSerie.trim() || vacio,
       problemaReportado: problemaReportado.trim() || vacio,
       notas: notas.trim() || vacio,
     }
@@ -399,9 +418,9 @@ export function TurnoFormDialog({
           </div>
 
           {/* Equipo */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label className="text-sm">Tipo de equipo</Label>
+              <Label className="text-sm">Tipo de {t("equipo").toLowerCase()}</Label>
               <Input
                 value={tipoDispositivo}
                 onChange={(e) => setTipoDispositivo(e.target.value)}
@@ -409,12 +428,16 @@ export function TurnoFormDialog({
               />
             </div>
             <div>
-              <Label className="text-sm">Marca</Label>
+              <Label className="text-sm">{t("marca")}</Label>
               <Input value={marca} onChange={(e) => setMarca(e.target.value)} />
             </div>
             <div>
-              <Label className="text-sm">Modelo</Label>
+              <Label className="text-sm">{t("modelo")}</Label>
               <Input value={modelo} onChange={(e) => setModelo(e.target.value)} />
+            </div>
+            <div>
+              <Label className="text-sm">{t("serie")}</Label>
+              <Input value={numeroSerie} maxLength={60} onChange={(e) => setNumeroSerie(e.target.value)} />
             </div>
           </div>
 
