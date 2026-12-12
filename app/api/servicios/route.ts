@@ -65,7 +65,28 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Error al obtener servicios" }, { status: 500 })
     }
 
-    return NextResponse.json({ servicios: (data || []).map(toDTO) })
+    const servicios = (data || []).map(toDTO)
+    if (searchParams.get("incluirUso") !== "true") return NextResponse.json({ servicios })
+
+    // Uso por servicio (migración 439). Si la función falla o todavía no existe,
+    // la lista se devuelve igual: el uso es un dato extra, no puede tumbar el catálogo.
+    const { data: usos, error: usoError } = await supabaseAdmin.rpc("servicios_uso", {
+      p_organization_id: organizationId!,
+    })
+    if (usoError) {
+      console.error("Error obteniendo el uso de servicios:", usoError)
+      return NextResponse.json({ servicios, usoDisponible: false })
+    }
+    const porServicio = new Map(
+      ((usos ?? []) as { servicio_id: string; ordenes: number | string; ultimo_uso: string | null }[]).map((u) => [
+        u.servicio_id,
+        { ordenes: Number(u.ordenes), ultimoUso: u.ultimo_uso },
+      ])
+    )
+    return NextResponse.json({
+      servicios: servicios.map((s) => ({ ...s, uso: porServicio.get(s.id) ?? { ordenes: 0, ultimoUso: null } })),
+      usoDisponible: true,
+    })
   } catch (err) {
     console.error("Error fetching servicios:", err)
     return NextResponse.json({ error: "Error al obtener servicios" }, { status: 500 })

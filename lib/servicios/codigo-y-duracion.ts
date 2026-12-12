@@ -43,3 +43,15 @@ export function formatearDuracion(minutos: number): string {
   if (h === 0) return `${m} min`
   return m === 0 ? `${h} h` : `${h} h ${m} min`
 }
+
+/** `cantidad` códigos consecutivos que no chocan con los existentes ni entre sí. */
+export function siguientesCodigos(existentes: string[], cantidad: number): string[] {
+  const usados = [...existentes]
+  const nuevos: string[] = []
+  for (let i = 0; i < cantidad; i++) {
+    const codigo = siguienteCodigo(usados)
+    nuevos.push(codigo)
+    usados.push(codigo)
+  }
+  return nuevos
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { siguienteCodigo, formatearDuracion } from "../codigo-y-duracion"
+import { siguienteCodigo, siguientesCodigos, formatearDuracion } from "../codigo-y-duracion"
 
 describe("siguienteCodigo", () => {
   it("propone SRV-001 en un catálogo vacío o sin números", () => {
@@ -28,5 +28,12 @@ describe("formatearDuracion", () => {
     expect(formatearDuracion(60)).toBe("1 h")
     expect(formatearDuracion(90)).toBe("1 h 30 min")
     expect(formatearDuracion(150)).toBe("2 h 30 min")
+  })
+})
+
+describe("siguientesCodigos", () => {
+  it("genera códigos consecutivos", () => {
+    expect(siguientesCodigos(["SRV-004"], 3)).toEqual(["SRV-005", "SRV-006", "SRV-007"])
+    expect(siguientesCodigos([], 2)).toEqual(["SRV-001", "SRV-002"])
   })
 })

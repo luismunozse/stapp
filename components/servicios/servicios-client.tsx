@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
-import { Plus, Search, Edit, Trash2, Percent } from "lucide-react"
+import { Plus, Search, Edit, Trash2, Percent, LayoutList } from "lucide-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SelectorMoneda } from "@/components/moneda/selector-moneda"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
@@ -20,6 +20,8 @@ import { convertirPrecioCatalogo, cotizacionDe, type MonedaCatalogo } from "@/li
 import { unidadRedondeo } from "@/lib/currency/convert"
 import { useModal } from "@/contexts/modal-context"
 import { AjustePreciosDialog } from "@/components/servicios/ajuste-precios-dialog"
+import { PlantillaDialog } from "@/components/servicios/plantilla-dialog"
+import { formatDate } from "@/lib/utils"
 import { categoriasDe, filtrarServicios, SIN_CATEGORIA, type EstadoFiltro } from "@/lib/servicios/filtrar-servicios"
 import { formatearDuracion, siguienteCodigo } from "@/lib/servicios/codigo-y-duracion"
 
@@ -33,6 +35,8 @@ interface Servicio {
   duracionEstimadaMin: number | null
   activo: boolean
   moneda: MonedaCatalogo
+  /** Órdenes en las que se usó y fecha del último uso (migración 439); ausente si la API no lo pudo calcular. */
+  uso?: { ordenes: number; ultimoUso: string | null }
 }
 
 interface ServicioFormState {
@@ -82,14 +86,18 @@ export function ServiciosClient() {
   const [categoriaFiltro, setCategoriaFiltro] = useState("")
   const [estadoFiltro, setEstadoFiltro] = useState<EstadoFiltro>("todos")
   const [ajusteAbierto, setAjusteAbierto] = useState(false)
+  const [plantillaAbierta, setPlantillaAbierta] = useState(false)
+  const [usoDisponible, setUsoDisponible] = useState(false)
+  const [orden, setOrden] = useState<"nombre" | "uso">("nombre")
 
   const fetchServicios = async () => {
     try {
       // incluirInactivos: esta pantalla administra el catalogo completo, a
       // diferencia del selector de la orden que solo debe ofrecer activos.
-      const res = await fetch("/api/servicios?incluirInactivos=true", { cache: "no-store" })
+      const res = await fetch("/api/servicios?incluirInactivos=true&incluirUso=true", { cache: "no-store" })
       const data = await res.json()
       setServicios(data.servicios ?? [])
+      setUsoDisponible(data.usoDisponible === true)
     } catch (error) {
       console.error("Error fetching servicios:", error)
     } finally {
@@ -282,12 +290,31 @@ export function ServiciosClient() {
       monedaFiltro === "" ||
       (monedaFiltro === "local" ? (s.moneda ?? null) === null : (s.moneda ?? null) !== null)
   )
+  if (usoDisponible && orden === "uso") {
+    // Más usados primero; a igual uso, el de uso más reciente; después por nombre (el orden que trae la API).
+    visibles.sort(
+      (a, b) =>
+        (b.uso?.ordenes ?? 0) - (a.uso?.ordenes ?? 0) ||
+        (b.uso?.ultimoUso ?? "").localeCompare(a.uso?.ultimoUso ?? "")
+    )
+  }
   const hayFiltros = search.trim() !== "" || categoriaActiva !== "" || estadoFiltro !== "todos" || monedaFiltro !== ""
   const limpiarFiltros = () => {
     setSearch("")
     setCategoriaFiltro("")
     setEstadoFiltro("todos")
     setMonedaFiltro("")
+  }
+
+  const handlePlantillaCreada = async ({ creados, omitidos }: { creados: number; omitidos: number }) => {
+    await fetchServicios()
+    await alert({
+      title: creados > 0 ? "Servicios creados" : "Sin cambios",
+      description:
+        (creados > 0 ? `Se crearon ${creados} ${creados === 1 ? "servicio" : "servicios"}.` : "No se creó ningún servicio.") +
+        (omitidos > 0 ? ` ${omitidos} ya ${omitidos === 1 ? "estaba cargado" : "estaban cargados"} con el mismo nombre.` : ""),
+      variant: creados > 0 ? "success" : "info",
+    })
   }
 
   const handleAjusteAplicado = async ({ actualizados, fallidos }: { actualizados: number; fallidos: number }) => {
@@ -365,7 +392,22 @@ export function ServiciosClient() {
             </SelectContent>
           </Select>
         )}
-        <div className="flex gap-2 sm:ml-auto">
+        {usoDisponible && (
+          <Select value={orden} onValueChange={(v) => setOrden(v as "nombre" | "uso")}>
+            <SelectTrigger className="w-full sm:w-40" aria-label="Ordenar">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="nombre">Por nombre</SelectItem>
+              <SelectItem value="uso">Más usados</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+        <div className="flex flex-wrap gap-2 sm:ml-auto">
+          <Button variant="outline" onClick={() => setPlantillaAbierta(true)} className="flex-1 sm:flex-none">
+            <LayoutList className="h-4 w-4 mr-2" />
+            Desde plantilla
+          </Button>
           <Button
             variant="outline"
             onClick={() => setAjusteAbierto(true)}
@@ -397,6 +439,8 @@ export function ServiciosClient() {
           )}
         </div>
       )}
+
+      <PlantillaDialog open={plantillaAbierta} onOpenChange={setPlantillaAbierta} onCreados={handlePlantillaCreada} />
 
       <AjustePreciosDialog
         open={ajusteAbierto}
@@ -552,10 +596,16 @@ export function ServiciosClient() {
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground space-y-3">
             <p>Todavía no cargaste ningún servicio.</p>
-            <Button variant="outline" onClick={handleOpenCreate}>
-              <Plus className="h-4 w-4 mr-2" />
-              Cargar el primero
-            </Button>
+            <div className="flex flex-col sm:flex-row gap-2 justify-center">
+              <Button onClick={() => setPlantillaAbierta(true)}>
+                <LayoutList className="h-4 w-4 mr-2" />
+                Empezar con la plantilla de tu rubro
+              </Button>
+              <Button variant="outline" onClick={handleOpenCreate}>
+                <Plus className="h-4 w-4 mr-2" />
+                Cargar uno a mano
+              </Button>
+            </div>
           </CardContent>
         </Card>
       ) : visibles.length === 0 ? (
@@ -592,6 +642,14 @@ export function ServiciosClient() {
                 {servicio.duracionEstimadaMin != null && (
                   <div className="text-xs text-muted-foreground">
                     {formatearDuracion(servicio.duracionEstimadaMin)} estimados
+                  </div>
+                )}
+                {servicio.uso && (
+                  <div className="text-xs text-muted-foreground">
+                    {servicio.uso.ordenes === 0
+                      ? "Todavía no se usó en órdenes"
+                      : `Usado en ${servicio.uso.ordenes} ${servicio.uso.ordenes === 1 ? "orden" : "órdenes"}` +
+                        (servicio.uso.ultimoUso ? ` · último ${formatDate(servicio.uso.ultimoUso)}` : "")}
                   </div>
                 )}
               </div>
