@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { aplicarFiltroCobro, esFiltroCobro, type FiltroCobro } from "@/lib/ventas/cobro-pendiente"
 import {
   requireAuth,
   requirePosAccess,
@@ -304,6 +305,7 @@ async function exportVentas(
     if (opts.soloVendedor) query = query.eq("vendedor_id", opts.soloVendedor)
 
     if (filters.estado) query = query.eq("estado", filters.estado)
+    if (esFiltroCobro(filters.cobro ?? null)) query = aplicarFiltroCobro(query, filters.cobro as FiltroCobro)
     if (rango.desde) query = query.gte("created_at", rango.desde)
     if (rango.hasta) query = query.lte("created_at", rango.hasta)
     return query
