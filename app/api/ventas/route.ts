@@ -26,6 +26,7 @@ import { resolveOperador } from "@/lib/operadores"
 import { z } from "zod"
 import { getIvaGeneral } from "@/lib/countries"
 import { escapeOrIlikeTerm } from "@/lib/pg-search"
+import { aplicarFiltroCobro, esFiltroCobro } from "@/lib/ventas/cobro-pendiente"
 import { DEFAULT_TIMEZONE, dayRangeUtc } from "@/lib/timezone"
 
 const METODOS_PAGO = [
@@ -91,6 +92,8 @@ export async function GET(request: Request) {
     const search = searchParams.get("search") || ""
     const fechaDesde = searchParams.get("fechaDesde") || ""
     const fechaHasta = searchParams.get("fechaHasta") || ""
+    // "pendiente" (sin cobrar o parcial), "sin_cobrar" o "parcial"; otro valor no filtra.
+    const cobro = searchParams.get("cobro")
 
     // Paginación
     const page = parseInt(searchParams.get("page") || "1")
@@ -141,6 +144,10 @@ export async function GET(request: Request) {
 
     if (estado) {
       query = query.eq("estado", estado)
+    }
+
+    if (esFiltroCobro(cobro)) {
+      query = aplicarFiltroCobro(query, cobro)
     }
 
     // Fechas: días de la organización. "hasta" + "T23:59:59" sin offset se

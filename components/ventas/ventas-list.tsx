@@ -21,6 +21,7 @@ import {
   Monitor,
   MoreHorizontal,
   ShieldCheck,
+  HandCoins,
 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -31,12 +32,15 @@ import { Card, CardContent } from "@/components/ui/card"
 import { useCurrency } from "@/contexts/currency-context"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
+import { useSession } from "next-auth/react"
+import { CobrarVentaDialog, type VentaACobrar } from "./cobrar-venta-dialog"
 
 const fetcher = (url: string) => fetch(url).then(res => res.json())
 
 interface VentaListItem {
   id: string
   numeroVenta: number
+  clienteId?: string | null
   clienteNombre: string
   clienteTelefono?: string | null
   vendedor?: { nombre: string } | null
@@ -55,6 +59,12 @@ interface VentaListItem {
 const estadoOptions = [
   { value: "COMPLETADA", label: "Completada" },
   { value: "ANULADA", label: "Anulada" },
+]
+
+const cobroOptions = [
+  { value: "pendiente", label: "Con saldo pendiente" },
+  { value: "sin_cobrar", label: "Sin cobrar" },
+  { value: "parcial", label: "Cobrado en parte" },
 ]
 
 const metodoPagoLabels: Record<string, string> = {
@@ -77,6 +87,12 @@ export function VentasList() {
   const [search, setSearch] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [estado, setEstado] = useState<string>("")
+  /** Filtro de cobro (ver lib/ventas/cobro-pendiente): "", "pendiente", "sin_cobrar" o "parcial". */
+  const [cobro, setCobro] = useState<string>("")
+  const [ventaACobrar, setVentaACobrar] = useState<VentaACobrar | null>(null)
+  const { data: session } = useSession()
+  // Registrar cobros es de ADMIN (igual que en el detalle y en la API).
+  const puedeCobrar = session?.user?.role === "ADMIN"
   const [fechaDesde, setFechaDesde] = useState("")
   const [fechaHasta, setFechaHasta] = useState("")
   const [showFilters, setShowFilters] = useState(false)
@@ -102,12 +118,13 @@ export function VentasList() {
     const params = new URLSearchParams()
     if (debouncedSearch) params.append("search", debouncedSearch)
     if (estado) params.append("estado", estado)
+    if (cobro) params.append("cobro", cobro)
     if (fechaDesde) params.append("fechaDesde", fechaDesde)
     if (fechaHasta) params.append("fechaHasta", fechaHasta)
     params.append("page", page.toString())
     params.append("limit", pageSize.toString())
     return `/api/ventas?${params.toString()}`
-  }, [debouncedSearch, estado, fechaDesde, fechaHasta, page, pageSize])
+  }, [debouncedSearch, estado, cobro, fechaDesde, fechaHasta, page, pageSize])
 
   // SWR for fetching with cache
   const { data, isLoading, mutate } = useSWR(apiUrl, fetcher, {
@@ -120,16 +137,29 @@ export function VentasList() {
   const ventas: VentaListItem[] = data?.data || (Array.isArray(data) ? data : [])
   const total = data?.total || (Array.isArray(data) ? data.length : 0)
 
+  // Aviso de lo que falta cobrar (mismo alcance que la lista).
+  const { data: pendientes, mutate: mutatePendientes } = useSWR<{ cantidad: number; saldo: number }>(
+    "/api/ventas/pendientes",
+    fetcher,
+    { revalidateOnFocus: false }
+  )
+  const verPendientes = () => {
+    setCobro("pendiente")
+    setEstado("")
+    setPage(1)
+  }
+
   const clearFilters = () => {
     setSearch("")
     setDebouncedSearch("")
     setEstado("")
+    setCobro("")
     setFechaDesde("")
     setFechaHasta("")
     setPage(1)
   }
 
-  const hasActiveFilters = search || estado || fechaDesde || fechaHasta
+  const hasActiveFilters = search || estado || cobro || fechaDesde || fechaHasta
 
   const columns: Column<VentaListItem>[] = [
     {
@@ -191,13 +221,14 @@ export function VentasList() {
     {
       key: "estadoPago",
       header: "Cobro",
-      render: (venta) => (
-        <CobroResumen
-          estadoPago={venta.estadoPago}
-          // Una venta anulada no le debe nada a nadie.
-          saldoPendiente={venta.estado === "ANULADA" ? 0 : venta.saldoPendiente}
-        />
-      ),
+      // Una venta anulada no le debe nada a nadie, y "Cobrado" al lado de
+      // "Anulada" se leía como plata que entró: va un guion.
+      render: (venta) =>
+        venta.estado === "ANULADA" ? (
+          <span className="text-muted-foreground" title="Venta anulada">—</span>
+        ) : (
+          <CobroResumen estadoPago={venta.estadoPago} saldoPendiente={venta.saldoPendiente} />
+        ),
     },
     {
       key: "estado",
@@ -221,6 +252,28 @@ export function VentasList() {
       header: "",
       render: (venta) => (
         <div className="flex items-center gap-1">
+          {puedeCobrar && venta.estado !== "ANULADA" && (venta.saldoPendiente ?? 0) > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1"
+              onClick={(e) => {
+                e.stopPropagation()
+                setVentaACobrar({
+                  id: venta.id,
+                  numeroVenta: venta.numeroVenta,
+                  total: venta.total,
+                  montoAbonado: venta.montoAbonado || 0,
+                  saldoPendiente: venta.saldoPendiente ?? 0,
+                  clienteId: venta.clienteId ?? null,
+                })
+              }}
+              title="Registrar cobro"
+            >
+              <HandCoins className="h-3.5 w-3.5" />
+              Cobrar
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -261,6 +314,7 @@ export function VentasList() {
             entity="ventas"
             filters={{
               ...(estado && { estado }),
+              ...(cobro && { cobro }),
               ...(fechaDesde && { desde: fechaDesde }),
               ...(fechaHasta && { hasta: fechaHasta }),
             }}
@@ -316,6 +370,7 @@ export function VentasList() {
                 entity="ventas"
                 filters={{
                   ...(estado && { estado }),
+                  ...(cobro && { cobro }),
                   ...(fechaDesde && { desde: fechaDesde }),
                   ...(fechaHasta && { hasta: fechaHasta }),
                 }}
@@ -341,7 +396,7 @@ export function VentasList() {
           Filtros
           {hasActiveFilters && (
             <span className="ml-2 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
-              {[search, estado, fechaDesde, fechaHasta].filter(Boolean).length}
+              {[search, estado, cobro, fechaDesde, fechaHasta].filter(Boolean).length}
             </span>
           )}
         </Button>
@@ -350,7 +405,7 @@ export function VentasList() {
       {/* Expanded Filters */}
       {showFilters && (
         <div className="rounded-lg border bg-card p-3 sm:p-4">
-          <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-5">
             <div className="col-span-2 sm:col-span-1">
               <label htmlFor="venta-filter-estado" className="mb-1.5 block text-sm font-medium">Estado</label>
               <Select
@@ -368,6 +423,28 @@ export function VentasList() {
                 <SelectContent>
                   <SelectItem value="all">Todos</SelectItem>
                   {estadoOptions.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="col-span-2 sm:col-span-1">
+              <label htmlFor="venta-filter-cobro" className="mb-1.5 block text-sm font-medium">Cobro</label>
+              <Select
+                value={cobro || "all"}
+                onValueChange={(value) => {
+                  setCobro(value === "all" ? "" : value)
+                  setPage(1)
+                }}
+              >
+                <SelectTrigger id="venta-filter-cobro">
+                  <SelectValue placeholder="Todos" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos</SelectItem>
+                  {cobroOptions.map((opt) => (
                     <SelectItem key={opt.value} value={opt.value}>
                       {opt.label}
                     </SelectItem>
@@ -408,6 +485,48 @@ export function VentasList() {
           </div>
         </div>
       )}
+
+      {/* Lo que falta cobrar: a la vista, con un atajo al filtro. */}
+      {cobro ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          <span>
+            Mostrando ventas {cobroOptions.find((o) => o.value === cobro)?.label.toLowerCase()}
+            {cobro === "pendiente" && pendientes && pendientes.saldo > 0 && (
+              <> · deben <span className="font-semibold">{formatPrice(pendientes.saldo)}</span></>
+            )}
+          </span>
+          <Button variant="ghost" size="sm" className="h-7" onClick={() => { setCobro(""); setPage(1) }}>
+            <X className="mr-1 h-3.5 w-3.5" />
+            Ver todas
+          </Button>
+        </div>
+      ) : (
+        pendientes && pendientes.cantidad > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            <span className="flex items-center gap-2">
+              <HandCoins className="h-4 w-4 shrink-0" />
+              <span>
+                {pendientes.cantidad === 1 ? "1 venta tiene" : `${pendientes.cantidad} ventas tienen`} saldo por cobrar
+                {" · "}
+                <span className="font-semibold">{formatPrice(pendientes.saldo)}</span>
+              </span>
+            </span>
+            <Button variant="outline" size="sm" className="h-7 border-amber-300 bg-transparent dark:border-amber-800" onClick={verPendientes}>
+              Ver {pendientes.cantidad === 1 ? "la venta" : "las ventas"}
+            </Button>
+          </div>
+        )
+      )}
+
+      <CobrarVentaDialog
+        venta={ventaACobrar}
+        onClose={() => setVentaACobrar(null)}
+        onCobrado={() => {
+          setVentaACobrar(null)
+          mutate()
+          mutatePendientes()
+        }}
+      />
 
       {/* Desktop: Data Table */}
       <div className="hidden sm:block">
