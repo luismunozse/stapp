@@ -57,3 +57,53 @@ describe("GET /api/reportes/ventas-analytics — día de la organización y devo
     expect(res.status).toBe(403)
   })
 })
+
+describe("GET /api/reportes/ventas-analytics — período y comparación", () => {
+  let GET: any
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    vi.resetModules()
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(AHORA) // 2 de octubre en Buenos Aires
+    GET = (await import("@/app/api/reportes/ventas-analytics/route")).GET
+  })
+  afterEach(() => vi.useRealTimers())
+
+  function setup() {
+    const ventas = createChainMock([
+      { id: "v1", total: 1000, estado: "COMPLETADA", metodo_pago: "EFECTIVO", created_at: "2026-10-02T15:00:00Z", descuento: 0, devoluciones_venta: [] },
+      { id: "v2", total: 300, estado: "ANULADA", metodo_pago: "EFECTIVO", created_at: "2026-10-02T16:00:00Z", descuento: 0, devoluciones_venta: [] },
+    ])
+    mockSupabaseFrom({
+      organizations: createChainMock({ zona_horaria: "America/Argentina/Buenos_Aires", vendedores_ven_ingresos: true }),
+      ventas,
+      items_venta: createChainMock([]),
+      users: createChainMock([]),
+    })
+    return ventas
+  }
+
+  it("filtra el período pedido en días de la org y devuelve el anterior para comparar", async () => {
+    mockAuthSuccess({ role: "ADMIN" })
+    const ventas = setup()
+    const { status, body } = await parseResponse(
+      await GET(new Request("http://localhost/api/reportes/ventas-analytics?periodo=mes_anterior"))
+    )
+    expect(status).toBe(200)
+    expect(body.periodo).toMatchObject({ clave: "mes_anterior", desde: "2026-09-01", hasta: "2026-09-30" })
+    // septiembre en Buenos Aires: 1/9 00:00 −03 → 30/9 23:59:59.999 −03
+    expect(ventas.gte).toHaveBeenCalledWith("created_at", "2026-09-01T03:00:00.000Z")
+    expect(ventas.lte).toHaveBeenCalledWith("created_at", "2026-10-01T02:59:59.999Z")
+    // agosto como comparación
+    expect(ventas.gte).toHaveBeenCalledWith("created_at", "2026-08-01T03:00:00.000Z")
+    expect(body.anterior).toMatchObject({ desde: "2026-08-01", hasta: "2026-08-31", count: 1, total: 1000, anuladas: 1 })
+  })
+
+  it("sin período sigue siendo el mes en curso, comparado con el mes pasado a la misma altura", async () => {
+    mockAuthSuccess({ role: "ADMIN" })
+    setup()
+    const { body } = await parseResponse(await GET())
+    expect(body.periodo).toMatchObject({ clave: "mes", desde: "2026-10-01", hasta: "2026-10-02" })
+    expect(body.anterior).toMatchObject({ desde: "2026-09-01", hasta: "2026-09-02" })
+  })
+})
