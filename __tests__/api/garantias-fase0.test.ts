@@ -93,6 +93,7 @@ describe("GET /api/garantias", () => {
         origen: "REPARACION",
         garantiaId: "g1",
         descripcion: "Volvió a fallar",
+        causa: null,
         estado: "ACEPTADO",
         fase: "ACEPTADO",
         ordenReparacionId: "ord-r",

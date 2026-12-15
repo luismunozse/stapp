@@ -4,10 +4,13 @@ import { requireAuth } from "@/lib/auth-utils"
 import { decidirReclamo } from "@/lib/garantias/reclamos"
 import { formatReclamo } from "@/lib/garantias/formato"
 import { esErrorReclamo } from "@/lib/garantias/errores"
+import { CAUSAS_RECLAMO } from "@/lib/garantias/cobertura"
 
 const decisionSchema = z.object({
   accion: z.enum(["aceptar", "rechazar"]),
   motivo: z.string().trim().max(1000).optional().nullable(),
+  /** El ADMIN corrige la causa al decidir (444). Sin la clave no se toca. */
+  causa: z.enum(CAUSAS_RECLAMO, { message: "La causa del reclamo no existe." }).optional(),
 })
 
 /**
@@ -36,6 +39,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       reclamoId: id,
       accion: data.accion,
       motivo: data.motivo ?? null,
+      causa: data.causa,
       request,
     })
     return NextResponse.json({

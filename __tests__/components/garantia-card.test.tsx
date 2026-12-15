@@ -154,6 +154,7 @@ describe("GarantiaCard", () => {
     render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" />)
     fireEvent.click(await screen.findByRole("button", { name: /registrar reclamo/i }))
     fireEvent.change(await screen.findByLabelText("¿Qué problema tiene?"), { target: { value: "No carga" } })
+    fireEvent.click(screen.getByRole("radio", { name: /Volvió la misma falla/ }))
     fireEvent.click(screen.getByRole("button", { name: "Registrar reclamo" }))
     await waitFor(() => {
       const post = mockFetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "POST")
@@ -162,6 +163,7 @@ describe("GarantiaCard", () => {
         origen: "REPARACION",
         garantiaId: "g1",
         descripcion: "No carga",
+        causa: "MISMA_FALLA",
       })
     })
   })

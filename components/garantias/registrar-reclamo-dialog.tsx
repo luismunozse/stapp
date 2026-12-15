@@ -13,6 +13,8 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
 import type { OrigenGarantia } from "@/lib/garantias/estado"
+import type { CausaReclamo } from "@/lib/garantias/cobertura"
+import { CausaReclamoSelector } from "./causa-reclamo-selector"
 
 export interface RegistrarReclamoDialogProps {
   open: boolean
@@ -42,6 +44,7 @@ export function RegistrarReclamoDialog({
   onRegistrado,
 }: RegistrarReclamoDialogProps) {
   const [descripcion, setDescripcion] = useState("")
+  const [causa, setCausa] = useState<CausaReclamo | null>(null)
   const [motivo, setMotivo] = useState("")
   const [pideMotivo, setPideMotivo] = useState(modo === "forzar")
   const [error, setError] = useState<string | null>(null)
@@ -49,6 +52,7 @@ export function RegistrarReclamoDialog({
 
   const reiniciar = () => {
     setDescripcion("")
+    setCausa(null)
     setMotivo("")
     setPideMotivo(modo === "forzar")
     setError(null)
@@ -60,7 +64,7 @@ export function RegistrarReclamoDialog({
     onOpenChange(abierto)
   }
 
-  const listo = descripcion.trim().length > 0 && (!pideMotivo || motivo.trim().length > 0)
+  const listo = causa !== null && descripcion.trim().length > 0 && (!pideMotivo || motivo.trim().length > 0)
 
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -75,6 +79,7 @@ export function RegistrarReclamoDialog({
           origen,
           garantiaId,
           descripcion: descripcion.trim(),
+          causa,
           ...(pideMotivo ? { motivoFueraDeVigencia: motivo.trim() } : {}),
         }),
       })
@@ -105,6 +110,7 @@ export function RegistrarReclamoDialog({
               sin cargo.
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
+          <CausaReclamoSelector idBase="reclamo-causa" valor={causa} onChange={setCausa} disabled={enviando} />
           <div className="space-y-2">
             <Label htmlFor="reclamo-descripcion">¿Qué problema tiene?</Label>
             <Textarea
@@ -115,7 +121,6 @@ export function RegistrarReclamoDialog({
               rows={3}
               maxLength={2000}
               required
-              autoFocus
               disabled={enviando}
             />
           </div>

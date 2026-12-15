@@ -37,7 +37,8 @@ const VENDEDOR = { role: "VENDEDOR", userId: "vend-1", sucursalId: S1 }
 
 async function registrarComo(auth: typeof ADMIN, body: Record<string, unknown>) {
   mockAuthSuccess({ ...auth, organizationId: ORG })
-  return parseResponse(await registrar(json("POST", body)))
+  // La causa es obligatoria desde la 444; estos casos no la ponen a prueba.
+  return parseResponse(await registrar(json("POST", { causa: "MISMA_FALLA", ...body })))
 }
 
 async function decidirComo(auth: typeof ADMIN, id: string, body: Record<string, unknown>) {
@@ -298,7 +299,7 @@ describe("atajo del menú: Re-ingreso por garantía (registra + acepta)", () => 
 
   const menu = async (auth: typeof ADMIN, body: Record<string, unknown>) => {
     mockAuthSuccess({ ...auth, organizationId: ORG })
-    return parseResponse(await reingresoMenu(json("POST", body), ctx("ord-1")))
+    return parseResponse(await reingresoMenu(json("POST", { causa: "MISMA_FALLA", ...body }), ctx("ord-1")))
   }
 
   it("ADMIN: un reclamo ACEPTADO y la misma orden que al aceptar un reclamo", async () => {

@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { CAUSA_RECLAMO_INFO } from "@/lib/garantias/cobertura"
 import { CheckCircle, Clock, MessageSquareWarning, Wrench, XCircle, type LucideIcon } from "lucide-react"
 import { Badge, type BadgeProps } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -56,6 +57,9 @@ export function ReclamosTimeline({ reclamos, formatDate, puedeDecidir = false, o
                 {r.registradoPor ? ` · ${r.registradoPor}` : ""}
               </span>
             </div>
+            {r.causa ? (
+              <p className="mt-1 text-xs font-medium text-muted-foreground">{CAUSA_RECLAMO_INFO[r.causa].label}</p>
+            ) : null}
             <p className="mt-1 text-sm">{r.descripcion}</p>
             {r.vigenciaForzadaMotivo ? (
               <p className="mt-1 text-xs text-muted-foreground">

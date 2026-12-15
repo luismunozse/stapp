@@ -30,9 +30,10 @@ import {
 import { ESTADOS_RECLAMO_ABIERTO, ESTADOS_RECLAMO_POR_DECIDIR, faseReclamo, reclamoPorDecidir } from "./reclamo-estado"
 import { crearOrdenReingreso, type OrdenReingreso } from "./reingreso"
 import type { OrigenGarantia } from "./estado"
+import { esCausaReclamo, type CausaReclamo } from "./cobertura"
 
 export const COLUMNAS_RECLAMO =
-  "id, garantia_id, garantia_venta_id, organization_id, descripcion, estado, orden_reingreso_id, " +
+  "id, garantia_id, garantia_venta_id, organization_id, descripcion, causa, estado, orden_reingreso_id, " +
   "orden_reparacion_id, resolucion, motivo_rechazo, vigencia_forzada_motivo, registrado_por, decidido_por, " +
   "fecha_reclamo, fecha_decision, fecha_resolucion"
 
@@ -75,6 +76,8 @@ export interface ParametrosRegistro {
   origen: OrigenGarantia
   garantiaId: string
   descripcion: string
+  /** Obligatoria en los reclamos nuevos (444). */
+  causa: CausaReclamo | null | undefined
   /** Solo ADMIN: registrar sobre una garantía vencida, con el motivo. */
   motivoFueraDeVigencia?: string | null
   ahora?: Date
@@ -88,6 +91,7 @@ export interface ParametrosRegistro {
 export async function registrarReclamo(p: ParametrosRegistro): Promise<{ reclamo: FilaReclamo; garantia: FilaVistaGarantia }> {
   const descripcion = p.descripcion.trim()
   if (!descripcion) throw new ErrorReclamo(400, "DESCRIPCION_REQUERIDA", "Contá qué problema tiene el equipo o producto.")
+  if (!esCausaReclamo(p.causa)) throw new ErrorReclamo(400, "CAUSA_REQUERIDA", "Elegí la causa del reclamo.")
 
   const garantia = await leerGarantiaEnAlcance(p.organizationId, p.origen, p.garantiaId, p.alcance)
 
@@ -127,6 +131,7 @@ export async function registrarReclamo(p: ParametrosRegistro): Promise<{ reclamo
       garantia_id: p.origen === "REPARACION" ? garantia.id : null,
       garantia_venta_id: p.origen === "VENTA" ? garantia.id : null,
       descripcion: descripcion.slice(0, 2000),
+      causa: p.causa,
       estado: "PENDIENTE",
       registrado_por: p.actor.userId,
       vigencia_forzada_motivo: vencida ? motivo : null,
@@ -172,6 +177,8 @@ export interface ParametrosAceptar {
   actor: Actor
   reclamo: FilaReclamo
   garantia: FilaVistaGarantia
+  /** El ADMIN corrige la causa al decidir (444). undefined = no se toca. */
+  causa?: CausaReclamo | null
   request?: Request
 }
 
@@ -192,7 +199,12 @@ export async function aceptarReclamo(p: ParametrosAceptar): Promise<{ reclamo: F
   const ahora = new Date().toISOString()
   const { data: tomado, error: errTomar } = await supabaseAdmin
     .from("reclamos_garantia")
-    .update({ estado: "ACEPTADO", decidido_por: p.actor.userId, fecha_decision: ahora })
+    .update({
+      estado: "ACEPTADO",
+      decidido_por: p.actor.userId,
+      fecha_decision: ahora,
+      ...(p.causa !== undefined ? { causa: p.causa } : {}),
+    })
     .eq("id", p.reclamo.id)
     .eq("organization_id", p.organizationId)
     .in("estado", ESTADOS_RECLAMO_POR_DECIDIR as string[])
@@ -238,6 +250,8 @@ export interface ParametrosDecision {
   reclamoId: string
   accion: "aceptar" | "rechazar"
   motivo?: string | null
+  /** El ADMIN corrige la causa al decidir (444). undefined = no se toca. */
+  causa?: CausaReclamo | null
   request?: Request
 }
 
@@ -263,6 +277,7 @@ export async function decidirReclamo(
         decidido_por: p.actor.userId,
         fecha_decision: ahora,
         fecha_resolucion: ahora,
+        ...(p.causa !== undefined ? { causa: p.causa } : {}),
       })
       .eq("id", reclamo.id)
       .eq("organization_id", p.organizationId)
@@ -281,7 +296,14 @@ export async function decidirReclamo(
     (reclamo.garantia_id ?? reclamo.garantia_venta_id) as string,
     { tipo: "todas" }
   )
-  return aceptarReclamo({ organizationId: p.organizationId, actor: p.actor, reclamo, garantia, request: p.request })
+  return aceptarReclamo({
+    organizationId: p.organizationId,
+    actor: p.actor,
+    reclamo,
+    garantia,
+    causa: p.causa,
+    request: p.request,
+  })
 }
 
 export interface ParametrosReingresoOrden {
@@ -289,6 +311,7 @@ export interface ParametrosReingresoOrden {
   actor: Actor
   ordenId: string
   descripcion: string
+  causa: CausaReclamo
   motivoFueraDeVigencia?: string | null
   request?: Request
   ahora?: Date
@@ -332,7 +355,14 @@ export async function reingresoDesdeOrden(
       })
     }
     const reclamo = await leerReclamo(p.organizationId, garantia.reclamo_id)
-    return aceptarReclamo({ organizationId: p.organizationId, actor: p.actor, reclamo, garantia, request: p.request })
+    return aceptarReclamo({
+      organizationId: p.organizationId,
+      actor: p.actor,
+      reclamo,
+      garantia,
+      causa: p.causa,
+      request: p.request,
+    })
   }
 
   const { reclamo } = await registrarReclamo({
@@ -342,6 +372,7 @@ export async function reingresoDesdeOrden(
     origen: "REPARACION",
     garantiaId: garantia.id,
     descripcion: p.descripcion,
+    causa: p.causa,
     motivoFueraDeVigencia: p.motivoFueraDeVigencia,
     ahora: p.ahora,
   })

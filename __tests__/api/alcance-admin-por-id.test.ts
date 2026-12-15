@@ -74,7 +74,7 @@ describe("ADMIN with the switcher on branch A, by-id records of branch B", () =>
       reclamos_garantia: createChainMock({ id: "r", garantia_id: "g", descripcion: "x", estado: "PENDIENTE", fecha_reclamo: "2026-11-11T00:00:00Z" }),
     })
     const { status } = await parseResponse(
-      await postReclamo(createPostRequest({ origen: "REPARACION", garantiaId: "g", descripcion: "x" }))
+      await postReclamo(createPostRequest({ origen: "REPARACION", garantiaId: "g", descripcion: "x", causa: "MISMA_FALLA" }))
     )
     expect(status).toBe(201)
     expect(vista.eq).not.toHaveBeenCalledWith("sucursal_id", expect.anything())

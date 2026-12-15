@@ -31,6 +31,7 @@ const fila = (over: Partial<GarantiaListada> = {}): GarantiaListada => ({
   referencia: { tipo: "ORDEN", id: "o-1", numero: "#123" },
   numeroGarantia: null,
   sucursal: null,
+  cobertura: { alcance: null, exclusiones: [] },
   acciones: {
     verHref: "/ordenes/o-1",
     certificadoUrl: "/api/ordenes/o-1/comprobante-entrega",
@@ -178,6 +179,9 @@ describe("GarantiasList — reclamos en la fila (fase 2)", () => {
     const enviar = screen.getByRole("button", { name: "Registrar reclamo" })
     expect(enviar).toBeDisabled()
     fireEvent.change(descripcion, { target: { value: "La pantalla volvió a fallar" } })
+    // Sin causa no se puede registrar (444).
+    expect(enviar).toBeDisabled()
+    fireEvent.click(screen.getByRole("radio", { name: /Falló el repuesto/ }))
     fireEvent.click(enviar)
     await waitFor(() => {
       const post = f.mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === "POST")
@@ -187,6 +191,7 @@ describe("GarantiasList — reclamos en la fila (fase 2)", () => {
         origen: "REPARACION",
         garantiaId: "g-1",
         descripcion: "La pantalla volvió a fallar",
+        causa: "FALLA_REPUESTO",
       })
     })
     expect(promptSpy).not.toHaveBeenCalled()
@@ -202,6 +207,7 @@ describe("GarantiasList — reclamos en la fila (fase 2)", () => {
     montar()
     fireEvent.click((await screen.findAllByRole("button", { name: /Registrar reclamo/ }))[0])
     fireEvent.change(await screen.findByLabelText("¿Qué problema tiene?"), { target: { value: "x" } })
+    fireEvent.click(screen.getByRole("radio", { name: /Volvió la misma falla/ }))
     fireEvent.click(screen.getByRole("button", { name: "Registrar reclamo" }))
     expect(await screen.findByLabelText("Motivo para aceptarlo fuera de garantía")).toBeInTheDocument()
     expect(screen.getByRole("alert")).toHaveTextContent("La garantía venció")

@@ -5,6 +5,7 @@ import { resolverAlcanceOrdenesPorId } from "@/lib/ordenes/alcance-lectura"
 import { garantiasConReclamos, registrarReclamo } from "@/lib/garantias/reclamos"
 import { formatReclamo } from "@/lib/garantias/formato"
 import { esErrorReclamo } from "@/lib/garantias/errores"
+import { CAUSAS_RECLAMO } from "@/lib/garantias/cobertura"
 
 const ID = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "Id inválido")
 
@@ -13,6 +14,8 @@ const registroSchema = z.object({
   garantiaId: ID,
   descripcion: z.string().trim().min(1, "Contá qué problema tiene el equipo o producto.").max(2000),
   motivoFueraDeVigencia: z.string().trim().max(1000).optional().nullable(),
+  // Obligatoria: sin ella registrarReclamo responde CAUSA_REQUERIDA (444).
+  causa: z.enum(CAUSAS_RECLAMO, { message: "La causa del reclamo no existe." }).optional().nullable(),
 })
 
 /**
@@ -77,6 +80,7 @@ export async function POST(request: Request) {
       origen: data.origen,
       garantiaId: data.garantiaId,
       descripcion: data.descripcion,
+      causa: data.causa ?? null,
       motivoFueraDeVigencia: data.motivoFueraDeVigencia ?? null,
     })
     return NextResponse.json(formatReclamo(reclamo), { status: 201 })
