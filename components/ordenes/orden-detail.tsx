@@ -110,6 +110,10 @@ import { ESTADO_LABELS } from "@/lib/orden-state-machine"
 import { cn } from "@/lib/utils"
 import { AppTitleSync } from "@/components/layout/app-title"
 import { MobileSectionTabs, mobileSectionClass, type MobileSection } from "@/components/ui/mobile-section-tabs"
+import { CotizacionOrden } from "./cotizacion-orden"
+
+/** Estados en los que se puede cambiar la cotización (los mismos que recotizar_orden, 443). */
+const ESTADOS_RECOTIZABLES: string[] = ["RECIBIDO", "EN_DIAGNOSTICO", "PRESUPUESTADO", "APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO", "REPARADO"]
 
 // Mobile/app sections of the order detail (desktop shows everything at once)
 type SeccionMovil = "resumen" | "detalle" | "trabajo" | "cobro"
@@ -693,6 +697,13 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
 
   // El remito vigente; si el anterior se anulo, se puede generar otro.
   const remitoOrden = remitoActivo(orden.facturas)
+
+  // Multimoneda S6: líneas en divisa de la orden (repuestos y servicios).
+  const lineasDivisa = [...((orden as any).repuestos ?? []), ...((orden as any).servicios ?? [])].filter(
+    (l: any) => l?.monedaOrigen
+  )
+  const hayLineasDivisa = lineasDivisa.length > 0
+  const monedaLineasDivisa = (lineasDivisa[0]?.monedaOrigen ?? null) as "USD" | "EUR" | null
 
   // A practice order gets its own read-only view: no state change, cobro,
   // sena, parts, quotes, invoices or printing (see PracticaOrdenDetail).
@@ -1381,6 +1392,22 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
               </TabsTrigger>
             </TabsList>
 
+            {hayLineasDivisa && (
+              <div className="mt-4">
+                <CotizacionOrden
+                  ordenId={ordenId}
+                  tipoCambio={(orden as any).tipoCambio ?? null}
+                  fuente={(orden as any).tipoCambioFuente ?? null}
+                  monedaExtranjera={monedaLineasDivisa}
+                  puedeCambiar={
+                    ESTADOS_RECOTIZABLES.includes(orden.estado) &&
+                    !((orden.totalCobrado || 0) > 0 && (orden.totalCobrado || 0) >= Number(orden.costoFinal ?? orden.presupuesto ?? 0))
+                  }
+                  onCambiada={fetchOrden}
+                />
+              </div>
+            )}
+
             <TabsContent value="repuestos" className="mt-4">
               <OrdenRepuestosTab
                 ordenId={ordenId}
@@ -1395,6 +1422,8 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                   servicios: (orden as any).servicios || [],
                 }}
                 cotizaciones={(orden as any).cotizaciones || []}
+                tipoCambioOrden={(orden as any).tipoCambio ?? null}
+                hayLineasDivisa={hayLineasDivisa}
               />
             </TabsContent>
 
@@ -1410,6 +1439,8 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                   repuestos={(orden as any).repuestos || []}
                   cotizaciones={(orden as any).cotizaciones || []}
                   onServiciosChanged={fetchOrden}
+                  tipoCambioOrden={(orden as any).tipoCambio ?? null}
+                  hayLineasDivisa={hayLineasDivisa}
                 />
               )}
             </TabsContent>

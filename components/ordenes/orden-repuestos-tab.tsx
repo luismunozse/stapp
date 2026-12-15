@@ -20,6 +20,8 @@ import {
 import { AplicarAlTotalAviso } from "./aplicar-al-total-aviso"
 import { sumaLineasOrden, cotizacionesVigentes, type CotizacionDeOrden } from "@/lib/servicios/suma-lineas-orden"
 import { MarcaIncluidoEnPresupuesto, PreguntaIncluidoEnPresupuesto } from "./incluido-en-presupuesto"
+import { AvisoConversion, DetalleLineaDivisa, motivoBloqueoDivisa, useCotizacionLineaNueva } from "./divisa-orden"
+import { convertirALocal } from "@/lib/currency/convert"
 
 interface Repuesto {
   id: string
@@ -35,6 +37,10 @@ interface Repuesto {
   precioVentaUnitario?: number | null
   /** Ya está dentro de la cotización de la orden: no suma aparte (421). */
   incluidoEnPresupuesto?: boolean
+  /** Multimoneda S6: foto de origen de una línea en divisa. */
+  monedaOrigen?: "USD" | "EUR" | null
+  precioOrigen?: number | null
+  tipoCambio?: number | null
 }
 
 interface OrdenRepuestosTabProps {
@@ -55,6 +61,10 @@ interface OrdenRepuestosTabProps {
   /** Cotizaciones de la orden. Con alguna vigente, cada repuesto dice si ya
    *  está dentro del presupuesto o suma aparte al cobro (migración 421). */
   cotizaciones?: CotizacionDeOrden[]
+  /** Multimoneda S6: cotización única de la orden (la fija la primera línea en divisa). */
+  tipoCambioOrden?: number | null
+  /** La orden tiene alguna línea en divisa (repuesto o servicio): si no, va la cotización de hoy. */
+  hayLineasDivisa?: boolean
   /** Montos de la orden para el aviso "Aplicar al total": los repuestos suman
    *  al monto igual que los servicios (migración 420). Sin ellos el aviso no
    *  se muestra. Solo tiene sentido junto con mostrarCostos. */
@@ -68,7 +78,7 @@ interface OrdenRepuestosTabProps {
 
 const ESTADOS_CERRADOS: string[] = [...ESTADOS_ENTREGA, "CANCELADO"]
 
-export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, ordenEstado, onRepuestosChanged, montos, cotizaciones = [] }: OrdenRepuestosTabProps) {
+export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, ordenEstado, onRepuestosChanged, montos, cotizaciones = [], tipoCambioOrden = null, hayLineasDivisa = false }: OrdenRepuestosTabProps) {
   const { formatPrice } = useCurrency()
   const { confirm, alert } = useModal()
   const ordenCerrada = !!ordenEstado && ESTADOS_CERRADOS.includes(ordenEstado)
@@ -85,6 +95,9 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
     precioVentaUnitario: 0,
   })
   // Raw editing strings so the inputs can show empty while a valid numeric stays in nuevoRepuesto.
+  // Divisa del repuesto manual (null = moneda local).
+  const [monedaManual, setMonedaManual] = useState<"USD" | "EUR" | null>(null)
+  const cotizacionNueva = useCotizacionLineaNueva(tipoCambioOrden, hayLineasDivisa)
   const [cantidadDraft, setCantidadDraft] = useState("1")
   const [precioDraft, setPrecioDraft] = useState("")
   const [precioVentaDraft, setPrecioVentaDraft] = useState("")
@@ -139,7 +152,14 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
     setPrecioDraft("")
     setPrecioVentaDraft("")
     setIncluido(null)
+    setMonedaManual(null)
   }
+
+  // Un ítem o un precio en divisa sin cotización (o con la función apagada) no se puede cargar.
+  const bloqueoDivisa = motivoBloqueoDivisa(
+    tipoRepuesto === "inventario" ? itemSeleccionado?.moneda : monedaManual,
+    cotizacionNueva
+  )
 
   const handleAddRepuesto = async () => {
     if (tipoRepuesto === "inventario") {
@@ -197,6 +217,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
               ? { precioVentaUnitario: nuevoRepuesto.precioVentaUnitario }
               : {}),
             incluidoEnPresupuesto: hayPresupuesto && incluido === true,
+            ...(monedaManual ? { moneda: monedaManual } : {}),
           }
 
       const res = await fetch(`/api/ordenes/${ordenId}/repuestos`, {
@@ -445,11 +466,23 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                       <div>
                         <Label className="text-xs">Subtotal</Label>
                         <div className="flex h-10 items-center rounded-md border border-dashed px-3 text-sm font-medium">
-                          {formatPrice(itemSeleccionado.precioCompra * nuevoRepuesto.cantidad)}
+                          {itemSeleccionado.moneda
+                            ? cotizacionNueva.tipoCambio != null
+                              ? formatPrice(convertirALocal(itemSeleccionado.precioCompra, cotizacionNueva.tipoCambio, cotizacionNueva.unidad) * nuevoRepuesto.cantidad)
+                              : "—"
+                            : formatPrice(itemSeleccionado.precioCompra * nuevoRepuesto.cantidad)}
                         </div>
                       </div>
                     )}
                   </div>
+                )}
+                {itemSeleccionado?.moneda && (
+                  <AvisoConversion
+                    moneda={itemSeleccionado.moneda}
+                    precioOrigen={itemSeleccionado.precioVenta ?? null}
+                    nombre={itemSeleccionado.nombre}
+                    cotizacion={cotizacionNueva}
+                  />
                 )}
                 {excedeStock && (
                   <p className="flex items-center gap-1.5 text-xs text-destructive-text">
@@ -482,8 +515,27 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                     }}
                   />
                 </div>
+                {cotizacionNueva.habilitada && cotizacionNueva.monedaExtranjera && (
+                  <div className="sm:col-span-3">
+                    <Label className="text-xs">Moneda de los precios</Label>
+                    <div className="mt-1 inline-flex rounded-lg border bg-muted p-0.5">
+                      {([null, cotizacionNueva.monedaExtranjera] as const).map((m) => (
+                        <button
+                          key={m ?? "local"}
+                          type="button"
+                          onClick={() => setMonedaManual(m)}
+                          className={`px-3 py-1 text-sm rounded-md transition-colors ${
+                            monedaManual === m ? "bg-background shadow-sm font-medium" : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {m ?? "Moneda local"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div>
-                  <Label htmlFor="repuesto-manual-costo" className="text-xs">Costo unitario</Label>
+                  <Label htmlFor="repuesto-manual-costo" className="text-xs">Costo unitario{monedaManual ? ` (${monedaManual})` : ""}</Label>
                   <Input
                     id="repuesto-manual-costo"
                     type="number"
@@ -499,7 +551,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                   <p className="mt-1 text-xs text-muted-foreground">Lo que pagaste</p>
                 </div>
                 <div>
-                  <Label htmlFor="repuesto-manual-venta" className="text-xs">Precio de venta</Label>
+                  <Label htmlFor="repuesto-manual-venta" className="text-xs">Precio de venta{monedaManual ? ` (${monedaManual})` : ""}</Label>
                   <Input
                     id="repuesto-manual-venta"
                     type="number"
@@ -517,7 +569,17 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                   />
                   <p className="mt-1 text-xs text-muted-foreground">Lo que le cobrás</p>
                 </div>
-                {margenManual !== null && (
+                {monedaManual && (
+                  <div className="sm:col-span-3">
+                    <AvisoConversion
+                      moneda={monedaManual}
+                      precioOrigen={precioVentaDraft.trim() ? nuevoRepuesto.precioVentaUnitario : precioDraft.trim() ? nuevoRepuesto.precioUnitario : null}
+                      nombre={nuevoRepuesto.nombre.trim() || "El repuesto"}
+                      cotizacion={cotizacionNueva}
+                    />
+                  </div>
+                )}
+                {margenManual !== null && !monedaManual && (
                   <div className="sm:col-span-3">
                     <p className="text-xs text-muted-foreground">
                       Margen por unidad:{" "}
@@ -541,7 +603,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
             )}
 
             <div className="flex items-center gap-2">
-              <Button size="sm" onClick={handleAddRepuesto} disabled={updating || excedeStock}>
+              <Button size="sm" onClick={handleAddRepuesto} disabled={updating || excedeStock || bloqueoDivisa !== null}>
                 Agregar
               </Button>
               <Button
@@ -596,6 +658,11 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                     {mostrarCostos && (
                       <span className="ml-2 text-xs">
                         (costo {formatPrice(Number(repuesto.precioUnitario ?? 0))})
+                      </span>
+                    )}
+                    {repuesto.monedaOrigen && (
+                      <span className="ml-2">
+                        <DetalleLineaDivisa moneda={repuesto.monedaOrigen} precioOrigen={repuesto.precioOrigen} tipoCambio={repuesto.tipoCambio} />
                       </span>
                     )}
                   </div>
