@@ -18,6 +18,7 @@ describe("configuración de garantías de la org (402)", () => {
       terminos: null,
       ventanaPorVencer: 7,
       avisoVencimiento: false,
+      exclusionesDefault: [],
     })
     expect(configGarantiasDeFila(null).ventanaPorVencer).toBe(7)
   })
@@ -29,7 +30,13 @@ describe("configuración de garantías de la org (402)", () => {
         garantia_ventana_por_vencer_dias: 15,
         garantia_aviso_vencimiento: true,
       })
-    ).toEqual({ terminos: "No cubre golpes.", ventanaPorVencer: 15, avisoVencimiento: true })
+    ).toEqual({ terminos: "No cubre golpes.", ventanaPorVencer: 15, avisoVencimiento: true, exclusionesDefault: [] })
+  })
+
+  it("lee las exclusiones por defecto y tolera la columna faltante", () => {
+    expect(configGarantiasDeFila({}).exclusionesDefault).toEqual([])
+    expect(configGarantiasDeFila({ garantia_exclusiones_default: ["HUMEDAD"] }).exclusionesDefault).toEqual(["HUMEDAD"])
+    expect(configGarantiasDeFila({ garantia_exclusiones_default: ["XX", "GOLPE"] }).exclusionesDefault).toEqual(["GOLPE"])
   })
 
   it("una ventana fuera de 1..90 o basura cae a 7", () => {
@@ -40,6 +47,24 @@ describe("configuración de garantías de la org (402)", () => {
   })
 
   describe("validarConfigGarantias (PUT)", () => {
+    it("guarda exclusionesDefault normalizadas", () => {
+      expect(validarConfigGarantias({ exclusionesDefault: ["MAL_USO_ELECTRICO", "GOLPE"] })).toEqual({
+        ok: true,
+        update: { garantia_exclusiones_default: ["GOLPE", "MAL_USO_ELECTRICO"] },
+      })
+      expect(validarConfigGarantias({ exclusionesDefault: [] })).toEqual({
+        ok: true,
+        update: { garantia_exclusiones_default: [] },
+      })
+    })
+
+    it("rechaza una exclusión desconocida", () => {
+      expect(validarConfigGarantias({ exclusionesDefault: ["AGUA"] })).toEqual({
+        ok: false,
+        error: "Hay una exclusión de garantía que no existe",
+      })
+    })
+
     it("acepta los tres campos y los pasa a columnas", () => {
       expect(validarConfigGarantias({ terminos: " Texto ", ventanaPorVencer: 10, avisoVencimiento: true })).toEqual({
         ok: true,

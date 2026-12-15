@@ -32,7 +32,12 @@ describe("/api/configuracion/garantias", () => {
   it("GET devuelve la configuración de la org del ADMIN", async () => {
     mockAuthSuccess({ role: "ADMIN", organizationId: "org-9" })
     const res = await GET()
-    expect(await res.json()).toEqual({ terminos: "No cubre golpes.", ventanaPorVencer: 10, avisoVencimiento: false })
+    expect(await res.json()).toEqual({
+      terminos: "No cubre golpes.",
+      ventanaPorVencer: 10,
+      avisoVencimiento: false,
+      exclusionesDefault: [],
+    })
     expect(orgChain.eq).toHaveBeenCalledWith("id", "org-9")
   })
 
@@ -54,6 +59,17 @@ describe("/api/configuracion/garantias", () => {
     })
     expect(orgChain.eq).toHaveBeenCalledWith("id", "org-9")
     expect(revalidateTag).toHaveBeenCalledWith("dashboard", "max")
+  })
+
+  it("PUT exclusionesDefault persiste y GET la devuelve", async () => {
+    mockAuthSuccess({ role: "ADMIN", organizationId: "org-9" })
+    const res = await put({ exclusionesDefault: ["HUMEDAD", "GOLPE", "HUMEDAD"] })
+    expect(res.status).toBe(200)
+    expect(orgChain.update).toHaveBeenCalledWith({ garantia_exclusiones_default: ["GOLPE", "HUMEDAD"] })
+
+    orgChain = createChainMock({ garantia_exclusiones_default: ["GOLPE", "HUMEDAD"] })
+    vi.mocked(supabaseAdmin.from).mockImplementation(() => orgChain as any)
+    expect((await (await GET()).json()).exclusionesDefault).toEqual(["GOLPE", "HUMEDAD"])
   })
 
   it("PUT rechaza una ventana inválida sin escribir nada", async () => {

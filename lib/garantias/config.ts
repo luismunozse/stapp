@@ -11,8 +11,11 @@
  *     dashboard y el aviso al cliente (decisión 5 del doc: 7, configurable).
  *   - avisoVencimiento: aviso al cliente antes del vencimiento (decisión 6:
  *     opcional, apagado por defecto).
+ *   - exclusionesDefault: qué no cubre una garantía, marcado por defecto al
+ *     entregar y copiado a las garantías de venta al crearse (migración 444).
  */
 import { VENTANA_POR_VENCER_DIAS, VENTANA_POR_VENCER_MAX } from "./estado"
+import { exclusionesConocidas, normalizarExclusiones, type ExclusionGarantia } from "./cobertura"
 
 export const GARANTIA_TERMINOS_MAX = 2000
 export const VENTANA_CONFIG_MIN = 1
@@ -21,12 +24,14 @@ export interface ConfigGarantiasOrg {
   terminos: string | null
   ventanaPorVencer: number
   avisoVencimiento: boolean
+  exclusionesDefault: ExclusionGarantia[]
 }
 
 export const CONFIG_GARANTIAS_DEFAULT: ConfigGarantiasOrg = {
   terminos: null,
   ventanaPorVencer: VENTANA_POR_VENCER_DIAS,
   avisoVencimiento: false,
+  exclusionesDefault: [],
 }
 
 /** Ventana guardada → número usable. Una columna que falta (402 sin correr) o basura cae al default. */
@@ -45,16 +50,18 @@ export function normalizarTerminos(valor: unknown): string | null {
 
 /** Fila de organizations (select("*")) → configuración. Tolera columnas que faltan. */
 export function configGarantiasDeFila(fila: Record<string, unknown> | null | undefined): ConfigGarantiasOrg {
-  if (!fila) return { ...CONFIG_GARANTIAS_DEFAULT }
+  if (!fila) return { ...CONFIG_GARANTIAS_DEFAULT, exclusionesDefault: [] }
+  const excl = fila.garantia_exclusiones_default
   return {
     terminos: normalizarTerminos(fila.garantia_terminos),
     ventanaPorVencer: ventanaDeOrg(fila.garantia_ventana_por_vencer_dias),
     avisoVencimiento: fila.garantia_aviso_vencimiento === true,
+    exclusionesDefault: exclusionesConocidas(Array.isArray(excl) ? excl : []),
   }
 }
 
 export type ResultadoValidacionConfig =
-  | { ok: true; update: Record<string, string | number | boolean | null> }
+  | { ok: true; update: Record<string, string | number | boolean | string[] | null> }
   | { ok: false; error: string }
 
 /**
@@ -65,7 +72,7 @@ export type ResultadoValidacionConfig =
 export function validarConfigGarantias(body: unknown): ResultadoValidacionConfig {
   if (!body || typeof body !== "object") return { ok: false, error: "Datos inválidos" }
   const b = body as Record<string, unknown>
-  const update: Record<string, string | number | boolean | null> = {}
+  const update: Record<string, string | number | boolean | string[] | null> = {}
 
   if (b.terminos !== undefined) {
     if (b.terminos !== null && typeof b.terminos !== "string") {
@@ -92,6 +99,12 @@ export function validarConfigGarantias(body: unknown): ResultadoValidacionConfig
   if (b.avisoVencimiento !== undefined) {
     if (typeof b.avisoVencimiento !== "boolean") return { ok: false, error: "El aviso al cliente tiene que ser sí o no" }
     update.garantia_aviso_vencimiento = b.avisoVencimiento
+  }
+
+  if (b.exclusionesDefault !== undefined) {
+    const excl = normalizarExclusiones(b.exclusionesDefault)
+    if (!excl.ok) return { ok: false, error: excl.error }
+    update.garantia_exclusiones_default = excl.valor
   }
 
   if (Object.keys(update).length === 0) return { ok: false, error: "No hay cambios para guardar" }

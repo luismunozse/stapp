@@ -7,12 +7,15 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { GARANTIA_TERMINOS_MAX, VENTANA_CONFIG_MIN } from "@/lib/garantias/config"
 import { VENTANA_POR_VENCER_MAX } from "@/lib/garantias/estado"
+import type { ExclusionGarantia } from "@/lib/garantias/cobertura"
+import { ExclusionesCheckboxes } from "@/components/garantias/exclusiones-checkboxes"
 
 export interface GarantiasConfigValor {
   terminos: string
   /** Texto del input: se valida al guardar. */
   ventanaPorVencer: string
   avisoVencimiento: boolean
+  exclusionesDefault: ExclusionGarantia[]
 }
 
 interface GarantiasConfigProps {
@@ -64,6 +67,19 @@ export function GarantiasConfig({ valor, onChange, allowEdit }: GarantiasConfigP
               {valor.terminos.length}/{GARANTIA_TERMINOS_MAX}
             </p>
           </div>
+        </div>
+
+        <div className="space-y-2 pt-2 border-t">
+          <p className="text-sm font-medium">Exclusiones por defecto</p>
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            Vienen marcadas al entregar una reparación y se aplican solas a las garantías de venta.
+          </p>
+          <ExclusionesCheckboxes
+            idBase="garantiaExclusionDefault"
+            valor={valor.exclusionesDefault}
+            onChange={(exclusionesDefault) => set({ exclusionesDefault })}
+            disabled={!allowEdit}
+          />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t">
