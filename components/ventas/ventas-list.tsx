@@ -34,6 +34,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils"
 import { useSession } from "next-auth/react"
 import { CobrarVentaDialog, type VentaACobrar } from "./cobrar-venta-dialog"
+import { productosQueCoinciden } from "@/lib/ventas/productos-que-coinciden"
 
 const fetcher = (url: string) => fetch(url).then(res => res.json())
 
@@ -196,11 +197,21 @@ export function VentasList() {
       key: "items",
       header: "Items",
       hideOnMobile: true,
-      render: (venta) => (
-        <div className="text-sm">
-          {venta.items.length} producto{venta.items.length !== 1 ? "s" : ""}
-        </div>
-      ),
+      render: (venta) => {
+        // Buscando un producto, se muestra cuál de la venta coincidió.
+        const coinciden = debouncedSearch ? productosQueCoinciden(venta.items, debouncedSearch) : []
+        return (
+          <div className="min-w-0 text-sm">
+            {venta.items.length} producto{venta.items.length !== 1 ? "s" : ""}
+            {coinciden.length > 0 && (
+              <div className="max-w-[220px] truncate text-xs font-medium text-primary" title={coinciden.join(", ")}>
+                {coinciden[0]}
+                {coinciden.length > 1 && ` +${coinciden.length - 1}`}
+              </div>
+            )}
+          </div>
+        )
+      },
     },
     {
       key: "total",
@@ -337,7 +348,7 @@ export function VentasList() {
         <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder={telefonoOculto ? "Buscar por cliente, nro de venta..." : "Buscar por cliente, teléfono, nro de venta..."}
+            placeholder={telefonoOculto ? "Buscar por cliente, producto, nro de venta..." : "Buscar por cliente, producto, teléfono, nro de venta..."}
             className="pl-9"
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
@@ -572,6 +583,7 @@ export function VentasList() {
                 <VentaMobileCard
                   key={venta.id}
                   venta={venta}
+                  busqueda={debouncedSearch}
                   onClick={() => router.push(`/ventas/${venta.id}`)}
                 />
               ))}
