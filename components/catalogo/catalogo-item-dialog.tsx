@@ -225,6 +225,7 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
                     />
                     <p className="text-xs text-muted-foreground mt-1">
                       Vacío: no se controla. Con 0 se muestra agotado.
+                      {item ? " Para venderlo en el POS, usá “Pasar a inventario” en el menú del producto." : ""}
                     </p>
                   </>
                 )}

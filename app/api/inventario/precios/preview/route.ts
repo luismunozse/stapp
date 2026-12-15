@@ -2,13 +2,14 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { requireInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
-import { loadWorkbook, mapRows, readSheetRows } from "@/lib/precios-import"
+import { loadWorkbook, mapRows, planStock, readSheetRows } from "@/lib/precios-import"
 
 const mappingSchema = z.object({
   codigo: z.number().int().min(0),
   nombre: z.number().int().min(0).optional(),
   precioCompra: z.number().int().min(0).optional(),
   precioVenta: z.number().int().min(0).optional(),
+  stock: z.number().int().min(0).optional(),
 })
 
 const schema = z.object({
@@ -19,6 +20,7 @@ const schema = z.object({
   options: z
     .object({
       onlyIncreasePrices: z.boolean().optional(),
+      stockModo: z.enum(["sumar", "reemplazar"]).optional(),
     })
     .optional(),
 })
@@ -31,9 +33,16 @@ export async function POST(request: Request) {
     const body = await request.json()
     const { file, sheet, headerRow, mapping, options } = schema.parse(body)
 
-    if (mapping.precioCompra == null && mapping.precioVenta == null) {
+    if (mapping.precioCompra == null && mapping.precioVenta == null && mapping.stock == null) {
       return NextResponse.json(
-        { error: "Mapeá al menos una columna de precio (compra o venta)" },
+        { error: "Mapeá al menos una columna de precio (compra o venta) o de stock" },
+        { status: 400 }
+      )
+    }
+    const stockModo = options?.stockModo
+    if (mapping.stock != null && !stockModo) {
+      return NextResponse.json(
+        { error: "Elegí si el stock del Excel se suma o reemplaza al actual" },
         { status: 400 }
       )
     }
@@ -58,6 +67,11 @@ export async function POST(request: Request) {
       precio_compra: string | number
       precio_venta: string | number
       moneda: string | null
+      stock: number | null
+      trackea_series: boolean | null
+      trackea_lotes: boolean | null
+      es_kit: boolean | null
+      tipo_kit: string | null
     }
     const found: Record<string, InventarioRow> = {}
     if (codigos.length > 0) {
@@ -67,7 +81,9 @@ export async function POST(request: Request) {
         const slice = codigos.slice(i, i + CHUNK)
         const { data, error: dbError } = await supabaseAdmin
           .from("inventario")
-          .select("id, codigo, nombre, precio_compra, precio_venta, moneda")
+          .select(
+            "id, codigo, nombre, precio_compra, precio_venta, moneda, stock, trackea_series, trackea_lotes, es_kit, tipo_kit"
+          )
           .eq("organization_id", organizationId!)
           .is("deleted_at", null)
           .in("codigo", slice)
@@ -88,6 +104,13 @@ export async function POST(request: Request) {
       precioVentaNuevo: number | null
       /** Currency the item's prices are in: null = local. */
       moneda: string | null
+      /** Value read from the spreadsheet's stock column (null = empty or not mapped). */
+      stockExcel: number | null
+      stockActual: number
+      /** Stock after applying; null = this row leaves the stock alone. */
+      stockNuevo: number | null
+      /** Why the stock of this product is not changed. */
+      stockBloqueo: string | null
       cambia: boolean
     }> = []
     const unmatched: Array<{ rowIndex: number; codigo: string; nombre: string }> = []
@@ -113,7 +136,9 @@ export async function POST(request: Request) {
       }
       const cambiaCompra = nuevoCompra != null && nuevoCompra !== actualCompra
       const cambiaVenta = nuevoVenta != null && nuevoVenta !== actualVenta
-      const cambia = cambiaCompra || cambiaVenta
+      const stock = planStock(inv, stockModo ? m.stock : null, stockModo ?? "reemplazar")
+      const cambiaStock = stock.stockNuevo !== null
+      const cambia = cambiaCompra || cambiaVenta || cambiaStock
       updates.push({
         id: inv.id,
         codigo: inv.codigo,
@@ -123,6 +148,10 @@ export async function POST(request: Request) {
         precioCompraNuevo: cambiaCompra ? nuevoCompra : null,
         precioVentaNuevo: cambiaVenta ? nuevoVenta : null,
         moneda: inv.moneda ?? null,
+        stockExcel: stockModo ? m.stock : null,
+        stockActual: stock.stockActual,
+        stockNuevo: stock.stockNuevo,
+        stockBloqueo: stock.bloqueo,
         cambia,
       })
     }
@@ -134,6 +163,7 @@ export async function POST(request: Request) {
         sinCambios: updates.filter((u) => !u.cambia).length,
         unmatched: unmatched.length,
         errors: errors.length,
+        stockBloqueados: updates.filter((u) => u.stockBloqueo !== null).length,
       },
       updates,
       unmatched,

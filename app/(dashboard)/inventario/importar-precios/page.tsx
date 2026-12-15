@@ -43,6 +43,11 @@ interface PreviewUpdate {
   precioVentaNuevo: number | null
   /** null/absent = local currency. */
   moneda?: MonedaCatalogo
+  /** Stock fields: absent when the stock column is not mapped. */
+  stockExcel?: number | null
+  stockActual?: number
+  stockNuevo?: number | null
+  stockBloqueo?: string | null
   cambia: boolean
 }
 
@@ -53,6 +58,7 @@ interface PreviewResponse {
     sinCambios: number
     unmatched: number
     errors: number
+    stockBloqueados?: number
   }
   updates: PreviewUpdate[]
   unmatched: Array<{ rowIndex: number; codigo: string; nombre: string }>
@@ -63,11 +69,20 @@ const NONE_VALUE = "__none__"
 
 type Step = "upload" | "sheet" | "mapping" | "preview"
 
+type StockModo = "sumar" | "reemplazar"
+
 interface ColumnMapping {
   codigo?: number
   nombre?: number
   precioCompra?: number
   precioVenta?: number
+  stock?: number
+}
+
+interface StockError {
+  id: string
+  codigo: string | null
+  message: string
 }
 
 /**
@@ -96,6 +111,8 @@ interface ImportarPreciosDraft {
   mapping: ColumnMapping
   onlyIncrease: boolean
   motivo: string
+  /** Absent in drafts saved before the stock column existed. */
+  stockModo?: StockModo | null
   /**
    * Habia filas desmarcadas a mano en la vista previa anterior.
    *
@@ -124,6 +141,7 @@ function mapeoEntraEnLaPlanilla(mapping: ColumnMapping, columnas: number): boole
     mapping.nombre,
     mapping.precioCompra,
     mapping.precioVenta,
+    mapping.stock,
   ].filter((i): i is number => typeof i === "number")
   if (indices.length === 0) return false
   return indices.every((i) => Number.isInteger(i) && i >= 0 && i < columnas)
@@ -174,9 +192,15 @@ export default function ImportarPreciosPage() {
    */
   const [mapeoElegido, setMapeoElegido] = useState(false)
   const [onlyIncrease, setOnlyIncrease] = useState(false)
+  /** Qué significa el número de la columna de stock. Sin valor por defecto: sumar
+   *  un conteo o reemplazar con un ingreso deja el stock mal, así que se elige. */
+  const [stockModo, setStockModo] = useState<StockModo | null>(null)
   const [motivo, setMotivo] = useState("")
   const [preview, setPreview] = useState<PreviewResponse | null>(null)
   const [excludedIds, setExcludedIds] = useState<Set<string>>(new Set())
+  /** Productos cuyo stock no se pudo cambiar al aplicar. Con esto la pantalla
+   *  queda en el resultado en vez de volver al inventario. */
+  const [resultadoErrores, setResultadoErrores] = useState<StockError[] | null>(null)
   const [loading, setLoading] = useState(false)
 
   const sheetData = useMemo(
@@ -213,6 +237,7 @@ export default function ImportarPreciosPage() {
       mapping,
       onlyIncrease,
       motivo,
+      stockModo,
       teniaExclusiones: excludedIds.size > 0,
     }),
     rootRef: formRef,
@@ -246,6 +271,7 @@ export default function ImportarPreciosPage() {
     // da sentido: es un mapeo elegido, no indices sueltos.
     setMapeoElegido(true)
     setOnlyIncrease(draft.onlyIncrease === true)
+    setStockModo(draft.stockModo === "sumar" || draft.stockModo === "reemplazar" ? draft.stockModo : null)
     setMotivo(draft.motivo)
     setAppliedDraft(draft)
     notifyChange()
@@ -260,9 +286,11 @@ export default function ImportarPreciosPage() {
     setMapping({})
     setMapeoElegido(false)
     setOnlyIncrease(false)
+    setStockModo(null)
     setMotivo("")
     setPreview(null)
     setExcludedIds(new Set())
+    setResultadoErrores(null)
     setStep("upload")
   }
 
@@ -384,6 +412,9 @@ export default function ImportarPreciosPage() {
             nombre: detect([/^nombre$/i, /descrip/i, /producto/i, /art[ií]culo/i]),
             precioCompra: detect([/costo/i, /compra/i, /precio.?compra/i]),
             precioVenta: detect([/venta/i, /^precio$/i, /^pvp$/i, /lista/i]),
+            // El stock NO se detecta solo: las listas de proveedor suelen traer el
+            // stock DEL PROVEEDOR, y sumarlo al propio por un auto-detect es un
+            // error que nadie ve hasta contar la mercadería. Se mapea a mano.
           }
     )
     setStep("mapping")
@@ -394,8 +425,12 @@ export default function ImportarPreciosPage() {
       toast.error("Tenés que mapear la columna de código")
       return
     }
-    if (mapping.precioCompra == null && mapping.precioVenta == null) {
-      toast.error("Mapeá al menos una columna de precio")
+    if (mapping.precioCompra == null && mapping.precioVenta == null && mapping.stock == null) {
+      toast.error("Mapeá al menos una columna de precio o de stock")
+      return
+    }
+    if (mapping.stock != null && !stockModo) {
+      toast.error("Elegí si el stock del Excel se suma o reemplaza al actual")
       return
     }
     setLoading(true)
@@ -408,7 +443,10 @@ export default function ImportarPreciosPage() {
           sheet: selectedSheet,
           headerRow,
           mapping,
-          options: { onlyIncreasePrices: onlyIncrease },
+          options: {
+            onlyIncreasePrices: onlyIncrease,
+            ...(mapping.stock != null && stockModo ? { stockModo } : {}),
+          },
         }),
       })
       const data = await res.json()
@@ -418,6 +456,7 @@ export default function ImportarPreciosPage() {
       }
       setPreview(data)
       setExcludedIds(new Set())
+      setResultadoErrores(null)
       setStep("preview")
     } catch (e) {
       console.error(e)
@@ -444,6 +483,9 @@ export default function ImportarPreciosPage() {
         id: u.id,
         precioCompraNuevo: u.precioCompraNuevo,
         precioVentaNuevo: u.precioVentaNuevo,
+        // Se manda lo que dice el Excel, no el resultado: al sumar, el servidor lo
+        // suma al stock de ESE momento (ver la ruta execute).
+        stockValor: u.stockNuevo != null ? (u.stockExcel ?? null) : null,
       }))
     if (updates.length === 0) {
       toast.error("No hay cambios seleccionados")
@@ -454,7 +496,11 @@ export default function ImportarPreciosPage() {
       const res = await fetch("/api/inventario/precios/execute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ updates, motivo: motivo.trim() || undefined }),
+        body: JSON.stringify({
+          updates,
+          motivo: motivo.trim() || undefined,
+          ...(updates.some((u) => u.stockValor != null) && stockModo ? { stockModo } : {}),
+        }),
       })
       const data = await res.json()
       if (!res.ok) {
@@ -464,7 +510,20 @@ export default function ImportarPreciosPage() {
       // Solo aca: los `return` de arriba (error de la API, nada seleccionado)
       // dejan el borrador donde esta.
       clearDraft()
-      toast.success(`${data.updated} precio${data.updated === 1 ? "" : "s"} actualizado${data.updated === 1 ? "" : "s"}`)
+      const partes: string[] = []
+      if (data.updated > 0) partes.push(`${data.updated} precio${data.updated === 1 ? "" : "s"}`)
+      if (data.stockActualizados > 0) partes.push(`${data.stockActualizados} stock${data.stockActualizados === 1 ? "" : "s"}`)
+      const errores: StockError[] = [...(data.stockErrores ?? []), ...(data.stockSaltados ?? [])]
+      if (errores.length > 0) {
+        // Lo que sí se aplicó ya está guardado: se queda en la pantalla para que se
+        // vea qué productos quedaron sin stock actualizado y por qué.
+        setResultadoErrores(errores)
+        toast.warning(
+          `${partes.length ? `Actualizado: ${partes.join(" y ")}. ` : ""}${errores.length} producto${errores.length === 1 ? "" : "s"} sin cambio de stock`
+        )
+        return
+      }
+      toast.success(partes.length ? `Actualizado: ${partes.join(" y ")}` : "No hubo cambios")
       router.push("/inventario")
     } catch (e) {
       console.error(e)
@@ -484,14 +543,18 @@ export default function ImportarPreciosPage() {
   const mostrarMoneda =
     config?.habilitada === true || (preview?.updates.some((u) => (u.moneda ?? null) !== null) ?? false)
 
+  const mostrarStock = mapping.stock != null
+
+  const stockBloqueados = preview ? preview.updates.filter((u) => u.stockBloqueo) : []
+
   const cambiosCount = preview
     ? preview.updates.filter((u) => u.cambia && !excludedIds.has(u.id)).length
     : 0
 
   return (
     <PageShell
-      title="Importar lista de precios"
-      description="Subí un archivo Excel del proveedor para actualizar precios masivamente"
+      title="Actualizar precios y stock"
+      description="Subí un Excel para actualizar precios y stock de muchos productos a la vez"
       icon={FileSpreadsheet}
       backHref="/inventario"
     >
@@ -589,7 +652,12 @@ export default function ImportarPreciosPage() {
               <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
                 <li>Solo se actualizan productos existentes (match por <strong>código interno</strong>)</li>
                 <li>Productos no encontrados se listan, no se crean</li>
-                <li>Los cambios se registran en el historial de precios</li>
+                <li>Los precios quedan en el historial de precios</li>
+                <li>
+                  El stock puede <strong>sumarse</strong> (ingreso de mercadería) o{" "}
+                  <strong>reemplazar</strong> al actual (conteo). Cada cambio queda en los movimientos del producto
+                </li>
+                <li>Para dar de alta productos nuevos usá &quot;Importar productos&quot;</li>
               </ul>
             </div>
           </CardContent>
@@ -679,7 +747,7 @@ export default function ImportarPreciosPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Indicá qué columna del Excel corresponde a cada campo. <strong>Código</strong> es obligatorio. Mapeá al menos un precio.
+              Indicá qué columna del Excel corresponde a cada campo. <strong>Código</strong> es obligatorio. Mapeá al menos un precio o el stock.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -764,6 +832,69 @@ export default function ImportarPreciosPage() {
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <Label>Stock</Label>
+                <Select
+                  value={mapping.stock != null ? String(mapping.stock) : NONE_VALUE}
+                  onValueChange={ignoreSelectEcho((v) => elegirColumna("stock", v))}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Elegí columna..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE_VALUE}>— sin mapear —</SelectItem>
+                    {columnOptions.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Opcional. Si la lista es de un proveedor, fijate que no sea el stock de él.
+                </p>
+              </div>
+            </div>
+
+            {mapping.stock != null && (
+              <fieldset className="space-y-2 rounded-md border p-3">
+                <legend className="px-1 text-sm font-medium">
+                  ¿Qué significa el número de stock? <span className="text-red-500">*</span>
+                </legend>
+                <label className="flex items-start gap-2 text-sm cursor-pointer">
+                  <input
+                    type="radio"
+                    name="stock-modo"
+                    className="mt-1"
+                    checked={stockModo === "sumar"}
+                    onChange={() => setStockModo("sumar")}
+                  />
+                  <span>
+                    <span className="font-medium">Lo que entra</span>: se suma al stock actual.
+                    <span className="block text-xs text-muted-foreground">
+                      Para cargar un ingreso de mercadería. Ej: hay 5, el Excel dice 10, quedan 15.
+                    </span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 text-sm cursor-pointer">
+                  <input
+                    type="radio"
+                    name="stock-modo"
+                    className="mt-1"
+                    checked={stockModo === "reemplazar"}
+                    onChange={() => setStockModo("reemplazar")}
+                  />
+                  <span>
+                    <span className="font-medium">El stock total</span>: reemplaza al actual.
+                    <span className="block text-xs text-muted-foreground">
+                      Para cargar un conteo. Ej: hay 5, el Excel dice 10, quedan 10.
+                    </span>
+                  </span>
+                </label>
+              </fieldset>
+            )}
+
             <div className="flex items-center gap-3 pt-2">
               <Switch checked={onlyIncrease} onCheckedChange={setOnlyIncrease} id="only-increase" />
               <Label htmlFor="only-increase" className="cursor-pointer">
@@ -836,6 +967,8 @@ export default function ImportarPreciosPage() {
                         <th className="px-3 py-2 text-right">Costo nuevo</th>
                         <th className="px-3 py-2 text-right">Venta actual</th>
                         <th className="px-3 py-2 text-right">Venta nueva</th>
+                        {mostrarStock && <th className="px-3 py-2 text-right">Stock actual</th>}
+                        {mostrarStock && <th className="px-3 py-2 text-right">Stock nuevo</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -890,12 +1023,83 @@ export default function ImportarPreciosPage() {
                                   "—"
                                 )}
                               </td>
+                              {mostrarStock && (
+                                <td className="px-3 py-2 text-right tabular-nums">{u.stockActual ?? "—"}</td>
+                              )}
+                              {mostrarStock && (
+                                <td className="px-3 py-2 text-right tabular-nums">
+                                  {u.stockNuevo != null ? (
+                                    <span>
+                                      {u.stockNuevo}
+                                      <span className="ml-1 text-xs text-muted-foreground">
+                                        {u.stockNuevo - (u.stockActual ?? 0) > 0 ? "+" : ""}
+                                        {u.stockNuevo - (u.stockActual ?? 0)}
+                                      </span>
+                                    </span>
+                                  ) : (
+                                    "—"
+                                  )}
+                                </td>
+                              )}
                             </tr>
                           )
                         })}
                     </tbody>
                   </table>
                 </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {resultadoErrores && resultadoErrores.length > 0 && (
+            <Card className="border-orange-500/40">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-orange-500" />
+                  Cambios aplicados, salvo el stock de {resultadoErrores.length} producto
+                  {resultadoErrores.length === 1 ? "" : "s"}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <ul className="text-sm space-y-1 max-h-40 overflow-auto">
+                  {resultadoErrores.map((e) => (
+                    <li key={e.id}>
+                      {e.codigo ? <span className="font-mono text-xs">[{e.codigo}]</span> : null}
+                      <span className="ml-2 text-muted-foreground">{e.message}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Button type="button" onClick={() => router.push("/inventario")}>
+                  Volver al inventario
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {stockBloqueados.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-orange-500" />
+                  Stock que no se cambia ({stockBloqueados.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground mb-2">
+                  El stock de estos productos se maneja de otra forma. Sus precios sí se actualizan.
+                </p>
+                <ul className="text-sm space-y-1 max-h-40 overflow-auto">
+                  {stockBloqueados.slice(0, 50).map((u) => (
+                    <li key={u.id}>
+                      <span className="font-mono text-xs">[{u.codigo}]</span>
+                      <span className="ml-1">{u.nombre}</span>
+                      <span className="ml-2 text-muted-foreground">{u.stockBloqueo}</span>
+                    </li>
+                  ))}
+                  {stockBloqueados.length > 50 && (
+                    <li className="text-xs text-muted-foreground">y {stockBloqueados.length - 50} más...</li>
+                  )}
+                </ul>
               </CardContent>
             </Card>
           )}
@@ -963,7 +1167,7 @@ export default function ImportarPreciosPage() {
                   id="motivo"
                   value={motivo}
                   onChange={(e) => setMotivo(e.target.value)}
-                  placeholder="Ej: Lista de precios proveedor X — abril 2026"
+                  placeholder="Ej: Lista de precios proveedor X — abril 2026 / Ingreso factura 1234"
                   maxLength={200}
                 />
               </div>
@@ -971,7 +1175,11 @@ export default function ImportarPreciosPage() {
                 <Button type="button" variant="outline" onClick={() => setStep("mapping")}>
                   Atrás
                 </Button>
-                <Button type="button" onClick={applyChanges} disabled={loading || cambiosCount === 0}>
+                <Button
+                  type="button"
+                  onClick={applyChanges}
+                  disabled={loading || cambiosCount === 0 || resultadoErrores !== null}
+                >
                   {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Check className="h-4 w-4 mr-2" />}
                   Aplicar {cambiosCount} cambio{cambiosCount === 1 ? "" : "s"}
                 </Button>

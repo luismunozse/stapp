@@ -10,12 +10,13 @@ import { EmptyState } from "@/components/ui/empty-state"
 import {
   Plus, Search, Pencil, Trash2, ImageOff, Package, Wrench, GripVertical,
   CheckSquare, Square, X, Eye, EyeOff, Star, FolderInput, Loader2, Copy, MoreVertical,
-  Download, LayoutGrid, Rows3, AlertTriangle, ChevronLeft, ChevronRight, Camera, MessageCircle,
+  Download, LayoutGrid, Rows3, AlertTriangle, ChevronLeft, ChevronRight, Camera, MessageCircle, Store,
 } from "lucide-react"
 import { toast } from "sonner"
 import type { CatalogoItem, CatalogoCategoria } from "@/types/database"
 import { CatalogoItemDialog } from "./catalogo-item-dialog"
 import { CatalogoImportInventarioDialog } from "./catalogo-import-inventario-dialog"
+import { CatalogoPasarAInventarioDialog } from "./catalogo-pasar-a-inventario-dialog"
 import { stockFisicoCatalogo, stockReservadoCatalogo } from "@/lib/catalogo/stock-disponible"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
@@ -73,6 +74,8 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
   const [filterCategoria, setFilterCategoria] = useState<string>("")
   const [filterEstado, setFilterEstado] = useState<"" | "activo" | "inactivo">("")
   const [editing, setEditing] = useState<ItemConCategoria | null>(null)
+  /** Producto del catálogo que se está pasando a Inventario (para venderlo en el POS). */
+  const [pasando, setPasando] = useState<ItemConCategoria | null>(null)
   const [creating, setCreating] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -666,6 +669,12 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                               <MessageCircle className="h-3.5 w-3.5 mr-2" />
                               Compartir por WhatsApp
                             </DropdownMenuItem>
+                            {item.tipo === "PRODUCTO" && !item.inventario_id && (
+                              <DropdownMenuItem onClick={() => setPasando(item)}>
+                                <Store className="h-3.5 w-3.5 mr-2" />
+                                Pasar a inventario (vender en el POS)
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem onClick={() => handleDuplicate(item.id)}>
                               <Copy className="h-3.5 w-3.5 mr-2" />
                               Duplicar
@@ -838,6 +847,12 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                           {item.activo ? <EyeOff className="h-3.5 w-3.5 mr-2" /> : <Eye className="h-3.5 w-3.5 mr-2" />}
                           {item.activo ? "Ocultar del catálogo" : "Mostrar en el catálogo"}
                         </DropdownMenuItem>
+                        {item.tipo === "PRODUCTO" && !item.inventario_id && (
+                          <DropdownMenuItem onClick={() => setPasando(item)}>
+                            <Store className="h-3.5 w-3.5 mr-2" />
+                            Pasar a inventario (vender en el POS)
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onClick={() => handleDuplicate(item.id)}>
                           <Copy className="h-3.5 w-3.5 mr-2" />
                           Duplicar
@@ -979,6 +994,13 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
           tagSuggestions={tagSuggestions}
         />
       )}
+
+      <CatalogoPasarAInventarioDialog
+        key={pasando?.id ?? "cerrado"}
+        item={pasando}
+        onClose={() => setPasando(null)}
+        onDone={() => { setPasando(null); load(); loadMeta() }}
+      />
 
       <CatalogoImportInventarioDialog
         open={importOpen}
