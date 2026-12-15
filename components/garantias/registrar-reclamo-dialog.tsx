@@ -1,6 +1,9 @@
 "use client"
 
 import { useState } from "react"
+import { toast } from "sonner"
+import { Input } from "@/components/ui/input"
+import { compressImageToBase64 } from "@/lib/image-compression"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -14,7 +17,27 @@ import {
 } from "@/components/ui/responsive-dialog"
 import type { OrigenGarantia } from "@/lib/garantias/estado"
 import type { CausaReclamo } from "@/lib/garantias/cobertura"
+import { FOTOS_RECLAMO_MAX } from "@/lib/garantias/fotos-reclamo-limites"
 import { CausaReclamoSelector } from "./causa-reclamo-selector"
+
+/** Sube las fotos al reclamo recién creado, una por una. Devuelve cuántas fallaron. */
+async function subirFotos(reclamoId: string, fotos: File[]): Promise<number> {
+  let fallidas = 0
+  for (const foto of fotos) {
+    try {
+      const { base64, mime } = await compressImageToBase64(foto)
+      const res = await fetch(`/api/garantias/reclamos/${reclamoId}/fotos`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: base64, mime }),
+      })
+      if (!res.ok) fallidas++
+    } catch {
+      fallidas++
+    }
+  }
+  return fallidas
+}
 
 export interface RegistrarReclamoDialogProps {
   open: boolean
@@ -45,6 +68,7 @@ export function RegistrarReclamoDialog({
 }: RegistrarReclamoDialogProps) {
   const [descripcion, setDescripcion] = useState("")
   const [causa, setCausa] = useState<CausaReclamo | null>(null)
+  const [fotos, setFotos] = useState<File[]>([])
   const [motivo, setMotivo] = useState("")
   const [pideMotivo, setPideMotivo] = useState(modo === "forzar")
   const [error, setError] = useState<string | null>(null)
@@ -53,6 +77,7 @@ export function RegistrarReclamoDialog({
   const reiniciar = () => {
     setDescripcion("")
     setCausa(null)
+    setFotos([])
     setMotivo("")
     setPideMotivo(modo === "forzar")
     setError(null)
@@ -89,6 +114,18 @@ export function RegistrarReclamoDialog({
         setError(data?.error || "No pudimos registrar el reclamo. Probá de nuevo.")
         return
       }
+      // Las fotos van después del reclamo, en serie: si alguna falla, el
+      // reclamo ya quedó registrado y se avisa cuántas faltaron.
+      if (fotos.length > 0 && typeof data?.id === "string") {
+        const fallidas = await subirFotos(data.id, fotos)
+        if (fallidas > 0) {
+          toast.error(
+            fallidas === 1
+              ? "El reclamo quedó registrado, pero una foto no se subió."
+              : `El reclamo quedó registrado, pero ${fallidas} fotos no se subieron.`
+          )
+        }
+      }
       reiniciar()
       onOpenChange(false)
       onRegistrado?.()
@@ -123,6 +160,27 @@ export function RegistrarReclamoDialog({
               required
               disabled={enviando}
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="reclamo-fotos">Fotos (opcional, hasta {FOTOS_RECLAMO_MAX})</Label>
+            <Input
+              id="reclamo-fotos"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              multiple
+              disabled={enviando}
+              onChange={(e) => {
+                const elegidas = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith("image/"))
+                setFotos(elegidas.slice(0, FOTOS_RECLAMO_MAX))
+              }}
+            />
+            {fotos.length > 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {fotos.length === 1 ? "1 foto elegida" : `${fotos.length} fotos elegidas`}
+                {fotos.length === FOTOS_RECLAMO_MAX ? " (el máximo)" : ""}.
+              </p>
+            ) : null}
           </div>
           {pideMotivo && (
             <div className="space-y-2">

@@ -43,6 +43,32 @@ export async function uploadOrderPhoto(
 }
 
 /**
+ * Subir foto de un reclamo de garantía (migración 444). Mismo bucket privado
+ * que las fotos de orden, con el prefijo de la org primero (firmarCampo lo exige).
+ * Path: fotos-ordenes/{orgId}/reclamos/{reclamoId}/{uuid}.{ext}
+ */
+export async function uploadReclamoPhoto(
+  orgId: string,
+  reclamoId: string,
+  file: Buffer | Blob,
+  mime: string
+): Promise<UploadResult> {
+  const ext = getExtensionFromMime(mime)
+  const path = `${orgId}/reclamos/${reclamoId}/${uuidv4()}.${ext}`
+
+  const { error } = await supabaseAdmin.storage
+    .from(STORAGE_BUCKETS.FOTOS_ORDENES)
+    .upload(path, file, { contentType: mime, upsert: false })
+
+  if (error) {
+    throw new Error(`Error uploading photo: ${error.message}`)
+  }
+
+  const { data: urlData } = supabaseAdmin.storage.from(STORAGE_BUCKETS.FOTOS_ORDENES).getPublicUrl(path)
+  return { url: urlData.publicUrl, path }
+}
+
+/**
  * Subir imagen de un item de inventario
  * Path: fotos-inventario/{orgId}/{itemId}/{uuid}.{ext}
  */

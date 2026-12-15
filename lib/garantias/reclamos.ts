@@ -149,7 +149,7 @@ export async function registrarReclamo(p: ParametrosRegistro): Promise<{ reclamo
   return { reclamo: data as unknown as FilaReclamo, garantia }
 }
 
-async function leerReclamo(organizationId: string, reclamoId: string): Promise<FilaReclamo> {
+export async function leerReclamo(organizationId: string, reclamoId: string): Promise<FilaReclamo> {
   const { data, error } = await supabaseAdmin
     .from("reclamos_garantia")
     .select(COLUMNAS_RECLAMO)
@@ -161,7 +161,26 @@ async function leerReclamo(organizationId: string, reclamoId: string): Promise<F
   return data as unknown as FilaReclamo
 }
 
-function origenDe(r: Pick<ReclamoGarantiaRow, "garantia_venta_id">): OrigenGarantia {
+/**
+ * El reclamo y su garantía, si la garantía está en el alcance de quien pide
+ * (mismo criterio que registrar). Fuera de alcance o de otra org: 404.
+ */
+export async function leerReclamoEnAlcance(
+  organizationId: string,
+  reclamoId: string,
+  alcance: AlcanceOrdenes
+): Promise<{ reclamo: FilaReclamo; garantia: FilaVistaGarantia }> {
+  const reclamo = await leerReclamo(organizationId, reclamoId)
+  const garantia = await leerGarantiaEnAlcance(
+    organizationId,
+    origenDe(reclamo),
+    (reclamo.garantia_id ?? reclamo.garantia_venta_id) as string,
+    alcance
+  )
+  return { reclamo, garantia }
+}
+
+export function origenDe(r: Pick<ReclamoGarantiaRow, "garantia_venta_id">): OrigenGarantia {
   return r.garantia_venta_id ? "VENTA" : "REPARACION"
 }
 
