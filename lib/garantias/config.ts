@@ -15,7 +15,7 @@
  *     entregar y copiado a las garantías de venta al crearse (migración 444).
  */
 import { VENTANA_POR_VENCER_DIAS, VENTANA_POR_VENCER_MAX } from "./estado"
-import { exclusionesConocidas, normalizarExclusiones, type ExclusionGarantia } from "./cobertura"
+import { exclusionesConocidas, normalizarExclusiones, textoCobertura, type ExclusionGarantia } from "./cobertura"
 
 export const GARANTIA_TERMINOS_MAX = 2000
 export const VENTANA_CONFIG_MIN = 1
@@ -112,17 +112,22 @@ export function validarConfigGarantias(body: unknown): ResultadoValidacionConfig
 }
 
 /**
- * Bloques de texto de la garantía para un PDF: las condiciones de esta
- * entrega (si hay) y los términos de la org (si hay), en ese orden. Si son el
+ * Bloques de texto de la garantía para un PDF: la cobertura (si hay), las
+ * condiciones de esta entrega (si hay) y los términos de la org (si hay), en
+ * ese orden. Si son el
  * mismo texto se imprime una sola vez.
  */
 export function bloquesTerminosGarantia(
   condicionesEntrega: string | null | undefined,
-  terminosOrg: string | null | undefined
+  terminosOrg: string | null | undefined,
+  cobertura?: { alcance: string | null; exclusiones: readonly string[] } | null
 ): { titulo: string; texto: string }[] {
   const cond = normalizarTerminos(condicionesEntrega)
   const org = normalizarTerminos(terminosOrg)
   const bloques: { titulo: string; texto: string }[] = []
+  // Qué cubre y qué no (444), antes que el texto libre.
+  const textoCob = cobertura ? textoCobertura(cobertura) : null
+  if (textoCob) bloques.push({ titulo: "Cobertura", texto: textoCob })
   if (cond) bloques.push({ titulo: "Condiciones de esta garantía", texto: cond })
   if (org && org !== cond) bloques.push({ titulo: "Términos de garantía", texto: org })
   return bloques

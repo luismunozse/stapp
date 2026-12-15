@@ -112,6 +112,22 @@ describe("configuración de garantías de la org (402)", () => {
     it("si son el mismo texto se imprime una sola vez", () => {
       expect(bloquesTerminosGarantia("Igual", "Igual")).toHaveLength(1)
     })
+
+    it("la cobertura va primero", () => {
+      expect(
+        bloquesTerminosGarantia("Pantalla.", "Términos.", { alcance: "REPUESTO", exclusiones: ["HUMEDAD"] })
+      ).toEqual([
+        { titulo: "Cobertura", texto: "Cubre: Solo repuesto.\nNo cubre: Humedad o líquidos." },
+        { titulo: "Condiciones de esta garantía", texto: "Pantalla." },
+        { titulo: "Términos de garantía", texto: "Términos." },
+      ])
+    })
+
+    it("sin cobertura queda como antes", () => {
+      expect(bloquesTerminosGarantia("Pantalla.", "Términos.", { alcance: null, exclusiones: [] })).toEqual(
+        bloquesTerminosGarantia("Pantalla.", "Términos.")
+      )
+    })
   })
 
   describe("lineasTerminosGarantia (PDF)", () => {

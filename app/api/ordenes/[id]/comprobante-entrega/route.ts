@@ -59,7 +59,8 @@ export async function GET(
         ? Promise.resolve({ data: null })
         : supabaseAdmin
             .from("garantias")
-            .select("dias_validez, fecha_vencimiento, notas, estado")
+            // "*": alcance y exclusiones (444) sin depender de que la migración haya corrido.
+            .select("*")
             .eq("orden_id", orden.id)
             .eq("organization_id", organizationId!)
             .neq("estado", "ANULADA")
@@ -111,6 +112,9 @@ export async function GET(
           }
         : null,
       terminosGarantia: esRetiroSinReparacion ? null : configGarantias.terminos,
+      cobertura: garantia
+        ? { alcance: (garantia as any).alcance ?? null, exclusiones: (garantia as any).exclusiones ?? [] }
+        : null,
     })
 
     const codigoDisplay = orden.codigo_orden || `${orden.numero_orden}`
