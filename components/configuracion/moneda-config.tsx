@@ -131,7 +131,12 @@ export function MonedaConfig({ allowEdit }: { allowEdit: boolean }) {
 
   const cambiarMoneda = (monedaExtranjera: MonedaExtranjera) => {
     const nuevas = opcionesDeFuente(config, monedaExtranjera)
-    const fuente = nuevas.includes(draft.fuente) ? draft.fuente : (nuevas.find((f) => f !== "MANUAL") ?? "MANUAL")
+    // Sugerida: Blue para el dólar en Argentina; si no está (euro), la primera de mercado.
+    const fuente = nuevas.includes(draft.fuente)
+      ? draft.fuente
+      : nuevas.includes("BLUE")
+        ? "BLUE"
+        : (nuevas.find((f) => f !== "MANUAL") ?? "MANUAL")
     patch({ monedaExtranjera, fuente })
   }
 
@@ -227,9 +232,17 @@ export function MonedaConfig({ allowEdit }: { allowEdit: boolean }) {
                 {opciones.map((f) => (
                   <option key={f} value={f}>
                     {FUENTE_LABEL[f]}
+                    {f === "BLUE" ? " (recomendado)" : ""}
                   </option>
                 ))}
               </select>
+              {opciones.includes("BLUE") && (
+                <p className="text-xs text-muted-foreground">
+                  {draft.fuente === "BLUE"
+                    ? "Se usa el dólar blue de venta, actualizado cada 5 minutos."
+                    : "Para el dólar en Argentina sugerimos el blue."}
+                </p>
+              )}
             </div>
 
             {draft.fuente === "MANUAL" && (
