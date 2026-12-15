@@ -122,9 +122,17 @@ type InventarioFormData = z.infer<typeof inventarioSchema>
  * mas abajo): mientras las cuatro cosas salgan de aca, agregar un campo al
  * formulario lo agrega a las cuatro y no pueden separarse.
  */
+/** Values a new product starts with when it comes from somewhere else (a catalog item). */
+export interface InventarioPrefill {
+  nombre: string
+  precioVenta: number
+  stock: number
+}
+
 function inventarioFormDefaults(
   item?: Inventario | null,
-  initialBarcode?: string | null
+  initialBarcode?: string | null,
+  prefill?: InventarioPrefill | null
 ): InventarioFormData {
   return item
     ? {
@@ -152,12 +160,12 @@ function inventarioFormDefaults(
         moneda: item.moneda ?? null,
       }
     : {
-        nombre: "",
+        nombre: prefill?.nombre ?? "",
         categoria: "",
         tipoDispositivo: "",
-        stock: 0,
+        stock: prefill?.stock ?? 0,
         precioCompra: 0,
-        precioVenta: 0,
+        precioVenta: prefill?.precioVenta ?? 0,
         proveedorId: null,
         stockMinimo: null,
         stockMaximo: null,
@@ -336,6 +344,12 @@ interface InventarioFormProps {
    * prende, y recién cuando la función se abre a los clientes.
    */
   permiteVariantes?: boolean
+  /**
+   * Alta que arranca con datos de otro lado (pasar un producto del catálogo a
+   * inventario). Sin borrador: no restaura el del "producto nuevo" de siempre
+   * encima de estos datos ni lo pisa con ellos.
+   */
+  prefill?: InventarioPrefill | null
 }
 
 export function InventarioForm({
@@ -345,6 +359,7 @@ export function InventarioForm({
   onSuccess,
   onEditExisting,
   permiteVariantes = false,
+  prefill = null,
 }: InventarioFormProps) {
   const { showError, showWarning, confirm } = useModal()
   const { tipos: tiposDispositivo, loading: tiposLoading, error: tiposError, refetch: refetchTipos } = useTiposDispositivo({ incluirTodos: true })
@@ -388,7 +403,7 @@ export function InventarioForm({
     setValue,
   } = useForm<InventarioFormData>({
     resolver: zodResolver(inventarioSchema),
-    defaultValues: inventarioFormDefaults(item, initialBarcode),
+    defaultValues: inventarioFormDefaults(item, initialBarcode, prefill),
   })
 
   const categoria = watch("categoria")
@@ -581,6 +596,7 @@ export function InventarioForm({
     recordChangedWhileEditing,
   } = useFormDraft<InventarioDraftValue>({
     feature: "inventario-form",
+    enabled: !prefill,
     // En alta no hay id (el registro todavia no existe) y `generatedCode`
     // tampoco sirve de key: lo devuelve el servidor y cambia con la categoria y
     // el tipo, o sea que se movería mientras el operador carga. Queda UNA
@@ -753,7 +769,7 @@ export function InventarioForm({
       // a proposito (ver InventarioDraftValues), asi que aplicar el borrador tal
       // cual lo pondria en blanco -- y el PUT manda el item entero.
       reset({
-        ...inventarioFormDefaults(item, initialBarcode),
+        ...inventarioFormDefaults(item, initialBarcode, prefill),
         ...sinCostoDeCompra(draft.values),
         // ...salvo el codigo que el lector acaba de entregar, que va DESPUES del
         // borrador. Es el unico campo de esta pantalla que el operador no tipeo
@@ -775,7 +791,7 @@ export function InventarioForm({
       console.error("Borrador de inventario invalido, se descarta:", error)
       clearDraft()
       setAppliedDraft(null)
-      reset(inventarioFormDefaults(item, initialBarcode))
+      reset(inventarioFormDefaults(item, initialBarcode, prefill))
     }
     // `item`/`initialBarcode` se leen adentro (base del prefill) pero no van en
     // las dependencias: el efecto corre por borrador nuevo y ahi lee el render
@@ -811,7 +827,7 @@ export function InventarioForm({
     // El aviso se apaga solo: `clearDraft` deja `draft` en null en este mismo
     // commit y de ahi se deriva (ver draftNoticeVisible).
     clearDraft()
-    reset(inventarioFormDefaults(item, initialBarcode))
+    reset(inventarioFormDefaults(item, initialBarcode, prefill))
     setShowStockConfig(!!(item?.stockMinimo || item?.stockMaximo || item?.puntoReorden))
     setShowNewTipo(false)
     setNewTipo("")

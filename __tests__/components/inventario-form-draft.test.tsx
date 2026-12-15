@@ -138,6 +138,30 @@ describe("InventarioForm — borrador local", () => {
     vi.unstubAllGlobals()
   })
 
+  it("un alta con datos del catálogo los muestra y no restaura el borrador de alta", async () => {
+    seedDraft(KEY_ALTA, draftDeAlta())
+
+    renderForm({ prefill: { nombre: "Funda del catálogo", precioVenta: 15000, stock: 4 } })
+
+    await waitFor(() => expect(screen.getByLabelText("Nombre *")).toHaveValue("Funda del catálogo"))
+    expect(screen.getByLabelText("Stock *")).toHaveValue("4")
+    expect(screen.queryByText(/se restauró un borrador no guardado/i)).toBeNull()
+  })
+
+  it("un alta con datos del catálogo no pisa el borrador de alta", async () => {
+    seedDraft(KEY_ALTA, draftDeAlta())
+    const antes = window.localStorage.getItem(KEY_ALTA)
+
+    renderForm({ prefill: { nombre: "Funda del catálogo", precioVenta: 15000, stock: 4 } })
+    const nombre = await screen.findByLabelText("Nombre *")
+    fireEvent.change(nombre, { target: { value: "Funda editada" } })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 1200))
+    })
+
+    expect(window.localStorage.getItem(KEY_ALTA)).toBe(antes)
+  })
+
   it("restaura un borrador de alta y muestra el aviso dismissible", async () => {
     seedDraft(KEY_ALTA, draftDeAlta())
 

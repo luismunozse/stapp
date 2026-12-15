@@ -362,7 +362,7 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
 
               {entityType === 'INVENTARIO' && sinPrecio > 0 && (
                 <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 px-4 py-3 rounded-lg text-sm">
-                  <p>{sinPrecio} fila{sinPrecio !== 1 ? 's' : ''} sin precio de venta — se importarán con precio $0. Podés completarlos después desde Importar → Actualizar precios.</p>
+                  <p>{sinPrecio} fila{sinPrecio !== 1 ? 's' : ''} sin precio de venta — se importarán con precio $0. Podés completarlos después desde Importar → Actualizar precios y stock.</p>
                 </div>
               )}
 

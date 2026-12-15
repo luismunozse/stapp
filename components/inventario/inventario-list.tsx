@@ -887,7 +887,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                     </Button>
                     <Button onClick={() => router.push("/inventario/importar-precios")} variant="ghost" className="w-full justify-start">
                       <FileSpreadsheet className="h-4 w-4 mr-2" />
-                      Actualizar precios
+                      Actualizar precios y stock
                     </Button>
                   </>
                 )}
@@ -1127,8 +1127,8 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                 <DropdownMenuItem onClick={() => router.push("/inventario/importar-precios")} className="gap-2">
                   <FileSpreadsheet className="h-4 w-4" />
                   <div className="flex flex-col">
-                    <span className="font-medium">Actualizar precios</span>
-                    <span className="text-xs text-muted-foreground">Cambiar precios de productos existentes</span>
+                    <span className="font-medium">Actualizar precios y stock</span>
+                    <span className="text-xs text-muted-foreground">Desde Excel, para productos existentes</span>
                   </div>
                 </DropdownMenuItem>
               </DropdownMenuContent>
