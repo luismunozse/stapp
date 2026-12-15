@@ -54,3 +54,33 @@ describe("calcularAjuste", () => {
     expect(calcularAjuste(servicios, 0, local)).toEqual([])
   })
 })
+
+describe("calcularAjuste con variantes", () => {
+  const opciones = { redondeo: 0, decimalesLocal: 2 }
+
+  it("ajusta las variantes con el mismo porcentaje que el precio base", () => {
+    const [c] = calcularAjuste(
+      [{ id: "a", precio: 100, moneda: null, variantes: [{ nombre: "iPhone 11", precio: 200 }, { nombre: "iPhone 12", precio: 300 }] }],
+      10,
+      opciones
+    )
+    expect(c.despues).toBe(110)
+    expect(c.variantes).toEqual([{ nombre: "iPhone 11", precio: 220 }, { nombre: "iPhone 12", precio: 330 }])
+    expect(c.variantesCambiadas).toBe(2)
+  })
+
+  it("incluye el servicio si solo cambian sus variantes", () => {
+    const cambios = calcularAjuste(
+      [{ id: "a", precio: 0, moneda: null, variantes: [{ nombre: "X", precio: 50 }] }],
+      10,
+      opciones
+    )
+    expect(cambios).toHaveLength(1)
+    expect(cambios[0].variantes).toEqual([{ nombre: "X", precio: 55 }])
+  })
+
+  it("sin variantes no agrega campos", () => {
+    const [c] = calcularAjuste([{ id: "a", precio: 100, moneda: null }], 10, opciones)
+    expect(c).toEqual({ id: "a", antes: 100, despues: 110 })
+  })
+})

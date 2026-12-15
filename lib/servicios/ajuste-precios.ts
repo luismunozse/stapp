@@ -47,18 +47,37 @@ export interface CambioPrecio {
   id: string
   antes: number
   despues: number
+  /** Variantes de precio (448) con el ajuste aplicado; solo si alguna cambia. */
+  variantes?: { nombre: string; precio: number }[]
+  /** Cuántas variantes cambian de precio. */
+  variantesCambiadas?: number
 }
 
-/** Cambios de precio para cada servicio; omite los que quedan igual. */
+/**
+ * Cambios de precio para cada servicio; omite los que quedan igual. Las
+ * variantes de precio de un servicio se ajustan con el mismo porcentaje y
+ * redondeo que su precio base.
+ */
 export function calcularAjuste(
-  servicios: { id: string; precio: number; moneda: string | null }[],
+  servicios: { id: string; precio: number; moneda: string | null; variantes?: { nombre: string; precio: number }[] }[],
   porcentaje: number,
   opciones: OpcionesAjuste
 ): CambioPrecio[] {
   const cambios: CambioPrecio[] = []
   for (const s of servicios) {
     const despues = precioAjustado(s.precio, porcentaje, s.moneda, opciones)
-    if (despues !== s.precio) cambios.push({ id: s.id, antes: s.precio, despues })
+    const variantes = (s.variantes ?? []).map((v) => ({
+      nombre: v.nombre,
+      precio: precioAjustado(v.precio, porcentaje, s.moneda, opciones),
+    }))
+    const variantesCambiadas = variantes.filter((v, i) => v.precio !== s.variantes![i].precio).length
+    if (despues === s.precio && variantesCambiadas === 0) continue
+    cambios.push({
+      id: s.id,
+      antes: s.precio,
+      despues,
+      ...(variantesCambiadas > 0 ? { variantes, variantesCambiadas } : {}),
+    })
   }
   return cambios
 }

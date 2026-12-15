@@ -24,6 +24,9 @@ import { PlantillaDialog } from "@/components/servicios/plantilla-dialog"
 import { formatDate } from "@/lib/utils"
 import { categoriasDe, filtrarServicios, SIN_CATEGORIA, type EstadoFiltro } from "@/lib/servicios/filtrar-servicios"
 import { formatearDuracion, siguienteCodigo } from "@/lib/servicios/codigo-y-duracion"
+import { VariantesEditor, type VarianteDraft } from "@/components/servicios/variantes-editor"
+import { variantesSchema, type VarianteServicio } from "@/lib/servicios/variantes"
+import { parseMonto } from "@/lib/parse-money"
 
 interface Servicio {
   id: string
@@ -35,6 +38,8 @@ interface Servicio {
   duracionEstimadaMin: number | null
   activo: boolean
   moneda: MonedaCatalogo
+  /** Precios por modelo (migración 448); vacía = precio único. */
+  variantes: VarianteServicio[]
   /** Órdenes en las que se usó y fecha del último uso (migración 439); ausente si la API no lo pudo calcular. */
   uso?: { ordenes: number; ultimoUso: string | null }
 }
@@ -48,6 +53,7 @@ interface ServicioFormState {
   duracionEstimadaMin: number | null
   activo: boolean
   moneda: MonedaCatalogo
+  variantes: VarianteDraft[]
 }
 
 const emptyForm: ServicioFormState = {
@@ -59,6 +65,7 @@ const emptyForm: ServicioFormState = {
   duracionEstimadaMin: null,
   activo: true,
   moneda: null,
+  variantes: [],
 }
 
 export function ServiciosClient() {
@@ -134,6 +141,7 @@ export function ServiciosClient() {
       duracionEstimadaMin: servicio.duracionEstimadaMin,
       activo: servicio.activo,
       moneda: servicio.moneda ?? null,
+      variantes: (servicio.variantes ?? []).map((v) => ({ nombre: v.nombre, precio: String(v.precio) })),
     })
     monedaGuardada.current = servicio.moneda ?? null
     setPrecioDraft(String(servicio.precio))
@@ -157,6 +165,25 @@ export function ServiciosClient() {
       return
     }
 
+    // Filas vacías se ignoran; una fila a medio completar se avisa en vez de perderla.
+    const filas = form.variantes.filter((v) => v.nombre.trim() || v.precio.trim())
+    const incompleta = filas.find((v) => !v.nombre.trim() || parseMonto(v.precio) === null || parseMonto(v.precio)! < 0)
+    if (incompleta) {
+      await alert({
+        title: "Variante incompleta",
+        description: `Revisá la variante "${incompleta.nombre.trim() || "sin nombre"}": necesita un nombre y un precio válido.`,
+        variant: "warning",
+      })
+      return
+    }
+    const variantes = variantesSchema.safeParse(
+      filas.map((v) => ({ nombre: v.nombre.trim(), precio: parseMonto(v.precio)! }))
+    )
+    if (!variantes.success) {
+      await alert({ title: "Revisá las variantes", description: variantes.error.issues[0].message, variant: "warning" })
+      return
+    }
+
     setSaving(true)
     try {
       const payload = {
@@ -169,6 +196,7 @@ export function ServiciosClient() {
         activo: form.activo,
         // POST always says it (null = local); PUT only when it changed, so an edit never touches it.
         moneda: !editingId || form.moneda !== monedaGuardada.current ? form.moneda : undefined,
+        variantes: variantes.data,
       }
 
       const res = await fetch(editingId ? `/api/servicios/${editingId}` : "/api/servicios", {
@@ -262,14 +290,20 @@ export function ServiciosClient() {
     monedaPedida && configMoneda ? cotizacionDe(form.moneda ?? monedaPedida.a, configMoneda, tipoCambio ?? null) : null
   const pedirMoneda = (m: MonedaCatalogo) => {
     if (m === form.moneda) return
-    if (form.precio > 0) setMonedaPedida({ a: m })
+    if (form.precio > 0 || form.variantes.some((v) => (parseMonto(v.precio) ?? 0) > 0)) setMonedaPedida({ a: m })
     else setForm({ ...form, moneda: m })
   }
   const convertirMoneda = () => {
     if (!monedaPedida || !configMoneda || cotizacionCambio === null) return
     const unidad = unidadRedondeo(configMoneda.redondeoConversion, configMoneda.monedaLocal)
     const precio = convertirPrecioCatalogo(form.precio, form.moneda, monedaPedida.a, cotizacionCambio, unidad)
-    setForm({ ...form, precio, moneda: monedaPedida.a })
+    // Las variantes están en la misma moneda que el servicio: se convierten juntas.
+    const variantes = form.variantes.map((v) => {
+      const monto = parseMonto(v.precio)
+      if (monto === null) return v
+      return { ...v, precio: String(convertirPrecioCatalogo(monto, form.moneda, monedaPedida.a, cotizacionCambio, unidad)) }
+    })
+    setForm({ ...form, precio, moneda: monedaPedida.a, variantes })
     setPrecioDraft(String(precio))
     setMonedaPedida(null)
   }
@@ -522,7 +556,7 @@ export function ServiciosClient() {
                 </datalist>
               </div>
               <div>
-                <Label htmlFor="servicio-precio" className="text-xs">Precio</Label>
+                <Label htmlFor="servicio-precio" className="text-xs">{form.variantes.length > 0 ? "Precio general" : "Precio"}</Label>
                 <Input
                   id="servicio-precio"
                   type="number"
@@ -560,6 +594,12 @@ export function ServiciosClient() {
             <div className="sm:w-1/3">
               <SelectorMoneda value={form.moneda} onChange={pedirMoneda} />
             </div>
+
+            <VariantesEditor
+              value={form.variantes}
+              onChange={(variantes) => setForm({ ...form, variantes })}
+              moneda={form.moneda}
+            />
 
             <DialogoCambioMoneda
               open={monedaPedida !== null}
@@ -659,6 +699,7 @@ export function ServiciosClient() {
                     <PrecioEnMoneda monto={servicio.precio} moneda={servicio.moneda ?? null} />
                   </div>
                   <EquivalenteLocal monto={servicio.precio} moneda={servicio.moneda ?? null} />
+                  {servicio.variantes?.length > 0 && <RangoVariantes servicio={servicio} />}
                 </div>
                 <Switch
                   checked={servicio.activo}
@@ -688,6 +729,26 @@ export function ServiciosClient() {
             </div>
           ))}
         </div>
+      )}
+    </div>
+  )
+}
+
+/** "12 modelos · $50.000 a $120.000" debajo del precio base. */
+function RangoVariantes({ servicio }: { servicio: Servicio }) {
+  const precios = servicio.variantes.map((v) => v.precio)
+  const min = Math.min(...precios)
+  const max = Math.max(...precios)
+  const n = servicio.variantes.length
+  return (
+    <div className="text-xs text-muted-foreground whitespace-nowrap" title={servicio.variantes.map((v) => v.nombre).join(", ")}>
+      {n} {n === 1 ? "modelo" : "modelos"} ·{" "}
+      <PrecioEnMoneda monto={min} moneda={servicio.moneda ?? null} />
+      {max !== min && (
+        <>
+          {" a "}
+          <PrecioEnMoneda monto={max} moneda={servicio.moneda ?? null} />
+        </>
       )}
     </div>
   )

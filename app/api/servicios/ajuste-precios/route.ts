@@ -10,6 +10,7 @@ import {
   PORCENTAJE_MIN,
   REDONDEOS_AJUSTE,
 } from "@/lib/servicios/ajuste-precios"
+import { leerVariantes } from "@/lib/servicios/variantes"
 
 const ajusteSchema = z.object({
   ids: z.array(z.string().min(1)).min(1, "Elegí al menos un servicio").max(1000),
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
 
     const { data: filas, error: dbError } = await supabaseAdmin
       .from("servicios")
-      .select("id, precio, moneda")
+      .select("id, precio, moneda, variantes")
       .eq("organization_id", organizationId!)
       .is("deleted_at", null)
       .in("id", ids)
@@ -52,7 +53,12 @@ export async function POST(request: Request) {
 
     const { config } = await cargarConfigMoneda(organizationId!)
     const cambios = calcularAjuste(
-      (filas ?? []).map((f: any) => ({ id: f.id, precio: Number(f.precio), moneda: f.moneda ?? null })),
+      (filas ?? []).map((f: any) => ({
+        id: f.id,
+        precio: Number(f.precio),
+        moneda: f.moneda ?? null,
+        variantes: leerVariantes(f.variantes),
+      })),
       parsed.porcentaje,
       { redondeo: parsed.redondeo, decimalesLocal: decimalesDe(config.monedaLocal) }
     )
@@ -64,7 +70,9 @@ export async function POST(request: Request) {
         cambios.slice(i, i + LOTE).map((c) =>
           supabaseAdmin
             .from("servicios")
-            .update({ precio: c.despues })
+            // Las variantes se reescriben con la lista leída recién: si otro usuario
+            // cambió el precio base en el medio, la guarda de abajo omite la fila entera.
+            .update(c.variantes ? { precio: c.despues, variantes: c.variantes } : { precio: c.despues })
             .eq("id", c.id)
             .eq("organization_id", organizationId!)
             .eq("precio", c.antes)

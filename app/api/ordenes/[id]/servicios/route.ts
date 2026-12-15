@@ -7,6 +7,7 @@ import { convertirALocal, type MonedaExtranjera } from "@/lib/currency/convert"
 import { conCotizacionDeOrden, cotizacionParaOrden, respuestaErrorDivisa } from "@/lib/currency/orden-divisa.server"
 import { z } from "zod"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
+import { buscarVariante, leerVariantes, nombreConVariante } from "@/lib/servicios/variantes"
 
 const lineaSchema = z.discriminatedUnion("tipo", [
   z.object({
@@ -17,6 +18,9 @@ const lineaSchema = z.discriminatedUnion("tipo", [
     // Servicio del catálogo con precio en divisa: precio en esa divisa que gana
     // sobre el del catálogo (precioUnitario se ignora en ese caso).
     precioOrigen: z.number().min(0).optional(),
+    // Variante de precio del servicio (448): su precio es el default y su
+    // nombre se suma al de la línea ("Cambio de pantalla – iPhone 12").
+    variante: z.string().trim().min(1).max(80).optional(),
     incluidoEnPresupuesto: z.boolean().default(false),
   }),
   z.object({
@@ -83,7 +87,7 @@ export async function POST(
     if (parsed.tipo === "catalogo") {
       const { data: servicio } = await supabaseAdmin
         .from("servicios")
-        .select("id, nombre, precio, moneda")
+        .select("id, nombre, precio, moneda, variantes")
         .eq("id", parsed.servicioId)
         .eq("organization_id", organizationId!)
         .is("deleted_at", null)
@@ -93,14 +97,27 @@ export async function POST(
         return NextResponse.json({ error: "Servicio no encontrado" }, { status: 404 })
       }
 
-      servicioId = servicio.id
+      let precioCatalogo = Number(servicio.precio)
       nombre = servicio.nombre
+      if (parsed.variante) {
+        const variante = buscarVariante(leerVariantes(servicio.variantes), parsed.variante)
+        if (!variante) {
+          return NextResponse.json(
+            { error: `El servicio ya no tiene la variante "${parsed.variante}". Volvé a abrir el formulario.` },
+            { status: 400 }
+          )
+        }
+        precioCatalogo = variante.precio
+        nombre = nombreConVariante(servicio.nombre, variante.nombre)
+      }
+
+      servicioId = servicio.id
       if (servicio.moneda) {
         moneda = servicio.moneda as MonedaExtranjera
-        precioOrigen = parsed.precioOrigen ?? Number(servicio.precio)
+        precioOrigen = parsed.precioOrigen ?? precioCatalogo
         precioUnitario = 0 // se calcula con la cotización de la orden
       } else {
-        precioUnitario = parsed.precioUnitario ?? Number(servicio.precio)
+        precioUnitario = parsed.precioUnitario ?? precioCatalogo
       }
     } else {
       nombre = parsed.nombre

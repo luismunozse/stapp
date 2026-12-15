@@ -4,6 +4,8 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { validarMonedaEscritura } from "@/lib/currency/catalogo"
 import { cargarConfigMoneda } from "@/lib/currency/tipo-cambio.server"
 import { z } from "zod"
+import { coincideBusqueda, leerVariantes, variantesSchema } from "@/lib/servicios/variantes"
+import { normalizarTexto } from "@/lib/servicios/filtrar-servicios"
 
 const servicioSchema = z.object({
   codigo: z.string().min(1, "El código es requerido").max(40),
@@ -16,6 +18,8 @@ const servicioSchema = z.object({
   // Currency of the price: null = the organization's local currency. Any string passes the schema
   // on purpose: validarMonedaEscritura owns the business rule and its message.
   moneda: z.string().nullable().optional(),
+  // Precios por modelo (448), en la moneda del servicio. Vacía = precio único.
+  variantes: variantesSchema.default([]),
 })
 
 function toDTO(s: any) {
@@ -29,6 +33,7 @@ function toDTO(s: any) {
     duracionEstimadaMin: s.duracion_estimada_min,
     activo: s.activo,
     moneda: (s.moneda ?? null) as "USD" | "EUR" | null,
+    variantes: leerVariantes(s.variantes),
   }
 }
 
@@ -54,7 +59,6 @@ export async function GET(request: Request) {
       .order("nombre", { ascending: true })
 
     if (!incluirInactivos) query = query.eq("activo", true)
-    if (buscar) query = query.ilike("nombre", `%${buscar}%`)
     if (monedaFiltro === "local") query = query.is("moneda", null)
     else if (monedaFiltro === "divisa") query = query.not("moneda", "is", null)
 
@@ -65,7 +69,18 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Error al obtener servicios" }, { status: 500 })
     }
 
-    const servicios = (data || []).map(toDTO)
+    let servicios = (data || []).map(toDTO)
+    // La búsqueda mira también las variantes ("pantalla 12" encuentra "Cambio de
+    // pantalla" por su variante "iPhone 12"), así que se filtra acá y no con un
+    // ilike: el catálogo de un taller es chico y ya viene entero de la org.
+    if (buscar) {
+      const b = normalizarTexto(buscar)
+      servicios = servicios.filter(
+        (s) =>
+          normalizarTexto(s.nombre).includes(b) ||
+          coincideBusqueda([s.nombre, ...s.variantes.map((v) => v.nombre)].join(" "), buscar)
+      )
+    }
     if (searchParams.get("incluirUso") !== "true") return NextResponse.json({ servicios })
 
     // Uso por servicio (migración 439). Si la función falla o todavía no existe,
@@ -123,6 +138,7 @@ export async function POST(request: Request) {
         duracion_estimada_min: parsed.duracionEstimadaMin || null,
         activo: parsed.activo,
         moneda,
+        variantes: parsed.variantes,
       })
       .select("*")
       .single()

@@ -15,6 +15,7 @@ import {
 import { Trash2, Percent, DollarSign, Package, X } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
+import { coincideBusqueda, leerVariantes, nombreConVariante } from "@/lib/servicios/variantes"
 
 const UNIDADES = [
   { value: "Unidad", label: "Unidad" },
@@ -125,7 +126,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
       ])
       setInvResults([
         ...(Array.isArray(productos) ? productos : []).map((p: any) => ({ ...p, tipo: "PRODUCTO" })),
-        ...((servicios?.servicios ?? []) as any[]).slice(0, 5).map((sv: any) => ({ ...sv, tipo: "SERVICIO" })),
+        ...resultadosDeServicios((servicios?.servicios ?? []) as any[], invSearch),
       ])
     }, 300)
     return () => clearTimeout(t)
@@ -221,7 +222,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
                     {invResults.map((inv) => {
                       if (inv.tipo === "SERVICIO") {
                         return (
-                          <button key={`srv-${inv.id}`} type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-accent" onClick={() => selectServicio(inv)}>
+                          <button key={`srv-${inv.id}-${inv.variante ?? ""}`} type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-accent" onClick={() => selectServicio(inv)}>
                             <div className="font-medium">{inv.nombre}</div>
                             <div className="text-xs text-muted-foreground">Servicio{inv.categoria ? ` · ${inv.categoria}` : ""}</div>
                             <div className="text-xs text-muted-foreground mt-0.5">Precio: {formatPrice(Number(inv.precio) || 0)}</div>
@@ -430,7 +431,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
               {invResults.map((inv) => {
                 if (inv.tipo === "SERVICIO") {
                   return (
-                    <button key={`srv-${inv.id}`} type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-accent" onClick={() => selectServicio(inv)}>
+                    <button key={`srv-${inv.id}-${inv.variante ?? ""}`} type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-accent" onClick={() => selectServicio(inv)}>
                       <div className="flex justify-between gap-2">
                         <div>
                           <span className="font-medium">{inv.nombre}</span>
@@ -597,4 +598,23 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
       </div>
     </>
   )
+}
+
+/**
+ * Resultados de servicios para el buscador de items. Un servicio con precios
+ * por modelo (448) aparece una vez por cada modelo que coincide con la búsqueda
+ * ("pantalla 12" → "Cambio de pantalla – iPhone 12"), con el precio de ese
+ * modelo; el servicio solo, con su precio general, aparece si su nombre coincide.
+ */
+function resultadosDeServicios(servicios: any[], busqueda: string): any[] {
+  const out: any[] = []
+  for (const sv of servicios) {
+    const variantes = leerVariantes(sv.variantes)
+    if (variantes.length === 0 || coincideBusqueda(sv.nombre, busqueda)) out.push({ ...sv, tipo: "SERVICIO" })
+    for (const v of variantes) {
+      if (!coincideBusqueda(`${sv.nombre} ${v.nombre}`, busqueda)) continue
+      out.push({ ...sv, tipo: "SERVICIO", nombre: nombreConVariante(sv.nombre, v.nombre), precio: v.precio, variante: v.nombre })
+    }
+  }
+  return out.slice(0, 8)
 }

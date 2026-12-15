@@ -194,6 +194,47 @@ describe("POST /api/ordenes/[id]/servicios", () => {
     expect(servicioChain.eq).toHaveBeenCalledWith("organization_id", "org-1")
   })
 
+  it("tipo catalogo con variante usa el precio de la variante y suma su nombre a la línea (448)", async () => {
+    const servicioChain = createChainMock({
+      id: "srv-9", nombre: "Cambio de pantalla", precio: 15000,
+      variantes: [{ nombre: "iPhone 11", precio: 60000 }, { nombre: "iPhone 12", precio: 85000 }],
+    })
+    mockSupabaseFrom({ ordenes_servicio: ordenEnAlcance(), servicios: servicioChain })
+    mockRpc({
+      success: true, id: "lin-1", servicio_id: "srv-9", nombre: "Cambio de pantalla – iPhone 12",
+      cantidad: 1, precio_unitario: 85000, costoFinalActualizado: true, sumaServicios: 85000,
+    })
+
+    const res = await POST(
+      createPostRequest({ tipo: "catalogo", servicioId: "srv-9", variante: "iphone 12", cantidad: 1 }),
+      params("ord-1")
+    )
+    const { status } = await parseResponse(res)
+
+    expect(status).toBe(201)
+    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+      "agregar_servicio_orden",
+      expect.objectContaining({ p_servicio_id: "srv-9", p_nombre: "Cambio de pantalla – iPhone 12", p_precio_unitario: 85000 })
+    )
+  })
+
+  it("tipo catalogo con una variante que ya no existe devuelve 400 sin crear la línea", async () => {
+    const servicioChain = createChainMock({
+      id: "srv-9", nombre: "Cambio de pantalla", precio: 15000,
+      variantes: [{ nombre: "iPhone 11", precio: 60000 }],
+    })
+    mockSupabaseFrom({ ordenes_servicio: ordenEnAlcance(), servicios: servicioChain })
+
+    const res = await POST(
+      createPostRequest({ tipo: "catalogo", servicioId: "srv-9", variante: "iPhone 12", cantidad: 1 }),
+      params("ord-1")
+    )
+    const { status } = await parseResponse(res)
+
+    expect(status).toBe(400)
+    expect(supabaseAdmin.rpc).not.toHaveBeenCalled()
+  })
+
   it("tipo catalogo con servicioId de otra organizacion devuelve 404", async () => {
     const servicioChain = createChainMock(null)
     mockSupabaseFrom({ ordenes_servicio: ordenEnAlcance(), servicios: servicioChain })
