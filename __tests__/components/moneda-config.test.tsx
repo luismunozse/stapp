@@ -84,6 +84,24 @@ describe("MonedaConfig", () => {
     expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Manual", "Oficial"])
   })
 
+  it("marks Blue as recommended for AR with USD and explains it", async () => {
+    setup()
+    await renderScreen()
+
+    const select = await screen.findByLabelText("Fuente de la cotización")
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Manual",
+      "Oficial",
+      "Blue (recomendado)",
+      "MEP",
+    ])
+    expect(select).toHaveValue("BLUE")
+    expect(screen.getByText(/dólar blue de venta/)).toBeInTheDocument()
+
+    fireEvent.change(select, { target: { value: "OFICIAL" } })
+    expect(screen.getByText("Para el dólar en Argentina sugerimos el blue.")).toBeInTheDocument()
+  })
+
   it("disables the foreign currency equal to the local one", async () => {
     setup({ monedaLocal: "USD", monedaExtranjera: "EUR", fuentesDisponibles: ["MANUAL"], fuente: "MANUAL", tipoCambioManual: 1 })
     await renderScreen()
