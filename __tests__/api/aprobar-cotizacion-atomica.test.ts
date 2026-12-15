@@ -120,6 +120,30 @@ describe("POST /api/cotizaciones/[id]/aprobar — atomic RPC path", () => {
     expect(status).toBe(400)
   })
 
+  it("un pedido del catálogo público se aprueba sin firma", async () => {
+    mockAuthSuccess()
+    const pedido = { ...mockCotizacionEnviada, origen: "CATALOGO_PUBLICO", firma_aprobacion: null, firma_mime: null }
+    let callCount = 0
+    vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
+      if (table === "cotizaciones") {
+        callCount++
+        return createChainMock(callCount === 1 ? pedido : { ...pedido, estado: "ACEPTADA" }) as any
+      }
+      return createChainMock(null) as any
+    })
+    let capturedRpcParams: any = null
+    vi.mocked(supabaseAdmin.rpc).mockImplementation((_fn: string, params?: any) => {
+      capturedRpcParams = params
+      return Promise.resolve({ data: { ok: true }, error: null }) as any
+    })
+
+    const response = await POST(createPostRequest({}), createParams("cot-1"))
+    const { status } = await parseResponse(response)
+
+    expect(status).toBe(200)
+    expect(capturedRpcParams.p_firma).toBeNull()
+  })
+
   it("calls aprobar_cotizacion_atomica rpc with correct p_cotizacion_id", async () => {
     mockAuthSuccess()
 
