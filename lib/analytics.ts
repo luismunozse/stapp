@@ -77,6 +77,8 @@ export const analytics = {
   viewPricing: (price?: number) =>
     trackEvent("view_item", {
       event_category: "pricing",
+      // Nombre histórico del ítem en GA: cambiarlo parte la serie de los reportes.
+      // eslint-disable-next-line stapp/palabras-prohibidas
       items: [{ item_name: "STApp Premium", price: price || 0, currency: "ARS" }],
     }),
 

@@ -124,8 +124,8 @@ export async function POST(request: Request) {
       }
 
       if (!premiumPlan) {
-        await intento.completar({ error: "sin plan Premium activo" }, "fallido")
-        return NextResponse.json({ error: "No se encontró plan Premium activo" }, { status: 404 })
+        await intento.completar({ error: "sin plan Profesional activo" }, "fallido")
+        return NextResponse.json({ error: "No se encontró el plan Profesional activo" }, { status: 404 })
       }
 
       const now = new Date()

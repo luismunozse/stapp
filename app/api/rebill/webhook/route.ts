@@ -321,7 +321,7 @@ async function handlePaymentEvent(data: any): Promise<RebillHandlerResult> {
       provider_payment_id: payment.id,
       status: "SUCCEEDED",
       paid_at: new Date().toISOString(),
-      plan_name: premiumPlan.slug ?? "Premium",
+      plan_name: premiumPlan.slug ?? "Profesional",
       period_start: periodStart.toISOString(),
       period_end: periodEnd.toISOString(),
     })

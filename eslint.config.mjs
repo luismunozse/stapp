@@ -5,8 +5,61 @@ import nextConfig from "eslint-config-next";
 // celular. Se usa `text-xs` (12 px) o `.text-caption-mobile`.
 const TEXTO_CHICO = /(?:^|[\s"'`:])text-\[(?:(?:[0-9]|1[01])(?:\.\d+)?px|0?\.(?:[0-6]\d*|7(?:[0-4]\d*)?)rem)\]/;
 
+// Palabras que nunca van en un texto visible (pasada de copy, auditoría UX
+// punto 19). Solo entran las que no tienen un uso correcto: "cotización", por
+// ejemplo, no está porque es la palabra justa para el tipo de cambio. Se
+// comparan con mayúscula inicial para no chocar con columnas de la base
+// ("telefono, direccion" en un select) ni con identificadores.
+const PALABRAS_PROHIBIDAS = [
+  { re: /\bPremium\b/, en_su_lugar: "Profesional (el plan se llama así)" },
+  { re: /\bNumero\b/, en_su_lugar: "Número" },
+  { re: /\bTecnico\b/, en_su_lugar: "Técnico" },
+  { re: /\bTelefono\b/, en_su_lugar: "Teléfono" },
+  { re: /\bDireccion\b/, en_su_lugar: "Dirección" },
+  { re: /\bDescripcion\b/, en_su_lugar: "Descripción" },
+  { re: /\bInformacion\b/, en_su_lugar: "Información" },
+  { re: /\bConfiguracion\b/, en_su_lugar: "Configuración" },
+  { re: /\bIngrese\b/, en_su_lugar: "Ingresá (la app habla de vos)" },
+  { re: /\bSeleccione\b/, en_su_lugar: "Seleccioná / Elegí" },
+  { re: /\bHaga clic\b/, en_su_lugar: "Hacé clic / Tocá" },
+  { re: /\bPresione\b/, en_su_lugar: "Presioná / Tocá" },
+  { re: /\bIntente\b/, en_su_lugar: "Intentá / Probá" },
+  { re: /\bVerifique\b/, en_su_lugar: "Verificá / Revisá" },
+  { re: /\bContacte\b/, en_su_lugar: "Contactá / Escribinos" },
+]
+
 const stappPlugin = {
   rules: {
+    "palabras-prohibidas": {
+      meta: {
+        type: "suggestion",
+        docs: { description: "Prohíbe palabras fuera del tono de STApp en textos visibles" },
+        messages: {
+          prohibida: "\"{{palabra}}\" no va en un texto de STApp: usá {{en_su_lugar}}.",
+        },
+        schema: [],
+      },
+      create(context) {
+        const revisar = (node, texto) => {
+          if (typeof texto !== "string" || texto.length === 0) return;
+          for (const { re, en_su_lugar } of PALABRAS_PROHIBIDAS) {
+            const m = texto.match(re);
+            if (m) {
+              context.report({ node, messageId: "prohibida", data: { palabra: m[0], en_su_lugar } });
+              return;
+            }
+          }
+        };
+        return {
+          Literal: (node) => {
+            if (node.parent?.type === "ImportDeclaration" || node.parent?.type === "ExportAllDeclaration") return;
+            revisar(node, node.value);
+          },
+          TemplateElement: (node) => revisar(node, node.value.cooked ?? node.value.raw),
+          JSXText: (node) => revisar(node, node.value),
+        };
+      },
+    },
     "texto-minimo-12px": {
       meta: {
         type: "suggestion",
@@ -56,6 +109,7 @@ const eslintConfig = [
     plugins: { stapp: stappPlugin },
     rules: {
       "stapp/texto-minimo-12px": "error",
+      "stapp/palabras-prohibidas": "error",
     },
   },
   {

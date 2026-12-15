@@ -241,7 +241,7 @@ export function generateOrdenTicketCommands(
 
   // === HEADER ===
   add(CMD.ALIGN_CENTER, CMD.BOLD_ON, CMD.DOUBLE_ON)
-  add(line((data.nombreEmpresa || "Servicio Tecnico").substring(0, W / 2)))
+  add(line((data.nombreEmpresa || "Servicio Técnico").substring(0, W / 2)))
   add(CMD.DOUBLE_OFF, CMD.BOLD_OFF)
   if (data.telefonoEmpresa) add(line(`Tel: ${data.telefonoEmpresa}`))
   if (data.direccionEmpresa) add(line(data.direccionEmpresa.substring(0, W)))

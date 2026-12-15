@@ -553,7 +553,7 @@ export async function handlePaymentNotification(
       provider_payment_id: String(paymentId),
       status: "SUCCEEDED",
       paid_at: paidAtIso,
-      plan_name: targetPlan ? (targetPlan.slug ?? "Premium") : null,
+      plan_name: targetPlan ? (targetPlan.slug ?? "Profesional") : null,
       period_start: periodStart.toISOString(),
       period_end: periodEnd.toISOString(),
     })

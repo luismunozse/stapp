@@ -6,8 +6,8 @@ import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
 import { safeParseBody } from "@/lib/api-utils"
 
 const createChangelogSchema = z.object({
-  titulo: z.string().min(1, "Titulo requerido").max(200),
-  descripcion: z.string().min(1, "Descripcion requerida").max(5000),
+  titulo: z.string().min(1, "Título requerido").max(200),
+  descripcion: z.string().min(1, "Descripción requerida").max(5000),
   tipo: z.enum(["MEJORA", "FIX", "NUEVA_FUNCION", "CAMBIO"]).optional().default("MEJORA"),
   importante: z.boolean().optional().default(false),
 })

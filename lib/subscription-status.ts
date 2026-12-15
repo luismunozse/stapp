@@ -83,7 +83,7 @@ export function isTrialExpired(sub: SubscriptionLike | null | undefined): boolea
   return new Date(sub.trial_end) <= new Date()
 }
 
-export type EffectivePlanLabel = "Premium" | "Free (trial)" | "Trial expirado" | "Premium vencido" | "Free" | string
+export type EffectivePlanLabel = "Profesional" | "Free (trial)" | "Trial expirado" | "Profesional vencido" | "Free" | string
 
 /**
  * Devuelve la etiqueta a mostrar en la columna "Plan" del panel superadmin.
@@ -95,14 +95,14 @@ export type EffectivePlanLabel = "Premium" | "Free (trial)" | "Trial expirado" |
  * - Sin suscripción: "Free"
  */
 export function getEffectivePlanLabel(sub: SubscriptionLike | null | undefined): EffectivePlanLabel {
-  if (isEffectivelyPremium(sub)) return sub?.plans?.nombre || "Premium"
+  if (isEffectivelyPremium(sub)) return sub?.plans?.nombre || "Profesional"
   if (isActiveExpired(sub)) {
-    const planName = sub?.plans?.nombre || "Premium"
+    const planName = sub?.plans?.nombre || "Profesional"
     return `${planName} vencido`
   }
   if (isTrialExpired(sub)) return "Trial expirado"
   if (isPremiumTrial(sub)) {
-    const planName = sub?.plans?.nombre || "Premium"
+    const planName = sub?.plans?.nombre || "Profesional"
     return `${planName} (trial)`
   }
   return sub?.plans?.nombre || "Free"
