@@ -26,6 +26,7 @@ import { resolveOperador } from "@/lib/operadores"
 import { z } from "zod"
 import { getIvaGeneral } from "@/lib/countries"
 import { escapeOrIlikeTerm } from "@/lib/pg-search"
+import { ventasConProducto } from "@/lib/ventas/buscar-producto"
 import { aplicarFiltroCobro, esFiltroCobro } from "@/lib/ventas/cobro-pendiente"
 import { DEFAULT_TIMEZONE, dayRangeUtc } from "@/lib/timezone"
 
@@ -187,6 +188,14 @@ export async function GET(request: Request) {
       // Si es un número, buscar también por numero_venta exacto
       if (/^\d+$/.test(search.trim())) {
         filters.push(`numero_venta.eq.${parseInt(search.trim(), 10)}`)
+      }
+
+      // También por producto: nombre en la venta o código de inventario.
+      // El 98% de las ventas son a Consumidor Final, así que buscar solo por
+      // cliente casi nunca encontraba la venta de un repuesto.
+      if (termino) {
+        const ids = await ventasConProducto(organizationId!, termino)
+        if (ids.length > 0) filters.push(`id.in.(${ids.join(",")})`)
       }
 
       if (filters.length > 0) query = query.or(filters.join(","))

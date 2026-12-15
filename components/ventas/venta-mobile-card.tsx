@@ -1,6 +1,7 @@
 "use client"
 
 import { Card, CardContent } from "@/components/ui/card"
+import { productosQueCoinciden } from "@/lib/ventas/productos-que-coinciden"
 import { Button } from "@/components/ui/button"
 import { CobroResumen } from "@/components/ui/cobro-resumen"
 import { VentaEstadoBadge } from "@/components/ventas/venta-estado-badge"
@@ -38,13 +39,16 @@ interface VentaListItem {
 interface VentaMobileCardProps {
   venta: VentaListItem
   onClick: () => void
+  /** Lo buscado: si coincide con un producto de la venta, se muestra cuál. */
+  busqueda?: string
 }
 
-export function VentaMobileCard({ venta, onClick }: VentaMobileCardProps) {
+export function VentaMobileCard({ venta, onClick, busqueda }: VentaMobileCardProps) {
   const { formatPrice, formatDate } = useCurrency()
 
   const anulada = venta.estado === "ANULADA"
   const productos = `${venta.items.length} producto${venta.items.length !== 1 ? "s" : ""}`
+  const coinciden = busqueda ? productosQueCoinciden(venta.items, busqueda) : []
 
   return (
     <Card className="cursor-pointer active:bg-muted/50 transition-colors" onClick={onClick}>
@@ -104,6 +108,13 @@ export function VentaMobileCard({ venta, onClick }: VentaMobileCardProps) {
             </div>
           </div>
         </div>
+
+        {coinciden.length > 0 && (
+          <p className="mt-1 truncate text-xs font-medium text-primary">
+            {coinciden[0]}
+            {coinciden.length > 1 && ` +${coinciden.length - 1}`}
+          </p>
+        )}
       </CardContent>
     </Card>
   )

@@ -127,11 +127,11 @@ export function VentasDashboard() {
 
   const fechasRango = periodo === "rango" && (
     <div className="flex flex-wrap items-end gap-2">
-      <div className="w-40">
+      <div className="w-48">
         <label htmlFor="resumen-desde" className="mb-1 block text-xs font-medium text-muted-foreground">Desde</label>
         <DatePicker id="resumen-desde" value={rangoDesde} max={rangoHasta || undefined} onChange={(d) => setRangoDesde(d || "")} />
       </div>
-      <div className="w-40">
+      <div className="w-48">
         <label htmlFor="resumen-hasta" className="mb-1 block text-xs font-medium text-muted-foreground">Hasta</label>
         <DatePicker id="resumen-hasta" value={rangoHasta} min={rangoDesde || undefined} onChange={(d) => setRangoHasta(d || "")} />
       </div>

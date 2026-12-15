@@ -98,3 +98,25 @@ describe("VentasList — cobros pendientes", () => {
     expect(within(filaDe("V0030")).queryByRole("button", { name: /Cobrar/ })).toBeNull()
   })
 })
+
+describe("VentasList — búsqueda por producto", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("muestra en la fila qué producto de la venta coincidió", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      const href = String(url)
+      if (href.startsWith("/api/ventas?")) {
+        const v = { ...venta("v31", 31, "COMPLETADA", "PAGADO", 0), items: [{ descripcion: "Funda", cantidad: 1 }, { descripcion: "MicroSD 32 GB Kingston", cantidad: 2 }] }
+        return Promise.resolve({ ok: true, json: async () => ({ data: [v], total: 1 }) } as Response)
+      }
+      return Promise.resolve({ ok: true, json: async () => ({ cantidad: 0, saldo: 0 }) } as Response)
+    }))
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <VentasList />
+      </SWRConfig>
+    )
+    fireEvent.change(screen.getByPlaceholderText(/producto/), { target: { value: "microsd" } })
+    expect((await screen.findAllByText("MicroSD 32 GB Kingston")).length).toBeGreaterThan(0)
+  })
+})
