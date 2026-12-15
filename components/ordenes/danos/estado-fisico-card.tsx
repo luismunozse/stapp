@@ -17,6 +17,8 @@ interface Props {
   estado?: string
   /** Avisa con el estado físico cargado (mismo formato que usa el PDF/ticket), p. ej. para reimprimir el ticket. */
   onCargado?: (e: EstadoFisicoPDF) => void
+  /** Solo mirar (p. ej. como evidencia al decidir un reclamo): sin agregar ni borrar. */
+  soloLectura?: boolean
 }
 
 interface RespuestaDanos {
@@ -35,7 +37,7 @@ async function mensajeDeError(res: Response, porDefecto: string) {
   }
 }
 
-export function EstadoFisicoCard({ ordenId, estado, onCargado }: Props) {
+export function EstadoFisicoCard({ ordenId, estado, onCargado, soloLectura = false }: Props) {
   const [datos, setDatos] = useState<RespuestaDanos | null>(null)
   const [error, setError] = useState(false)
   const [malformado, setMalformado] = useState(false)
@@ -163,8 +165,8 @@ export function EstadoFisicoCard({ ordenId, estado, onCargado }: Props) {
             <ListaDanos
               pins={deDiagnostico}
               mostrarAutor
-              onBorrar={borrar}
-              puedeBorrar={puedeBorrar}
+              onBorrar={soloLectura ? undefined : borrar}
+              puedeBorrar={soloLectura ? () => false : puedeBorrar}
               resaltado={resaltado}
               onSeleccionar={setResaltado}
             />
@@ -172,6 +174,7 @@ export function EstadoFisicoCard({ ordenId, estado, onCargado }: Props) {
         )}
 
         {datos.puedeAgregar &&
+          !soloLectura &&
           (agregando ? (
             <Button type="button" variant="outline" className="min-h-11" onClick={() => setAgregando(false)}>
               Listo

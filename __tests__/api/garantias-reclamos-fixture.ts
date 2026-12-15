@@ -171,6 +171,9 @@ export function montarTaller(o: OpcionesFixture = {}) {
         reclamo_fecha: ra?.fecha_reclamo ?? null,
         reclamo_orden_reingreso_id: ra?.orden_reingreso_id ?? null,
         reclamo_orden_reingreso_numero: numeroOrden(t, ra?.orden_reingreso_id),
+        alcance: g.alcance ?? null,
+        exclusiones: g.exclusiones ?? [],
+        serie: ord.imei ?? null,
       })
     }
     for (const gv of t.garantias_venta ?? []) {
@@ -211,6 +214,9 @@ export function montarTaller(o: OpcionesFixture = {}) {
         reclamo_fecha: ra?.fecha_reclamo ?? null,
         reclamo_orden_reingreso_id: ra?.orden_reingreso_id ?? null,
         reclamo_orden_reingreso_numero: numeroOrden(t, ra?.orden_reingreso_id),
+        alcance: null,
+        exclusiones: gv.exclusiones ?? [],
+        serie: gv.serie ?? null,
       })
     }
     return filas
