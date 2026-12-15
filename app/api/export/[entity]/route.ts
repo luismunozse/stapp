@@ -306,6 +306,9 @@ async function exportVentas(
 
     if (filters.estado) query = query.eq("estado", filters.estado)
     if (esFiltroCobro(filters.cobro ?? null)) query = aplicarFiltroCobro(query, filters.cobro as FiltroCobro)
+    if (filters.metodoPago) query = query.eq("metodo_pago", filters.metodoPago)
+    // El vendedor de los filtros solo vale para quien ve todas las ventas.
+    if (filters.vendedorId && !opts.soloVendedor) query = query.eq("vendedor_id", filters.vendedorId)
     if (rango.desde) query = query.gte("created_at", rango.desde)
     if (rango.hasta) query = query.lte("created_at", rango.hasta)
     return query

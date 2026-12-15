@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils"
 import { useSession } from "next-auth/react"
 import { CobrarVentaDialog, type VentaACobrar } from "./cobrar-venta-dialog"
 import { productosQueCoinciden } from "@/lib/ventas/productos-que-coinciden"
+import { RANGOS_RAPIDOS, hoyLocal, rangoRapido, rangoRapidoActivo } from "@/lib/ventas/rangos-rapidos"
 
 const fetcher = (url: string) => fetch(url).then(res => res.json())
 
@@ -90,6 +91,8 @@ export function VentasList() {
   const [estado, setEstado] = useState<string>("")
   /** Filtro de cobro (ver lib/ventas/cobro-pendiente): "", "pendiente", "sin_cobrar" o "parcial". */
   const [cobro, setCobro] = useState<string>("")
+  const [metodoPago, setMetodoPago] = useState<string>("")
+  const [vendedorId, setVendedorId] = useState<string>("")
   const [ventaACobrar, setVentaACobrar] = useState<VentaACobrar | null>(null)
   const { data: session } = useSession()
   // Registrar cobros es de ADMIN (igual que en el detalle y en la API).
@@ -114,18 +117,26 @@ export function VentasList() {
     return () => { if (debounceTimer.current) clearTimeout(debounceTimer.current) }
   }, [])
 
-  // Build API URL for SWR
-  const apiUrl = useMemo(() => {
+  // Filtros como query string: los usan la lista y sus totales.
+  const filtrosQuery = useMemo(() => {
     const params = new URLSearchParams()
     if (debouncedSearch) params.append("search", debouncedSearch)
     if (estado) params.append("estado", estado)
     if (cobro) params.append("cobro", cobro)
+    if (metodoPago) params.append("metodoPago", metodoPago)
+    if (vendedorId) params.append("vendedorId", vendedorId)
     if (fechaDesde) params.append("fechaDesde", fechaDesde)
     if (fechaHasta) params.append("fechaHasta", fechaHasta)
+    return params.toString()
+  }, [debouncedSearch, estado, cobro, metodoPago, vendedorId, fechaDesde, fechaHasta])
+
+  // Build API URL for SWR
+  const apiUrl = useMemo(() => {
+    const params = new URLSearchParams(filtrosQuery)
     params.append("page", page.toString())
     params.append("limit", pageSize.toString())
     return `/api/ventas?${params.toString()}`
-  }, [debouncedSearch, estado, cobro, fechaDesde, fechaHasta, page, pageSize])
+  }, [filtrosQuery, page, pageSize])
 
   // SWR for fetching with cache
   const { data, isLoading, mutate } = useSWR(apiUrl, fetcher, {
@@ -144,6 +155,40 @@ export function VentasList() {
     fetcher,
     { revalidateOnFocus: false }
   )
+  // Totales de lo filtrado (sin filtros serían los de toda la historia: no se piden).
+  const { data: totales, mutate: mutateTotales } = useSWR<{
+    cantidad: number
+    total: number
+    cobrado: number
+    pendiente: number
+    anuladas: number
+  }>(filtrosQuery ? `/api/ventas/totales?${filtrosQuery}` : null, fetcher, {
+    revalidateOnFocus: false,
+    keepPreviousData: true,
+  })
+
+  // Vendedores para el filtro: solo el admin filtra por vendedor (los demás ven solo sus ventas).
+  const { data: vendedoresData } = useSWR<{ vendedores: { id: string; nombre: string }[] }>(
+    puedeCobrar ? "/api/ventas/vendedores" : null,
+    fetcher,
+    { revalidateOnFocus: false }
+  )
+  const vendedores = vendedoresData?.vendedores ?? []
+
+  const hoy = hoyLocal()
+  const rangoActivo = rangoRapidoActivo(fechaDesde, fechaHasta, hoy)
+  const elegirRango = (clave: (typeof RANGOS_RAPIDOS)[number]["clave"]) => {
+    if (rangoActivo === clave) {
+      setFechaDesde("")
+      setFechaHasta("")
+    } else {
+      const r = rangoRapido(clave, hoy)
+      setFechaDesde(r.desde)
+      setFechaHasta(r.hasta)
+    }
+    setPage(1)
+  }
+
   const verPendientes = () => {
     setCobro("pendiente")
     setEstado("")
@@ -155,12 +200,14 @@ export function VentasList() {
     setDebouncedSearch("")
     setEstado("")
     setCobro("")
+    setMetodoPago("")
+    setVendedorId("")
     setFechaDesde("")
     setFechaHasta("")
     setPage(1)
   }
 
-  const hasActiveFilters = search || estado || cobro || fechaDesde || fechaHasta
+  const hasActiveFilters = search || estado || cobro || metodoPago || vendedorId || fechaDesde || fechaHasta
 
   const columns: Column<VentaListItem>[] = [
     {
@@ -328,6 +375,8 @@ export function VentasList() {
             filters={{
               ...(estado && { estado }),
               ...(cobro && { cobro }),
+              ...(metodoPago && { metodoPago }),
+              ...(vendedorId && { vendedorId }),
               ...(fechaDesde && { desde: fechaDesde }),
               ...(fechaHasta && { hasta: fechaHasta }),
             }}
@@ -384,6 +433,8 @@ export function VentasList() {
                 filters={{
                   ...(estado && { estado }),
                   ...(cobro && { cobro }),
+                  ...(metodoPago && { metodoPago }),
+                  ...(vendedorId && { vendedorId }),
                   ...(fechaDesde && { desde: fechaDesde }),
                   ...(fechaHasta && { hasta: fechaHasta }),
                 }}
@@ -409,16 +460,33 @@ export function VentasList() {
           Filtros
           {hasActiveFilters && (
             <span className="ml-2 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
-              {[search, estado, cobro, fechaDesde, fechaHasta].filter(Boolean).length}
+              {[search, estado, cobro, metodoPago, vendedorId, fechaDesde, fechaHasta].filter(Boolean).length}
             </span>
           )}
         </Button>
       </div>
 
+      {/* Atajos de fecha: un click filtra, otro click lo saca. */}
+      <div className="-mt-1 flex flex-wrap items-center gap-1.5" role="group" aria-label="Atajos de fecha">
+        {RANGOS_RAPIDOS.map((r) => (
+          <Button
+            key={r.clave}
+            type="button"
+            size="sm"
+            variant={rangoActivo === r.clave ? "secondary" : "ghost"}
+            aria-pressed={rangoActivo === r.clave}
+            className={cn("h-7 rounded-full px-3 text-xs", rangoActivo === r.clave && "ring-1 ring-primary/40")}
+            onClick={() => elegirRango(r.clave)}
+          >
+            {r.label}
+          </Button>
+        ))}
+      </div>
+
       {/* Expanded Filters */}
       {showFilters && (
         <div className="rounded-lg border bg-card p-3 sm:p-4">
-          <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
             <div className="col-span-2 sm:col-span-1">
               <label htmlFor="venta-filter-estado" className="mb-1.5 block text-sm font-medium">Estado</label>
               <Select
@@ -465,6 +533,52 @@ export function VentasList() {
                 </SelectContent>
               </Select>
             </div>
+            <div className="col-span-2 sm:col-span-1">
+              <label htmlFor="venta-filter-metodo" className="mb-1.5 block text-sm font-medium">Método de pago</label>
+              <Select
+                value={metodoPago || "all"}
+                onValueChange={(value) => {
+                  setMetodoPago(value === "all" ? "" : value)
+                  setPage(1)
+                }}
+              >
+                <SelectTrigger id="venta-filter-metodo">
+                  <SelectValue placeholder="Todos" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos</SelectItem>
+                  {Object.entries(metodoPagoLabels).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {puedeCobrar && vendedores.length > 0 && (
+              <div className="col-span-2 sm:col-span-1">
+                <label htmlFor="venta-filter-vendedor" className="mb-1.5 block text-sm font-medium">Vendedor</label>
+                <Select
+                  value={vendedorId || "all"}
+                  onValueChange={(value) => {
+                    setVendedorId(value === "all" ? "" : value)
+                    setPage(1)
+                  }}
+                >
+                  <SelectTrigger id="venta-filter-vendedor">
+                    <SelectValue placeholder="Todos" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos</SelectItem>
+                    {vendedores.map((v) => (
+                      <SelectItem key={v.id} value={v.id}>
+                        {v.nombre}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div>
               <label htmlFor="venta-filter-desde" className="mb-1.5 block text-sm font-medium">Desde</label>
               <DatePicker
@@ -497,6 +611,30 @@ export function VentasList() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Totales de lo filtrado */}
+      {hasActiveFilters && totales && !("error" in totales) && (
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          <span className="font-medium text-foreground">
+            {totales.cantidad} venta{totales.cantidad !== 1 ? "s" : ""}
+          </span>
+          {" · "}
+          <span className="font-semibold text-foreground tabular-nums">{formatPrice(totales.total)}</span>
+          {totales.cantidad > 0 && (
+            <>
+              {" · cobrado "}
+              <span className="tabular-nums">{formatPrice(totales.cobrado)}</span>
+              {totales.pendiente > 0 && (
+                <>
+                  {" · pendiente "}
+                  <span className="font-medium text-warning-text tabular-nums">{formatPrice(totales.pendiente)}</span>
+                </>
+              )}
+            </>
+          )}
+          {totales.anuladas > 0 && ` · ${totales.anuladas} anulada${totales.anuladas !== 1 ? "s" : ""} (no suman)`}
+        </p>
       )}
 
       {/* Lo que falta cobrar: a la vista, con un atajo al filtro. */}
@@ -538,6 +676,7 @@ export function VentasList() {
           setVentaACobrar(null)
           mutate()
           mutatePendientes()
+          mutateTotales()
         }}
       />
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { requirePosAccess, soloVeSusVentas } from "@/lib/auth-utils"
+import { requirePosAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { cargarConfigMoneda, resolverTipoCambio } from "@/lib/currency/tipo-cambio.server"
 import { calcularTotalesMultimoneda } from "@/lib/currency/convert"
@@ -11,7 +11,7 @@ import { createAuditLogger } from "@/lib/audit"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
 import { formatVenta } from "@/lib/db-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
-import { sucursalParaLectura, resolverDestinoVenta, getNombreSucursal } from "@/lib/sucursal"
+import { resolverDestinoVenta, getNombreSucursal } from "@/lib/sucursal"
 import { getRecargosMetodo } from "@/lib/recargos"
 import {
   calcularTotalesVenta,
@@ -25,10 +25,7 @@ import {
 import { resolveOperador } from "@/lib/operadores"
 import { z } from "zod"
 import { getIvaGeneral } from "@/lib/countries"
-import { escapeOrIlikeTerm } from "@/lib/pg-search"
-import { ventasQueCoinciden } from "@/lib/ventas/buscar-producto"
-import { aplicarFiltroCobro, esFiltroCobro } from "@/lib/ventas/cobro-pendiente"
-import { DEFAULT_TIMEZONE, dayRangeUtc } from "@/lib/timezone"
+import { prepararFiltrosListado } from "@/lib/ventas/filtros-listado"
 
 const METODOS_PAGO = [
   "EFECTIVO", "TRANSFERENCIA", "TARJETA", "TARJETA_DEBITO", "TARJETA_CREDITO",
@@ -89,12 +86,6 @@ export async function GET(request: Request) {
     if (error) return error
 
     const { searchParams } = new URL(request.url)
-    const estado = searchParams.get("estado") || ""
-    const search = searchParams.get("search") || ""
-    const fechaDesde = searchParams.get("fechaDesde") || ""
-    const fechaHasta = searchParams.get("fechaHasta") || ""
-    // "pendiente" (sin cobrar o parcial), "sin_cobrar" o "parcial"; otro valor no filtra.
-    const cobro = searchParams.get("cobro")
 
     // Paginación
     const page = parseInt(searchParams.get("page") || "1")
@@ -132,75 +123,14 @@ export async function GET(request: Request) {
       .eq("organization_id", organizationId!)
       .order(sortBy, { ascending: sortOrder })
 
-    // Vendedores solo ven sus ventas
-    if (soloVeSusVentas(role)) {
-      query = query.eq("vendedor_id", userId!)
-    }
-
-    // Filtro por sucursal (no-ADMIN: su sucursal fija; ADMIN: según cookie)
-    const filtro = await sucursalParaLectura({ role, userSucursalId: session!.user.sucursalId ?? null })
-    if (!filtro.verTodas && filtro.sucursalId) {
-      query = query.eq("sucursal_id", filtro.sucursalId)
-    }
-
-    if (estado) {
-      query = query.eq("estado", estado)
-    }
-
-    if (esFiltroCobro(cobro)) {
-      query = aplicarFiltroCobro(query, cobro)
-    }
-
-    // Fechas: días de la organización. "hasta" + "T23:59:59" sin offset se
-    // leía como UTC y en Argentina dejaba afuera las ventas de 21 a 24 h.
-    if (fechaDesde || fechaHasta) {
-      const { data: org } = await supabaseAdmin
-        .from("organizations")
-        .select("zona_horaria")
-        .eq("id", organizationId!)
-        .single()
-      const tz: string = org?.zona_horaria || DEFAULT_TIMEZONE
-      const esDia = (f: string) => /^\d{4}-\d{2}-\d{2}$/.test(f)
-      if (fechaDesde) {
-        query = query.gte("created_at", esDia(fechaDesde) ? dayRangeUtc(fechaDesde, tz).desde : fechaDesde)
-      }
-      if (fechaHasta) {
-        query = query.lte("created_at", esDia(fechaHasta) ? dayRangeUtc(fechaHasta, tz).hasta : fechaHasta)
-      }
-    }
-
-    // Teléfono del cliente: un TECNICO no lo recibe si la organización apagó el permiso (416).
-    const verTelefono = await puedeVerTelefonoClientes(role, organizationId!)
-
-    if (search) {
-      // Escapado: una coma o un paréntesis en la búsqueda ("Pérez, Juan")
-      // rompía el filtro .or() de PostgREST y el listado respondía 500.
-      const termino = escapeOrIlikeTerm(search)
-      const filters = termino
-        ? [
-            `cliente_nombre.ilike.%${termino}%`,
-            // Quien no ve teléfonos no busca por teléfono: probar dígitos lo iría revelando.
-            ...(verTelefono ? [`cliente_telefono.ilike.%${termino}%`] : []),
-            `observaciones.ilike.%${termino}%`,
-          ]
-        : []
-
-      // Si es un número, buscar también por numero_venta exacto
-      if (/^\d+$/.test(search.trim())) {
-        filters.push(`numero_venta.eq.${parseInt(search.trim(), 10)}`)
-      }
-
-      // También por producto (nombre en la venta o código de inventario) y
-      // sin distinguir tildes: "modulo" encuentra "Módulo", "perez" a "Pérez".
-      // El 98% de las ventas son a Consumidor Final, así que buscar solo por
-      // cliente casi nunca encontraba la venta de un repuesto.
-      if (termino) {
-        const ids = await ventasQueCoinciden(organizationId!, search, termino)
-        if (ids.length > 0) filters.push(`id.in.(${ids.join(",")})`)
-      }
-
-      if (filters.length > 0) query = query.or(filters.join(","))
-    }
+    const filtros = await prepararFiltrosListado(searchParams, {
+      organizationId: organizationId!,
+      userId: userId!,
+      role,
+      userSucursalId: session!.user.sucursalId ?? null,
+    })
+    query = filtros.aplicar(query)
+    const verTelefono = filtros.verTelefono
 
     // Aplicar paginación
     query = query.range(offset, offset + limit - 1)
