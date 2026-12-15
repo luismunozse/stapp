@@ -441,7 +441,7 @@ export function GarantiasList() {
           <Input
             type="search"
             aria-label="Buscar garantías"
-            placeholder={telefonoOculto ? "Buscar por cliente, orden, venta o certificado" : "Buscar por cliente, teléfono, orden, venta o certificado"}
+            placeholder={telefonoOculto ? "Buscar por cliente, orden, venta, certificado, IMEI o serie" : "Buscar por cliente, teléfono, orden, venta, certificado, IMEI o serie"}
             value={busqueda}
             onChange={(e) => onBuscar(e.target.value)}
             className="pl-9"

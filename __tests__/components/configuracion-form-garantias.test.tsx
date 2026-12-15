@@ -68,18 +68,20 @@ describe("ConfiguracionForm: garantías", () => {
     expect(putsA("/api/configuracion/garantias")).toHaveLength(0)
   })
 
-  it("guarda términos, ventana y aviso juntos con la barra de guardado", async () => {
+  it("guarda términos, ventana, aviso y exclusiones juntos con la barra de guardado", async () => {
     const terminos = await renderForm()
     await waitFor(() => expect(terminos.value).toBe("No cubre golpes."))
     fireEvent.change(terminos, { target: { value: "Nuevo texto" } })
     fireEvent.change(screen.getByLabelText(/Ventana "por vencer"/i), { target: { value: "14" } })
     fireEvent.click(screen.getByRole("switch", { name: /Avisarle al cliente/i }))
+    fireEvent.click(screen.getByLabelText("Humedad o líquidos"))
     fireEvent.click(screen.getByRole("button", { name: /Guardar Cambios/i }))
     await waitFor(() => expect(putsA("/api/configuracion/garantias")).toHaveLength(1))
     expect(JSON.parse(putsA("/api/configuracion/garantias")[0][1].body)).toEqual({
       terminos: "Nuevo texto",
       ventanaPorVencer: 14,
       avisoVencimiento: true,
+      exclusionesDefault: ["HUMEDAD"],
     })
   })
 })
