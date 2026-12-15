@@ -40,8 +40,10 @@ describe("altas del catálogo escriben moneda explícita", () => {
     expect(cuenta(r, /moneda: null/g)).toBeGreaterThan(0)
   })
   it("ordenes/[id]/servicios: alta al catálogo", () => {
+    // Desde S6 (443) la línea manual puede estar en divisa: el alta escribe la moneda de la
+    // línea (null = local), siempre explícita.
     const r = region("app/api/ordenes/[id]/servicios/route.ts", 'from("servicios").insert(', "catalogoError")
-    expect(r).toMatch(/moneda: null/)
+    expect(r).toMatch(/\bmoneda[,:]/)
   })
   it("kits/page envía moneda: null a /api/inventario", () => {
     const r = region("app/(dashboard)/inventario/kits/page.tsx", 'fetch("/api/inventario"', "createRes.ok")
