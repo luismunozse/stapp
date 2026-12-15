@@ -33,6 +33,8 @@ export interface OpcionesFixture {
   ordenSinSucursal?: boolean
   /** El índice único rechaza el próximo reclamo (otro request lo insertó en paralelo). */
   carrera?: boolean
+  /** El insert en reclamos_garantia_fotos falla (para probar la limpieza del archivo). */
+  falloFotos?: boolean
 }
 
 export function montarTaller(o: OpcionesFixture = {}) {
@@ -117,6 +119,7 @@ export function montarTaller(o: OpcionesFixture = {}) {
     ],
     reclamos_garantia: (o.reclamos ?? []).map((r) => ({ organization_id: ORG, fecha_reclamo: new Date().toISOString(), ...r })),
     orden_eventos: [],
+    reclamos_garantia_fotos: [],
   }
 
   const reclamoAbierto = (t: Record<string, Row[]>, col: string, id: string) =>
@@ -168,6 +171,9 @@ export function montarTaller(o: OpcionesFixture = {}) {
         reclamo_fecha: ra?.fecha_reclamo ?? null,
         reclamo_orden_reingreso_id: ra?.orden_reingreso_id ?? null,
         reclamo_orden_reingreso_numero: numeroOrden(t, ra?.orden_reingreso_id),
+        alcance: g.alcance ?? null,
+        exclusiones: g.exclusiones ?? [],
+        serie: ord.imei ?? null,
       })
     }
     for (const gv of t.garantias_venta ?? []) {
@@ -208,6 +214,9 @@ export function montarTaller(o: OpcionesFixture = {}) {
         reclamo_fecha: ra?.fecha_reclamo ?? null,
         reclamo_orden_reingreso_id: ra?.orden_reingreso_id ?? null,
         reclamo_orden_reingreso_numero: numeroOrden(t, ra?.orden_reingreso_id),
+        alcance: null,
+        exclusiones: gv.exclusiones ?? [],
+        serie: gv.serie ?? null,
       })
     }
     return filas
@@ -216,6 +225,14 @@ export function montarTaller(o: OpcionesFixture = {}) {
   return instalarBaseReactiva(tablas, {
     vistas: { v_garantias: vista },
     antesDeInsertar: (tabla, fila, t) => {
+      if (tabla === "reclamos_garantia_fotos") {
+        // Trigger reclamos_garantia_fotos_org (444): la org es la del reclamo.
+        fila.organization_id = t.reclamos_garantia.find((r) => r.id === fila.reclamo_id)?.organization_id ?? null
+        fila.id ??= `foto-${t.reclamos_garantia_fotos.length + 1}`
+        fila.created_at ??= new Date().toISOString()
+        if (o.falloFotos) return { code: "XX000", message: "fallo simulado" }
+        return
+      }
       if (tabla !== "reclamos_garantia") return
       // Trigger reclamos_garantia_normalizar: la org es la de la garantía.
       const g = fila.garantia_id

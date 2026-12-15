@@ -18,6 +18,7 @@ describe("configuración de garantías de la org (402)", () => {
       terminos: null,
       ventanaPorVencer: 7,
       avisoVencimiento: false,
+      exclusionesDefault: [],
     })
     expect(configGarantiasDeFila(null).ventanaPorVencer).toBe(7)
   })
@@ -29,7 +30,13 @@ describe("configuración de garantías de la org (402)", () => {
         garantia_ventana_por_vencer_dias: 15,
         garantia_aviso_vencimiento: true,
       })
-    ).toEqual({ terminos: "No cubre golpes.", ventanaPorVencer: 15, avisoVencimiento: true })
+    ).toEqual({ terminos: "No cubre golpes.", ventanaPorVencer: 15, avisoVencimiento: true, exclusionesDefault: [] })
+  })
+
+  it("lee las exclusiones por defecto y tolera la columna faltante", () => {
+    expect(configGarantiasDeFila({}).exclusionesDefault).toEqual([])
+    expect(configGarantiasDeFila({ garantia_exclusiones_default: ["HUMEDAD"] }).exclusionesDefault).toEqual(["HUMEDAD"])
+    expect(configGarantiasDeFila({ garantia_exclusiones_default: ["XX", "GOLPE"] }).exclusionesDefault).toEqual(["GOLPE"])
   })
 
   it("una ventana fuera de 1..90 o basura cae a 7", () => {
@@ -40,6 +47,24 @@ describe("configuración de garantías de la org (402)", () => {
   })
 
   describe("validarConfigGarantias (PUT)", () => {
+    it("guarda exclusionesDefault normalizadas", () => {
+      expect(validarConfigGarantias({ exclusionesDefault: ["MAL_USO_ELECTRICO", "GOLPE"] })).toEqual({
+        ok: true,
+        update: { garantia_exclusiones_default: ["GOLPE", "MAL_USO_ELECTRICO"] },
+      })
+      expect(validarConfigGarantias({ exclusionesDefault: [] })).toEqual({
+        ok: true,
+        update: { garantia_exclusiones_default: [] },
+      })
+    })
+
+    it("rechaza una exclusión desconocida", () => {
+      expect(validarConfigGarantias({ exclusionesDefault: ["AGUA"] })).toEqual({
+        ok: false,
+        error: "Hay una exclusión de garantía que no existe",
+      })
+    })
+
     it("acepta los tres campos y los pasa a columnas", () => {
       expect(validarConfigGarantias({ terminos: " Texto ", ventanaPorVencer: 10, avisoVencimiento: true })).toEqual({
         ok: true,
@@ -86,6 +111,22 @@ describe("configuración de garantías de la org (402)", () => {
 
     it("si son el mismo texto se imprime una sola vez", () => {
       expect(bloquesTerminosGarantia("Igual", "Igual")).toHaveLength(1)
+    })
+
+    it("la cobertura va primero", () => {
+      expect(
+        bloquesTerminosGarantia("Pantalla.", "Términos.", { alcance: "REPUESTO", exclusiones: ["HUMEDAD"] })
+      ).toEqual([
+        { titulo: "Cobertura", texto: "Cubre: Solo repuesto.\nNo cubre: Humedad o líquidos." },
+        { titulo: "Condiciones de esta garantía", texto: "Pantalla." },
+        { titulo: "Términos de garantía", texto: "Términos." },
+      ])
+    })
+
+    it("sin cobertura queda como antes", () => {
+      expect(bloquesTerminosGarantia("Pantalla.", "Términos.", { alcance: null, exclusiones: [] })).toEqual(
+        bloquesTerminosGarantia("Pantalla.", "Términos.")
+      )
     })
   })
 
@@ -166,5 +207,28 @@ describe("ventana \"por vencer\" de la org", () => {
     const r = await resumenGarantiasPorVencer("org-1", { tipo: "todas" })
     expect(r.total).toBe(3)
     expect(vistas[0].lte).toHaveBeenCalledWith("dia_vencimiento", "2026-11-18")
+  })
+})
+
+describe("garantías viejas con el alcance en las notas (antes de la 444)", () => {
+  it("no imprime el alcance dos veces cuando la cobertura ya lo trae", () => {
+    const b = bloquesTerminosGarantia("Alcance: Solo repuesto. No mojar el equipo.", null, {
+      alcance: "REPUESTO",
+      exclusiones: [],
+    })
+    expect(b).toEqual([
+      { titulo: "Cobertura", texto: "Cubre: Solo repuesto." },
+      { titulo: "Condiciones de esta garantía", texto: "No mojar el equipo." },
+    ])
+  })
+
+  it("si las notas eran solo el alcance, no queda un bloque vacío", () => {
+    const b = bloquesTerminosGarantia("Alcance: Solo repuesto.", null, { alcance: "REPUESTO", exclusiones: [] })
+    expect(b).toEqual([{ titulo: "Cobertura", texto: "Cubre: Solo repuesto." }])
+  })
+
+  it("sin alcance estructurado, las notas quedan como estaban", () => {
+    const b = bloquesTerminosGarantia("Alcance: Solo repuesto. No mojar.", null, { alcance: null, exclusiones: [] })
+    expect(b).toEqual([{ titulo: "Condiciones de esta garantía", texto: "Alcance: Solo repuesto. No mojar." }])
   })
 })

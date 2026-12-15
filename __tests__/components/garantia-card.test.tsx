@@ -81,6 +81,13 @@ describe("GarantiaCard", () => {
     expect(mockFetch).toHaveBeenCalledWith("/api/garantias/reclamos?ordenId=o1")
   })
 
+  it("una garantía vieja con el alcance en las notas no lo repite", async () => {
+    respond([{ ...base, alcance: "REPUESTO", exclusiones: [], notas: "Alcance: Solo repuesto. No mojar el equipo." }], [detalle()])
+    render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" />)
+    expect(await screen.findByText("No mojar el equipo.")).toBeInTheDocument()
+    expect(screen.queryByText(/Alcance: Solo repuesto/)).not.toBeInTheDocument()
+  })
+
   it("sin garantía: solo ADMIN ve Crear garantía", async () => {
     respond([])
     const { unmount } = render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" />)
@@ -104,13 +111,13 @@ describe("GarantiaCard", () => {
   })
 
   it("ADMIN ve editar y Aceptar / Rechazar solo en el reclamo por decidir", async () => {
-    respond([base], [detalle({ estado: "RECLAMADA", acciones: { registrarReclamo: null } }, [reclamo("ABIERTO"), reclamo("RECHAZADO", { motivoRechazo: "No cubre" })])])
+    respond([base], [detalle({ estado: "RECLAMADA", acciones: { registrarReclamo: null } }, [reclamo("ABIERTO"), reclamo("RECHAZADO", { motivoRechazo: "Tiene un golpe" })])])
     render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" isAdmin />)
     await screen.findByText("Reclamos (2)")
     expect(screen.getByTitle("Editar garantía")).toBeInTheDocument()
     expect(screen.getAllByRole("button", { name: /^aceptar$/i })).toHaveLength(1)
     expect(screen.getAllByRole("button", { name: /^rechazar$/i })).toHaveLength(1)
-    expect(screen.getByText("No cubre")).toBeInTheDocument()
+    expect(screen.getByText("Tiene un golpe")).toBeInTheDocument()
     // Con un reclamo abierto no se registra otro.
     expect(screen.queryByRole("button", { name: /registrar reclamo/i })).not.toBeInTheDocument()
   })
@@ -154,6 +161,7 @@ describe("GarantiaCard", () => {
     render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" />)
     fireEvent.click(await screen.findByRole("button", { name: /registrar reclamo/i }))
     fireEvent.change(await screen.findByLabelText("¿Qué problema tiene?"), { target: { value: "No carga" } })
+    fireEvent.click(screen.getByRole("radio", { name: /Volvió la misma falla/ }))
     fireEvent.click(screen.getByRole("button", { name: "Registrar reclamo" }))
     await waitFor(() => {
       const post = mockFetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "POST")
@@ -162,6 +170,7 @@ describe("GarantiaCard", () => {
         origen: "REPARACION",
         garantiaId: "g1",
         descripcion: "No carga",
+        causa: "MISMA_FALLA",
       })
     })
   })

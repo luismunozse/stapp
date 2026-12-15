@@ -12,6 +12,8 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
+import type { CausaReclamo } from "@/lib/garantias/cobertura"
+import { CausaReclamoSelector } from "./causa-reclamo-selector"
 
 export interface ReingresoCreado {
   id: string
@@ -33,6 +35,7 @@ export interface ReingresoGarantiaDialogProps {
  */
 export function ReingresoGarantiaDialog({ open, onOpenChange, ordenId, onCreado }: ReingresoGarantiaDialogProps) {
   const [problema, setProblema] = useState("")
+  const [causa, setCausa] = useState<CausaReclamo | null>(null)
   const [motivo, setMotivo] = useState("")
   const [pideMotivo, setPideMotivo] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -42,6 +45,7 @@ export function ReingresoGarantiaDialog({ open, onOpenChange, ordenId, onCreado 
     if (enviando) return
     if (!abierto) {
       setProblema("")
+      setCausa(null)
       setMotivo("")
       setPideMotivo(false)
       setError(null)
@@ -49,7 +53,7 @@ export function ReingresoGarantiaDialog({ open, onOpenChange, ordenId, onCreado 
     onOpenChange(abierto)
   }
 
-  const listo = problema.trim().length > 0 && (!pideMotivo || motivo.trim().length > 0)
+  const listo = causa !== null && problema.trim().length > 0 && (!pideMotivo || motivo.trim().length > 0)
 
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -62,6 +66,7 @@ export function ReingresoGarantiaDialog({ open, onOpenChange, ordenId, onCreado 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           problemaReportado: problema.trim(),
+          causa,
           ...(pideMotivo ? { motivoFueraDeVigencia: motivo.trim() } : {}),
         }),
       })
@@ -90,6 +95,7 @@ export function ReingresoGarantiaDialog({ open, onOpenChange, ordenId, onCreado 
               esta.
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
+          <CausaReclamoSelector idBase="reingreso-causa" valor={causa} onChange={setCausa} disabled={enviando} />
           <div className="space-y-2">
             <Label htmlFor="reingreso-problema">¿Qué problema trae?</Label>
             <Textarea
@@ -100,7 +106,6 @@ export function ReingresoGarantiaDialog({ open, onOpenChange, ordenId, onCreado 
               rows={3}
               maxLength={2000}
               required
-              autoFocus
               disabled={enviando}
             />
           </div>

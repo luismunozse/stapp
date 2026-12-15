@@ -15,6 +15,7 @@ import { esTransicionValida, getMensajeTransicionInvalida, validarCamposRequerid
 import type { EstadoOrden } from "@/types"
 import { z } from "zod"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
+import { leerConfigGarantias } from "@/lib/garantias/config-org"
 import { tipoValidaImei } from "@/lib/tipos-dispositivo-config"
 import { isValidImei } from "@/lib/imei"
 import { pendienteOrden, aplicadoNotasCreditoDeOrden, NOTAS_CREDITO_APLICADO_EMBED } from "@/lib/ordenes/pendiente"
@@ -217,7 +218,12 @@ export async function GET(
     }
 
     // Teléfono del cliente: un TECNICO no lo recibe si la organización apagó el permiso (416).
-    const verTelefono = await puedeVerTelefonoClientes(role, organizationId!)
+    // Exclusiones por defecto (444): leídas aparte con select("*") para que la
+    // ficha no dependa de que la migración haya corrido.
+    const [verTelefono, configGarantias] = await Promise.all([
+      puedeVerTelefonoClientes(role, organizationId!),
+      leerConfigGarantias(organizationId!),
+    ])
 
     const org = (orden as any).organizations
     return NextResponse.json({
@@ -231,6 +237,7 @@ export async function GET(
       organizationMoneda: org?.moneda || null,
       organizationZonaHoraria: org?.zona_horaria || null,
       organizationGarantiaDiasDefault: org?.garantia_dias_default ?? null,
+      organizationGarantiaExclusionesDefault: configGarantias.exclusionesDefault,
       // Condiciones de garantía del presupuesto del que nació la orden: el
       // diálogo de entrega las precarga en vez del valor por defecto de la org.
       garantiaPresupuestoDias: (orden as any).garantia_presupuesto_dias ?? null,

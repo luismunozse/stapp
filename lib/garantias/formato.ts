@@ -7,12 +7,15 @@
  * orden_reingreso_id (orden_reparacion_id queda como espejo).
  */
 import { faseReclamo, type FaseReclamo } from "./reclamo-estado"
+import { esCausaReclamo, type CausaReclamo } from "./cobertura"
 
 export interface ReclamoGarantiaApi {
   id: string
   origen: "REPARACION" | "VENTA"
   garantiaId: string
   descripcion: string
+  /** Causa del reclamo (444). null en los reclamos anteriores. */
+  causa: CausaReclamo | null
   /** Estado crudo de la base (PENDIENTE, ACEPTADO…). */
   estado: string
   /** Estado del ciclo simplificado: ABIERTO, ACEPTADO, RECHAZADO o RESUELTO. */
@@ -35,6 +38,7 @@ export type ReclamoGarantiaRow = {
   garantia_id?: string | null
   garantia_venta_id?: string | null
   descripcion: string
+  causa?: string | null
   estado: string
   orden_reparacion_id?: string | null
   orden_reingreso_id?: string | null
@@ -63,6 +67,7 @@ export function formatReclamo(r: ReclamoGarantiaRow, extras: ExtrasReclamo = {})
     origen: r.garantia_venta_id ? "VENTA" : "REPARACION",
     garantiaId: (r.garantia_id ?? r.garantia_venta_id) as string,
     descripcion: r.descripcion,
+    causa: esCausaReclamo(r.causa) ? r.causa : null,
     estado: r.estado,
     fase: faseReclamo(r.estado),
     ordenReparacionId: ordenId,

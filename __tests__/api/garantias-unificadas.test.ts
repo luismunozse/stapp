@@ -225,6 +225,15 @@ describe("GET /api/garantias/unificadas — pestañas por día de la org", () =>
     }
   })
 
+  it("busca también por IMEI o número de serie", async () => {
+    const vistas = setup()
+    await get("?q=356789")
+    for (const v of vistas) {
+      const filtro = v.or.mock.calls.map((c) => String(c[0])).find((f) => f.includes("ilike")) ?? ""
+      expect(filtro).toContain("serie.ilike.%356789%")
+    }
+  })
+
   it("la búsqueda no puede abrir una cláusula nueva en el filtro", async () => {
     const vistas = setup()
     await get("?q=" + encodeURIComponent("x),organization_id.eq.otra"))
@@ -275,6 +284,19 @@ describe("GET /api/garantias/unificadas — acciones de cada fila", () => {
     expect(g.acciones.certificadoUrl).toBe("/api/ordenes/o-1/comprobante-entrega")
     expect(g.acciones.whatsappUrl).toMatch(/^https:\/\/wa\.me\/\d+\?text=/)
     expect(decodeURIComponent(g.acciones.whatsappUrl)).toContain("Hola Juan Pérez, te escribimos de Taller Sur")
+  })
+
+  it("cada fila trae su cobertura (vieja: alcance null y exclusiones vacías)", async () => {
+    mockAuthSuccess({ role: "ADMIN" })
+    setup({
+      filas: [
+        filaReparacion,
+        { ...filaReparacion, id: "g-2", alcance: "MANO_OBRA", exclusiones: ["HUMEDAD", "XX", "GOLPE"] },
+      ],
+    })
+    const res = await parseResponse(await get())
+    expect(res.body.data[0].cobertura).toEqual({ alcance: null, exclusiones: [] })
+    expect(res.body.data[1].cobertura).toEqual({ alcance: "MANO_OBRA", exclusiones: ["GOLPE", "HUMEDAD"] })
   })
 
   it("venta: el ADMIN ve la venta y el certificado PDF existente", async () => {

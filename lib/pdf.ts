@@ -15,6 +15,7 @@ import { esInforme } from "@/lib/cotizacion-informe"
 import { lineasAvances, recortarAvances } from "@/lib/ordenes/avances"
 import { normalizeOrdenPapel, type OrdenPapel } from "@/lib/orden-papel"
 import { bloquesTerminosGarantia } from "@/lib/garantias/config"
+import { textoCobertura } from "@/lib/garantias/cobertura"
 import { fetchLogo, marcoLogo } from "@/lib/pdf-logo"
 import { dibujarEstadoFisico, hayEstadoFisico, medirEstadoFisico, type EstadoFisicoPDF } from "@/lib/pdf-estado-fisico"
 import { detallePresupuesto } from "@/lib/ordenes/trabajo-a-realizar"
@@ -3095,6 +3096,12 @@ export function wrapPdfTexto(texto: string, font: PDFFont, size: number, maxW: n
   return salida
 }
 
+/** Qué cubre y qué no de una garantía (migración 444). */
+export interface CoberturaPDF {
+  alcance: string | null
+  exclusiones: string[]
+}
+
 export interface LineaTerminosPdf {
   texto: string
   titulo: boolean
@@ -3111,10 +3118,11 @@ export function lineasTerminosGarantia(
   font: PDFFont,
   size: number,
   maxW: number,
-  maxLineas: number
+  maxLineas: number,
+  cobertura?: CoberturaPDF | null
 ): LineaTerminosPdf[] {
   const lineas: LineaTerminosPdf[] = []
-  for (const b of bloquesTerminosGarantia(condicionesEntrega, terminosOrg)) {
+  for (const b of bloquesTerminosGarantia(condicionesEntrega, terminosOrg, cobertura)) {
     lineas.push({ texto: b.titulo.toUpperCase(), titulo: true })
     for (const l of wrapPdfTexto(b.texto, font, size, maxW)) lineas.push({ texto: l, titulo: false })
   }
@@ -3158,6 +3166,8 @@ interface GarantiaVentaPDFData {
   nombreEncargado?: string | null
   /** Términos de garantía de la org (402). Si hay, reemplazan las condiciones genéricas. */
   terminosGarantia?: string | null
+  /** Qué no cubre esta garantía (444). Se imprime aparte, antes de los términos. */
+  cobertura?: CoberturaPDF | null
 }
 
 export async function generateGarantiaVentaPDF(data: GarantiaVentaPDFData): Promise<Buffer> {
@@ -3347,14 +3357,17 @@ export async function generateGarantiaVentaPDF(data: GarantiaVentaPDFData): Prom
   // === CONDICIONES DE LA GARANTÍA (sin caja, viñetas de texto) ===
   // Con términos propios de la org (402) se imprimen esos; si no, las
   // condiciones genéricas de siempre.
+  // Qué no cubre esta garantía (444): va siempre, haya términos de la org o no.
+  const coberturaTexto = data.cobertura ? textoCobertura(data.cobertura) : null
+  const coberturaLineas = coberturaTexto ? wrapPdfTexto(coberturaTexto, helveticaBold, TYPE.small, contentWidth - 20) : []
   const terminosOrgLineas = lineasTerminosGarantia(
     null,
     data.terminosGarantia,
     helvetica,
     TYPE.small,
     contentWidth - 20,
-    // Lo que entra entre acá y la firma (75) + el pie (60).
-    Math.floor((y - 18 - 75 - 8 - 60) / 11)
+    // Lo que entra entre acá y la firma (75) + el pie (60), menos la cobertura.
+    Math.floor((y - 18 - 75 - 8 - 60) / 11) - coberturaLineas.length
   ).filter((l) => !l.titulo)
 
   drawSectionLabel(
@@ -3365,6 +3378,14 @@ export async function generateGarantiaVentaPDF(data: GarantiaVentaPDFData): Prom
     y
   )
   y -= 18
+
+  if (coberturaLineas.length > 0) {
+    for (const l of coberturaLineas) {
+      page.drawText(l, { x: margin + 10, y, size: TYPE.small, font: helveticaBold, color: MONO.ink })
+      y -= 11
+    }
+    y -= 2
+  }
 
   if (terminosOrgLineas.length > 0) {
     for (const linea of terminosOrgLineas) {
@@ -3478,6 +3499,8 @@ interface ComprobanteEntregaPDFData {
   garantia?: { dias: number; fechaVencimiento: Date; notas?: string | null } | null
   /** Términos de garantía de la org (402). Se imprimen después de las condiciones de la entrega. */
   terminosGarantia?: string | null
+  /** Qué cubre y qué no (444). Se imprime antes de las condiciones de la entrega. */
+  cobertura?: CoberturaPDF | null
 }
 
 export async function generateComprobanteEntregaPDF(data: ComprobanteEntregaPDFData): Promise<Buffer> {
@@ -3676,7 +3699,8 @@ export async function generateComprobanteEntregaPDF(data: ComprobanteEntregaPDFD
         helvetica,
         TYPE.small,
         contentWidth,
-        Math.floor((y - 14 - (garantiaEntrega ? 13 : 0) - 240) / 10)
+        Math.floor((y - 14 - (garantiaEntrega ? 13 : 0) - 240) / 10),
+        garantiaEntrega ? data.cobertura : null
       )
   if (garantiaEntrega || terminosEntrega.length > 0) {
     y -= 4

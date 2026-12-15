@@ -151,6 +151,7 @@ export async function GET(
       firmaEncargadoMime,
       nombreEncargado,
       terminosGarantia,
+      cobertura: { alcance: null, exclusiones: Array.isArray(garantia.exclusiones) ? garantia.exclusiones : [] },
     }
 
     // Generar PDF

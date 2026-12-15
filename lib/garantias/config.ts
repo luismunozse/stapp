@@ -11,8 +11,17 @@
  *     dashboard y el aviso al cliente (decisión 5 del doc: 7, configurable).
  *   - avisoVencimiento: aviso al cliente antes del vencimiento (decisión 6:
  *     opcional, apagado por defecto).
+ *   - exclusionesDefault: qué no cubre una garantía, marcado por defecto al
+ *     entregar y copiado a las garantías de venta al crearse (migración 444).
  */
 import { VENTANA_POR_VENCER_DIAS, VENTANA_POR_VENCER_MAX } from "./estado"
+import {
+  exclusionesConocidas,
+  normalizarExclusiones,
+  notasSinAlcanceViejo,
+  textoCobertura,
+  type ExclusionGarantia,
+} from "./cobertura"
 
 export const GARANTIA_TERMINOS_MAX = 2000
 export const VENTANA_CONFIG_MIN = 1
@@ -21,12 +30,14 @@ export interface ConfigGarantiasOrg {
   terminos: string | null
   ventanaPorVencer: number
   avisoVencimiento: boolean
+  exclusionesDefault: ExclusionGarantia[]
 }
 
 export const CONFIG_GARANTIAS_DEFAULT: ConfigGarantiasOrg = {
   terminos: null,
   ventanaPorVencer: VENTANA_POR_VENCER_DIAS,
   avisoVencimiento: false,
+  exclusionesDefault: [],
 }
 
 /** Ventana guardada → número usable. Una columna que falta (402 sin correr) o basura cae al default. */
@@ -45,16 +56,18 @@ export function normalizarTerminos(valor: unknown): string | null {
 
 /** Fila de organizations (select("*")) → configuración. Tolera columnas que faltan. */
 export function configGarantiasDeFila(fila: Record<string, unknown> | null | undefined): ConfigGarantiasOrg {
-  if (!fila) return { ...CONFIG_GARANTIAS_DEFAULT }
+  if (!fila) return { ...CONFIG_GARANTIAS_DEFAULT, exclusionesDefault: [] }
+  const excl = fila.garantia_exclusiones_default
   return {
     terminos: normalizarTerminos(fila.garantia_terminos),
     ventanaPorVencer: ventanaDeOrg(fila.garantia_ventana_por_vencer_dias),
     avisoVencimiento: fila.garantia_aviso_vencimiento === true,
+    exclusionesDefault: exclusionesConocidas(Array.isArray(excl) ? excl : []),
   }
 }
 
 export type ResultadoValidacionConfig =
-  | { ok: true; update: Record<string, string | number | boolean | null> }
+  | { ok: true; update: Record<string, string | number | boolean | string[] | null> }
   | { ok: false; error: string }
 
 /**
@@ -65,7 +78,7 @@ export type ResultadoValidacionConfig =
 export function validarConfigGarantias(body: unknown): ResultadoValidacionConfig {
   if (!body || typeof body !== "object") return { ok: false, error: "Datos inválidos" }
   const b = body as Record<string, unknown>
-  const update: Record<string, string | number | boolean | null> = {}
+  const update: Record<string, string | number | boolean | string[] | null> = {}
 
   if (b.terminos !== undefined) {
     if (b.terminos !== null && typeof b.terminos !== "string") {
@@ -94,22 +107,33 @@ export function validarConfigGarantias(body: unknown): ResultadoValidacionConfig
     update.garantia_aviso_vencimiento = b.avisoVencimiento
   }
 
+  if (b.exclusionesDefault !== undefined) {
+    const excl = normalizarExclusiones(b.exclusionesDefault)
+    if (!excl.ok) return { ok: false, error: excl.error }
+    update.garantia_exclusiones_default = excl.valor
+  }
+
   if (Object.keys(update).length === 0) return { ok: false, error: "No hay cambios para guardar" }
   return { ok: true, update }
 }
 
 /**
- * Bloques de texto de la garantía para un PDF: las condiciones de esta
- * entrega (si hay) y los términos de la org (si hay), en ese orden. Si son el
+ * Bloques de texto de la garantía para un PDF: la cobertura (si hay), las
+ * condiciones de esta entrega (si hay) y los términos de la org (si hay), en
+ * ese orden. Si son el
  * mismo texto se imprime una sola vez.
  */
 export function bloquesTerminosGarantia(
   condicionesEntrega: string | null | undefined,
-  terminosOrg: string | null | undefined
+  terminosOrg: string | null | undefined,
+  cobertura?: { alcance: string | null; exclusiones: readonly string[] } | null
 ): { titulo: string; texto: string }[] {
-  const cond = normalizarTerminos(condicionesEntrega)
+  const cond = normalizarTerminos(notasSinAlcanceViejo(condicionesEntrega, cobertura?.alcance))
   const org = normalizarTerminos(terminosOrg)
   const bloques: { titulo: string; texto: string }[] = []
+  // Qué cubre y qué no (444), antes que el texto libre.
+  const textoCob = cobertura ? textoCobertura(cobertura) : null
+  if (textoCob) bloques.push({ titulo: "Cobertura", texto: textoCob })
   if (cond) bloques.push({ titulo: "Condiciones de esta garantía", texto: cond })
   if (org && org !== cond) bloques.push({ titulo: "Términos de garantía", texto: org })
   return bloques

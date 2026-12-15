@@ -151,6 +151,40 @@ describe("términos de garantía de la org (402)", () => {
     expect(text).toContain("No cubre golpes, humedad")
   })
 
+  it("el comprobante imprime Cubre y No cubre", async () => {
+    const buffer = await generateComprobanteEntregaPDF(
+      buildEntregaFixture({
+        garantia: { dias: 90, fechaVencimiento: new Date("2026-04-20T12:00:00Z"), notas: null },
+        cobertura: { alcance: "REPUESTO", exclusiones: ["HUMEDAD"] },
+      })
+    )
+    const text = await extractPdfText(buffer)
+    expect(text).toContain("Cubre: Solo repuesto.")
+    expect(text).toContain("No cubre: Humedad o líquidos.")
+  })
+
+  it("una garantía vieja sin cobertura no imprime Cubre", async () => {
+    const buffer = await generateComprobanteEntregaPDF(
+      buildEntregaFixture({
+        garantia: { dias: 90, fechaVencimiento: new Date("2026-04-20T12:00:00Z"), notas: null },
+        cobertura: { alcance: null, exclusiones: [] },
+      })
+    )
+    const text = await extractPdfText(buffer)
+    expect(text).not.toContain("Cubre:")
+    expect(text).not.toContain("null")
+  })
+
+  it("el certificado de venta imprime No cubre y conserva las condiciones genéricas", async () => {
+    const buffer = await generateGarantiaVentaPDF({
+      ...buildGarantiaFixture(),
+      cobertura: { alcance: null, exclusiones: ["GOLPE", "APERTURA_TERCEROS"] },
+    })
+    const text = await extractPdfText(buffer)
+    expect(text).toContain("No cubre: Golpes o caídas, Equipo abierto o reparado por terceros.")
+    expect(text).toContain("CONDICIONES DE LA GARANTÍA")
+  })
+
   it("términos larguísimos no rompen la hoja: se cortan con aviso", async () => {
     const buffer = await generateComprobanteEntregaPDF(
       buildEntregaFixture({ terminosGarantia: Array.from({ length: 120 }, (_, i) => `Cláusula ${i + 1}.`).join("\n") })

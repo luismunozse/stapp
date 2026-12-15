@@ -38,9 +38,11 @@ interface Checklist {
 
 interface ChecklistCardProps {
   ordenId: string
+  /** Solo mirar (p. ej. como evidencia al decidir un reclamo): sin crear ni editar. */
+  soloLectura?: boolean
 }
 
-export function ChecklistCard({ ordenId }: ChecklistCardProps) {
+export function ChecklistCard({ ordenId, soloLectura = false }: ChecklistCardProps) {
   const [loading, setLoading] = useState(true)
   const [checklist, setChecklist] = useState<Checklist | null>(null)
   const [template, setTemplate] = useState<Template | null>(null)
@@ -101,7 +103,23 @@ export function ChecklistCard({ ordenId }: ChecklistCardProps) {
 
   // Si hay checklist y no estamos editando, mostrar vista
   if (checklist && !showForm) {
-    return <ChecklistView checklist={checklist} onEdit={handleEdit} />
+    return <ChecklistView checklist={checklist} onEdit={soloLectura ? undefined : handleEdit} />
+  }
+
+  if (soloLectura) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ClipboardCheck className="h-5 w-5" />
+            Checklist de recepción
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="py-4 text-center text-sm text-muted-foreground">No se completó el checklist al recibir el equipo.</p>
+        </CardContent>
+      </Card>
+    )
   }
 
   // Si estamos mostrando el formulario (crear o editar)

@@ -16,6 +16,16 @@ import { EstadoGarantiaPill } from "./estado-garantia-pill"
 import { RegistrarReclamoDialog } from "./registrar-reclamo-dialog"
 import { DecidirReclamoDialog, type DecidirReclamoDialogProps } from "./decidir-reclamo-dialog"
 import { ReclamosTimeline } from "./reclamos-timeline"
+import { CoberturaCampos } from "./cobertura-campos"
+import { ALCANCE_GARANTIA_LABELS } from "@/lib/garantias/condiciones"
+import {
+  EXCLUSION_LABELS,
+  notasSinAlcanceViejo,
+  esAlcanceCubierto,
+  exclusionesConocidas,
+  type AlcanceCubierto,
+  type ExclusionGarantia,
+} from "@/lib/garantias/cobertura"
 
 interface Garantia {
   id: string
@@ -25,12 +35,16 @@ interface Garantia {
   fechaVencimiento: string
   estado: string
   notas: string | null
+  alcance?: string | null
+  exclusiones?: string[] | null
 }
 
 interface GarantiaCardProps {
   ordenId: string
   ordenEstado: string
   garantiaDiasDefault?: number
+  /** Exclusiones marcadas por defecto al crear la garantía a mano (444). */
+  garantiaExclusionesDefault?: readonly string[] | null
   /** Crear y editar la garantía, y decidir reclamos, es solo de ADMIN (la API
    *  responde 403 al resto). Registrar un reclamo lo puede hacer cualquier rol. */
   isAdmin?: boolean
@@ -45,6 +59,7 @@ export function GarantiaCard({
   ordenId,
   ordenEstado,
   garantiaDiasDefault = 30,
+  garantiaExclusionesDefault = null,
   isAdmin = false,
 }: GarantiaCardProps) {
   const { showError } = useModal()
@@ -56,6 +71,10 @@ export function GarantiaCard({
   const [creating, setCreating] = useState(false)
   const [diasValidez, setDiasValidez] = useState(String(garantiaDiasDefault))
   const [notas, setNotas] = useState("")
+  const [alcance, setAlcance] = useState<AlcanceCubierto | null>(null)
+  const [exclusiones, setExclusiones] = useState<ExclusionGarantia[]>(() => exclusionesConocidas(garantiaExclusionesDefault))
+  const [editAlcance, setEditAlcance] = useState<AlcanceCubierto | null>(null)
+  const [editExclusiones, setEditExclusiones] = useState<ExclusionGarantia[]>([])
   const [showEditForm, setShowEditForm] = useState(false)
   const [editDias, setEditDias] = useState("30")
   const [editNotas, setEditNotas] = useState("")
@@ -105,6 +124,8 @@ export function GarantiaCard({
           ordenId,
           diasValidez: Math.max(1, parseInt(diasValidez, 10) || 30),
           notas: notas || undefined,
+          alcance,
+          exclusiones,
         }),
       })
 
@@ -128,6 +149,8 @@ export function GarantiaCard({
     if (!garantia) return
     setEditDias(String(garantia.diasValidez))
     setEditNotas(garantia.notas || "")
+    setEditAlcance(esAlcanceCubierto(garantia.alcance) ? garantia.alcance : null)
+    setEditExclusiones(exclusionesConocidas(garantia.exclusiones))
     setShowEditForm(true)
   }
 
@@ -142,6 +165,8 @@ export function GarantiaCard({
         body: JSON.stringify({
           diasValidez: Math.max(1, parseInt(editDias, 10) || 30),
           notas: editNotas,
+          alcance: editAlcance,
+          exclusiones: editExclusiones,
         }),
       })
 
@@ -211,6 +236,14 @@ export function GarantiaCard({
                   disabled={creating}
                 />
               </div>
+              <CoberturaCampos
+                idBase="garantia-alta"
+                alcance={alcance}
+                exclusiones={exclusiones}
+                onAlcance={setAlcance}
+                onExclusiones={setExclusiones}
+                disabled={creating}
+              />
               <div>
                 <Label htmlFor="notas">Notas</Label>
                 <Textarea
@@ -274,6 +307,14 @@ export function GarantiaCard({
               />
               <p className="text-xs text-muted-foreground mt-1">El vencimiento se recalcula desde la fecha de inicio.</p>
             </div>
+            <CoberturaCampos
+              idBase="garantia-edicion"
+              alcance={editAlcance}
+              exclusiones={editExclusiones}
+              onAlcance={setEditAlcance}
+              onExclusiones={setEditExclusiones}
+              disabled={saving}
+            />
             <div>
               <Label htmlFor="editNotas">Notas</Label>
               <Textarea
@@ -313,14 +354,42 @@ export function GarantiaCard({
                 <div>
                   <div className="text-xs text-muted-foreground">Vigencia</div>
                   <div className="font-medium">{textoVencimiento(detalle.diasRestantes)}</div>
+                  <div>
+                <div className="text-xs text-muted-foreground">Qué cubre</div>
+                <div className="font-medium">
+                  {esAlcanceCubierto(garantia.alcance) ? ALCANCE_GARANTIA_LABELS[garantia.alcance] : "Sin especificar"}
                 </div>
+              </div>
+              <div>
+                <div className="text-xs text-muted-foreground">No cubre</div>
+                <div className="font-medium">
+                  {exclusionesConocidas(garantia.exclusiones).length > 0
+                    ? exclusionesConocidas(garantia.exclusiones).map((e) => EXCLUSION_LABELS[e]).join(", ")
+                    : "Sin exclusiones"}
+                </div>
+              </div>
+            </div>
               ) : null}
+              <div>
+                <div className="text-xs text-muted-foreground">Qué cubre</div>
+                <div className="font-medium">
+                  {esAlcanceCubierto(garantia.alcance) ? ALCANCE_GARANTIA_LABELS[garantia.alcance] : "Sin especificar"}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-muted-foreground">No cubre</div>
+                <div className="font-medium">
+                  {exclusionesConocidas(garantia.exclusiones).length > 0
+                    ? exclusionesConocidas(garantia.exclusiones).map((e) => EXCLUSION_LABELS[e]).join(", ")
+                    : "Sin exclusiones"}
+                </div>
+              </div>
             </div>
 
-            {garantia.notas && (
+            {notasSinAlcanceViejo(garantia.notas, garantia.alcance) && (
               <div className="text-sm">
                 <span className="font-medium">Notas:</span>
-                <p className="text-muted-foreground">{garantia.notas}</p>
+                <p className="text-muted-foreground">{notasSinAlcanceViejo(garantia.notas, garantia.alcance)}</p>
               </div>
             )}
 

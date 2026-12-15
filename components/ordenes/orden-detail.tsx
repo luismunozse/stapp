@@ -1469,7 +1469,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
           {/* Garantia (no aplica para retiros ni sin cobro) */}
           {!isRetiro && !isSinCobro && (
             <div className={soloEnMovil("trabajo")}>
-            <GarantiaCard ordenId={ordenId} ordenEstado={orden.estado} garantiaDiasDefault={(orden as any).organizationGarantiaDiasDefault ?? 30} isAdmin={isAdmin} />
+            <GarantiaCard ordenId={ordenId} ordenEstado={orden.estado} garantiaDiasDefault={(orden as any).organizationGarantiaDiasDefault ?? 30} garantiaExclusionesDefault={(orden as any).organizationGarantiaExclusionesDefault ?? null} isAdmin={isAdmin} />
             </div>
           )}
 
@@ -1718,6 +1718,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
           esRetiro={orden.estado === "SIN_REPARACION" && !sinCobroEntrega}
           sinCobro={sinCobroEntrega}
           garantiaDiasDefault={(orden as any).organizationGarantiaDiasDefault ?? 30}
+          garantiaExclusionesDefault={(orden as any).organizationGarantiaExclusionesDefault ?? null}
           garantiaPresupuesto={{
             dias: (orden as any).garantiaPresupuestoDias ?? null,
             alcance: (orden as any).garantiaPresupuestoAlcance ?? null,

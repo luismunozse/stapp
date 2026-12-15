@@ -101,6 +101,7 @@ export function ConfiguracionForm({
     terminos: "",
     ventanaPorVencer: "7",
     avisoVencimiento: false,
+    exclusionesDefault: [],
   })
   // Lo último que confirmó el servidor (JSON). null = no se pudo leer: no se
   // guarda (pisaría lo guardado con los valores de arriba). Igual = sin cambios.
@@ -197,6 +198,7 @@ export function ConfiguracionForm({
         terminos: data.terminos ?? "",
         ventanaPorVencer: String(data.ventanaPorVencer ?? 7),
         avisoVencimiento: data.avisoVencimiento === true,
+        exclusionesDefault: Array.isArray(data.exclusionesDefault) ? data.exclusionesDefault : [],
       }
       setGarantiasConfig(valor)
       garantiasConfigGuardada.current = JSON.stringify(valor)
@@ -217,6 +219,7 @@ export function ConfiguracionForm({
           terminos: garantiasConfig.terminos,
           ventanaPorVencer: Number(garantiasConfig.ventanaPorVencer.trim() || "7"),
           avisoVencimiento: garantiasConfig.avisoVencimiento,
+          exclusionesDefault: garantiasConfig.exclusionesDefault,
         }),
       })
       if (!res.ok) {

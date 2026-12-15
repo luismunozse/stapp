@@ -34,13 +34,20 @@ import {
 } from "./estado"
 import { faseReclamo, reclamoPorDecidir, type FaseReclamo } from "./reclamo-estado"
 import { ventanaDeOrg } from "./config"
+import {
+  esAlcanceCubierto,
+  exclusionesConocidas,
+  type AlcanceCubierto,
+  type ExclusionGarantia,
+} from "./cobertura"
 
 export const COLUMNAS_VISTA_GARANTIAS =
   "id, origen, organization_id, sucursal_id, tecnico_id, vendedor_id, cliente_id, cliente_nombre, " +
   "cliente_telefono, descripcion, orden_id, numero_orden, codigo_orden, orden_estado, venta_id, " +
   "numero_venta, numero_garantia, referencia, dias_validez, fecha_inicio, fecha_vencimiento, " +
   "dia_vencimiento, estado_guardado, anulada, tiene_reclamo_abierto, reclamo_id, reclamo_estado, " +
-  "reclamo_descripcion, reclamo_fecha, reclamo_orden_reingreso_id, reclamo_orden_reingreso_numero"
+  "reclamo_descripcion, reclamo_fecha, reclamo_orden_reingreso_id, reclamo_orden_reingreso_numero, " +
+  "alcance, exclusiones, serie"
 
 /** Una fila de v_garantias tal como la devuelve PostgREST. */
 export interface FilaVistaGarantia {
@@ -76,6 +83,10 @@ export interface FilaVistaGarantia {
   reclamo_fecha?: string | null
   reclamo_orden_reingreso_id?: string | null
   reclamo_orden_reingreso_numero?: string | null
+  /** Cobertura y serie de búsqueda (444). */
+  alcance?: string | null
+  exclusiones?: string[] | null
+  serie?: string | null
 }
 
 export interface ReclamoAbiertoListado {
@@ -103,6 +114,8 @@ export interface GarantiaListada {
   sucursal: { id: string; nombre: string | null } | null
   /** El reclamo abierto de la garantía (por decidir o con el re-ingreso en curso). */
   reclamo: ReclamoAbiertoListado | null
+  /** Qué cubre y qué no (444). Las garantías viejas: alcance null y sin exclusiones. */
+  cobertura: { alcance: AlcanceCubierto | null; exclusiones: ExclusionGarantia[] }
   acciones: {
     /** Detalle de la orden o la venta; null si quien mira no puede abrirlo. */
     verHref: string | null
@@ -211,6 +224,8 @@ function aplicarBusqueda<Q extends { or: (f: string) => any }>(query: Q, q: stri
     `descripcion.ilike.%${t}%`,
     `referencia.ilike.%${t}%`,
     `numero_garantia.ilike.%${t}%`,
+    // IMEI de la orden o series vendidas en la línea (444).
+    `serie.ilike.%${t}%`,
   ]
   // "#123", "V0012" o "0012": también el número de orden o venta exacto.
   const numero = /^[#vV]?0*(\d{1,9})$/.exec(q.trim())?.[1]
@@ -373,6 +388,10 @@ export function mapearFilaGarantia(
             : null,
         }
       : null,
+    cobertura: {
+      alcance: esAlcanceCubierto(f.alcance) ? f.alcance : null,
+      exclusiones: exclusionesConocidas(f.exclusiones),
+    },
     acciones: { verHref, certificadoUrl, whatsappUrl, registrarReclamo, decidirReclamo },
   }
 }

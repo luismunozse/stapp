@@ -93,6 +93,7 @@ describe("GET /api/garantias", () => {
         origen: "REPARACION",
         garantiaId: "g1",
         descripcion: "Volvió a fallar",
+        causa: null,
         estado: "ACEPTADO",
         fase: "ACEPTADO",
         ordenReparacionId: "ord-r",
@@ -214,12 +215,12 @@ describe("POST /api/ordenes/[id]/entregar — garantía", () => {
     clientes: { id: "c1", nombre: "Ana", email: "ana@x.com", telefono: "123" },
   }
 
-  function mockEntrega(garantias: ReturnType<typeof createChainMock>) {
+  function mockEntrega(garantias: ReturnType<typeof createChainMock>, org: Record<string, unknown> = {}) {
     const ordenes = createChainMock({ ...ordenBase, estado: "ENTREGADO", users: null })
     mockSupabaseFrom({
       ordenes_servicio: ordenes,
       repuestos_orden: createChainMock([]),
-      organizations: createChainMock({ nombre: "Taller", slug: "taller", zona_horaria: "America/Argentina/Buenos_Aires" }),
+      organizations: createChainMock({ nombre: "Taller", slug: "taller", zona_horaria: "America/Argentina/Buenos_Aires", ...org }),
       garantias,
       orden_eventos: createChainMock(null),
     })
@@ -236,7 +237,7 @@ describe("POST /api/ordenes/[id]/entregar — garantía", () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it("vence en la tz de la org y lleva el alcance del presupuesto en las notas", async () => {
+  it("vence en la tz de la org y guarda el alcance del presupuesto si la UI no manda uno", async () => {
     mockAuthSuccess()
     const garantias = createChainMock({ id: "g1", dias_validez: 90, fecha_vencimiento: "2026-06-07T12:00:00.000Z" })
     mockEntrega(garantias)
@@ -252,9 +253,58 @@ describe("POST /api/ordenes/[id]/entregar — garantía", () => {
         orden_id: "o1",
         dias_validez: 90,
         fecha_vencimiento: "2026-06-07T12:00:00.000Z",
-        notas: "Alcance: Solo repuesto. No cubre golpes",
+        notas: "No cubre golpes",
+        alcance: "REPUESTO",
       })
     )
+  })
+
+  it("guarda alcance y exclusiones que manda la UI y no toca las notas", async () => {
+    mockAuthSuccess()
+    const garantias = createChainMock({ id: "g1", dias_validez: 90, fecha_vencimiento: "2026-06-07T12:00:00.000Z" })
+    mockEntrega(garantias)
+
+    await entregar(
+      createPostRequest({
+        diasGarantia: 90,
+        notasGarantia: "Pantalla",
+        alcanceGarantia: "AMBOS",
+        exclusionesGarantia: ["HUMEDAD", "GOLPE", "HUMEDAD"],
+      }),
+      { params: Promise.resolve({ id: "o1" }) }
+    )
+
+    expect(garantias.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ notas: "Pantalla", alcance: "AMBOS", exclusiones: ["GOLPE", "HUMEDAD"] })
+    )
+  })
+
+  it("alcance null de la UI queda sin especificar aunque el presupuesto tenga uno", async () => {
+    mockAuthSuccess()
+    const garantias = createChainMock({ id: "g1", dias_validez: 90, fecha_vencimiento: "2026-06-07T12:00:00.000Z" })
+    mockEntrega(garantias)
+    await entregar(createPostRequest({ diasGarantia: 90, alcanceGarantia: null }), { params: Promise.resolve({ id: "o1" }) })
+    expect(garantias.insert).toHaveBeenCalledWith(expect.objectContaining({ alcance: null }))
+  })
+
+  it("entrega sin exclusiones toma las de la org", async () => {
+    mockAuthSuccess()
+    const garantias = createChainMock({ id: "g1", dias_validez: 90, fecha_vencimiento: "2026-06-07T12:00:00.000Z" })
+    mockEntrega(garantias, { garantia_exclusiones_default: ["APERTURA_TERCEROS"] })
+    await entregar(createPostRequest({ diasGarantia: 90 }), { params: Promise.resolve({ id: "o1" }) })
+    expect(garantias.insert).toHaveBeenCalledWith(expect.objectContaining({ exclusiones: ["APERTURA_TERCEROS"] }))
+  })
+
+  it("entrega con una exclusión desconocida responde 400 y no entrega", async () => {
+    mockAuthSuccess()
+    const garantias = createChainMock(null)
+    mockEntrega(garantias)
+    const res = await entregar(createPostRequest({ diasGarantia: 90, exclusionesGarantia: ["AGUA"] }), {
+      params: Promise.resolve({ id: "o1" }),
+    })
+    expect(res.status).toBe(400)
+    expect(garantias.insert).not.toHaveBeenCalled()
+    expect(supabaseAdmin.rpc).not.toHaveBeenCalled()
   })
 
   it("encola GARANTIA_CREADA como el alta manual", async () => {

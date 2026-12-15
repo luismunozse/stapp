@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
+import { CAUSAS_RECLAMO } from "@/lib/garantias/cobertura"
 import { requireAuth } from "@/lib/auth-utils"
 import { actorDeSesion, cargarOrdenEnAlcance } from "@/lib/ordenes/alcance"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
@@ -10,6 +11,7 @@ const reingresoSchema = z.object({
   problemaReportado: z.string().trim().min(1, "Contá qué problema trae el equipo").max(2000),
   /** Solo si la garantía venció: el ADMIN la fuerza dejando el motivo. */
   motivoFueraDeVigencia: z.string().trim().max(1000).optional().nullable(),
+  causa: z.enum(CAUSAS_RECLAMO, { message: "Elegí la causa del reclamo." }),
 })
 
 /**
@@ -55,6 +57,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       actor: { userId: userId!, role },
       ordenId: ordenOrigenId,
       descripcion: data.problemaReportado,
+      causa: data.causa,
       motivoFueraDeVigencia: data.motivoFueraDeVigencia ?? null,
       request,
     })

@@ -4,6 +4,7 @@ import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefon
 import { supabaseAdmin } from "@/lib/supabase"
 import { addDaysInTimeZone, DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { z } from "zod"
+import { ALCANCES_CUBIERTOS, EXCLUSIONES_GARANTIA, exclusionesConocidas } from "@/lib/garantias/cobertura"
 import { formatReclamos } from "@/lib/garantias/formato"
 import { aplicarAlcanceOrdenes, resolverAlcanceOrdenesPorId } from "@/lib/ordenes/alcance-lectura"
 
@@ -11,6 +12,8 @@ const updateGarantiaSchema = z.object({
   estado: z.enum(["ACTIVA", "VENCIDA", "RECLAMADA"]).optional(),
   notas: z.string().optional(),
   diasValidez: z.number().int().positive().optional(),
+  alcance: z.enum(ALCANCES_CUBIERTOS).nullable().optional(),
+  exclusiones: z.array(z.enum(EXCLUSIONES_GARANTIA)).optional(),
 })
 
 export async function GET(
@@ -75,6 +78,8 @@ export async function GET(
       fechaVencimiento: garantia.fecha_vencimiento,
       estado: garantia.estado,
       notas: garantia.notas,
+      alcance: garantia.alcance ?? null,
+      exclusiones: exclusionesConocidas(garantia.exclusiones),
       createdAt: garantia.created_at,
       orden: {
         id: garantia.ordenes_servicio.id,
@@ -140,6 +145,8 @@ export async function PUT(
     const updateData: Record<string, any> = {}
     if (data.estado !== undefined) updateData.estado = data.estado
     if (data.notas !== undefined) updateData.notas = data.notas
+    if (data.alcance !== undefined) updateData.alcance = data.alcance
+    if (data.exclusiones !== undefined) updateData.exclusiones = exclusionesConocidas(data.exclusiones)
 
     // Editar días de validez: recalcular fecha_vencimiento desde fecha_inicio
     // respetando la zona horaria de la org (mismo helper que la creación).
@@ -199,6 +206,8 @@ export async function PUT(
       fechaVencimiento: garantia.fecha_vencimiento,
       estado: garantia.estado,
       notas: garantia.notas,
+      alcance: garantia.alcance ?? null,
+      exclusiones: exclusionesConocidas(garantia.exclusiones),
       orden: {
         id: garantia.ordenes_servicio.id,
         numeroOrden: garantia.ordenes_servicio.numero_orden,
