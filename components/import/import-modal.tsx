@@ -58,7 +58,7 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
   const [invalidDetails, setInvalidDetails] = useState<InvalidRowDetail[]>([])
   const [sinPrecio, setSinPrecio] = useState(0)
 
-  const entityLabel = entityType === 'CLIENTES' ? 'Clientes' : 'Inventario'
+  const entityLabel = entityType === 'CLIENTES' ? 'Clientes' : entityType === 'SERVICIOS' ? 'Servicios' : 'Inventario'
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0]
@@ -284,6 +284,9 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
                 <p className="text-sm font-medium">Información importante:</p>
                 <ul className="text-sm text-muted-foreground space-y-1 list-disc list-inside">
                   <li>Los registros duplicados serán omitidos automáticamente</li>
+                  {entityType === 'SERVICIOS' && (
+                    <li>Columnas: nombre y precio (obligatorias); código, descripción, categoría y duración en minutos (opcionales). Sin código se numeran solos. Se omiten los servicios cuyo código o nombre ya existe.</li>
+                  )}
                   <li>El archivo debe tener las columnas requeridas</li>
                   <li>Tamaño máximo: 5MB</li>
                 </ul>
@@ -357,6 +360,12 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
                       )}
                     </>
                   )}
+                </div>
+              )}
+
+              {entityType === 'SERVICIOS' && sinPrecio > 0 && (
+                <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 px-4 py-3 rounded-lg text-sm">
+                  <p>{sinPrecio} fila{sinPrecio !== 1 ? 's' : ''} sin precio — se importarán con precio $0. Podés completarlos después desde Servicios.</p>
                 </div>
               )}
 
@@ -463,6 +472,12 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
                   </>
                 )}
               </div>
+
+              {entityType === 'SERVICIOS' && !!results.sinPrecio && (
+                <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 px-4 py-3 rounded-lg text-sm">
+                  <p>{results.sinPrecio} servicio{results.sinPrecio !== 1 ? 's' : ''} importado{results.sinPrecio !== 1 ? 's' : ''} sin precio (precio $0)</p>
+                </div>
+              )}
 
               {entityType === 'INVENTARIO' && !!results.sinPrecio && (
                 <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 px-4 py-3 rounded-lg text-sm">

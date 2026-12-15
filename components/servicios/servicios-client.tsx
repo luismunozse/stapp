@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
-import { Plus, Search, Edit, Trash2, Percent, LayoutList } from "lucide-react"
+import { Plus, Search, Edit, Trash2, Percent, LayoutList, Upload } from "lucide-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SelectorMoneda } from "@/components/moneda/selector-moneda"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
@@ -21,6 +21,7 @@ import { unidadRedondeo } from "@/lib/currency/convert"
 import { useModal } from "@/contexts/modal-context"
 import { AjustePreciosDialog } from "@/components/servicios/ajuste-precios-dialog"
 import { PlantillaDialog } from "@/components/servicios/plantilla-dialog"
+import { ImportModal } from "@/components/import/import-modal"
 import { formatDate } from "@/lib/utils"
 import { categoriasDe, filtrarServicios, SIN_CATEGORIA, type EstadoFiltro } from "@/lib/servicios/filtrar-servicios"
 import { formatearDuracion, siguienteCodigo } from "@/lib/servicios/codigo-y-duracion"
@@ -94,6 +95,7 @@ export function ServiciosClient() {
   const [estadoFiltro, setEstadoFiltro] = useState<EstadoFiltro>("todos")
   const [ajusteAbierto, setAjusteAbierto] = useState(false)
   const [plantillaAbierta, setPlantillaAbierta] = useState(false)
+  const [importarAbierto, setImportarAbierto] = useState(false)
   const [usoDisponible, setUsoDisponible] = useState(false)
   const [orden, setOrden] = useState<"nombre" | "uso">("nombre")
 
@@ -442,6 +444,10 @@ export function ServiciosClient() {
             <LayoutList className="h-4 w-4 mr-2" />
             Desde plantilla
           </Button>
+          <Button variant="outline" onClick={() => setImportarAbierto(true)} className="flex-1 sm:flex-none">
+            <Upload className="h-4 w-4 mr-2" />
+            Importar Excel
+          </Button>
           <Button
             variant="outline"
             onClick={() => setAjusteAbierto(true)}
@@ -475,6 +481,15 @@ export function ServiciosClient() {
       )}
 
       <PlantillaDialog open={plantillaAbierta} onOpenChange={setPlantillaAbierta} onCreados={handlePlantillaCreada} />
+      {importarAbierto && (
+        <ImportModal
+          entityType="SERVICIOS"
+          onClose={() => setImportarAbierto(false)}
+          onSuccess={() => {
+            void fetchServicios()
+          }}
+        />
+      )}
 
       <AjustePreciosDialog
         open={ajusteAbierto}

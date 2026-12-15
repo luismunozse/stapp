@@ -97,6 +97,21 @@ const inventarioRowSchema = z.object({
   marca: optionalText,
 })
 
+const servicioRowSchema = z.object({
+  codigo: z.preprocess(toText, z.string().max(40, 'El código no puede tener más de 40 caracteres').nullish()),
+  nombre: z.preprocess(
+    toText,
+    z.string({ error: 'El nombre es requerido' })
+      .min(1, 'El nombre es requerido')
+      .max(120, 'El nombre no puede tener más de 120 caracteres'),
+  ),
+  descripcion: z.preprocess(toText, z.string().max(500, 'La descripción no puede tener más de 500 caracteres').nullish()),
+  categoria: z.preprocess(toText, z.string().max(80, 'La categoría no puede tener más de 80 caracteres').nullish()),
+  precio: numberColumn('Precio', { emptyValue: 0, minMessage: 'El precio debe ser mayor o igual a 0' }),
+  // Minutos. Vacío o 0 = sin duración estimada (la columna de la base no acepta 0).
+  duracionMin: numberColumn('Duración', { integer: true, emptyValue: undefined, minMessage: 'La duración debe ser mayor o igual a 0' }),
+})
+
 // Tipo dispositivo enum del schema. Importaciones libres usan 'TODOS' por default.
 const TIPOS_DISPOSITIVO_VALIDOS = new Set(['CELULAR', 'COMPUTADORA', 'TABLET', 'CONSOLA', 'SMARTWATCH', 'TODOS'])
 
@@ -172,6 +187,17 @@ export function validateInventarioRow(row: ParsedRow, rowIndex: number, rowNumbe
   }
 }
 
+export function validateServicioRow(row: ParsedRow, rowIndex: number, rowNumber = rowIndex + 2): ValidationResult {
+  try {
+    const data = servicioRowSchema.parse(row)
+    const sinPrecio = row.precio === null || row.precio === undefined ||
+      (typeof row.precio === 'string' && row.precio.trim() === '')
+    return { valid: true, data, sinPrecio }
+  } catch (error) {
+    return invalidResult(error, rowNumber)
+  }
+}
+
 // Aliases comunes -> nombre canonical. Lookup por header normalizado
 // (lowercase, sin acentos, sin espacios/guiones/underscores).
 const HEADER_ALIASES_INVENTARIO: Record<string, string> = {
@@ -187,6 +213,16 @@ const HEADER_ALIASES_INVENTARIO: Record<string, string> = {
   marca: 'marca', brand: 'marca', fabricante: 'marca',
 }
 
+const HEADER_ALIASES_SERVICIOS: Record<string, string> = {
+  codigo: 'codigo', code: 'codigo', sku: 'codigo', cod: 'codigo', referencia: 'codigo', ref: 'codigo',
+  nombre: 'nombre', name: 'nombre', servicio: 'nombre', trabajo: 'nombre', item: 'nombre',
+  descripcion: 'descripcion', description: 'descripcion', desc: 'descripcion', detalle: 'descripcion', detalles: 'descripcion',
+  categoria: 'categoria', category: 'categoria', rubro: 'categoria', familia: 'categoria', tipo: 'categoria',
+  precio: 'precio', price: 'precio', valor: 'precio', importe: 'precio', manodeobra: 'precio', precioventa: 'precio', pvp: 'precio',
+  duracion: 'duracionMin', duracionmin: 'duracionMin', duracionminutos: 'duracionMin', duracionestimada: 'duracionMin',
+  duracionestimadamin: 'duracionMin', minutos: 'duracionMin', min: 'duracionMin', tiempo: 'duracionMin', tiempoestimado: 'duracionMin',
+}
+
 const HEADER_ALIASES_CLIENTES: Record<string, string> = {
   nombre: 'nombre', name: 'nombre', cliente: 'nombre', nombrecompleto: 'nombre', razonsocial: 'nombre',
   telefono: 'telefono', phone: 'telefono', celular: 'telefono', movil: 'telefono', tel: 'telefono', cel: 'telefono', whatsapp: 'telefono',
@@ -200,7 +236,7 @@ function normalizeKey(key: string): string {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
-    .replace(/[\s_\-./]+/g, '')
+    .replace(/[\s_\-./()]+/g, '')
     .trim()
 }
 
@@ -210,11 +246,19 @@ export interface HeaderNormalization {
   unmapped: string[]
 }
 
+export type ImportEntityType = 'CLIENTES' | 'INVENTARIO' | 'SERVICIOS'
+
+const ALIASES_POR_ENTIDAD: Record<ImportEntityType, Record<string, string>> = {
+  CLIENTES: HEADER_ALIASES_CLIENTES,
+  INVENTARIO: HEADER_ALIASES_INVENTARIO,
+  SERVICIOS: HEADER_ALIASES_SERVICIOS,
+}
+
 export function normalizeHeaders(
   headers: string[],
-  entityType: 'CLIENTES' | 'INVENTARIO'
+  entityType: ImportEntityType
 ): HeaderNormalization {
-  const aliases = entityType === 'CLIENTES' ? HEADER_ALIASES_CLIENTES : HEADER_ALIASES_INVENTARIO
+  const aliases = ALIASES_POR_ENTIDAD[entityType]
   const mapping: Record<string, string> = {}
   const unmapped: string[] = []
   const canonicalHeaders = headers.map(h => {
@@ -248,11 +292,13 @@ export function normalizeRow(
 
 export function validateCSVHeaders(
   headers: string[],
-  entityType: 'CLIENTES' | 'INVENTARIO'
+  entityType: ImportEntityType
 ): { valid: boolean; error?: string } {
   const requiredHeaders = entityType === 'CLIENTES'
     ? ['nombre', 'telefono']
-    : ['nombre', 'precioVenta']
+    : entityType === 'SERVICIOS'
+      ? ['nombre', 'precio']
+      : ['nombre', 'precioVenta']
 
   const missingHeaders = requiredHeaders.filter(h => !headers.includes(h))
 
