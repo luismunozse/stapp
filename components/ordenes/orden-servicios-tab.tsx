@@ -14,6 +14,8 @@ import { MarcaIncluidoEnPresupuesto, PreguntaIncluidoEnPresupuesto } from "./inc
 import { AplicarAlTotalAviso } from "./aplicar-al-total-aviso"
 import { useModal } from "@/contexts/modal-context"
 import { AvisoConversion, DetalleLineaDivisa, motivoBloqueoDivisa, useCotizacionLineaNueva } from "./divisa-orden"
+import { SelectorVariante } from "@/components/servicios/selector-variante"
+import { leerVariantes, varianteParaEquipo, type VarianteServicio } from "@/lib/servicios/variantes"
 
 interface ServicioOrdenLinea {
   id: string
@@ -63,9 +65,11 @@ interface OrdenServiciosTabProps {
   /** Multimoneda S6: cotización única de la orden y si ya tiene líneas en divisa. */
   tipoCambioOrden?: number | null
   hayLineasDivisa?: boolean
+  /** Equipo de la orden ("Apple iPhone 12"): elige solo la variante de precio que coincide (448). */
+  equipo?: string | null
 }
 
-export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto, estado, totalCobrado, repuestos = [], cotizaciones = [], onServiciosChanged, tipoCambioOrden = null, hayLineasDivisa = false }: OrdenServiciosTabProps) {
+export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto, estado, totalCobrado, repuestos = [], cotizaciones = [], onServiciosChanged, tipoCambioOrden = null, hayLineasDivisa = false, equipo = null }: OrdenServiciosTabProps) {
   const { formatPrice } = useCurrency()
   const cotizacionNueva = useCotizacionLineaNueva(tipoCambioOrden, hayLineasDivisa)
   // Divisa del servicio manual (null = moneda local).
@@ -89,6 +93,8 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
   // Raw editing strings so the inputs can show empty while a valid numeric stays in nuevoServicio.
   const [cantidadDraft, setCantidadDraft] = useState("1")
   const [precioDraft, setPrecioDraft] = useState("")
+  // Variante de precio elegida del servicio del catálogo (448); null = precio general.
+  const [variante, setVariante] = useState<{ nombre: string; auto: boolean } | null>(null)
   // null = todavía no respondió si ya está en el presupuesto (solo se pregunta
   // si la orden tiene cotización vigente).
   const [incluido, setIncluido] = useState<boolean | null>(null)
@@ -110,6 +116,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
   }, [showAddServicio, catalogoLoaded])
 
   const servicioCatalogo = catalogo.find((c) => c.id === nuevoServicio.servicioId) ?? null
+  const variantesCatalogo: VarianteServicio[] = leerVariantes(servicioCatalogo?.variantes)
   const monedaLinea: "USD" | "EUR" | null =
     tipoServicio === "catalogo" ? (servicioCatalogo?.moneda ?? null) : monedaManual
   const bloqueoDivisa = motivoBloqueoDivisa(monedaLinea, cotizacionNueva)
@@ -149,6 +156,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
         ? {
             tipo: "catalogo",
             servicioId: nuevoServicio.servicioId,
+            ...(variante ? { variante: variante.nombre } : {}),
             cantidad: nuevoServicio.cantidad,
             // El precio del catalogo es un default: lo que haya quedado en el
             // input (editado o no) es lo que se manda. En divisa, va en esa divisa.
@@ -183,6 +191,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
         // indicador de carga, lo que invita a reintentar y duplicar el alta.
         await onServiciosChanged?.()
         setNuevoServicio({ servicioId: "", cantidad: 1, nombre: "", precioUnitario: 0, guardarEnCatalogo: false })
+        setVariante(null)
         setMonedaManual(null)
         setCantidadDraft("1")
         setPrecioDraft("")
@@ -329,17 +338,23 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
                   <Select
                     value={nuevoServicio.servicioId || "none"}
                     onValueChange={(value) => {
+                      setVariante(null)
                       if (value === "none") {
                         setNuevoServicio({ ...nuevoServicio, servicioId: "" })
                         return
                       }
                       const servicio = catalogo.find((s) => s.id === value)
+                      // Si el servicio tiene precios por modelo y uno coincide con el
+                      // equipo de la orden, arranca con ese.
+                      const auto = servicio ? varianteParaEquipo(leerVariantes(servicio.variantes), equipo) : null
+                      if (auto) setVariante({ nombre: auto.nombre, auto: true })
+                      const precio = auto ? auto.precio : servicio ? Number(servicio.precio) : nuevoServicio.precioUnitario
                       setNuevoServicio({
                         ...nuevoServicio,
                         servicioId: value,
-                        precioUnitario: servicio ? Number(servicio.precio) : nuevoServicio.precioUnitario,
+                        precioUnitario: precio,
                       })
-                      if (servicio) setPrecioDraft(String(servicio.precio))
+                      if (servicio) setPrecioDraft(String(precio))
                     }}
                   >
                     <SelectTrigger>
@@ -351,11 +366,30 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
                         <SelectItem key={servicio.id} value={servicio.id}>
                           {servicio.nombre}
                           {servicio.moneda ? ` (${servicio.moneda})` : ""}
+                          {leerVariantes(servicio.variantes).length > 0 ? " · por modelo" : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
+                {variantesCatalogo.length > 0 && (
+                  <div className="sm:col-span-3">
+                    <Label className="text-xs">Modelo</Label>
+                    <SelectorVariante
+                      key={nuevoServicio.servicioId}
+                      variantes={variantesCatalogo}
+                      value={variante?.nombre ?? null}
+                      autoelegida={variante?.auto}
+                      moneda={monedaLinea}
+                      onChange={(v) => {
+                        setVariante(v ? { nombre: v.nombre, auto: false } : null)
+                        const precio = v ? v.precio : Number(servicioCatalogo?.precio ?? 0)
+                        setNuevoServicio({ ...nuevoServicio, precioUnitario: precio })
+                        setPrecioDraft(String(precio))
+                      }}
+                    />
+                  </div>
+                )}
                 <div>
                   <Label className="text-xs">Cantidad</Label>
                   <Input
@@ -490,6 +524,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
                   setShowAddServicio(false)
                   setTipoServicio("catalogo")
                   setNuevoServicio({ servicioId: "", cantidad: 1, nombre: "", precioUnitario: 0, guardarEnCatalogo: false })
+                  setVariante(null)
                   setMonedaManual(null)
                   setCantidadDraft("1")
                   setPrecioDraft("")

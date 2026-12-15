@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { validarMonedaEscritura } from "@/lib/currency/catalogo"
 import { cargarConfigMoneda } from "@/lib/currency/tipo-cambio.server"
 import { z } from "zod"
+import { leerVariantes, variantesSchema } from "@/lib/servicios/variantes"
 
 const updateSchema = z.object({
   codigo: z.string().min(1).max(40).optional(),
@@ -15,6 +16,8 @@ const updateSchema = z.object({
   activo: z.boolean().optional(),
   // Any string passes the schema: validarMonedaEscritura owns the rule and its message.
   moneda: z.string().nullable().optional(),
+  // Reemplaza la lista entera de variantes (448); undefined la deja como está.
+  variantes: variantesSchema.optional(),
 })
 
 function toDTO(s: any) {
@@ -28,6 +31,7 @@ function toDTO(s: any) {
     duracionEstimadaMin: s.duracion_estimada_min,
     activo: s.activo,
     moneda: (s.moneda ?? null) as "USD" | "EUR" | null,
+    variantes: leerVariantes(s.variantes),
   }
 }
 
@@ -72,6 +76,7 @@ export async function PUT(
     }
     if (parsed.activo !== undefined) updateData.activo = parsed.activo
     if (moneda !== undefined) updateData.moneda = moneda
+    if (parsed.variantes !== undefined) updateData.variantes = parsed.variantes
 
     const { data, error: dbError } = await supabaseAdmin
       .from("servicios")

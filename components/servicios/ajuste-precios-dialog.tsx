@@ -37,6 +37,8 @@ export interface ServicioAjustable {
   nombre: string;
   precio: number;
   moneda: MonedaCatalogo;
+  /** Variantes de precio (448): se ajustan junto con el precio base. */
+  variantes?: { nombre: string; precio: number }[];
 }
 
 interface AjustePreciosDialogProps {
@@ -248,7 +250,14 @@ function ContenidoAjuste({
                     key={c.id}
                     className="flex items-center justify-between gap-3 px-3 py-1.5"
                   >
-                    <span className="truncate">{s?.nombre}</span>
+                    <span className="truncate">
+                      {s?.nombre}
+                      {c.variantesCambiadas ? (
+                        <span className="text-xs text-muted-foreground">
+                          {` y ${c.variantesCambiadas} ${c.variantesCambiadas === 1 ? "variante" : "variantes"}`}
+                        </span>
+                      ) : null}
+                    </span>
                     <span className="flex items-center gap-1.5 whitespace-nowrap tabular-nums">
                       <span className="text-muted-foreground line-through">
                         <PrecioEnMoneda

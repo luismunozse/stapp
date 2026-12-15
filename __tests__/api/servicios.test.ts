@@ -51,6 +51,28 @@ describe("GET /api/servicios", () => {
     expect(body.servicios[0].uso).toBeUndefined()
   })
 
+  it("buscar encuentra por nombre o por variante, sin tildes, y devuelve las variantes (448)", async () => {
+    mockSupabaseFrom({
+      servicios: createChainMock([
+        { id: "a", codigo: "A", nombre: "Cambio de pantalla", precio: 10, activo: true,
+          variantes: [{ nombre: "iPhone 12", precio: 85000 }] },
+        { id: "b", codigo: "B", nombre: "Instalación de Windows", precio: 20, activo: true, variantes: [] },
+        { id: "c", codigo: "C", nombre: "Limpieza", precio: 5, activo: true },
+      ]),
+    })
+
+    const porVariante = await parseResponse(await GET(createGetRequest("http://localhost:3000/api/servicios?buscar=pantalla%2012")))
+    expect(porVariante.body.servicios.map((s: any) => s.id)).toEqual(["a"])
+    expect(porVariante.body.servicios[0].variantes).toEqual([{ nombre: "iPhone 12", precio: 85000 }])
+
+    const sinTilde = await parseResponse(await GET(createGetRequest("http://localhost:3000/api/servicios?buscar=instalacion")))
+    expect(sinTilde.body.servicios.map((s: any) => s.id)).toEqual(["b"])
+
+    const enMedio = await parseResponse(await GET(createGetRequest("http://localhost:3000/api/servicios?buscar=pieza")))
+    expect(enMedio.body.servicios.map((s: any) => s.id)).toEqual(["c"])
+    expect(enMedio.body.servicios[0].variantes).toEqual([])
+  })
+
   const filaSrv = (id: string) => ({
     id, codigo: id, nombre: id, descripcion: null, categoria: null,
     precio: 10, duracion_estimada_min: null, activo: true,
@@ -115,6 +137,28 @@ describe("POST /api/servicios", () => {
     expect(chain.insert).toHaveBeenCalledWith(
       expect.objectContaining({ organization_id: "org-1" })
     )
+  })
+
+  it("guarda las variantes de precio y rechaza nombres repetidos (448)", async () => {
+    mockAuthSuccess({ organizationId: "org-1", role: "ADMIN" })
+    const chain = createChainMock({ id: "srv-1", codigo: "S", nombre: "Pantalla", precio: 0, activo: true,
+      variantes: [{ nombre: "iPhone 12", precio: 85000 }] })
+    mockSupabaseFrom({ servicios: chain })
+
+    const ok = await parseResponse(await POST(createPostRequest({
+      codigo: "S", nombre: "Pantalla", precio: 0, variantes: [{ nombre: " iPhone 12 ", precio: 85000 }],
+    })))
+    expect(ok.status).toBe(201)
+    expect(chain.insert).toHaveBeenCalledWith(expect.objectContaining({ variantes: [{ nombre: "iPhone 12", precio: 85000 }] }))
+    expect(ok.body.servicio.variantes).toEqual([{ nombre: "iPhone 12", precio: 85000 }])
+
+    chain.insert.mockClear()
+    const repetida = await parseResponse(await POST(createPostRequest({
+      codigo: "S", nombre: "Pantalla", precio: 0,
+      variantes: [{ nombre: "iPhone 12", precio: 1 }, { nombre: "iphone 12", precio: 2 }],
+    })))
+    expect(repetida.status).toBe(400)
+    expect(chain.insert).not.toHaveBeenCalled()
   })
 
   it("rechaza precio negativo", async () => {

@@ -1441,6 +1441,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                   onServiciosChanged={fetchOrden}
                   tipoCambioOrden={(orden as any).tipoCambio ?? null}
                   hayLineasDivisa={hayLineasDivisa}
+                  equipo={equipoResumen}
                 />
               )}
             </TabsContent>

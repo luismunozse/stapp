@@ -62,4 +62,19 @@ describe("POST /api/servicios/ajuste-precios", () => {
     expect(chain.eq).toHaveBeenCalledWith("precio", 40)
     expect(body).toEqual({ actualizados: 2, fallidos: 0, sinCambios: 0 })
   })
+
+  it("ajusta también las variantes de precio del servicio (448)", async () => {
+    mockAuthSuccess({ organizationId: "org-1", role: "ADMIN" })
+    const chain = createChainMock([
+      { id: "a", precio: "100", moneda: null, variantes: [{ nombre: "iPhone 12", precio: 85000 }] },
+    ])
+    mockSupabaseFrom({ servicios: chain })
+
+    const { status } = await parseResponse(
+      await POST(createPostRequest({ ids: ["a"], porcentaje: 10, redondeo: 0 }, URL_AJUSTE))
+    )
+
+    expect(status).toBe(200)
+    expect(chain.update).toHaveBeenCalledWith({ precio: 110, variantes: [{ nombre: "iPhone 12", precio: 93500 }] })
+  })
 })
