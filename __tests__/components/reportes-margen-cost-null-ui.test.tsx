@@ -242,7 +242,7 @@ describe("VentasDashboard — margen bruto nulo", () => {
 
     expect(screen.queryByText("Margen bruto")).not.toBeInTheDocument()
     // Las cifras de facturación no cambian de tier.
-    expect(screen.getByText("Ventas de hoy")).toBeInTheDocument()
+    expect(screen.getByText("Vendido")).toBeInTheDocument()
     expect(screen.getByText("Ticket promedio")).toBeInTheDocument()
   })
 
