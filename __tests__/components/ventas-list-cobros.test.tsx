@@ -120,3 +120,43 @@ describe("VentasList — búsqueda por producto", () => {
     expect((await screen.findAllByText("MicroSD 32 GB Kingston")).length).toBeGreaterThan(0)
   })
 })
+
+describe("VentasList — atajos de fecha y totales", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("un atajo filtra por fechas y muestra los totales de lo filtrado", async () => {
+    rol.value = "ADMIN"
+    const fetchMock = vi.fn((url: string) => {
+      const href = String(url)
+      if (href.startsWith("/api/ventas/totales")) {
+        return Promise.resolve({ ok: true, json: async () => ({ cantidad: 34, total: 2180000, cobrado: 1506000, pendiente: 674000, anuladas: 2 }) } as Response)
+      }
+      if (href.startsWith("/api/ventas/vendedores")) {
+        return Promise.resolve({ ok: true, json: async () => ({ vendedores: [] }) } as Response)
+      }
+      if (href.startsWith("/api/ventas?")) {
+        return Promise.resolve({ ok: true, json: async () => ({ data: [], total: 0 }) } as Response)
+      }
+      return Promise.resolve({ ok: true, json: async () => ({ cantidad: 0, saldo: 0 }) } as Response)
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <VentasList />
+      </SWRConfig>
+    )
+    // sin filtros no se piden totales
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith("/api/ventas?"))).toBe(true))
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith("/api/ventas/totales"))).toBe(false)
+
+    fireEvent.click(screen.getByRole("button", { name: "Este mes" }))
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some((c) => /\/api\/ventas\/totales\?.*fechaDesde=\d{4}-\d{2}-01/.test(String(c[0])))).toBe(true)
+    )
+    expect(await screen.findByText("34 ventas")).toBeTruthy()
+    expect(screen.getByText("$2180000")).toBeTruthy()
+    expect(screen.getByText("$674000")).toBeTruthy()
+    expect(screen.getByText(/2 anuladas \(no suman\)/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Este mes" }).getAttribute("aria-pressed")).toBe("true")
+  })
+})
