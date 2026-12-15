@@ -22,7 +22,10 @@ interface CobrarVentaDialogProps {
 export function CobrarVentaDialog({ venta, onClose, onCobrado }: CobrarVentaDialogProps) {
   return (
     <Dialog open={!!venta} onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="border-0 bg-transparent p-0 shadow-none sm:max-w-xl">
+      <DialogContent
+        // El formulario ya trae su botón de cerrar: se oculta el del diálogo
+        // (su último hijo) para no mostrar dos cruces.
+        className="border-0 bg-transparent p-0 shadow-none sm:max-w-xl [&>button:last-child]:hidden">
         <DialogTitle className="sr-only">
           {venta ? `Cobrar la venta V${String(venta.numeroVenta).padStart(4, "0")}` : "Cobrar venta"}
         </DialogTitle>

@@ -12,9 +12,9 @@ import {
   DEFAULT_TIMEZONE,
   dayRangeUtc,
   getZonedParts,
-  monthRangeUtc,
   todayInTimeZone,
 } from "@/lib/timezone"
+import { ETIQUETAS_PERIODO, resolverPeriodo } from "@/lib/ventas/periodo-resumen"
 
 /** Día calendario "YYYY-MM-DD" desplazado `dias` desde `fecha`. */
 function sumarDias(fecha: string, dias: number): string {
@@ -37,7 +37,10 @@ function cantidadNeta(item: any): number {
   return Math.max((item.cantidad || 0) - devueltas, 0)
 }
 
-export async function GET() {
+// GET /api/reportes/ventas-analytics?periodo=hoy|semana|mes|mes_anterior|30d|rango&desde=&hasta=
+// Sin período es el mes en curso (lo de siempre). Además del período devuelve
+// el anterior equivalente para comparar (ver lib/ventas/periodo-resumen).
+export async function GET(request?: Request) {
   // Mismo permiso que el resto de los reportes de ingresos: un vendedor de una
   // org que apagó "vendedores ven ingresos" veía igual la facturación acá.
   const { error, organizationId, role, session } = await requireIngresosAccess()
@@ -57,10 +60,18 @@ export async function GET() {
     const tz: string = org?.zona_horaria || DEFAULT_TIMEZONE
     const now = new Date()
     const hoy = todayInTimeZone(tz, now)
-    const { year, month, weekday } = getZonedParts(now, tz)
+    const { weekday } = getZonedParts(now, tz)
     const hoyDesde = dayRangeUtc(hoy, tz).desde
     const inicioSemana = dayRangeUtc(sumarDias(hoy, -weekday), tz).desde
-    const inicioMes = monthRangeUtc(year, month, tz).desde.toISOString()
+    const params = request ? new URL(request.url).searchParams : new URLSearchParams()
+    const periodo = resolverPeriodo(
+      { periodo: params.get("periodo"), desde: params.get("desde"), hasta: params.get("hasta") },
+      hoy
+    )
+    const inicioMes = dayRangeUtc(periodo.actual.desde, tz).desde
+    const finPeriodo = dayRangeUtc(periodo.actual.hasta, tz).hasta
+    const inicioAnterior = dayRangeUtc(periodo.anterior.desde, tz).desde
+    const finAnterior = dayRangeUtc(periodo.anterior.hasta, tz).hasta
     const hace30Dias = dayRangeUtc(sumarDias(hoy, -29), tz).desde
     const diaDe = (iso: string) => todayInTimeZone(tz, new Date(iso))
 
@@ -70,6 +81,7 @@ export async function GET() {
         .select("id, total, descuento, tipo_descuento, porcentaje_descuento, estado, metodo_pago, vendedor_id, created_at, monto_abonado, estado_pago, devoluciones_venta(monto_devolucion)")
         .eq("organization_id", organizationId!)
         .gte("created_at", inicioMes)
+        .lte("created_at", finPeriodo)
         .order("id")
       if (sucursalId) q = q.eq("sucursal_id", sucursalId)
       return q
@@ -87,6 +99,19 @@ export async function GET() {
       return q
     }
 
+    // Período anterior equivalente, solo para comparar totales.
+    const ventasAnteriorQuery = () => {
+      let q = supabaseAdmin
+        .from("ventas")
+        .select("id, total, estado, devoluciones_venta(monto_devolucion)")
+        .eq("organization_id", organizationId!)
+        .gte("created_at", inicioAnterior)
+        .lte("created_at", finAnterior)
+        .order("id")
+      if (sucursalId) q = q.eq("sucursal_id", sucursalId)
+      return q
+    }
+
     // Items from completed sales this month (for top products), branch-filtered via parent
     const itemsVentaMesQuery = () => {
       let q = supabaseAdmin
@@ -95,6 +120,7 @@ export async function GET() {
         .eq("ventas.organization_id", organizationId!)
         .eq("ventas.estado", "COMPLETADA")
         .gte("ventas.created_at", inicioMes)
+        .lte("ventas.created_at", finPeriodo)
         .order("id")
       if (sucursalId) q = q.eq("ventas.sucursal_id", sucursalId)
       return q
@@ -109,6 +135,7 @@ export async function GET() {
         .eq("ventas.organization_id", organizationId!)
         .eq("ventas.estado", "COMPLETADA")
         .gte("ventas.created_at", inicioMes)
+        .lte("ventas.created_at", finPeriodo)
         .not("inventario_id", "is", null)
         .order("id")
       if (sucursalId) q = q.eq("ventas.sucursal_id", sucursalId)
@@ -117,11 +144,12 @@ export async function GET() {
 
     // Si una lectura falla el reporte responde 500: antes el error se ignoraba
     // y el indicador salía en 0 (o con las filas que hubieran llegado).
-    const [ventasMes, itemsMes, ventasPorDiaFilas, margenItems] = await Promise.all([
+    const [ventasMes, itemsMes, ventasPorDiaFilas, margenItems, ventasAnterior] = await Promise.all([
       traerTodasOFallar<any>(ventasMesQuery),
       traerTodasOFallar<any>(itemsVentaMesQuery),
       traerTodasOFallar<any>(ventasDiaQuery),
       traerTodasOFallar<any>(margenQuery),
+      traerTodasOFallar<any>(ventasAnteriorQuery),
     ])
 
     // Fetch vendedor names
@@ -142,9 +170,11 @@ export async function GET() {
       total: lista.reduce((s, v) => s + totalNeto(v), 0),
     })
 
-    // --- Ventas Hoy / Semana / Mes ---
-    const ventasHoy = resumen(ventasMesCompletadas.filter(v => v.created_at >= hoyDesde))
-    const ventasSemana = resumen(ventasMesCompletadas.filter(v => v.created_at >= inicioSemana))
+    // --- Ventas Hoy / Semana / Período ---
+    // Hoy y la semana salen de los últimos 30 días (siempre se leen), así no
+    // dependen del período elegido.
+    const ventasHoy = resumen(ventasPorDiaFilas.filter(v => v.estado === "COMPLETADA" && v.created_at >= hoyDesde))
+    const ventasSemana = resumen(ventasPorDiaFilas.filter(v => v.estado === "COMPLETADA" && v.created_at >= inicioSemana))
     const ventasMesData = resumen(ventasMesCompletadas)
 
     // --- Ticket Promedio ---
@@ -282,7 +312,27 @@ export async function GET() {
       porcentaje: ventasMes.length > 0 ? (anuladas / ventasMes.length) * 100 : 0,
     }
 
+    // --- Período anterior (comparación) ---
+    const anteriorCompletadas = ventasAnterior.filter(v => v.estado === "COMPLETADA")
+    const anteriorResumen = resumen(anteriorCompletadas)
+    const anterior = {
+      desde: periodo.anterior.desde,
+      hasta: periodo.anterior.hasta,
+      count: anteriorResumen.count,
+      total: anteriorResumen.total,
+      ticketPromedio: anteriorResumen.count > 0 ? anteriorResumen.total / anteriorResumen.count : 0,
+      anuladas: ventasAnterior.length - anteriorCompletadas.length,
+    }
+
     return NextResponse.json({
+      periodo: {
+        clave: periodo.periodo,
+        etiqueta: ETIQUETAS_PERIODO[periodo.periodo],
+        desde: periodo.actual.desde,
+        hasta: periodo.actual.hasta,
+        comparaCon: periodo.comparaCon,
+      },
+      anterior,
       ventasHoy,
       ventasSemana,
       ventasMes: ventasMesData,

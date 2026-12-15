@@ -251,12 +251,13 @@ export function VentasList() {
       key: "actions",
       header: "",
       render: (venta) => (
-        <div className="flex items-center gap-1">
+        <div className="flex flex-nowrap items-center gap-1">
           {puedeCobrar && venta.estado !== "ANULADA" && (venta.saldoPendiente ?? 0) > 0 && (
             <Button
               variant="outline"
               size="sm"
-              className="h-8 gap-1"
+              className="h-8 shrink-0 gap-1 px-2 xl:px-3"
+              aria-label="Cobrar"
               onClick={(e) => {
                 e.stopPropagation()
                 setVentaACobrar({
@@ -271,7 +272,8 @@ export function VentasList() {
               title="Registrar cobro"
             >
               <HandCoins className="h-3.5 w-3.5" />
-              Cobrar
+              {/* En pantallas angostas solo el ícono: con el texto se cortaba el del PDF. */}
+              <span className="hidden xl:inline">Cobrar</span>
             </Button>
           )}
           <Button

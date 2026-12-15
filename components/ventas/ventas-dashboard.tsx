@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import useSWR from "swr"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -20,7 +20,13 @@ import {
   MoreHorizontal,
   Percent,
   XCircle,
+  TrendingDown,
+  Minus,
 } from "lucide-react"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { DatePicker } from "@/components/ui/date-picker"
+import { cn } from "@/lib/utils"
+import { ETIQUETAS_PERIODO, PERIODOS_RESUMEN, variacion, type PeriodoResumen } from "@/lib/ventas/periodo-resumen"
 import { useCurrency } from "@/contexts/currency-context"
 import { useIsMobileViewport } from "@/hooks/use-is-mobile-viewport"
 
@@ -46,6 +52,38 @@ const METODO_ICONS: Record<string, any> = {
   OTRO: MoreHorizontal,
 }
 
+/** "2026-12-01" → "1/12" (sin pasar por Date: no se corre de día por la zona). */
+function fechaCorta(dia: string | undefined): string {
+  if (!dia) return ""
+  const [, m, d] = dia.split("-")
+  return `${Number(d)}/${Number(m)}`
+}
+
+function rangoTexto(desde?: string, hasta?: string): string {
+  if (!desde) return ""
+  return desde === hasta ? fechaCorta(desde) : `${fechaCorta(desde)} al ${fechaCorta(hasta)}`
+}
+
+/** Variación contra el período anterior: ▲ 12% / ▼ 8% / sin cambio. */
+function Variacion({ actual, anterior, titulo }: { actual: number; anterior: number; titulo: string }) {
+  const v = variacion(actual, anterior)
+  if (v === null) return null
+  const igual = Math.abs(v) < 0.5
+  const Icon = igual ? Minus : v > 0 ? TrendingUp : TrendingDown
+  return (
+    <span
+      title={titulo}
+      className={cn(
+        "inline-flex items-center gap-0.5 text-xs font-medium tabular-nums",
+        igual ? "text-muted-foreground" : v > 0 ? "text-success-text" : "text-destructive-text"
+      )}
+    >
+      <Icon className="h-3 w-3" aria-hidden />
+      {igual ? "=" : `${v > 0 ? "+" : ""}${v.toLocaleString("es-AR", { maximumFractionDigits: v > -10 && v < 10 ? 1 : 0 })}%`}
+    </span>
+  )
+}
+
 export function VentasDashboard() {
   const { formatPrice } = useCurrency()
   const isMobile = useIsMobileViewport()
@@ -53,15 +91,61 @@ export function VentasDashboard() {
   // where it pushed the sales list several screens down.
   const [expandedElegido, setExpanded] = useState<boolean | null>(null)
   const expanded = expandedElegido ?? !isMobile
-  const { data, isLoading } = useSWR("/api/reportes/ventas-analytics", fetcher, {
+  const [periodo, setPeriodo] = useState<PeriodoResumen>("mes")
+  const [rangoDesde, setRangoDesde] = useState("")
+  const [rangoHasta, setRangoHasta] = useState("")
+  const url = useMemo(() => {
+    const p = new URLSearchParams({ periodo })
+    // Hasta tener las dos fechas la API responde el mes en curso, y el
+    // encabezado lo dice ("Este mes · …").
+    if (periodo === "rango" && rangoDesde && rangoHasta) {
+      p.set("desde", rangoDesde)
+      p.set("hasta", rangoHasta)
+    }
+    return `/api/reportes/ventas-analytics?${p.toString()}`
+  }, [periodo, rangoDesde, rangoHasta])
+  const { data, isLoading } = useSWR(url, fetcher, {
     revalidateOnFocus: false,
     dedupingInterval: 30000,
+    keepPreviousData: true,
   })
 
-  if (isLoading) {
+  const selectorPeriodo = (
+    <Select value={periodo} onValueChange={(v) => setPeriodo(v as PeriodoResumen)}>
+      <SelectTrigger className="h-8 w-[150px] text-xs sm:w-[170px]" aria-label="Período del resumen">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {PERIODOS_RESUMEN.map((p) => (
+          <SelectItem key={p} value={p}>
+            {ETIQUETAS_PERIODO[p]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+
+  const fechasRango = periodo === "rango" && (
+    <div className="flex flex-wrap items-end gap-2">
+      <div className="w-40">
+        <label htmlFor="resumen-desde" className="mb-1 block text-xs font-medium text-muted-foreground">Desde</label>
+        <DatePicker id="resumen-desde" value={rangoDesde} max={rangoHasta || undefined} onChange={(d) => setRangoDesde(d || "")} />
+      </div>
+      <div className="w-40">
+        <label htmlFor="resumen-hasta" className="mb-1 block text-xs font-medium text-muted-foreground">Hasta</label>
+        <DatePicker id="resumen-hasta" value={rangoHasta} min={rangoDesde || undefined} onChange={(d) => setRangoHasta(d || "")} />
+      </div>
+      {(!rangoDesde || !rangoHasta) && (
+        <p className="pb-2 text-xs text-muted-foreground">Elegí las dos fechas (hasta un año).</p>
+      )}
+    </div>
+  )
+
+  if (isLoading && !data) {
     return (
       <div className="space-y-3 sm:space-y-4">
-        <SectionHeader title="Resumen de ventas" />
+        <SectionHeader title="Resumen de ventas" actions={selectorPeriodo} />
+        {fechasRango}
         <div className="grid gap-2 sm:gap-3 grid-cols-2 lg:grid-cols-4">
           {[...Array(4)].map((_, i) => (
             <Card key={i}>
@@ -78,39 +162,82 @@ export function VentasDashboard() {
 
   if (!data || data.error) return null
 
-  return (
-    <div className="space-y-3 sm:space-y-4">
+  const anterior = data.anterior
+  const comparaCon: string = data.periodo?.comparaCon ?? ""
+  const tituloVariacion = anterior ? `${comparaCon} (${rangoTexto(anterior.desde, anterior.hasta)})` : comparaCon
+  const etiquetaPeriodo: string = (data.periodo?.etiqueta ?? "Este mes").toLowerCase()
+  const sinVentas = data.ventasMes.count === 0 && data.tasaAnulacion.total === 0
+
+  const encabezado = (
+    <>
       <SectionHeader
         title="Resumen de ventas"
+        description={data.periodo ? `${data.periodo.etiqueta} · ${rangoTexto(data.periodo.desde, data.periodo.hasta)}` : undefined}
         actions={
-          <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)}>
-            {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-            {expanded ? "Ocultar" : "Mostrar"}
-          </Button>
+          <div className="flex items-center gap-1">
+            {selectorPeriodo}
+            {!sinVentas && (
+              <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)}>
+                {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                <span className="max-sm:sr-only">{expanded ? "Ocultar" : "Mostrar"}</span>
+              </Button>
+            )}
+          </div>
         }
       />
+      {fechasRango}
+    </>
+  )
+
+  // Sin ventas en el período: una línea, no media pantalla de ceros.
+  if (sinVentas) {
+    return (
+      <div className="space-y-3 sm:space-y-4">
+        {encabezado}
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm sm:p-4">
+            <span className="text-muted-foreground">
+              Sin ventas en {etiquetaPeriodo === "personalizado" ? "esas fechas" : etiquetaPeriodo}.
+              {anterior && anterior.count > 0 && (
+                <> En el período anterior: {anterior.count} venta{anterior.count !== 1 ? "s" : ""} por {formatPrice(anterior.total)}.</>
+              )}
+            </span>
+            {periodo !== "30d" && periodo !== "rango" && (
+              <Button variant="outline" size="sm" onClick={() => setPeriodo("30d")}>
+                Ver últimos 30 días
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-3 sm:space-y-4">
+      {encabezado}
 
       {/* KPI Cards - Always visible */}
       <div className="grid gap-2 sm:gap-3 grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="p-3 sm:p-4">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-xs font-medium text-muted-foreground">Ventas de hoy</span>
+              <span className="text-xs font-medium text-muted-foreground">Vendido</span>
               <ShoppingCart className="h-4 w-4 text-primary" />
             </div>
-            <div className="text-lg font-bold sm:text-xl">{formatPrice(data.ventasHoy.total)}</div>
-            <p className="text-xs text-muted-foreground">{data.ventasHoy.count} venta{data.ventasHoy.count !== 1 ? "s" : ""}</p>
+            <div className="text-lg font-bold sm:text-xl">{formatPrice(data.ventasMes.total)}</div>
+            {anterior && <Variacion actual={data.ventasMes.total} anterior={anterior.total} titulo={tituloVariacion} />}
           </CardContent>
         </Card>
 
         <Card>
           <CardContent className="p-3 sm:p-4">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-xs font-medium text-muted-foreground">Ventas del mes</span>
+              <span className="text-xs font-medium text-muted-foreground">Ventas</span>
               <Calendar className="h-4 w-4 text-info-text" />
             </div>
-            <div className="text-lg font-bold sm:text-xl">{formatPrice(data.ventasMes.total)}</div>
-            <p className="text-xs text-muted-foreground">{data.ventasMes.count} ventas</p>
+            <div className="text-lg font-bold sm:text-xl">{data.ventasMes.count}</div>
+            {anterior && <Variacion actual={data.ventasMes.count} anterior={anterior.count} titulo={tituloVariacion} />}
           </CardContent>
         </Card>
 
@@ -121,7 +248,7 @@ export function VentasDashboard() {
               <Receipt className="h-4 w-4 text-purple-500" />
             </div>
             <div className="text-lg font-bold sm:text-xl">{formatPrice(data.ticketPromedio)}</div>
-            <p className="text-xs text-muted-foreground">este mes</p>
+            {anterior && <Variacion actual={data.ticketPromedio} anterior={anterior.ticketPromedio} titulo={tituloVariacion} />}
           </CardContent>
         </Card>
 
@@ -144,6 +271,12 @@ export function VentasDashboard() {
         )}
       </div>
 
+      {anterior && (anterior.count > 0) && (
+        <p className="-mt-1 text-xs text-muted-foreground">
+          Variaciones {comparaCon} ({rangoTexto(anterior.desde, anterior.hasta)}: {anterior.count} venta{anterior.count !== 1 ? "s" : ""}, {formatPrice(anterior.total)}).
+        </p>
+      )}
+
       {expanded && (
         <>
           {/* Second Row: Top Products + Top Sellers */}
@@ -154,7 +287,7 @@ export function VentasDashboard() {
               </CardHeader>
               <CardContent className="pt-0">
                 {data.topProductos.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Sin datos este mes</p>
+                  <p className="text-sm text-muted-foreground">Sin ventas en el período</p>
                 ) : (
                   <div className="space-y-2">
                     {data.topProductos.map((p: any, i: number) => (
@@ -186,7 +319,7 @@ export function VentasDashboard() {
               </CardHeader>
               <CardContent className="pt-0">
                 {data.topVendedores.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Sin datos este mes</p>
+                  <p className="text-sm text-muted-foreground">Sin ventas en el período</p>
                 ) : (
                   <div className="space-y-2">
                     {data.topVendedores.map((v: any, i: number) => (
@@ -218,6 +351,9 @@ export function VentasDashboard() {
                 <CardTitle className="text-sm font-medium">Métodos de pago</CardTitle>
               </CardHeader>
               <CardContent className="pt-0">
+                {data.ventasPorMetodoPago.length === 0 && (
+                  <p className="text-sm text-muted-foreground">Sin ventas completadas en el período</p>
+                )}
                 <div className="space-y-2">
                   {data.ventasPorMetodoPago.map((m: any) => {
                     const Icon = METODO_ICONS[m.metodo] || MoreHorizontal
@@ -242,7 +378,7 @@ export function VentasDashboard() {
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-medium flex items-center gap-1.5">
                   <Percent className="h-3.5 w-3.5" />
-                  Descuentos del mes
+                  Descuentos
                 </CardTitle>
               </CardHeader>
               <CardContent className="pt-0 space-y-3">
