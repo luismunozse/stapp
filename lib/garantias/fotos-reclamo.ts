@@ -95,6 +95,20 @@ export async function guardarFotoReclamo(
     throw err
   }
 
+  // El conteo de arriba no ve otra subida en paralelo: se vuelve a contar con
+  // la foto ya registrada y, si el reclamo se pasó del tope, esta se deshace.
+  const { count: despues, error: recuentoError } = await supabaseAdmin
+    .from("reclamos_garantia_fotos")
+    .select("id", { count: "exact", head: true })
+    .eq("reclamo_id", reclamoId)
+    .eq("organization_id", organizationId)
+  if (recuentoError) throw recuentoError
+  if ((despues ?? 0) > FOTOS_RECLAMO_MAX) {
+    await supabaseAdmin.from("reclamos_garantia_fotos").delete().eq("id", fila.id).eq("organization_id", organizationId)
+    await deleteFile("FOTOS_ORDENES", path)
+    return { error: NextResponse.json({ error: `Un reclamo admite hasta ${FOTOS_RECLAMO_MAX} fotos.` }, { status: 400 }) }
+  }
+
   // La RPC raisea si se pasa el límite del plan (carrera que el pre-check no ve): se deshace todo.
   const { error: usoError } = await updateStorageUsage(organizationId, buffer.length)
   if (usoError) {

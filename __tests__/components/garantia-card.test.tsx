@@ -81,6 +81,13 @@ describe("GarantiaCard", () => {
     expect(mockFetch).toHaveBeenCalledWith("/api/garantias/reclamos?ordenId=o1")
   })
 
+  it("una garantía vieja con el alcance en las notas no lo repite", async () => {
+    respond([{ ...base, alcance: "REPUESTO", exclusiones: [], notas: "Alcance: Solo repuesto. No mojar el equipo." }], [detalle()])
+    render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" />)
+    expect(await screen.findByText("No mojar el equipo.")).toBeInTheDocument()
+    expect(screen.queryByText(/Alcance: Solo repuesto/)).not.toBeInTheDocument()
+  })
+
   it("sin garantía: solo ADMIN ve Crear garantía", async () => {
     respond([])
     const { unmount } = render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" />)

@@ -209,3 +209,26 @@ describe("ventana \"por vencer\" de la org", () => {
     expect(vistas[0].lte).toHaveBeenCalledWith("dia_vencimiento", "2026-11-18")
   })
 })
+
+describe("garantías viejas con el alcance en las notas (antes de la 444)", () => {
+  it("no imprime el alcance dos veces cuando la cobertura ya lo trae", () => {
+    const b = bloquesTerminosGarantia("Alcance: Solo repuesto. No mojar el equipo.", null, {
+      alcance: "REPUESTO",
+      exclusiones: [],
+    })
+    expect(b).toEqual([
+      { titulo: "Cobertura", texto: "Cubre: Solo repuesto." },
+      { titulo: "Condiciones de esta garantía", texto: "No mojar el equipo." },
+    ])
+  })
+
+  it("si las notas eran solo el alcance, no queda un bloque vacío", () => {
+    const b = bloquesTerminosGarantia("Alcance: Solo repuesto.", null, { alcance: "REPUESTO", exclusiones: [] })
+    expect(b).toEqual([{ titulo: "Cobertura", texto: "Cubre: Solo repuesto." }])
+  })
+
+  it("sin alcance estructurado, las notas quedan como estaban", () => {
+    const b = bloquesTerminosGarantia("Alcance: Solo repuesto. No mojar.", null, { alcance: null, exclusiones: [] })
+    expect(b).toEqual([{ titulo: "Condiciones de esta garantía", texto: "Alcance: Solo repuesto. No mojar." }])
+  })
+})

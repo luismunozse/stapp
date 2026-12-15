@@ -131,6 +131,40 @@ describe("fotos del reclamo", () => {
     expect(r.body.fotos).toEqual([{ id: "f1", url: "firmada:org-1/reclamos/r1/a.jpg", createdAt: "2026-12-15T10:00:00Z" }])
   })
 
+  it("con el reclamo decidido, quien la subió ya no la puede borrar (el ADMIN sí)", async () => {
+    const db = montarTaller({ reclamos: [{ ...reclamoAbierto, estado: "RECHAZADO" }] })
+    db.tablas.reclamos_garantia_fotos.push({ id: "f1", reclamo_id: "r1", organization_id: ORG, storage_path: "p1", mime: "image/jpeg", size: 1, created_by: "vend-1" })
+    const del = () => DELETE(new Request("http://localhost/api/x", { method: "DELETE" }), { params: Promise.resolve({ id: "r1", fotoId: "f1" }) })
+
+    mockAuthSuccess(VENDEDOR)
+    const r = await parseResponse(await del())
+    expect(r.status).toBe(409)
+    expect(r.body.code).toBe("RECLAMO_CERRADO")
+    expect(db.tablas.reclamos_garantia_fotos).toHaveLength(1)
+    expect(deleteFile).not.toHaveBeenCalled()
+
+    mockAuthSuccess(ADMIN)
+    expect((await del()).status).toBe(200)
+  })
+
+  it("si otra subida en paralelo llenó el cupo, la que se pasa se deshace sin dejar archivo", async () => {
+    const db = montarTaller({ reclamos: [reclamoAbierto] })
+    for (let i = 0; i < 5; i++) {
+      db.tablas.reclamos_garantia_fotos.push({ id: `f${i}`, reclamo_id: "r1", organization_id: ORG, storage_path: "p", mime: "image/jpeg", size: 1 })
+    }
+    // Mientras esta foto se sube, otra request inserta la sexta.
+    vi.mocked(uploadReclamoPhoto).mockImplementationOnce(async (org: string, reclamo: string) => {
+      db.tablas.reclamos_garantia_fotos.push({ id: "f-paralela", reclamo_id: "r1", organization_id: ORG, storage_path: "px", mime: "image/jpeg", size: 1 })
+      return { url: "u", path: `${org}/reclamos/${reclamo}/tarde.jpg` }
+    })
+    mockAuthSuccess(VENDEDOR)
+    const r = await parseResponse(await post("r1"))
+    expect(r.status).toBe(400)
+    expect(r.body.error).toBe("Un reclamo admite hasta 6 fotos.")
+    expect(db.tablas.reclamos_garantia_fotos).toHaveLength(6)
+    expect(deleteFile).toHaveBeenCalledWith("FOTOS_ORDENES", `${ORG}/reclamos/r1/tarde.jpg`)
+  })
+
   it("DELETE: el ADMIN o quien la subió; otro vendedor no", async () => {
     const db = montarTaller({ reclamos: [reclamoAbierto] })
     db.tablas.reclamos_garantia_fotos.push({ id: "f1", reclamo_id: "r1", organization_id: ORG, storage_path: "p1", mime: "image/jpeg", size: 1, created_by: "vend-1" })

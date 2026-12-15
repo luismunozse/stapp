@@ -84,6 +84,17 @@ export function avisosCobertura(p: { causa: CausaReclamo | null; alcance: Alcanc
   }
 }
 
+/**
+ * Antes de la 444 la entrega anteponía "Alcance: X." a las notas, y la 444
+ * pasó ese alcance a la columna. Si la garantía ya tiene alcance, ese prefijo
+ * repetiría lo que dice "Cubre": se saca para mostrar o imprimir.
+ */
+export function notasSinAlcanceViejo(notas: string | null | undefined, alcance: string | null | undefined): string | null {
+  const texto = notas?.trim() || ""
+  if (!esAlcanceCubierto(alcance)) return texto || null
+  return texto.replace(/^alcance\s*:\s*[^.]*\.\s*/i, "").trim() || null
+}
+
 /** "Cubre: …" / "No cubre: …" para el comprobante y el certificado. null si no hay nada que decir. */
 export function textoCobertura(p: { alcance: string | null; exclusiones: readonly string[] }): string | null {
   const lineas: string[] = []

@@ -20,6 +20,7 @@ import { CoberturaCampos } from "./cobertura-campos"
 import { ALCANCE_GARANTIA_LABELS } from "@/lib/garantias/condiciones"
 import {
   EXCLUSION_LABELS,
+  notasSinAlcanceViejo,
   esAlcanceCubierto,
   exclusionesConocidas,
   type AlcanceCubierto,
@@ -385,10 +386,10 @@ export function GarantiaCard({
               </div>
             </div>
 
-            {garantia.notas && (
+            {notasSinAlcanceViejo(garantia.notas, garantia.alcance) && (
               <div className="text-sm">
                 <span className="font-medium">Notas:</span>
-                <p className="text-muted-foreground">{garantia.notas}</p>
+                <p className="text-muted-foreground">{notasSinAlcanceViejo(garantia.notas, garantia.alcance)}</p>
               </div>
             )}
 

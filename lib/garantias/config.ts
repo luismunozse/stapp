@@ -15,7 +15,13 @@
  *     entregar y copiado a las garantías de venta al crearse (migración 444).
  */
 import { VENTANA_POR_VENCER_DIAS, VENTANA_POR_VENCER_MAX } from "./estado"
-import { exclusionesConocidas, normalizarExclusiones, textoCobertura, type ExclusionGarantia } from "./cobertura"
+import {
+  exclusionesConocidas,
+  normalizarExclusiones,
+  notasSinAlcanceViejo,
+  textoCobertura,
+  type ExclusionGarantia,
+} from "./cobertura"
 
 export const GARANTIA_TERMINOS_MAX = 2000
 export const VENTANA_CONFIG_MIN = 1
@@ -122,7 +128,7 @@ export function bloquesTerminosGarantia(
   terminosOrg: string | null | undefined,
   cobertura?: { alcance: string | null; exclusiones: readonly string[] } | null
 ): { titulo: string; texto: string }[] {
-  const cond = normalizarTerminos(condicionesEntrega)
+  const cond = normalizarTerminos(notasSinAlcanceViejo(condicionesEntrega, cobertura?.alcance))
   const org = normalizarTerminos(terminosOrg)
   const bloques: { titulo: string; texto: string }[] = []
   // Qué cubre y qué no (444), antes que el texto libre.
