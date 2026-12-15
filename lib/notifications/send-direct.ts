@@ -4,6 +4,7 @@ import { formatDateValue } from "@/lib/timezone"
 import { generateWhatsAppMessage, formatEstado, resolvePlantillaForTipo } from "@/lib/notifications/whatsapp-message"
 import { escapeHtml } from "@/lib/escape-html"
 import { detalleGarantiaCliente, venceTextoCliente } from "@/lib/garantias/aviso-texto"
+import { esAvisoDeEstadoOmitido } from "@/lib/notifications/avisos-estado"
 
 type NotificationType =
   | "CAMBIO_ESTADO"
@@ -114,7 +115,7 @@ export async function sendNotificationDirect(params: NotificationParams): Promis
   // Obtener configuración de la organización
   const { data: orgConfig } = await supabaseAdmin
     .from("organizations")
-    .select("notificaciones_email, notificaciones_whatsapp, plantillas_whatsapp, pais")
+    .select("notificaciones_email, notificaciones_whatsapp, plantillas_whatsapp, pais, avisos_estado_omitidos")
     .eq("id", organizationId)
     .single()
 
@@ -123,8 +124,12 @@ export async function sendNotificationDirect(params: NotificationParams): Promis
     return resultado
   }
 
+  // La org eligió no avisarle al cliente en este estado (mig. 447): no sale ni
+  // email ni WhatsApp. El aviso interno (in-app y push) se mantiene.
+  const avisoClienteOmitido = esAvisoDeEstadoOmitido(tipo, context.orden?.estado, orgConfig.avisos_estado_omitidos)
+
   // Enviar email si está habilitado
-  if (orgConfig.notificaciones_email && context.cliente.email) {
+  if (!avisoClienteOmitido && orgConfig.notificaciones_email && context.cliente.email) {
     try {
       const { subject, html } = generateEmailContent(tipo, context)
 
@@ -184,7 +189,7 @@ export async function sendNotificationDirect(params: NotificationParams): Promis
 
   // WhatsApp si está habilitado
   let aceptaWhatsapp = true
-  if (clienteId) {
+  if (clienteId && !avisoClienteOmitido) {
     const { data: cli } = await supabaseAdmin
       .from("clientes")
       .select("acepta_whatsapp")
@@ -193,7 +198,7 @@ export async function sendNotificationDirect(params: NotificationParams): Promis
     aceptaWhatsapp = cli?.acepta_whatsapp ?? true
   }
 
-  if (orgConfig.notificaciones_whatsapp && context.cliente.telefono && aceptaWhatsapp) {
+  if (!avisoClienteOmitido && orgConfig.notificaciones_whatsapp && context.cliente.telefono && aceptaWhatsapp) {
     try {
       const { resolveWhatsAppSender } = await import("@/lib/whatsapp/resolve-sender")
       const sender = await resolveWhatsAppSender(organizationId, sucursalId)
