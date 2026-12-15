@@ -104,13 +104,13 @@ describe("GarantiaCard", () => {
   })
 
   it("ADMIN ve editar y Aceptar / Rechazar solo en el reclamo por decidir", async () => {
-    respond([base], [detalle({ estado: "RECLAMADA", acciones: { registrarReclamo: null } }, [reclamo("ABIERTO"), reclamo("RECHAZADO", { motivoRechazo: "No cubre" })])])
+    respond([base], [detalle({ estado: "RECLAMADA", acciones: { registrarReclamo: null } }, [reclamo("ABIERTO"), reclamo("RECHAZADO", { motivoRechazo: "Tiene un golpe" })])])
     render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" isAdmin />)
     await screen.findByText("Reclamos (2)")
     expect(screen.getByTitle("Editar garantía")).toBeInTheDocument()
     expect(screen.getAllByRole("button", { name: /^aceptar$/i })).toHaveLength(1)
     expect(screen.getAllByRole("button", { name: /^rechazar$/i })).toHaveLength(1)
-    expect(screen.getByText("No cubre")).toBeInTheDocument()
+    expect(screen.getByText("Tiene un golpe")).toBeInTheDocument()
     // Con un reclamo abierto no se registra otro.
     expect(screen.queryByRole("button", { name: /registrar reclamo/i })).not.toBeInTheDocument()
   })

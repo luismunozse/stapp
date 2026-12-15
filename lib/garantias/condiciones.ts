@@ -43,19 +43,3 @@ export function condicionesGarantiaDePresupuesto(
     alcance,
   }
 }
-
-/**
- * Notas de la garantía al entregar: agrega el alcance del presupuesto al
- * principio, salvo que el operador ya lo haya escrito.
- */
-export function notasGarantiaConAlcance(
-  notas: string | null | undefined,
-  alcance: string | null | undefined
-): string | null {
-  const texto = notas?.trim() || ""
-  if (!esAlcanceGarantia(alcance) || alcance === "NINGUNA" || /alcance\s*:/i.test(texto)) {
-    return texto || null
-  }
-  const linea = `Alcance: ${ALCANCE_GARANTIA_LABELS[alcance]}.`
-  return texto ? `${linea} ${texto}` : linea
-}

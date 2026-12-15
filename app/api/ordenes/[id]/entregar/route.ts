@@ -9,7 +9,8 @@ import { addDaysInTimeZone, DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { MOTIVO_SIN_COBRO_LABELS, type MotivoSinCobro } from "@/lib/seguimiento-state"
 import { resolverEstadoEntrega, esTransicionValida, ESTADO_LABELS } from "@/lib/orden-state-machine"
 import { z } from "zod"
-import { notasGarantiaConAlcance } from "@/lib/garantias/condiciones"
+import { ALCANCES_CUBIERTOS, EXCLUSIONES_GARANTIA, esAlcanceCubierto, normalizarExclusiones } from "@/lib/garantias/cobertura"
+import { leerConfigGarantias } from "@/lib/garantias/config-org"
 import { notificarGarantiaCreada } from "@/lib/garantias/notificar"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
 import { pendienteOrden, aplicadoNotasCreditoDeOrden, montoSaldadoDeOrden, NOTAS_CREDITO_APLICADO_EMBED } from "@/lib/ordenes/pendiente"
@@ -25,6 +26,10 @@ const entregarSchema = z.object({
   notasEntrega: z.string().optional().nullable(),
   diasGarantia: z.number().int().positive().optional(),
   notasGarantia: z.string().optional().nullable(),
+  // Cobertura (444). alcance: sin la clave = el del presupuesto; null = sin
+  // especificar. exclusiones: sin la clave = las de la org; [] = ninguna.
+  alcanceGarantia: z.enum(ALCANCES_CUBIERTOS).nullable().optional(),
+  exclusionesGarantia: z.array(z.enum(EXCLUSIONES_GARANTIA)).optional(),
   sinCobro: z.boolean().optional(),
   motivoSinCobro: z
     .enum(["NO_REPARABLE", "CORTESIA", "GARANTIA", "CLIENTE_DESISTIO", "OTRO"])
@@ -323,8 +328,8 @@ export async function POST(
 
     // Garantía de la reparación: corre desde la entrega (solo entregas
     // normales, no retiros ni sin cobro). Los días los manda la UI, que los
-    // precarga del presupuesto o del valor por defecto de la org; el alcance
-    // del presupuesto queda en las notas.
+    // precarga del presupuesto o del valor por defecto de la org. El alcance y
+    // las exclusiones van en sus columnas (444), ya no pegados en las notas.
     //
     // Un fallo acá NO cancela la entrega (el equipo ya se entregó), pero antes
     // se tragaba en silencio: ahora se registra y se devuelve como
@@ -332,6 +337,15 @@ export async function POST(
     let garantiaCreada: { id: string; dias_validez: number; fecha_vencimiento: string } | null = null
     let garantiaWarning: string | null = null
     if (data.diasGarantia && !esRetiro && !sinCobro) {
+      const presupuesto = (orden as any).garantia_presupuesto_alcance
+      const alcance =
+        data.alcanceGarantia !== undefined ? data.alcanceGarantia : esAlcanceCubierto(presupuesto) ? presupuesto : null
+      // Ya validadas por el schema (antes de entregar): acá solo se ordenan y deduplican.
+      const exclusionesPedidas = normalizarExclusiones(data.exclusionesGarantia)
+      const exclusiones =
+        data.exclusionesGarantia !== undefined && exclusionesPedidas.ok
+          ? exclusionesPedidas.valor
+          : (await leerConfigGarantias(organizationId!)).exclusionesDefault
       const { data: garantia, error: garantiaError } = await supabaseAdmin
         .from("garantias")
         .insert({
@@ -339,7 +353,9 @@ export async function POST(
           dias_validez: data.diasGarantia,
           fecha_inicio: new Date().toISOString(),
           fecha_vencimiento: addDaysInTimeZone(data.diasGarantia, zonaHoraria),
-          notas: notasGarantiaConAlcance(data.notasGarantia, (orden as any).garantia_presupuesto_alcance),
+          notas: data.notasGarantia?.trim() || null,
+          alcance,
+          exclusiones,
         })
         .select("id, dias_validez, fecha_vencimiento")
         .single()

@@ -16,6 +16,8 @@ import { Input } from "@/components/ui/input"
 import { PackageCheck, PackageX, AlertTriangle, Shield, HandCoins } from "lucide-react"
 import { toast } from "sonner"
 import { ALCANCE_GARANTIA_LABELS, esAlcanceGarantia } from "@/lib/garantias/condiciones"
+import { esAlcanceCubierto, exclusionesConocidas, type AlcanceCubierto, type ExclusionGarantia } from "@/lib/garantias/cobertura"
+import { CoberturaCampos } from "@/components/garantias/cobertura-campos"
 import { useCurrency } from "@/contexts/currency-context"
 import { precioVentaRepuesto } from "@/lib/db-utils"
 import {
@@ -68,6 +70,8 @@ interface EntregaDialogProps {
   esRetiro?: boolean
   sinCobro?: boolean
   garantiaDiasDefault?: number
+  /** Exclusiones marcadas por defecto (configuración de garantías de la org, 444). */
+  garantiaExclusionesDefault?: readonly string[] | null
   /** Condiciones de garantía del presupuesto del que nació la orden. Si
    *  existen, mandan sobre el valor por defecto de la org. */
   garantiaPresupuesto?: {
@@ -98,6 +102,7 @@ export function EntregaDialog({
   esRetiro = false,
   sinCobro = false,
   garantiaDiasDefault = 30,
+  garantiaExclusionesDefault = null,
   garantiaPresupuesto = null,
 }: EntregaDialogProps) {
   const alcanceRaw = garantiaPresupuesto?.alcance
@@ -107,6 +112,9 @@ export function EntregaDialog({
   const diasGarantiaInicial = String(diasPresupuesto ?? garantiaDiasDefault)
   // Un presupuesto que dijo "sin garantía" arranca con el checkbox destildado.
   const conGarantiaInicial = !esRetiro && !sinCobro && alcancePresupuesto !== "NINGUNA"
+  const alcanceInicial: AlcanceCubierto | null = esAlcanceCubierto(alcancePresupuesto) ? alcancePresupuesto : null
+  // Clave estable: el padre puede pasar un arreglo nuevo en cada render.
+  const exclusionesInicialesClave = exclusionesConocidas(garantiaExclusionesDefault).join(",")
   const { formatPrice } = useCurrency()
   const [loading, setLoading] = useState(false)
   const [firmaCliente, setFirmaCliente] = useState<string | null>(null)
@@ -118,6 +126,10 @@ export function EntregaDialog({
   const [conGarantia, setConGarantia] = useState(conGarantiaInicial)
   const [diasGarantia, setDiasGarantia] = useState(diasGarantiaInicial)
   const [notasGarantia, setNotasGarantia] = useState("")
+  const [alcanceGarantia, setAlcanceGarantia] = useState<AlcanceCubierto | null>(alcanceInicial)
+  const [exclusionesGarantia, setExclusionesGarantia] = useState<ExclusionGarantia[]>(() =>
+    exclusionesConocidas(garantiaExclusionesDefault)
+  )
   const [motivoSinCobro, setMotivoSinCobro] = useState<MotivoSinCobro>(
     () => defaultMotivoSinCobro(orden.estado)
   )
@@ -146,8 +158,10 @@ export function EntregaDialog({
     if (open) {
       setConGarantia(conGarantiaInicial)
       setDiasGarantia(diasGarantiaInicial)
+      setAlcanceGarantia(alcanceInicial)
+      setExclusionesGarantia(exclusionesConocidas(exclusionesInicialesClave ? exclusionesInicialesClave.split(",") : []))
     }
-  }, [open, conGarantiaInicial, diasGarantiaInicial])
+  }, [open, conGarantiaInicial, diasGarantiaInicial, alcanceInicial, exclusionesInicialesClave])
 
   const tienePendiente = !esRetiro && !sinCobro && orden.estadoCobro && orden.estadoCobro !== "COBRADO" && (orden.pendienteCobro || 0) > 0
 
@@ -210,6 +224,8 @@ export function EntregaDialog({
           ...(conGarantia && !esRetiro && !sinCobro ? {
             diasGarantia: Math.max(1, parseInt(diasGarantia, 10) || 30),
             notasGarantia: notasGarantia || null,
+            alcanceGarantia,
+            exclusionesGarantia,
           } : {}),
         }),
       })
@@ -504,17 +520,25 @@ export function EntregaDialog({
                     {alcancePresupuesto && alcancePresupuesto !== "NINGUNA" && (
                       <p className="mt-1 text-xs text-muted-foreground">
                         Del presupuesto: {diasPresupuesto ? `${diasPresupuesto} días · ` : ""}
-                        {ALCANCE_GARANTIA_LABELS[alcancePresupuesto].toLowerCase()}. El alcance se agrega a las condiciones.
+                        {ALCANCE_GARANTIA_LABELS[alcancePresupuesto].toLowerCase()}.
                       </p>
                     )}
                   </div>
+                  <CoberturaCampos
+                    idBase="entrega-garantia"
+                    alcance={alcanceGarantia}
+                    exclusiones={exclusionesGarantia}
+                    onAlcance={setAlcanceGarantia}
+                    onExclusiones={setExclusionesGarantia}
+                    disabled={loading}
+                  />
                   <div>
                     <Label htmlFor="notas-garantia" className="text-sm">Condiciones (opcional)</Label>
                     <Textarea
                       id="notas-garantia"
                       value={notasGarantia}
                       onChange={(e) => setNotasGarantia(e.target.value)}
-                      placeholder="Condiciones o alcance de la garantía..."
+                      placeholder="Otras condiciones de la garantía..."
                       rows={2}
                       disabled={loading}
                       className="mt-1"

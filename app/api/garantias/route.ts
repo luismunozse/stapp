@@ -6,6 +6,7 @@ import { notificarGarantiaCreada } from "@/lib/garantias/notificar"
 import { formatReclamos } from "@/lib/garantias/formato"
 import { addDaysInTimeZone, DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { z } from "zod"
+import { ALCANCES_CUBIERTOS, EXCLUSIONES_GARANTIA, exclusionesConocidas } from "@/lib/garantias/cobertura"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
 import { aplicarAlcanceOrdenes, resolverAlcanceOrdenesDeSesion } from "@/lib/ordenes/alcance-lectura"
 
@@ -13,6 +14,9 @@ const garantiaSchema = z.object({
   ordenId: z.string().min(1, "Orden requerida"),
   diasValidez: z.number().int().positive().default(30),
   notas: z.string().optional(),
+  // Cobertura (444): sin alcance = sin especificar; sin exclusiones = ninguna.
+  alcance: z.enum(ALCANCES_CUBIERTOS).nullable().optional(),
+  exclusiones: z.array(z.enum(EXCLUSIONES_GARANTIA)).optional(),
 })
 
 export async function GET(request: Request) {
@@ -97,6 +101,8 @@ export async function GET(request: Request) {
       fechaVencimiento: g.fecha_vencimiento,
       estado: g.estado,
       notas: g.notas,
+      alcance: g.alcance ?? null,
+      exclusiones: exclusionesConocidas(g.exclusiones),
       createdAt: g.created_at,
       orden: {
         id: g.ordenes_servicio.id,
@@ -189,6 +195,8 @@ export async function POST(request: Request) {
         fecha_inicio: new Date().toISOString(),
         fecha_vencimiento: addDaysInTimeZone(data.diasValidez, zonaHoraria),
         notas: data.notas || null,
+        alcance: data.alcance ?? null,
+        exclusiones: exclusionesConocidas(data.exclusiones),
       })
       .select()
       .single()
@@ -218,6 +226,8 @@ export async function POST(request: Request) {
       fechaVencimiento: garantia.fecha_vencimiento,
       estado: garantia.estado,
       notas: garantia.notas,
+      alcance: garantia.alcance ?? null,
+      exclusiones: exclusionesConocidas(garantia.exclusiones),
       orden: {
         id: orden.id,
         numeroOrden: orden.numero_orden,
