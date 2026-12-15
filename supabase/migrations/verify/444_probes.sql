@@ -58,6 +58,17 @@ SELECT 9, 'ningún alcance pendiente de backfill', '0', count(*)::text
 FROM garantias g JOIN ordenes_servicio o ON o.id = g.orden_id
 WHERE g.alcance IS NULL AND o.garantia_presupuesto_alcance IN ('REPUESTO', 'MANO_OBRA', 'AMBOS');
 
+INSERT INTO _r
+SELECT 11, 'la serie de una venta solo lista series de esa venta y ese producto', '0', count(*)::text
+FROM v_garantias vg
+JOIN garantias_venta gv ON gv.id = vg.id AND vg.origen = 'VENTA'
+JOIN items_venta iv ON iv.id = gv.item_venta_id
+CROSS JOIN LATERAL unnest(string_to_array(vg.serie, ' ')) AS x(numero)
+WHERE NOT EXISTS (
+  SELECT 1 FROM inventario_series s
+   WHERE s.numero_serie = x.numero AND s.venta_id = gv.venta_id AND s.inventario_id = iv.inventario_id
+);
+
 -- 10. Una garantía de venta nueva toma el default de la org (se deshace al final).
 SAVEPOINT p10;
 DO $$
