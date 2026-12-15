@@ -49,6 +49,8 @@ export function SelectorVariante({ variantes, value, onChange, moneda, autoelegi
         value={busqueda}
         onChange={(e) => setBusqueda(e.target.value)}
         aria-label="Buscar variante"
+        // Al tocar "Cambiar" se escribe directo, sin otro clic en el buscador.
+        autoFocus={value !== null}
       />
       <div className="max-h-48 overflow-y-auto rounded-md border divide-y">
         <button
