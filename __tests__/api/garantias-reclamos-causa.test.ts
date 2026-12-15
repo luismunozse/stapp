@@ -94,6 +94,17 @@ describe("causa del reclamo", () => {
     expect(db.tablas.reclamos_garantia[0]).toMatchObject({ estado: "RECHAZADO", causa: "MAL_USO" })
   })
 
+  it("un vendedor no puede cambiar la causa al decidir: 403 y nada cambia", async () => {
+    const db = montarTaller({
+      reclamos: [{ id: "r1", garantia_id: "gar-1", descripcion: "x", estado: "PENDIENTE", causa: "MISMA_FALLA" }],
+    })
+    mockAuthSuccess(VENDEDOR)
+    const r = await parseResponse(await decidir(json("PUT", { accion: "aceptar", causa: "MAL_USO" }), ctx("r1")))
+    expect(r.status).toBe(403)
+    expect(r.body.code).toBe("SOLO_ADMIN")
+    expect(db.tablas.reclamos_garantia[0]).toMatchObject({ estado: "PENDIENTE", causa: "MISMA_FALLA" })
+  })
+
   it("decidir un reclamo viejo sin causa funciona sin mandarla", async () => {
     const db = montarTaller({ reclamos: [{ id: "r1", garantia_id: "gar-1", descripcion: "x", estado: "PENDIENTE" }] })
     mockAuthSuccess(ADMIN)

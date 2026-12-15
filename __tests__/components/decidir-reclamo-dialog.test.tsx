@@ -99,7 +99,25 @@ describe("DecidirReclamoDialog con evidencia", () => {
     const venta = await screen.findByRole("region", { name: "Venta" })
     expect(within(venta).getByText("Auriculares BT")).toBeInTheDocument()
     expect(within(venta).getByText("SN-1")).toBeInTheDocument()
+    // Una garantía de venta cubre el producto vendido: no "Sin especificar".
+    expect(screen.getByText("El producto vendido")).toBeInTheDocument()
+    expect(screen.queryByText("Sin especificar")).not.toBeInTheDocument()
     expect(screen.queryByRole("tab", { name: "Daños" })).not.toBeInTheDocument()
+  })
+
+  it("pasar de aceptar a rechazar el mismo reclamo sin cerrar no deja la evidencia cargando", async () => {
+    const f = mockFetch(evidencia())
+    const { rerender } = render(
+      <DecidirReclamoDialog pendiente={{ reclamoId: "r1", accion: "aceptar", descripcion: "Se apagó" }} onClose={() => {}} />
+    )
+    await screen.findByText("La garantía cubre solo mano de obra")
+    rerender(
+      <DecidirReclamoDialog pendiente={{ reclamoId: "r1", accion: "rechazar", descripcion: "Se apagó" }} onClose={() => {}} />
+    )
+    expect(await screen.findByLabelText("Motivo del rechazo")).toBeInTheDocument()
+    expect(screen.queryByText("Cargando la evidencia…")).not.toBeInTheDocument()
+    expect(screen.getByText("La garantía cubre solo mano de obra")).toBeInTheDocument()
+    expect(f.mock.calls.filter(([u]) => u === "/api/garantias/reclamos/r1/evidencia")).toHaveLength(1)
   })
 
   it("si la evidencia no carga, igual se puede decidir", async () => {

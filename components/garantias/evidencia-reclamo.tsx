@@ -33,12 +33,23 @@ export function esEvidenciaReclamo(v: unknown): v is EvidenciaReclamo {
 }
 
 /** Qué cubre y qué no, con texto para los datos viejos. */
-export function CoberturaResumen({ alcance, exclusiones }: { alcance: string | null; exclusiones: readonly string[] }) {
+export function CoberturaResumen({
+  alcance,
+  exclusiones,
+  origen = "REPARACION",
+}: {
+  alcance: string | null
+  exclusiones: readonly string[]
+  origen?: OrigenGarantia
+}) {
   const excl = exclusionesConocidas(exclusiones)
+  // Una garantía de venta no tiene alcance: cubre el producto vendido entero.
+  const cubre =
+    origen === "VENTA" ? "El producto vendido" : esAlcanceCubierto(alcance) ? ALCANCE_GARANTIA_LABELS[alcance] : "Sin especificar"
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
       <dt className="text-muted-foreground">Qué cubre</dt>
-      <dd>{esAlcanceCubierto(alcance) ? ALCANCE_GARANTIA_LABELS[alcance] : "Sin especificar"}</dd>
+      <dd>{cubre}</dd>
       <dt className="text-muted-foreground">No cubre</dt>
       <dd>
         {excl.length > 0 ? (

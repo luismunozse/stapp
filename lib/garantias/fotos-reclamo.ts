@@ -142,13 +142,15 @@ export async function borrarFotoReclamo(
   if (!data) return "no_existe"
   if (!puedeBorrar((data as { created_by?: string | null }).created_by ?? null)) return "prohibido"
 
+  // Primero el archivo: si el storage falla, no cambia nada y se puede
+  // reintentar. Al revés quedaría el archivo suelto y el uso sin descontar.
+  await deleteFile("FOTOS_ORDENES", (data as { storage_path: string }).storage_path)
   const { error: delError } = await supabaseAdmin
     .from("reclamos_garantia_fotos")
     .delete()
     .eq("id", fotoId)
     .eq("organization_id", organizationId)
   if (delError) throw delError
-  await deleteFile("FOTOS_ORDENES", (data as { storage_path: string }).storage_path)
   const size = Number((data as { size?: number }).size ?? 0)
   if (size > 0) await updateStorageUsage(organizationId, -size)
   return "borrada"

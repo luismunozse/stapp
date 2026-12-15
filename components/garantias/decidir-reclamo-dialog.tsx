@@ -58,6 +58,7 @@ export function DecidirReclamoDialog({ pendiente, onClose, onDecidido }: Decidir
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [abiertoPara, setAbiertoPara] = useState<string | null>(null)
+  const [evidenciaPara, setEvidenciaPara] = useState<string | null>(null)
   const [evidencia, setEvidencia] = useState<EvidenciaReclamo | null>(null)
   const [cargaEvidencia, setCargaEvidencia] = useState<"cargando" | "ok" | "error">("cargando")
   const [causa, setCausa] = useState<CausaReclamo | null>(null)
@@ -69,13 +70,19 @@ export function DecidirReclamoDialog({ pendiente, onClose, onDecidido }: Decidir
     setAbiertoPara(clave)
     setMotivo("")
     setError(null)
+  }
+
+  // La evidencia es del reclamo, no de la acción: pasar de aceptar a rechazar
+  // el mismo reclamo la conserva (y el efecto de abajo no vuelve a correr).
+  const reclamoId = pendiente?.reclamoId ?? null
+  if (reclamoId !== evidenciaPara) {
+    setEvidenciaPara(reclamoId)
     setEvidencia(null)
     setCargaEvidencia("cargando")
     setCausa(null)
     setCausaTocada(false)
   }
 
-  const reclamoId = pendiente?.reclamoId ?? null
   useEffect(() => {
     if (!reclamoId) return
     let vivo = true
@@ -176,7 +183,11 @@ export function DecidirReclamoDialog({ pendiente, onClose, onDecidido }: Decidir
                     }}
                     disabled={enviando}
                   />
-                  <CoberturaResumen alcance={evidencia.garantia.alcance} exclusiones={evidencia.garantia.exclusiones} />
+                  <CoberturaResumen
+                    alcance={evidencia.garantia.alcance}
+                    exclusiones={evidencia.garantia.exclusiones}
+                    origen={evidencia.garantia.origen}
+                  />
                   <AvisosCobertura
                     avisos={avisosCobertura({
                       causa,
