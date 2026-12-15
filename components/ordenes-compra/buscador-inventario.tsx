@@ -168,7 +168,7 @@ export function BuscadorInventario({
       </div>
 
       <Dialog open={creando} onOpenChange={(open) => !open && cerrarAlta()}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-0">
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-0" hideClose>
           {creando && (
             <InventarioForm
               onClose={cerrarAlta}

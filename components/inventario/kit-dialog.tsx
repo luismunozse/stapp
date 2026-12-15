@@ -112,6 +112,7 @@ interface DepositoOpt {
   id: string
   nombre: string
   principal: boolean
+  sugerido: boolean
 }
 
 interface Props {
@@ -192,6 +193,7 @@ export function KitDialog({
           nombre: string
           principal: boolean
           activo: boolean
+          sugerido?: boolean
         }>
         const activos = rows
           .filter((d) => d.activo !== false)
@@ -199,10 +201,13 @@ export function KitDialog({
             id: d.id,
             nombre: d.nombre,
             principal: d.principal,
+            sugerido: d.sugerido === true,
           }))
         setDepositos(activos)
-        const principal = activos.find((d) => d.principal)
-        if (principal) setDepositoId(principal.id)
+        // El que propone el servidor (sucursal de quien opera o principal de la
+        // org); "el primer principal" por nombre podía ser el de otra sucursal.
+        const inicial = activos.find((d) => d.sugerido) ?? activos.find((d) => d.principal)
+        if (inicial) setDepositoId(inicial.id)
       })
       .catch(() => setDepositos([]))
   }, [open, cargar])

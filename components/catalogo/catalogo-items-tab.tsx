@@ -10,13 +10,14 @@ import { EmptyState } from "@/components/ui/empty-state"
 import {
   Plus, Search, Pencil, Trash2, ImageOff, Package, Wrench, GripVertical,
   CheckSquare, Square, X, Eye, EyeOff, Star, FolderInput, Loader2, Copy, MoreVertical,
-  Download, LayoutGrid, Rows3, AlertTriangle, ChevronLeft, ChevronRight, Camera, MessageCircle, Store,
+  Download, LayoutGrid, Rows3, AlertTriangle, ChevronLeft, ChevronRight, Camera, Store,
 } from "lucide-react"
 import { toast } from "sonner"
 import type { CatalogoItem, CatalogoCategoria } from "@/types/database"
 import { CatalogoItemDialog } from "./catalogo-item-dialog"
 import { CatalogoImportInventarioDialog } from "./catalogo-import-inventario-dialog"
 import { CatalogoPasarAInventarioDialog } from "./catalogo-pasar-a-inventario-dialog"
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { stockFisicoCatalogo, stockReservadoCatalogo } from "@/lib/catalogo/stock-disponible"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
@@ -666,7 +667,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={() => compartirProducto(item)}>
-                              <MessageCircle className="h-3.5 w-3.5 mr-2" />
+                              <WhatsAppIcon className="h-3.5 w-3.5 mr-2 text-[#128C7E]" />
                               Compartir por WhatsApp
                             </DropdownMenuItem>
                             {item.tipo === "PRODUCTO" && !item.inventario_id && (
@@ -840,7 +841,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => compartirProducto(item)}>
-                          <MessageCircle className="h-3.5 w-3.5 mr-2" />
+                          <WhatsAppIcon className="h-3.5 w-3.5 mr-2 text-[#128C7E]" />
                           Compartir por WhatsApp
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => toggleVisible(item)}>

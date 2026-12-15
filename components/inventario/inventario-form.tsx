@@ -71,6 +71,8 @@ interface DepositoLite {
   nombre: string
   principal?: boolean
   activo?: boolean
+  /** The deposito the server proposes for new stock (the user's sucursal, or the org's principal). */
+  sugerido?: boolean
 }
 
 const depositosFetcher = async (url: string): Promise<DepositoLite[]> => {
@@ -536,11 +538,12 @@ export function InventarioForm({
   const stockActual = Number(watch("stock"))
   const hayStockInicial = variantesActivo ? filasNuevasConStock : Number.isFinite(stockActual) && stockActual > 0
   // El valor mostrado se deriva: lo elegido si todavía existe y está activo
-  // (un borrador viejo puede apuntar a uno que ya no), si no el principal. Así
+  // (un borrador viejo puede apuntar a uno que ya no), si no el que sugiere el
+  // servidor (el de la sucursal de quien opera o el principal de la org). Así
   // no hay un setValue asíncrono sobre un Select ya montado.
   const depositoEfectivo =
     depositosActivos.find((d) => d.id === depositoElegido)?.id ??
-    (depositosActivos.find((d) => d.principal) ?? depositosActivos[0])?.id ??
+    (depositosActivos.find((d) => d.sugerido) ?? depositosActivos.find((d) => d.principal) ?? depositosActivos[0])?.id ??
     null
   /** Lo que viaja al servidor: nada si no se muestra el Select o no hay stock. */
   const depositoAEnviar = (stock: number) =>

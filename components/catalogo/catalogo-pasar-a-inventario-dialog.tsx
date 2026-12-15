@@ -89,6 +89,8 @@ export function CatalogoPasarAInventarioDialog({ item, onClose, onDone }: Props)
     <Dialog open={item !== null} onOpenChange={(open) => !open && !vinculando && onClose()}>
       <DialogContent
         className={estado.paso === "form" ? "max-w-3xl max-h-[90vh] overflow-y-auto p-0" : "max-w-md"}
+        // El alta de inventario trae su propio encabezado con la X de cerrar.
+        hideClose={estado.paso === "form"}
       >
         {(estado.paso === "revisando" || estado.paso === "form") && (
           <DialogTitle className="sr-only">Pasar a inventario</DialogTitle>

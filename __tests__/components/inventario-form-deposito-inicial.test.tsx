@@ -151,6 +151,20 @@ describe("InventarioForm — deposito del stock inicial", () => {
     expect(select).toHaveTextContent("Casa Central")
   })
 
+  it("arranca en el que sugiere el servidor aunque otro principal venga primero", async () => {
+    // Cada sucursal tiene su principal y la API los ordena por nombre: el primero
+    // ("Depósito Sucursal 2") es de otra sucursal, donde el POS no lo vende.
+    depositos = [
+      { id: "dep-s2", nombre: "Depósito Sucursal 2", principal: true, activo: true, sugerido: false },
+      { ...PRINCIPAL, nombre: "Principal", sugerido: true },
+      TALLER,
+    ]
+    renderForm()
+    const select = await screen.findByRole("combobox", { name: NOMBRE_SELECT })
+    expect(select).toHaveTextContent("Principal")
+    expect(select).not.toHaveTextContent("Sucursal 2")
+  })
+
   it("con un solo deposito activo no muestra el Select", async () => {
     depositos = [PRINCIPAL, INACTIVO]
     renderForm()
