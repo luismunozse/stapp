@@ -78,6 +78,7 @@ const eventoConfig: Record<string, { label: string; icon: typeof Clock; color: s
   REPARACION: { label: "Reparación", icon: Wrench, color: "text-amber-600" },
   AVANCE: { label: "Avance", icon: Wrench, color: "text-teal-600" },
   TOTAL_MODIFICADO: { label: "Total modificado", icon: DollarSign, color: "text-amber-700" },
+  COTIZACION_CAMBIADA: { label: "Cotización cambiada", icon: DollarSign, color: "text-amber-700" },
 }
 
 export function NotificationHistory({ ordenId }: NotificationHistoryProps) {

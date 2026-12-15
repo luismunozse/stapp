@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Loader2, PackageSearch, Search, X } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { formatDivisa } from "@/lib/currency/formato-divisa"
 
 export interface InventarioOption {
   id: string
@@ -18,6 +19,9 @@ export interface InventarioOption {
   categoria?: string | null
   ubicacion?: string | null
   barcode?: string | null
+  /** Multimoneda: divisa del precio (null = moneda local). Costo y venta vienen en esa divisa. */
+  moneda?: "USD" | "EUR" | null
+  precioVenta?: number | null
 }
 
 interface InventarioSearchComboboxProps {
@@ -58,7 +62,10 @@ export function InventarioSearchCombobox({
   placeholder = "Buscar por nombre, código o código de barras...",
   emptyHint = "Probá con otro término o cargalo como repuesto manual.",
 }: InventarioSearchComboboxProps) {
-  const { formatPrice } = useCurrency()
+  const { formatPrice: formatLocal } = useCurrency()
+  // Un precio en divisa se muestra con su símbolo: con formatPrice se leería como moneda local.
+  const formatPrice = (monto: number, item?: Pick<InventarioOption, "moneda"> | null) =>
+    item?.moneda ? formatDivisa(monto, item.moneda) : formatLocal(monto)
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<InventarioOption[]>([])
   const [loading, setLoading] = useState(false)
@@ -96,6 +103,8 @@ export function InventarioSearchCombobox({
             categoria: r.categoria ?? null,
             ubicacion: r.ubicacion ?? null,
             barcode: r.barcode ?? null,
+            moneda: r.moneda ?? null,
+            precioVenta: r.precioVenta == null ? null : Number(r.precioVenta),
           }))
         )
         setHighlight(0)
@@ -203,7 +212,8 @@ export function InventarioSearchCombobox({
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
             {value.codigo && <span className="font-mono">{value.codigo}</span>}
             <span>Disponible: {disponible}</span>
-            {value.precioCompra !== null && <span>Costo: {formatPrice(value.precioCompra)}</span>}
+            {value.precioCompra !== null && <span>Costo: {formatPrice(value.precioCompra, value)}</span>}
+            {value.moneda && value.precioVenta != null && <span>Venta: {formatPrice(value.precioVenta, value)}</span>}
           </div>
         </div>
         <Button
@@ -298,11 +308,12 @@ export function InventarioSearchCombobox({
                         {item.codigo && <span className="font-mono">{item.codigo}</span>}
                         {item.categoria && <span>{item.categoria}</span>}
                         {item.ubicacion && <span>📍 {item.ubicacion}</span>}
+                        {item.moneda && <span className="rounded bg-muted px-1 font-medium">{item.moneda}</span>}
                       </div>
                     </div>
                     <div className="shrink-0 text-right">
                       {item.precioCompra !== null && (
-                        <div className="text-sm font-medium">{formatPrice(item.precioCompra)}</div>
+                        <div className="text-sm font-medium">{formatPrice(item.precioCompra, item)}</div>
                       )}
                       <div
                         className={[

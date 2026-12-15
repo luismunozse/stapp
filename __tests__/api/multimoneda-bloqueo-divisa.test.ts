@@ -19,6 +19,7 @@ vi.mock("@/lib/currency/tipo-cambio.server", () => ({
   }),
   resolverTipoCambio: vi.fn().mockResolvedValue({ disponible: true, valor: 1200, fuente: "MANUAL", moneda: "USD", en: "x", estado: "vivo" }),
 }))
+import { cargarConfigMoneda } from "@/lib/currency/tipo-cambio.server"
 vi.mock("@/lib/webhooks/dispatcher", () => ({ emitWebhookEvent: vi.fn().mockResolvedValue(undefined) }))
 
 import { idsConLineasNuevas, rechazarItemsEnDivisa } from "@/lib/currency/bloqueo-divisa.server"
@@ -109,7 +110,13 @@ describe("rutas: ítems en divisa", () => {
     expect(supabaseAdmin.rpc).not.toHaveBeenCalled()
   })
 
-  it("POST repuestos de orden (inventario): 409 y sin add_repuesto_inventario", async () => {
+  // Desde S6 (443) las órdenes aceptan ítems en divisa; con la moneda extranjera apagada se
+  // siguen rechazando.
+  it("POST repuestos de orden (inventario) con la moneda extranjera apagada: 409 y sin add_repuesto_inventario", async () => {
+    vi.mocked(cargarConfigMoneda).mockResolvedValueOnce({
+      config: { habilitada: false, monedaExtranjera: "USD", monedaLocal: "ARS", redondeoConversion: 0, fuente: "MANUAL" },
+      fila: null,
+    } as any)
     mockSupabaseFrom({
       ordenes_servicio: createChainMock({ id: "o1" }),
       inventario: createChainMock({ id: "x-1", nombre: "Pantalla OLED", moneda: "USD" }),
@@ -124,7 +131,11 @@ describe("rutas: ítems en divisa", () => {
     expect(supabaseAdmin.rpc).not.toHaveBeenCalled()
   })
 
-  it("POST servicios de orden (catálogo): 409 y sin RPC", async () => {
+  it("POST servicios de orden (catálogo) con la moneda extranjera apagada: 409 y sin RPC", async () => {
+    vi.mocked(cargarConfigMoneda).mockResolvedValueOnce({
+      config: { habilitada: false, monedaExtranjera: "USD", monedaLocal: "ARS", redondeoConversion: 0, fuente: "MANUAL" },
+      fila: null,
+    } as any)
     mockSupabaseFrom({
       ordenes_servicio: createChainMock({ id: "o1" }),
       servicios: createChainMock({ id: "s-1", nombre: "Soporte", precio: 10, moneda: "USD" }),

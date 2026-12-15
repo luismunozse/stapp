@@ -3,7 +3,8 @@ import { requireAuth } from "@/lib/auth-utils"
 import { actorDeSesion, cargarOrdenEnAlcance } from "@/lib/ordenes/alcance"
 import { bloqueoLineasOrdenCerrada } from "@/lib/ordenes/lineas-orden-cerrada"
 import { supabaseAdmin } from "@/lib/supabase"
-import { rechazarItemsEnDivisa } from "@/lib/currency/bloqueo-divisa.server"
+import { convertirALocal, type MonedaExtranjera } from "@/lib/currency/convert"
+import { conCotizacionDeOrden, cotizacionParaOrden, respuestaErrorDivisa } from "@/lib/currency/orden-divisa.server"
 import { z } from "zod"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
 
@@ -13,6 +14,9 @@ const lineaSchema = z.discriminatedUnion("tipo", [
     servicioId: z.string().min(1),
     cantidad: z.number().int().positive("La cantidad debe ser mayor a cero"),
     precioUnitario: z.number().min(0).optional(),
+    // Servicio del catálogo con precio en divisa: precio en esa divisa que gana
+    // sobre el del catálogo (precioUnitario se ignora en ese caso).
+    precioOrigen: z.number().min(0).optional(),
     incluidoEnPresupuesto: z.boolean().default(false),
   }),
   z.object({
@@ -22,6 +26,8 @@ const lineaSchema = z.discriminatedUnion("tipo", [
     precioUnitario: z.number().min(0, "El precio no puede ser negativo"),
     guardarEnCatalogo: z.boolean().default(false),
     incluidoEnPresupuesto: z.boolean().default(false),
+    // Multimoneda S6: con moneda, precioUnitario viene en esa divisa.
+    moneda: z.enum(["USD", "EUR"]).optional(),
   }),
 ])
 
@@ -33,6 +39,9 @@ function lineaDTO(l: any) {
     cantidad: l.cantidad,
     precioUnitario: Number(l.precio_unitario),
     incluidoEnPresupuesto: !!l.incluido_en_presupuesto,
+    monedaOrigen: l.moneda_origen ?? null,
+    precioOrigen: l.precio_origen == null ? null : Number(l.precio_origen),
+    tipoCambio: l.tipo_cambio == null ? null : Number(l.tipo_cambio),
   }
 }
 
@@ -67,11 +76,14 @@ export async function POST(
     let nombre: string
     let precioUnitario: number
     let servicioId: string | null = null
+    // Divisa de la línea y su precio en esa divisa (S6); null = moneda local.
+    let moneda: MonedaExtranjera | null = null
+    let precioOrigen: number | null = null
 
     if (parsed.tipo === "catalogo") {
       const { data: servicio } = await supabaseAdmin
         .from("servicios")
-        .select("id, nombre, precio")
+        .select("id, nombre, precio, moneda")
         .eq("id", parsed.servicioId)
         .eq("organization_id", organizationId!)
         .is("deleted_at", null)
@@ -81,18 +93,22 @@ export async function POST(
         return NextResponse.json({ error: "Servicio no encontrado" }, { status: 404 })
       }
 
-      const enDivisa = await rechazarItemsEnDivisa({
-        organizationId: organizationId!,
-        servicioIds: [servicio.id],
-      })
-      if (enDivisa) return enDivisa
-
       servicioId = servicio.id
       nombre = servicio.nombre
-      precioUnitario = parsed.precioUnitario ?? Number(servicio.precio)
+      if (servicio.moneda) {
+        moneda = servicio.moneda as MonedaExtranjera
+        precioOrigen = parsed.precioOrigen ?? Number(servicio.precio)
+        precioUnitario = 0 // se calcula con la cotización de la orden
+      } else {
+        precioUnitario = parsed.precioUnitario ?? Number(servicio.precio)
+      }
     } else {
       nombre = parsed.nombre
       precioUnitario = parsed.precioUnitario
+      if (parsed.moneda) {
+        moneda = parsed.moneda
+        precioOrigen = parsed.precioUnitario
+      }
     }
 
     // Insert + suma + sincronización de costo_final en una única transacción,
@@ -100,21 +116,40 @@ export async function POST(
     // era un SELECT-then-decide-then-UPDATE en JS (cada llamada de supabase-js
     // es su propia transacción), lo que dejaba una condición de carrera entre
     // altas concurrentes sobre la misma orden.
-    const { data: result, error: rpcError } = await supabaseAdmin.rpc(
-      "agregar_servicio_orden",
-      {
-        p_orden_id: ordenId,
-        p_organization_id: organizationId!,
-        p_servicio_id: servicioId,
-        p_nombre: nombre,
-        p_cantidad: parsed.cantidad,
-        p_precio_unitario: precioUnitario,
-        // Ya está dentro de una cotización de la orden: no suma aparte (421).
-        p_incluido_en_presupuesto: parsed.incluidoEnPresupuesto,
-      }
-    )
-
-    if (rpcError) throw rpcError
+    const base = {
+      p_orden_id: ordenId,
+      p_organization_id: organizationId!,
+      p_servicio_id: servicioId,
+      p_nombre: nombre,
+      p_cantidad: parsed.cantidad,
+      // Ya está dentro de una cotización de la orden: no suma aparte (421).
+      p_incluido_en_presupuesto: parsed.incluidoEnPresupuesto,
+    }
+    let result: any
+    if (moneda && precioOrigen != null) {
+      const cot = await cotizacionParaOrden({ ordenId, organizationId: organizationId!, moneda, nombre })
+      if (!cot.ok) return cot.respuesta
+      const origen = precioOrigen
+      const divisa = moneda
+      result = await conCotizacionDeOrden(cot.cotizacion, async (c) => {
+        const r = await supabaseAdmin.rpc("agregar_servicio_orden", {
+          ...base,
+          p_precio_unitario: convertirALocal(origen, c.tipoCambio, c.unidad),
+          p_moneda: divisa,
+          p_precio_origen: origen,
+          p_tipo_cambio: c.tipoCambio,
+          p_tipo_cambio_fuente: c.fuente,
+        })
+        if (r.error) throw r.error
+        return r.data
+      })
+      const enDivisa = respuestaErrorDivisa(result)
+      if (enDivisa) return enDivisa
+    } else {
+      const r = await supabaseAdmin.rpc("agregar_servicio_orden", { ...base, p_precio_unitario: precioUnitario })
+      if (r.error) throw r.error
+      result = r.data
+    }
 
     if (result?.error) {
       return NextResponse.json({ error: result.error }, { status: 404 })
@@ -127,8 +162,8 @@ export async function POST(
         organization_id: organizationId!,
         codigo: `SRV-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         nombre,
-        precio: precioUnitario,
-        moneda: null,
+        precio: moneda ? precioOrigen : precioUnitario,
+        moneda,
       })
       if (catalogoError) console.error("Error guardando en catalogo:", catalogoError)
     }

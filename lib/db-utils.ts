@@ -114,6 +114,9 @@ export function formatOrden(orden: any, options: FormatOrdenOptions = {}) {
     estado: orden.estado,
     motivoSinCobro: orden.motivo_sin_cobro || null,
     presupuesto: orden.presupuesto,
+    // Multimoneda S6: cotización única de la orden (la fija la primera línea en divisa).
+    tipoCambio: orden.tipo_cambio == null ? null : Number(orden.tipo_cambio),
+    tipoCambioFuente: orden.tipo_cambio_fuente ?? null,
     trabajoARealizar: orden.trabajo_a_realizar ?? null,
     costoFinal: orden.costo_final,
     sena: orden.sena || 0,
@@ -239,6 +242,8 @@ export function formatRepuesto(repuesto: any, includeCost = true) {
     precioVentaUnitario: repuesto.precio_venta_unitario ?? null,
     // Ya está dentro de una cotización de la orden: no suma aparte (421).
     incluidoEnPresupuesto: !!repuesto.incluido_en_presupuesto,
+    // Multimoneda S6: foto de origen de una línea en divisa (null = moneda local).
+    ...fotoDivisa(repuesto),
     // El embed de inventario trae el costo VIVO (precio_compra), no la copia
     // congelada: sale por el mismo permiso que precioUnitario.
     inventario: repuesto.inventario ? formatInventario(repuesto.inventario, includeCost) : undefined,
@@ -256,6 +261,16 @@ export function formatServicioOrden(servicio: any) {
     cantidad: servicio.cantidad,
     precioUnitario: servicio.precio_unitario,
     incluidoEnPresupuesto: !!servicio.incluido_en_presupuesto,
+    ...fotoDivisa(servicio),
+  }
+}
+
+/** Foto de origen de una línea de orden en divisa (365/443): null = moneda local. */
+function fotoDivisa(linea: any) {
+  return {
+    monedaOrigen: (linea.moneda_origen as "USD" | "EUR" | null) ?? null,
+    precioOrigen: linea.precio_origen == null ? null : Number(linea.precio_origen),
+    tipoCambio: linea.tipo_cambio == null ? null : Number(linea.tipo_cambio),
   }
 }
 

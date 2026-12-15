@@ -13,6 +13,7 @@ import { sumaLineasOrden, cotizacionesVigentes, type CotizacionDeOrden } from "@
 import { MarcaIncluidoEnPresupuesto, PreguntaIncluidoEnPresupuesto } from "./incluido-en-presupuesto"
 import { AplicarAlTotalAviso } from "./aplicar-al-total-aviso"
 import { useModal } from "@/contexts/modal-context"
+import { AvisoConversion, DetalleLineaDivisa, motivoBloqueoDivisa, useCotizacionLineaNueva } from "./divisa-orden"
 
 interface ServicioOrdenLinea {
   id: string
@@ -21,6 +22,10 @@ interface ServicioOrdenLinea {
   cantidad: number
   precioUnitario: number
   incluidoEnPresupuesto?: boolean
+  /** Multimoneda S6: foto de origen de una línea en divisa. */
+  monedaOrigen?: "USD" | "EUR" | null
+  precioOrigen?: number | null
+  tipoCambio?: number | null
 }
 
 interface OrdenServiciosTabProps {
@@ -55,10 +60,16 @@ interface OrdenServiciosTabProps {
    *  en la que el panel muestra "sin servicios" mientras el padre aun no
    *  refrescó (lo que invitaba a reintentar y crear un servicio duplicado). */
   onServiciosChanged: () => void | Promise<void>
+  /** Multimoneda S6: cotización única de la orden y si ya tiene líneas en divisa. */
+  tipoCambioOrden?: number | null
+  hayLineasDivisa?: boolean
 }
 
-export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto, estado, totalCobrado, repuestos = [], cotizaciones = [], onServiciosChanged }: OrdenServiciosTabProps) {
+export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto, estado, totalCobrado, repuestos = [], cotizaciones = [], onServiciosChanged, tipoCambioOrden = null, hayLineasDivisa = false }: OrdenServiciosTabProps) {
   const { formatPrice } = useCurrency()
+  const cotizacionNueva = useCotizacionLineaNueva(tipoCambioOrden, hayLineasDivisa)
+  // Divisa del servicio manual (null = moneda local).
+  const [monedaManual, setMonedaManual] = useState<"USD" | "EUR" | null>(null)
   const { confirm, alert } = useModal()
   const [showAddServicio, setShowAddServicio] = useState(false)
   const [tipoServicio, setTipoServicio] = useState<"catalogo" | "manual">("catalogo")
@@ -98,6 +109,11 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
     }
   }, [showAddServicio, catalogoLoaded])
 
+  const servicioCatalogo = catalogo.find((c) => c.id === nuevoServicio.servicioId) ?? null
+  const monedaLinea: "USD" | "EUR" | null =
+    tipoServicio === "catalogo" ? (servicioCatalogo?.moneda ?? null) : monedaManual
+  const bloqueoDivisa = motivoBloqueoDivisa(monedaLinea, cotizacionNueva)
+
   const handleAddServicio = async () => {
     if (tipoServicio === "catalogo") {
       if (!nuevoServicio.servicioId || nuevoServicio.cantidad < 1) {
@@ -135,8 +151,10 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
             servicioId: nuevoServicio.servicioId,
             cantidad: nuevoServicio.cantidad,
             // El precio del catalogo es un default: lo que haya quedado en el
-            // input (editado o no) es lo que se manda.
-            precioUnitario: nuevoServicio.precioUnitario,
+            // input (editado o no) es lo que se manda. En divisa, va en esa divisa.
+            ...(monedaLinea
+              ? { precioOrigen: nuevoServicio.precioUnitario }
+              : { precioUnitario: nuevoServicio.precioUnitario }),
             incluidoEnPresupuesto: hayPresupuesto && incluido === true,
           }
         : {
@@ -146,6 +164,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
             precioUnitario: nuevoServicio.precioUnitario,
             guardarEnCatalogo: nuevoServicio.guardarEnCatalogo,
             incluidoEnPresupuesto: hayPresupuesto && incluido === true,
+            ...(monedaManual ? { moneda: monedaManual } : {}),
           }
 
       const res = await fetch(`/api/ordenes/${ordenId}/servicios`, {
@@ -164,6 +183,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
         // indicador de carga, lo que invita a reintentar y duplicar el alta.
         await onServiciosChanged?.()
         setNuevoServicio({ servicioId: "", cantidad: 1, nombre: "", precioUnitario: 0, guardarEnCatalogo: false })
+        setMonedaManual(null)
         setCantidadDraft("1")
         setPrecioDraft("")
         setShowAddServicio(false)
@@ -330,6 +350,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
                       {catalogo.map((servicio) => (
                         <SelectItem key={servicio.id} value={servicio.id}>
                           {servicio.nombre}
+                          {servicio.moneda ? ` (${servicio.moneda})` : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -348,7 +369,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <Label className="text-xs">Precio</Label>
+                  <Label className="text-xs">Precio{monedaLinea ? ` (${monedaLinea})` : ""}</Label>
                   <Input
                     type="number"
                     min="0"
@@ -361,6 +382,16 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
                     }}
                   />
                 </div>
+                {monedaLinea && servicioCatalogo && (
+                  <div className="sm:col-span-3">
+                    <AvisoConversion
+                      moneda={monedaLinea}
+                      precioOrigen={nuevoServicio.precioUnitario}
+                      nombre={servicioCatalogo.nombre}
+                      cotizacion={cotizacionNueva}
+                    />
+                  </div>
+                )}
               </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-3">
@@ -384,8 +415,27 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
                     }}
                   />
                 </div>
+                {cotizacionNueva.habilitada && cotizacionNueva.monedaExtranjera && (
+                  <div className="sm:col-span-3">
+                    <Label className="text-xs">Moneda del precio</Label>
+                    <div className="mt-1 inline-flex rounded-lg border bg-muted p-0.5">
+                      {([null, cotizacionNueva.monedaExtranjera] as const).map((m) => (
+                        <button
+                          key={m ?? "local"}
+                          type="button"
+                          onClick={() => setMonedaManual(m)}
+                          className={`px-3 py-1 text-sm rounded-md transition-colors ${
+                            monedaManual === m ? "bg-background shadow-sm font-medium" : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {m ?? "Moneda local"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="sm:col-span-2">
-                  <Label className="text-xs">Precio</Label>
+                  <Label className="text-xs">Precio{monedaManual ? ` (${monedaManual})` : ""}</Label>
                   <Input
                     type="number"
                     min="0"
@@ -407,6 +457,16 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
                   />
                   <span className="text-xs text-muted-foreground">Guardar en servicios</span>
                 </label>
+                {monedaManual && (
+                  <div className="sm:col-span-3">
+                    <AvisoConversion
+                      moneda={monedaManual}
+                      precioOrigen={precioDraft.trim() ? nuevoServicio.precioUnitario : null}
+                      nombre={nuevoServicio.nombre.trim() || "El servicio"}
+                      cotizacion={cotizacionNueva}
+                    />
+                  </div>
+                )}
               </div>
             )}
 
@@ -420,7 +480,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
             )}
 
             <div className="flex gap-2">
-              <Button size="sm" onClick={handleAddServicio} disabled={updating}>
+              <Button size="sm" onClick={handleAddServicio} disabled={updating || bloqueoDivisa !== null}>
                 Agregar
               </Button>
               <Button
@@ -430,6 +490,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
                   setShowAddServicio(false)
                   setTipoServicio("catalogo")
                   setNuevoServicio({ servicioId: "", cantidad: 1, nombre: "", precioUnitario: 0, guardarEnCatalogo: false })
+                  setMonedaManual(null)
                   setCantidadDraft("1")
                   setPrecioDraft("")
                   setIncluido(null)
@@ -466,6 +527,11 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
                   </div>
                   <div className="text-sm text-muted-foreground">
                     {servicio.cantidad} × {formatPrice(servicio.precioUnitario)}
+                    {servicio.monedaOrigen && (
+                      <span className="ml-2">
+                        <DetalleLineaDivisa moneda={servicio.monedaOrigen} precioOrigen={servicio.precioOrigen} tipoCambio={servicio.tipoCambio} />
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
