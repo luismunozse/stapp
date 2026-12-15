@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { PLANTILLAS_CATALOG } from "@/lib/whatsapp/plantillas-catalog"
 import { z } from "zod"
+import { ESTADOS_AVISABLES, normalizarOmitidos } from "@/lib/notifications/avisos-estado"
 
 // Las keys deben existir en el catálogo de plantillas (validación server-side, no
 // solo en el front): evita persistir keys arbitrarias en plantillas_whatsapp JSONB.
@@ -20,6 +21,11 @@ const configSchema = z.object({
   diasRecordatorio: z.number().int().min(1).max(30).optional(),
   notifStockBajo: z.boolean().optional(),
   plantillasWhatsapp: plantillasSchema,
+  // Estados en los que NO se le avisa al cliente (mig. 447).
+  avisosEstadoOmitidos: z
+    .array(z.enum(ESTADOS_AVISABLES as unknown as [string, ...string[]]))
+    .max(ESTADOS_AVISABLES.length)
+    .optional(),
 })
 
 export async function GET() {
@@ -29,7 +35,7 @@ export async function GET() {
 
     const { data: org } = await supabaseAdmin
       .from("organizations")
-      .select("nombre, nombre_mostrar, notificaciones_email, notificaciones_whatsapp, dias_recordatorio, notif_stock_bajo, plantillas_whatsapp")
+      .select("nombre, nombre_mostrar, notificaciones_email, notificaciones_whatsapp, dias_recordatorio, notif_stock_bajo, plantillas_whatsapp, avisos_estado_omitidos")
       .eq("id", organizationId!)
       .single()
 
@@ -40,6 +46,7 @@ export async function GET() {
       diasRecordatorio: org?.dias_recordatorio,
       notifStockBajo: org?.notif_stock_bajo ?? true,
       plantillasWhatsapp: org?.plantillas_whatsapp ?? {},
+      avisosEstadoOmitidos: normalizarOmitidos(org?.avisos_estado_omitidos),
     })
   } catch (error) {
     console.error("Error fetching notification config:", error)
@@ -63,6 +70,7 @@ export async function PUT(request: Request) {
     if (data.notificacionesWhatsapp !== undefined) updateData.notificaciones_whatsapp = data.notificacionesWhatsapp
     if (data.diasRecordatorio !== undefined) updateData.dias_recordatorio = data.diasRecordatorio
     if (data.notifStockBajo !== undefined) updateData.notif_stock_bajo = data.notifStockBajo
+    if (data.avisosEstadoOmitidos !== undefined) updateData.avisos_estado_omitidos = normalizarOmitidos(data.avisosEstadoOmitidos)
 
     if (data.plantillasWhatsapp !== undefined) {
       const { data: current } = await supabaseAdmin
@@ -81,7 +89,7 @@ export async function PUT(request: Request) {
       .from("organizations")
       .update(updateData)
       .eq("id", organizationId!)
-      .select("notificaciones_email, notificaciones_whatsapp, dias_recordatorio, notif_stock_bajo, plantillas_whatsapp")
+      .select("notificaciones_email, notificaciones_whatsapp, dias_recordatorio, notif_stock_bajo, plantillas_whatsapp, avisos_estado_omitidos")
       .single()
 
     return NextResponse.json({
@@ -90,6 +98,7 @@ export async function PUT(request: Request) {
       diasRecordatorio: org?.dias_recordatorio,
       notifStockBajo: org?.notif_stock_bajo ?? true,
       plantillasWhatsapp: org?.plantillas_whatsapp ?? {},
+      avisosEstadoOmitidos: normalizarOmitidos(org?.avisos_estado_omitidos),
     })
   } catch (error) {
     if (error instanceof z.ZodError) {

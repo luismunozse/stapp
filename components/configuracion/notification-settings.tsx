@@ -8,12 +8,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Save, Bell, Mail, Package, ChevronRight } from "lucide-react"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import Link from "next/link"
+import { ESTADOS_AVISABLES } from "@/lib/notifications/avisos-estado"
+import { getEstadoOrdenLabel } from "@/lib/estado-orden-ui"
 
 interface NotificationConfig {
   notificacionesEmail: boolean
   notificacionesWhatsapp: boolean
   diasRecordatorio: number
   notifStockBajo: boolean
+  avisosEstadoOmitidos: string[]
 }
 
 interface NotificationSettingsProps {
@@ -38,7 +41,7 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
       const res = await fetch("/api/notificaciones/config")
       if (res.ok) {
         const data = await res.json()
-        setConfig(data)
+        setConfig({ ...data, avisosEstadoOmitidos: data.avisosEstadoOmitidos ?? [] })
       }
     } catch (error) {
       console.error("Error fetching config:", error)
@@ -181,6 +184,42 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
             />
             <div className="w-11 h-6 bg-muted peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-green-300 dark:peer-focus:ring-green-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-border after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600"></div>
           </label>
+        </div>
+
+        <div className="p-3 sm:p-4 border rounded-lg">
+          <Label className="text-sm sm:text-base">Avisar al cliente cuando la orden pasa a</Label>
+          <p className="text-xs sm:text-sm text-muted-foreground mb-3">
+            Destildá los estados en los que no querés mandarle mensaje. Vale para WhatsApp y email.
+            El presupuesto con monto y los avisos de garantía salen igual.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {ESTADOS_AVISABLES.map((estado) => {
+              const id = `aviso-estado-${estado}`
+              const avisa = !config.avisosEstadoOmitidos.includes(estado)
+              return (
+                <div key={estado} className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id={id}
+                    checked={avisa}
+                    disabled={!allowEdit}
+                    className="h-4 w-4 rounded border-border accent-primary"
+                    onChange={(e) =>
+                      setConfig({
+                        ...config,
+                        avisosEstadoOmitidos: e.target.checked
+                          ? config.avisosEstadoOmitidos.filter((e) => e !== estado)
+                          : [...config.avisosEstadoOmitidos, estado],
+                      })
+                    }
+                  />
+                  <Label htmlFor={id} className="text-sm font-normal cursor-pointer">
+                    {getEstadoOrdenLabel(estado)}
+                  </Label>
+                </div>
+              )
+            })}
+          </div>
         </div>
 
         <div className="flex items-center justify-between p-3 sm:p-4 border rounded-lg gap-3">

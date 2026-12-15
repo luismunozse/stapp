@@ -129,6 +129,38 @@ describe("sendNotificationDirect: resultado por canal", () => {
     expect(avisosInApp()).toHaveLength(1)
   })
 
+  it("estado que la org eligió no avisar: no sale ni email ni WhatsApp, el equipo se entera igual", async () => {
+    wire({
+      organizations: { ...ORG, avisos_estado_omitidos: ["REPARADO"] },
+      clientes: { acepta_whatsapp: true },
+      whatsapp_config: WA_OK,
+      users: ADMINS,
+    })
+    const r = await sendNotificationDirect(params("CAMBIO_ESTADO"))
+    expect(r).toEqual({ email: null, whatsapp: null })
+    expect(sendCustomer).not.toHaveBeenCalled()
+    expect(sendWhatsAppText).not.toHaveBeenCalled()
+    expect(avisosInApp()).toHaveLength(1)
+  })
+
+  it("los estados omitidos no frenan otros avisos ni otros estados", async () => {
+    wire({
+      organizations: { ...ORG, avisos_estado_omitidos: ["EN_DIAGNOSTICO"] },
+      clientes: { acepta_whatsapp: true },
+      whatsapp_config: WA_OK,
+      users: ADMINS,
+    })
+    expect(await sendNotificationDirect(params("CAMBIO_ESTADO"))).toEqual({ email: "ENVIADO", whatsapp: "ENVIADO" })
+
+    wire({
+      organizations: { ...ORG, avisos_estado_omitidos: ["REPARADO"] },
+      clientes: { acepta_whatsapp: true },
+      whatsapp_config: WA_OK,
+      users: ADMINS,
+    })
+    expect(await sendNotificationDirect(params("RECORDATORIO_RETIRO"))).toEqual({ email: "ENVIADO", whatsapp: "ENVIADO" })
+  })
+
   it("org inexistente: resultado vacío, sin romper a quien no lo mira", async () => {
     wire({})
     const spy = vi.spyOn(console, "error").mockImplementation(() => {})
