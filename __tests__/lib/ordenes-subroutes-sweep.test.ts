@@ -31,6 +31,7 @@ const MANEJADORES_ESPERADOS = [
   "[id]/checklist#GET",
   "[id]/checklist#POST",
   "[id]/checklist#PUT",
+  "[id]/cotizacion-cambio#POST",
   "[id]/cobros#DELETE",
   "[id]/cobros#GET",
   "[id]/cobros#POST",

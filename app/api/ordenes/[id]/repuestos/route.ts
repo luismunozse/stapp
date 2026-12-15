@@ -3,7 +3,8 @@ import { requireAuth } from "@/lib/auth-utils"
 import { actorDeSesion, cargarOrdenEnAlcance } from "@/lib/ordenes/alcance"
 import { bloqueoLineasOrdenCerrada } from "@/lib/ordenes/lineas-orden-cerrada"
 import { supabaseAdmin } from "@/lib/supabase"
-import { rechazarItemsEnDivisa } from "@/lib/currency/bloqueo-divisa.server"
+import { convertirALocal } from "@/lib/currency/convert"
+import { conCotizacionDeOrden, cotizacionParaOrden, respuestaErrorDivisa } from "@/lib/currency/orden-divisa.server"
 import { z } from "zod"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
 
@@ -29,6 +30,9 @@ const repuestoManualSchema = z.object({
     .min(0, "El precio de venta debe ser mayor o igual a 0")
     .optional(),
   incluidoEnPresupuesto: z.boolean().default(false),
+  // Multimoneda S6: con moneda, costo y precio de venta vienen en esa divisa y
+  // se convierten con la cotización de la orden.
+  moneda: z.enum(["USD", "EUR"]).optional(),
 })
 
 // Schema combinado
@@ -75,7 +79,7 @@ export async function POST(
       // Verificar que el item pertenece a la organización
       const { data: itemCheck } = await supabaseAdmin
         .from("inventario")
-        .select("id")
+        .select("id, nombre, moneda, precio_venta, precio_compra")
         .eq("id", data.inventarioId)
         .eq("organization_id", organizationId!)
         .single()
@@ -84,28 +88,49 @@ export async function POST(
         return NextResponse.json({ error: "Item no encontrado" }, { status: 404 })
       }
 
-      const enDivisa = await rechazarItemsEnDivisa({
-        organizationId: organizationId!,
-        inventarioIds: [data.inventarioId],
-      })
-      if (enDivisa) return enDivisa
-
-      // Usar función atómica para insertar repuesto y decrementar stock
-      const { data: result, error: rpcError } = await supabaseAdmin.rpc(
-        "add_repuesto_inventario",
-        {
+      let rpc: { data: any; error: any }
+      if (itemCheck.moneda) {
+        // Multimoneda S6: el precio del catálogo está en divisa; se convierte con
+        // la cotización de la orden y la RPC guarda la foto de origen.
+        const moneda = itemCheck.moneda as "USD" | "EUR"
+        const cot = await cotizacionParaOrden({ ordenId, organizationId: organizationId!, moneda, nombre: itemCheck.nombre })
+        if (!cot.ok) return cot.respuesta
+        const precioOrigen = Number(itemCheck.precio_venta ?? 0)
+        const compra = itemCheck.precio_compra == null ? null : Number(itemCheck.precio_compra)
+        const resultado = await conCotizacionDeOrden(cot.cotizacion, async (c) => {
+          const r = await supabaseAdmin.rpc("add_repuesto_inventario", {
+            p_orden_id: ordenId,
+            p_inventario_id: data.inventarioId,
+            p_cantidad: data.cantidad,
+            p_moneda: moneda,
+            p_precio_origen: precioOrigen,
+            p_tipo_cambio: c.tipoCambio,
+            p_tipo_cambio_fuente: c.fuente,
+            p_precio_venta_local: convertirALocal(precioOrigen, c.tipoCambio, c.unidad),
+            p_costo_local: compra == null ? null : convertirALocal(compra, c.tipoCambio, c.unidad),
+          })
+          if (r.error) throw r.error
+          return r.data
+        })
+        rpc = { data: resultado, error: null }
+        const enDivisa = respuestaErrorDivisa(rpc.data)
+        if (enDivisa) return enDivisa
+      } else {
+        // Usar función atómica para insertar repuesto y decrementar stock
+        rpc = await supabaseAdmin.rpc("add_repuesto_inventario", {
           p_orden_id: ordenId,
           p_inventario_id: data.inventarioId,
           p_cantidad: data.cantidad,
-        }
-      )
+        })
+      }
+      const { data: result, error: rpcError } = rpc
 
       if (rpcError) throw rpcError
 
       if (result?.error) {
         return NextResponse.json(
           { error: result.error },
-          { status: result.error === "Stock insuficiente" ? 400 : 404 }
+          { status: String(result.error).startsWith("Stock insuficiente") ? 400 : 404 }
         )
       }
       // El RPC de stock no conoce la marca: se pone después. Entre las dos
@@ -123,6 +148,33 @@ export async function POST(
       // Repuesto manual (sin inventario). Si no se informa precio de venta, se
       // usa el costo: es lo que hacía el sistema antes de la migración 286 y
       // evita cobrar 0 por un repuesto real.
+      if (data.moneda) {
+        // Repuesto manual con precio en divisa (S6): costo y venta en esa divisa.
+        const cot = await cotizacionParaOrden({ ordenId, organizationId: organizationId!, moneda: data.moneda, nombre: data.nombre })
+        if (!cot.ok) return cot.respuesta
+        const ventaOrigen = data.precioVentaUnitario ?? data.precioUnitario
+        const resultado = await conCotizacionDeOrden(cot.cotizacion, async (c) => {
+          const r = await supabaseAdmin.rpc("agregar_repuesto_manual_divisa_orden", {
+            p_orden_id: ordenId,
+            p_organization_id: organizationId!,
+            p_nombre: data.nombre,
+            p_cantidad: data.cantidad,
+            p_costo_local: convertirALocal(data.precioUnitario, c.tipoCambio, c.unidad),
+            p_precio_venta_local: convertirALocal(ventaOrigen, c.tipoCambio, c.unidad),
+            p_incluido_en_presupuesto: data.incluidoEnPresupuesto,
+            p_moneda: data.moneda,
+            p_precio_origen: ventaOrigen,
+            p_tipo_cambio: c.tipoCambio,
+            p_tipo_cambio_fuente: c.fuente,
+          })
+          if (r.error) throw r.error
+          return r.data
+        })
+        const enDivisa = respuestaErrorDivisa(resultado)
+        if (enDivisa) return enDivisa
+        if (resultado?.error) return NextResponse.json({ error: resultado.error }, { status: 404 })
+        return NextResponse.json({ success: true }, { status: 201 })
+      }
       const { error: insertError } = await supabaseAdmin.from("repuestos_orden").insert({
         orden_id: ordenId,
         nombre: data.nombre,
