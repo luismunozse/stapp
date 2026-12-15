@@ -195,7 +195,7 @@ export async function GET(request: Request) {
       const subPlanMap: Record<string, string> = {}
       for (const sub of subs || []) {
         const plan = sub.plans as any
-        if (plan) subPlanMap[sub.id] = plan.nombre || plan.slug || "Premium"
+        if (plan) subPlanMap[sub.id] = plan.nombre || plan.slug || "Profesional"
       }
       for (const p of paymentsNeedingPlan) {
         if (subPlanMap[p.subscription_id]) {

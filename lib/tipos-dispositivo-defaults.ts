@@ -273,7 +273,7 @@ export function getTipoBaseConfig(codigo: string) {
 /** Config por defecto para tipos sin `config` en la base. */
 export const FALLBACK_CONFIG: TipoDispositivoConfig = {
   campos: {
-    imei: { visible: true, label: "Numero de Serie", placeholder: "S/N del equipo" },
+    imei: { visible: true, label: "Número de serie", placeholder: "S/N del equipo" },
     password: { visible: true },
     color: { visible: true },
     marca: { visible: true },

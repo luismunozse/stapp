@@ -62,7 +62,7 @@ export async function POST() {
       return NextResponse.json({
         success: false,
         maxReached: true,
-        message: "Ya usaste tus extensiones de prueba. Suscribite al plan Premium para seguir usando STApp.",
+        message: "Ya usaste tus extensiones de prueba. Suscribite al plan Profesional para seguir usando STApp.",
       })
     }
 

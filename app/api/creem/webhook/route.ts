@@ -259,7 +259,7 @@ async function registerCreemPayment(
       provider_payment_id: payment.providerPaymentId,
       status: "SUCCEEDED",
       paid_at: new Date().toISOString(),
-      plan_name: ctx.plan.slug ?? "Premium",
+      plan_name: ctx.plan.slug ?? "Profesional",
       period_start: ctx.periodStart.toISOString(),
       period_end: ctx.periodEnd.toISOString(),
     })

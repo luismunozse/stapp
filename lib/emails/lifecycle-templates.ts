@@ -286,7 +286,7 @@ export function getLifecycleEmail(type: LifecycleEmailType, data: LifecycleEmail
             </table>
 
             <p class="text-body" style="color: #4b5563; font-size: 15px; text-align: center; margin: 0 0 8px 0;">
-              Suscribite al plan Premium para mantener acceso a:
+              Suscribite al plan Profesional para mantener acceso a:
             </p>
 
             ${tipCard("♾️", "Órdenes ilimitadas", "Sin límite mensual de órdenes de servicio.")}

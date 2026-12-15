@@ -52,7 +52,7 @@ async function respuestaDeRenovacionPrevia(
   const periodEnd = new Date(previa.period_end)
   return NextResponse.json({
     success: true,
-    message: `Suscripción Premium activada hasta ${formatDateValue(periodEnd, DEFAULT_TIMEZONE)}`,
+    message: `Suscripción Profesional activada hasta ${formatDateValue(periodEnd, DEFAULT_TIMEZONE)}`,
     periodEnd: periodEnd.toISOString(),
     replayed: true,
   })
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
 
     if (!premiumPlan) {
       return NextResponse.json(
-        { error: "No se encontró un plan Premium activo" },
+        { error: "No se encontró un plan Profesional activo" },
         { status: 404 }
       )
     }
@@ -350,8 +350,8 @@ export async function POST(request: Request) {
       const notifications = orgAdmins.map((admin) => ({
         organization_id: admin.organization_id,
         user_id: admin.id,
-        title: "Suscripción Premium activada",
-        body: `Tu plan Premium está activo hasta ${formatDateValue(periodEnd, DEFAULT_TIMEZONE)}`,
+        title: "Suscripción Profesional activada",
+        body: `Tu plan Profesional está activo hasta ${formatDateValue(periodEnd, DEFAULT_TIMEZONE)}`,
         type: "SUBSCRIPTION",
         icon: "credit-card",
         action_url: "/configuracion",
@@ -362,7 +362,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: `Suscripción Premium activada hasta ${formatDateValue(periodEnd, DEFAULT_TIMEZONE)}`,
+      message: `Suscripción Profesional activada hasta ${formatDateValue(periodEnd, DEFAULT_TIMEZONE)}`,
       periodEnd: periodEnd.toISOString(),
     })
   } catch (error) {

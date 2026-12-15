@@ -62,8 +62,8 @@ export async function createRebillCheckout({
 
   const title =
     billingPeriod === "YEARLY"
-      ? "Plan Premium Anual - STApp"
-      : "Plan Premium Mensual - STApp"
+      ? "Plan Profesional Anual - STApp"
+      : "Plan Profesional Mensual - STApp"
 
   // Crear payment link con suscripción instantánea
   const paymentLink = await rebillFetch("/payment-links", {

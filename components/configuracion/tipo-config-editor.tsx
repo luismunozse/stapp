@@ -157,7 +157,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
     <Card className="border-primary/30">
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base">Configuracion de {tipoNombre}</CardTitle>
+          <CardTitle className="text-base">Configuración de {tipoNombre}</CardTitle>
           <div className="flex gap-2">
             <Button size="sm" variant="ghost" onClick={onClose} disabled={saving}>
               Cancelar
