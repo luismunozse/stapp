@@ -227,6 +227,35 @@ describe("POST /api/cotizaciones/[id]/convertir-venta", () => {
     expect(rpcCalls).not.toContain("convertir_cotizacion_venta_atomica")
   })
 
+  it("rechaza un presupuesto plano pero vende un pedido del catálogo (que se guarda como PRESUPUESTO)", async () => {
+    mockAuthSuccess()
+    vi.mocked(sucursalParaEscritura).mockResolvedValue("suc-A")
+    let rpcLlamado = false
+    vi.mocked(supabaseAdmin.rpc).mockImplementation((fn: string) => {
+      if (fn === "convertir_cotizacion_venta_atomica") {
+        rpcLlamado = true
+        return Promise.resolve({ data: { ventaId: "venta-1", numeroVenta: 1, garantias: [], items: [] }, error: null }) as any
+      }
+      return Promise.resolve({ data: null, error: null }) as any
+    })
+    const conCotizacion = (cot: any) =>
+      vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
+        if (table === "cotizaciones") return createChainMock(cot) as any
+        if (table === "ventas") return createChainMock({ numero_venta: 1 }) as any
+        return createChainMock(null) as any
+      })
+
+    conCotizacion({ ...mockCotizacion, tipo: "PRESUPUESTO", origen: null })
+    const plano = await parseResponse(await POST(createPostRequest(validBody), createParams("cot-1")))
+    expect(plano.status).toBe(400)
+    expect(rpcLlamado).toBe(false)
+
+    conCotizacion({ ...mockCotizacion, tipo: "PRESUPUESTO", origen: "CATALOGO_PUBLICO" })
+    const pedido = await parseResponse(await POST(createPostRequest(validBody), createParams("cot-1")))
+    expect(pedido.status).toBe(201)
+    expect(rpcLlamado).toBe(true)
+  })
+
   it("calls sucursalParaEscritura with correct args", async () => {
     mockAuthSuccess({ organizationId: "org-99", role: "ADMIN" })
     vi.mocked(sucursalParaEscritura).mockResolvedValue("suc-X")
