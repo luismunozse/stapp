@@ -61,7 +61,7 @@ export function ImportHistory({ entityType }: ImportHistoryProps) {
       header: 'Tipo',
       render: (imp) => (
         <Badge variant="outline">
-          {imp.entityType === 'CLIENTES' ? 'Clientes' : 'Inventario'}
+          {imp.entityType === 'CLIENTES' ? 'Clientes' : imp.entityType === 'SERVICIOS' ? 'Servicios' : 'Inventario'}
         </Badge>
       ),
     },

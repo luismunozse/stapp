@@ -8,18 +8,16 @@ export async function GET(
   try {
     const { entity } = await params
 
-    if (entity !== 'CLIENTES' && entity !== 'INVENTARIO') {
+    if (entity !== 'CLIENTES' && entity !== 'INVENTARIO' && entity !== 'SERVICIOS') {
       return NextResponse.json(
         { error: "Tipo de entidad inválido" },
         { status: 400 }
       )
     }
 
-    const csvContent = generateCSVTemplate(entity as 'CLIENTES' | 'INVENTARIO')
+    const csvContent = generateCSVTemplate(entity)
 
-    const filename = entity === 'CLIENTES'
-      ? 'plantilla_clientes.csv'
-      : 'plantilla_inventario.csv'
+    const filename = `plantilla_${entity.toLowerCase()}.csv`
 
     return new NextResponse(csvContent, {
       headers: {

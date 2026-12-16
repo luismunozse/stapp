@@ -297,7 +297,7 @@ export interface HistorialPrecio {
   createdAt: string
 }
 
-export type EntityImportType = "CLIENTES" | "INVENTARIO"
+export type EntityImportType = "CLIENTES" | "INVENTARIO" | "SERVICIOS"
 
 export interface Importacion {
   id: string

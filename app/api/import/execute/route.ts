@@ -11,13 +11,15 @@ import { excedeTechoDeImportacion, MAX_IMPORT_FILE_LABEL } from "@/lib/import-li
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { buildInventarioPayload } from "@/lib/import-inventario-payload"
 import { fetchAllRowsIn } from "@/lib/fetch-all-rows"
+import { planImportServicios } from "@/lib/import-servicios"
+import { siguientesCodigos } from "@/lib/servicios/codigo-y-duracion"
 import { z } from "zod"
 
 const executeSchema = z.object({
   file: z.string().min(1, "Archivo requerido"),
   mime: z.string().min(1, "Tipo de archivo requerido"),
   filename: z.string().min(1, "Nombre de archivo requerido"),
-  entityType: z.enum(["CLIENTES", "INVENTARIO"]),
+  entityType: z.enum(["CLIENTES", "INVENTARIO", "SERVICIOS"]),
 })
 
 // Vercel default 30s. Import batch puede tomar más con archivos grandes.
@@ -28,7 +30,7 @@ const BATCH_SIZE = 500
 
 async function batchInsert(
   client: typeof supabaseAdmin,
-  table: 'clientes' | 'inventario',
+  table: 'clientes' | 'inventario' | 'servicios',
   items: Array<{ rowNumber: number; row: any; payload: any; sinPrecio?: boolean }>,
   results: { success: any[]; skipped: any[]; errors: any[]; sinPrecio: number; advertencia?: string }
 ): Promise<Array<{ id: string; stock: number }>> {
@@ -96,6 +98,13 @@ export async function POST(request: Request) {
     if (data.entityType === 'INVENTARIO') {
       const denied = await denyIfNoInventarioAccess(role, organizationId!)
       if (denied) return denied
+    }
+    // El catálogo de servicios solo lo edita un ADMIN (mismo permiso que POST /api/servicios).
+    if (data.entityType === 'SERVICIOS' && role !== 'ADMIN') {
+      return NextResponse.json(
+        { error: "Solo un administrador puede importar servicios" },
+        { status: 403 }
+      )
     }
 
     const hasImport = await hasPlanFeature(organizationId!, "import_export")
@@ -241,6 +250,39 @@ export async function POST(request: Request) {
       } else {
         await batchInsert(supabaseAdmin, 'clientes', toInsert, results)
       }
+    } else if (data.entityType === 'SERVICIOS') {
+      // Todos los servicios vigentes de la org: los códigos para no repetirlos y
+      // los nombres para no duplicar un servicio que se cargó sin código.
+      const { data: existentes, error: existentesError } = await supabaseAdmin
+        .from('servicios')
+        .select('codigo, nombre')
+        .eq('organization_id', organizationId!)
+        .is('deleted_at', null)
+      if (existentesError) throw existentesError
+
+      const plan = planImportServicios(
+        validRows,
+        (existentes ?? []) as Array<{ codigo: string; nombre: string }>,
+        siguientesCodigos,
+      )
+      results.skipped.push(...plan.skipped)
+      const toInsert = plan.toInsert.map((item) => ({
+        rowNumber: item.rowNumber,
+        row: item.row,
+        sinPrecio: item.sinPrecio,
+        payload: {
+          codigo: item.codigo,
+          nombre: item.data.nombre,
+          descripcion: item.data.descripcion || null,
+          categoria: item.data.categoria || null,
+          precio: item.data.precio,
+          duracion_estimada_min: item.data.duracionMin ? item.data.duracionMin : null,
+          activo: true,
+          moneda: null,
+          organization_id: organizationId!,
+        },
+      }))
+      await batchInsert(supabaseAdmin, 'servicios', toInsert, results)
     } else {
       // INVENTARIO: separar items con código vs autogen
       const withCodigo: typeof validRows = []

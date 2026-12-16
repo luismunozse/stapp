@@ -1,5 +1,5 @@
 import type { ParsedRow, ParseResult } from './csv-parser'
-import { validateClienteRow, validateInventarioRow, type ValidationResult } from './csv-validator'
+import { validateClienteRow, validateInventarioRow, validateServicioRow, type ImportEntityType, type ValidationResult } from './csv-validator'
 
 /** How many invalid rows the preview lists. The total is always reported. */
 export const MAX_REPORTED_INVALID_ROWS = 100
@@ -18,7 +18,7 @@ export function compactRow(row: ParsedRow): ParsedRow {
   return out
 }
 
-export type ImportEntity = 'CLIENTES' | 'INVENTARIO'
+export type ImportEntity = ImportEntityType
 
 export interface RowValidation {
   /** Position in the parsed data. */
@@ -54,7 +54,9 @@ export function validateImportRows(
     }
     const validation = entityType === 'CLIENTES'
       ? validateClienteRow(row, index, rowNumber)
-      : validateInventarioRow(row, index, rowNumber)
+      : entityType === 'SERVICIOS'
+        ? validateServicioRow(row, index, rowNumber)
+        : validateInventarioRow(row, index, rowNumber)
     return { index, rowNumber, row, validation }
   })
 }

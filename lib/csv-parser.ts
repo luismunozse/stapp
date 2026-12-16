@@ -256,7 +256,12 @@ export async function parseExcel(base64Data: string): Promise<ParseResult> {
 /**
  * Generate CSV template for entity type
  */
-export function generateCSVTemplate(entityType: 'CLIENTES' | 'INVENTARIO'): string {
+export function generateCSVTemplate(entityType: 'CLIENTES' | 'INVENTARIO' | 'SERVICIOS'): string {
+  if (entityType === 'SERVICIOS') {
+    const headers = ['codigo', 'nombre', 'descripcion', 'categoria', 'precio', 'duracionMin']
+    const example = ['SRV-001', 'Cambio de pantalla', 'Incluye mano de obra y prueba', 'Pantallas', '35000', '60']
+    return Papa.unparse([headers, example])
+  }
   if (entityType === 'CLIENTES') {
     const headers = ['nombre', 'telefono', 'email', 'direccion', 'dni']
     const example = ['Juan Pérez', '1123456789', 'juan@email.com', 'Calle Falsa 123', '12345678']

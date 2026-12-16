@@ -11,7 +11,7 @@ const previewSchema = z.object({
   file: z.string().min(1, "Archivo requerido"), // base64
   mime: z.string().min(1, "Tipo de archivo requerido"),
   filename: z.string().optional(),
-  entityType: z.enum(["CLIENTES", "INVENTARIO"]),
+  entityType: z.enum(["CLIENTES", "INVENTARIO", "SERVICIOS"]),
 })
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -43,6 +43,13 @@ export async function POST(request: Request) {
     if (data.entityType === 'INVENTARIO') {
       const denied = await denyIfNoInventarioAccess(role, organizationId!)
       if (denied) return denied
+    }
+    // El catálogo de servicios solo lo edita un ADMIN (mismo permiso que POST /api/servicios).
+    if (data.entityType === 'SERVICIOS' && role !== 'ADMIN') {
+      return NextResponse.json(
+        { error: "Solo un administrador puede importar servicios" },
+        { status: 403 }
+      )
     }
 
     const hasImport = await hasPlanFeature(organizationId!, "import_export")
