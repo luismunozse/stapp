@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { z } from "zod"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
 import { generarCuotasCobros } from "@/lib/ordenes/cuotas-cobro"
+import { bloqueoCajaCerrada } from "@/lib/caja/sesion-abierta"
 
 // Pago registrado desde el remito de una orden.
 //
@@ -85,7 +86,7 @@ export async function POST(request: Request) {
     // Remito y orden, con chequeo de organización
     const { data: factura, error: fetchError } = await supabaseAdmin
       .from("facturas")
-      .select(`id, orden_id, total, estado_pago, ordenes_servicio!inner(organization_id)`)
+      .select(`id, orden_id, total, estado_pago, ordenes_servicio!inner(organization_id, sucursal_id)`)
       .eq("id", data.facturaId)
       .single()
 
@@ -108,6 +109,14 @@ export async function POST(request: Request) {
     const ordenId = factura.orden_id as string
     const practica = await rejectIfPractica(ordenId, organizationId!)
     if (practica) return practica
+
+    // Exigir caja abierta (migración 450): el pago del remito es un cobro de la
+    // orden y lo arquea la caja de la sucursal de la orden.
+    const cajaCerrada = await bloqueoCajaCerrada(
+      organizationId!,
+      ((factura.ordenes_servicio as any)?.sucursal_id as string | null) ?? null
+    )
+    if (cajaCerrada) return cajaCerrada
 
     const { data: rpcResult, error: rpcError } = await supabaseAdmin.rpc(
       "registrar_cobros_orden_atomica",

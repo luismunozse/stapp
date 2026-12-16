@@ -271,3 +271,30 @@ describe("POST /api/cotizaciones/[id]/convertir-venta", () => {
     })
   })
 })
+
+describe("POST /api/cotizaciones/[id]/convertir-venta — exigir caja abierta (450)", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it("sin caja abierta en la sucursal de la venta, 409 CAJA_CERRADA y no vende", async () => {
+    mockAuthSuccess()
+    vi.mocked(sucursalParaEscritura).mockResolvedValue("suc-B")
+    const sesiones = createChainMock([])
+    vi.mocked(supabaseAdmin.from).mockImplementation(((table: string) => {
+      if (table === "cotizaciones") {
+        return createChainMock({ ...mockCotizacion, ordenes_servicio: { sucursal_id: "suc-A", clientes: { id: "c1", nombre: "Juan" } } })
+      }
+      if (table === "organizations") return createChainMock({ pos_exige_caja_abierta: true })
+      if (table === "sesiones_caja") return sesiones
+      if (table === "ventas") return createChainMock({ numero_venta: 1 })
+      return createChainMock(null)
+    }) as any)
+
+    const { status, body } = await parseResponse(await POST(createPostRequest(validBody), createParams("cot-1")))
+
+    expect(status).toBe(409)
+    expect(body.code).toBe("CAJA_CERRADA")
+    expect(vi.mocked(supabaseAdmin.rpc).mock.calls.map(([fn]) => fn)).not.toContain("convertir_cotizacion_venta_atomica")
+    // La venta hereda la sucursal de la orden: esa es la caja que la arquea.
+    expect(sesiones.eq).toHaveBeenCalledWith("sucursal_id", "suc-A")
+  })
+})

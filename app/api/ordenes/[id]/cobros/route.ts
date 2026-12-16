@@ -7,6 +7,7 @@ import { z } from "zod"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
 import { generarCuotasCobros } from "@/lib/ordenes/cuotas-cobro"
 import { pendienteOrden, aplicadoNotasCreditoDeOrden, NOTAS_CREDITO_APLICADO_EMBED } from "@/lib/ordenes/pendiente"
+import { bloqueoCajaCerrada } from "@/lib/caja/sesion-abierta"
 
 const pagoLineSchema = z.object({
   monto: z.number().positive("El monto debe ser mayor a 0"),
@@ -172,6 +173,11 @@ export async function POST(
     // orden de práctica ajena (409) de una inexistente (404) cambiando el id.
     const practica = await rejectIfPractica(ordenId, organizationId!)
     if (practica) return practica
+
+    // Exigir caja abierta (migración 450): el cobro lo arquea la caja de la
+    // sucursal de la orden (fetchMovimientosDia filtra por ordenes_servicio.sucursal_id).
+    const cajaCerrada = await bloqueoCajaCerrada(organizationId!, orden.sucursal_id ?? null)
+    if (cajaCerrada) return cajaCerrada
 
     // --- Atomic RPC path (migration 242) ---
     const { data: rpcResult, error: rpcError } = await supabaseAdmin.rpc(

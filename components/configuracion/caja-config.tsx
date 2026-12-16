@@ -11,7 +11,7 @@ interface CajaConfigProps {
 }
 
 /**
- * Exigir caja abierta para vender en el punto de venta (migración 450).
+ * Exigir caja abierta para vender y cobrar (migración 450).
  * Controlado: lo guarda la barra de guardado de Configuración, contra
  * /api/configuracion/caja.
  */
@@ -21,18 +21,19 @@ export function CajaConfig({ exigeCajaAbierta, onChange, allowEdit }: CajaConfig
       <CardHeader className="p-4 sm:p-6">
         <CardTitle className="text-base sm:text-lg">Caja y punto de venta</CardTitle>
         <CardDescription className="text-xs sm:text-sm">
-          Qué pasa cuando alguien quiere vender con la caja cerrada.
+          Qué pasa cuando alguien quiere vender o cobrar con la caja cerrada.
         </CardDescription>
       </CardHeader>
       <CardContent className="p-4 sm:p-6 pt-0">
         <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
           <div className="space-y-0.5">
             <Label htmlFor="posExigeCajaAbierta" className="text-sm font-medium">
-              Exigir caja abierta para vender
+              Exigir caja abierta para vender y cobrar
             </Label>
             <p className="text-xs text-muted-foreground">
-              Si está activo, no se puede cobrar en el punto de venta hasta abrir la caja de la sucursal. Si está
-              apagado, se puede vender igual, pero esas ventas no entran en el arqueo de ninguna caja.
+              Si está activo, hasta abrir la caja de la sucursal no se puede vender en el punto de venta, cobrar
+              órdenes, remitos o ventas pendientes, registrar señas ni depósitos a cuenta corriente. Si está apagado,
+              se puede igual, pero esa plata no entra en el arqueo de ninguna caja.
             </p>
           </div>
           <Switch
