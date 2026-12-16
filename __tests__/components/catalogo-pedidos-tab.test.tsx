@@ -1,15 +1,14 @@
 /**
- * Pestaña "Pedidos" del catálogo: confirmar avisa por WhatsApp, cobrar acepta y
- * abre el cobro, cancelar devuelve el stock.
+ * Pestaña "Pedidos" del catálogo: confirmar avisa por WhatsApp, cobrar lleva al
+ * POS, cancelar devuelve el stock.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render as rtlRender, screen, fireEvent, waitFor, within } from "@testing-library/react"
 import { SWRConfig } from "swr"
 import type { ReactElement } from "react"
 
-const { toastMock, ventaProps } = vi.hoisted(() => ({
+const { toastMock } = vi.hoisted(() => ({
   toastMock: { success: vi.fn(), error: vi.fn() },
-  ventaProps: { current: null as any },
 }))
 
 vi.mock("sonner", () => ({ toast: toastMock }))
@@ -19,12 +18,6 @@ vi.mock("@/contexts/currency-context", () => ({
     organizationName: "GuruTech",
     pais: "AR",
   }),
-}))
-vi.mock("@/components/cotizaciones/convertir-venta-dialog", () => ({
-  ConvertirVentaDialog: (props: any) => {
-    ventaProps.current = props
-    return <div data-testid="cobro">Cobrar {props.numeroCotizacion}</div>
-  },
 }))
 
 import { CatalogoPedidosTab } from "@/components/catalogo/catalogo-pedidos-tab"
@@ -59,7 +52,6 @@ describe("CatalogoPedidosTab", () => {
   beforeEach(() => {
     lista = [pedido()]
     aprobarOk = true
-    ventaProps.current = null
     toastMock.success.mockClear()
     toastMock.error.mockClear()
     ventana = { location: { href: "" }, close: vi.fn() }
@@ -116,20 +108,10 @@ describe("CatalogoPedidosTab", () => {
     expect(toastMock.error).toHaveBeenCalledWith("Solo se pueden aprobar cotizaciones enviadas")
   })
 
-  it("Cobrar en un pedido nuevo lo acepta y abre el cobro con sus ítems", async () => {
+  it("Cobrar lleva al POS con el pedido, sin aceptarlo antes", async () => {
     render(<CatalogoPedidosTab />)
-    fireEvent.click(await screen.findByRole("button", { name: /^Cobrar$/ }))
-    await screen.findByTestId("cobro")
-    expect(fetchMock).toHaveBeenCalledWith("/api/cotizaciones/c1/aprobar", expect.anything())
-    expect(ventaProps.current).toMatchObject({ cotizacionId: "c1", total: 1500 })
-    expect(ventaProps.current.items[0]).toMatchObject({ id: "i1", cantidad: 2, subtotal: 1500 })
-  })
-
-  it("Cobrar en un pedido confirmado no lo vuelve a aceptar", async () => {
-    lista = [pedido({ estado: "confirmado", reservaVenceAt: null })]
-    render(<CatalogoPedidosTab />)
-    fireEvent.click(await screen.findByRole("button", { name: /^Cobrar$/ }))
-    await screen.findByTestId("cobro")
+    const link = await screen.findByRole("link", { name: /Cobrar en el POS/ })
+    expect(link.getAttribute("href")).toBe("/pos?pedido=c1")
     expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/aprobar"))).toBe(false)
   })
 
