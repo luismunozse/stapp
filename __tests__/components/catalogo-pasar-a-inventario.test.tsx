@@ -72,6 +72,12 @@ describe("CatalogoPasarAInventarioDialog", () => {
     expect(toastMock.success).toHaveBeenCalledWith(expect.stringMatching(/POS/))
   })
 
+  it("con el alta abierta no suma la X de la ventana: el formulario trae la suya", async () => {
+    render(<CatalogoPasarAInventarioDialog item={ITEM} onClose={vi.fn()} onDone={vi.fn()} />)
+    await screen.findByTestId("inventario-form")
+    expect(screen.queryByRole("button", { name: "Cerrar" })).toBeNull()
+  })
+
   it("arranca en 0 un producto sin precio ni control de stock", async () => {
     render(
       <CatalogoPasarAInventarioDialog item={{ ...ITEM, precio: null, stock: null }} onClose={vi.fn()} onDone={vi.fn()} />

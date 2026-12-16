@@ -109,6 +109,35 @@ export async function depositoPorDefecto(params: {
 }
 
 /**
+ * El deposito que una pantalla debe proponer para stock nuevo: el de la sucursal
+ * de quien opera o, si ve todas (o no tiene una), el principal de la org, que es
+ * donde lo deja el servidor sin deposito explicito (trigger de la migracion 291)
+ * y desde donde vende el POS en ese caso.
+ *
+ * No se elige por nombre: cada sucursal tiene su principal y "el primero en
+ * orden alfabetico" mandaba el stock a otra sucursal, donde el POS no lo ve.
+ * Nunca lanza: sin respuesta, la pantalla cae a su propio default.
+ */
+export async function depositoSugerido(params: {
+  organizationId: string
+  role: string | null
+  userSucursalId: string | null
+}): Promise<string | null> {
+  try {
+    const deSucursal = await depositoPorDefecto(params)
+    if (deSucursal) return deSucursal
+    const { data, error } = await supabaseAdmin.rpc("get_deposito_principal", {
+      p_org_id: params.organizationId,
+    })
+    if (error) throw error
+    return (data as string | null) ?? null
+  } catch (err) {
+    console.error("No se pudo resolver el depósito sugerido:", err)
+    return null
+  }
+}
+
+/**
  * Mueve el stock inicial de un item recien creado al deposito elegido.
  *
  * El trigger de la migracion 291 ya sembro la fila en el principal de la org. Se

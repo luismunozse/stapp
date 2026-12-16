@@ -4,7 +4,8 @@ import { useEffect, useState } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Copy, ExternalLink, Loader2, MessageCircle, QrCode, Rocket } from "lucide-react"
+import { Copy, ExternalLink, Loader2, QrCode, Rocket } from "lucide-react"
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { toast } from "sonner"
 import QRCode from "qrcode"
 
@@ -97,7 +98,7 @@ export function CatalogoEstadoCard({
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <Button asChild className="col-span-2 gap-1.5 bg-[#128C7E] text-white hover:bg-[#0f7a6e]">
               <a href={linkWhatsAppCompartir(mensaje)} target="_blank" rel="noreferrer">
-                <MessageCircle className="h-4 w-4" />
+                <WhatsAppIcon className="h-4 w-4" />
                 Compartir por WhatsApp
               </a>
             </Button>

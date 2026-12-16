@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAuth, requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaEscritura, sucursalParaLectura } from "@/lib/sucursal"
-import { despromoverPrincipalDeSucursal } from "@/lib/depositos"
+import { despromoverPrincipalDeSucursal, depositoSugerido } from "@/lib/depositos"
 import { z } from "zod"
 
 const createSchema = z.object({
@@ -13,7 +13,7 @@ const createSchema = z.object({
   principal: z.boolean().optional(),
 })
 
-function formatDeposito(row: any) {
+function formatDeposito(row: any, sugeridoId: string | null = null) {
   return {
     id: row.id,
     nombre: row.nombre,
@@ -25,6 +25,8 @@ function formatDeposito(row: any) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     sucursalNombre: row.sucursales?.nombre ?? null,
+    // Where stock lands when the user does not pick a deposito (see depositoSugerido).
+    sugerido: sugeridoId !== null && row.id === sugeridoId,
   }
 }
 
@@ -56,10 +58,17 @@ export async function GET(request: Request) {
     if (!lectura.verTodas && lectura.sucursalId)
       query = query.eq("sucursal_id", lectura.sucursalId)
 
-    const { data, error: dbErr } = await query
+    const [{ data, error: dbErr }, sugeridoId] = await Promise.all([
+      query,
+      depositoSugerido({
+        organizationId: organizationId!,
+        role,
+        userSucursalId: session!.user.sucursalId ?? null,
+      }),
+    ])
     if (dbErr) throw dbErr
 
-    return NextResponse.json({ data: (data || []).map(formatDeposito) })
+    return NextResponse.json({ data: (data || []).map((row) => formatDeposito(row, sugeridoId)) })
   } catch (err) {
     console.error("Error fetching depositos:", err)
     return NextResponse.json({ error: "Error al obtener depósitos" }, { status: 500 })
