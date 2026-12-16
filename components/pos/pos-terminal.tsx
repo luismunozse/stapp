@@ -1009,8 +1009,11 @@ export function PosTerminal() {
             variant="ghost"
             size="sm"
             className="h-8 gap-1.5"
-            onClick={() => router.push("/ventas")}
+            // Al panel, no a Ventas: el POS tapa toda la pantalla (incluido el menú),
+            // así que este botón es la única salida, y desde el panel se llega a todo.
+            onClick={() => router.push("/dashboard")}
             aria-label="Salir"
+            title="Volver al panel"
           >
             <ArrowLeft className="h-4 w-4" />
             <span className="hidden sm:inline">Salir</span>

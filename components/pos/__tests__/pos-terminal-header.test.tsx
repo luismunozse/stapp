@@ -3,8 +3,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import { PosTerminal } from "@/components/pos/pos-terminal"
 
+const push = vi.fn()
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push }),
 }))
 // ADMIN: el botón de Devolución solo se muestra a quien la API se lo permite
 vi.mock("next-auth/react", () => ({
@@ -130,5 +131,19 @@ describe("PosTerminal — botones del header con aria-label en mobile", () => {
     expect(screen.getByLabelText("Impresora")).toBeInTheDocument()
     expect(screen.getByLabelText("Reimprimir")).toBeInTheDocument()
     expect(screen.getByLabelText("Devolución")).toBeInTheDocument()
+  })
+})
+
+describe("PosTerminal — Salir", () => {
+  beforeEach(() => {
+    push.mockClear()
+    stubFetch()
+    stubUsb()
+  })
+
+  it("vuelve al panel: el POS tapa el menú y es la única salida", () => {
+    render(<PosTerminal />)
+    fireEvent.click(screen.getByLabelText("Salir"))
+    expect(push).toHaveBeenCalledWith("/dashboard")
   })
 })
