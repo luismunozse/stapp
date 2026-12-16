@@ -223,7 +223,10 @@ export async function POST(
       )
     }
 
-    if (cotizacion.tipo === "PRESUPUESTO") {
+    // Un pedido del catálogo público se guarda como PRESUPUESTO, pero es una
+    // compra de productos: se vende directo. El RPC ya consume su reserva del
+    // catálogo (origen CATALOGO_PUBLICO, migración 337).
+    if (cotizacion.tipo === "PRESUPUESTO" && cotizacion.origen !== "CATALOGO_PUBLICO") {
       return NextResponse.json(
         { error: "Los presupuestos planos deben convertirse primero a orden de servicio" },
         { status: 400 }
