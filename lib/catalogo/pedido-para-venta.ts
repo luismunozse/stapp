@@ -1,0 +1,75 @@
+import { supabaseAdmin } from "@/lib/supabase"
+
+/**
+ * Un pedido del catálogo que se puede cobrar en el POS: de la org, con origen
+ * CATALOGO_PUBLICO, ENVIADA o ACEPTADA, vigente (no reemplazado ni borrado) y
+ * sin una venta que siga en pie. Lo usan el carrito del POS y POST /api/ventas,
+ * para que los dos digan lo mismo.
+ */
+export interface PedidoParaVenta {
+  id: string
+  numero: string
+  estado: "ENVIADA" | "ACEPTADA"
+  clienteId: string | null
+  items: Array<{
+    id: string
+    descripcion: string
+    cantidad: number
+    precioUnitario: number
+    inventarioId: string | null
+  }>
+  cliente: { id: string; nombre: string; telefono: string | null } | null
+}
+
+export type ResultadoPedido = { ok: true; pedido: PedidoParaVenta } | { ok: false; status: number; error: string }
+
+export async function cargarPedidoParaVenta(organizationId: string, id: string): Promise<ResultadoPedido> {
+  const { data: c, error } = await supabaseAdmin
+    .from("cotizaciones")
+    .select(
+      "id, numero_cotizacion, estado, origen, venta_id, cliente_id, deleted_at, reemplazada_por, clientes (id, nombre, telefono), items_cotizacion (id, descripcion, cantidad, precio_unitario, inventario_id)",
+    )
+    .eq("id", id)
+    .eq("organization_id", organizationId)
+    .maybeSingle()
+  if (error) throw error
+  if (!c || c.deleted_at || c.origen !== "CATALOGO_PUBLICO") {
+    return { ok: false, status: 404, error: "Pedido no encontrado" }
+  }
+  if (c.reemplazada_por) {
+    return { ok: false, status: 400, error: "Este pedido fue reemplazado por una revisión" }
+  }
+  if (c.estado !== "ENVIADA" && c.estado !== "ACEPTADA") {
+    return { ok: false, status: 400, error: "Este pedido está cancelado" }
+  }
+  if (c.venta_id) {
+    const { data: venta } = await supabaseAdmin
+      .from("ventas")
+      .select("numero_venta, estado")
+      .eq("id", c.venta_id)
+      .eq("organization_id", organizationId)
+      .maybeSingle()
+    if (venta && venta.estado !== "ANULADA") {
+      return { ok: false, status: 409, error: `Este pedido ya se cobró en la venta #${venta.numero_venta}` }
+    }
+  }
+
+  const cliente = (c as any).clientes
+  return {
+    ok: true,
+    pedido: {
+      id: c.id,
+      numero: c.numero_cotizacion,
+      estado: c.estado,
+      clienteId: c.cliente_id ?? null,
+      cliente: cliente ? { id: cliente.id, nombre: cliente.nombre, telefono: cliente.telefono ?? null } : null,
+      items: ((c as any).items_cotizacion ?? []).map((i: any) => ({
+        id: i.id,
+        descripcion: i.descripcion,
+        cantidad: Number(i.cantidad) || 0,
+        precioUnitario: Number(i.precio_unitario) || 0,
+        inventarioId: i.inventario_id ?? null,
+      })),
+    },
+  }
+}

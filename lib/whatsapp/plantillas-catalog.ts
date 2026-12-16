@@ -839,6 +839,27 @@ Total estimado: {total}.
 {empresa}`,
   },
   {
+    key: "catalogo_pedido_confirmado",
+    label: "Pedido del catálogo confirmado",
+    category: "ventas",
+    description: "Mensaje que el local le manda al cliente al confirmar un pedido hecho desde el catálogo público.",
+    variables: [
+      VAR_CLIENTE,
+      { key: "numero_pedido", label: "Número de pedido", example: "COT-0063" },
+      VAR_ITEMS,
+      VAR_TOTAL,
+      VAR_EMPRESA,
+    ],
+    defaultText: `¡Hola {cliente}! Confirmamos tu pedido {numero_pedido}:
+
+{items}
+
+Total: {total}.
+Ya te lo separamos. Avisanos cuándo pasás a retirarlo o si preferís envío.
+
+{empresa}`,
+  },
+  {
     key: "seguimiento_consulta_cliente",
     label: "Consulta cliente desde seguimiento público",
     category: "operativo",

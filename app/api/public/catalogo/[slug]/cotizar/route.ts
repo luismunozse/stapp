@@ -434,11 +434,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
         orgAdmins.map((u) => ({
           organization_id: organizationId,
           user_id: u.id,
-          title: "Nueva solicitud desde el catálogo",
+          title: "Nuevo pedido desde el catálogo",
           body,
           type: "CATALOGO_SOLICITUD",
           icon: "shopping-cart",
-          action_url: `/cotizaciones?abrir=${cotizacion.id}`,
+          action_url: `/catalogo?tab=pedidos&pedido=${cotizacion.id}`,
           cliente_id: clienteId,
         }))
       )

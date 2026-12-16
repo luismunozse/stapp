@@ -7,6 +7,7 @@ import { resolverLineasDivisa, type ItemCatalogoVenta } from "@/lib/currency/ven
 import type { ConfigMoneda } from "@/lib/currency/config-moneda"
 import type { ResultadoTipoCambio } from "@/lib/currency/tipo-cambio"
 import { formatCurrencyValue } from "@/lib/currency"
+import { cargarPedidoParaVenta, type PedidoParaVenta } from "@/lib/catalogo/pedido-para-venta"
 import { createAuditLogger } from "@/lib/audit"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
 import { formatVenta } from "@/lib/db-utils"
@@ -79,6 +80,9 @@ const ventaSchema = z.object({
   vendedorId: z.string().nullable().optional(),
   // Cotización con la que el POS armó el total; solo importa si hay líneas en divisa.
   tipoCambio: z.number().nullable().optional(),
+  // Pedido del catálogo que se cobra en el POS: la venta suelta su reserva en la
+  // misma transacción (convertir_cotizacion_venta_atomica) y lo marca cobrado.
+  cotizacionId: z.string().min(1).nullable().optional(),
 })
 
 export async function GET(request: Request) {
@@ -204,6 +208,21 @@ export async function POST(request: Request) {
 
     const body = await request.json()
     const data = ventaSchema.parse(body)
+
+    // Cobrar un pedido del catálogo: solo ADMIN (mismo permiso que convertir una
+    // cotización) y solo un pedido vigente sin venta.
+    let pedido: PedidoParaVenta | null = null
+    if (data.cotizacionId) {
+      if (role !== "ADMIN") {
+        return NextResponse.json(
+          { error: "Solo un administrador puede cobrar pedidos del catálogo" },
+          { status: 403 }
+        )
+      }
+      const resultado = await cargarPedidoParaVenta(organizationId!, data.cotizacionId)
+      if (!resultado.ok) return NextResponse.json({ error: resultado.error }, { status: resultado.status })
+      pedido = resultado.pedido
+    }
 
     // El cliente tiene que ser de la organización (también lo controla
     // crear_venta_atomica desde la migración 332): si no, la deuda o el saldo
@@ -489,7 +508,12 @@ export async function POST(request: Request) {
       rpcParams.p_pagos = []
     }
 
-    const { data: rpcResult, error: rpcError } = await supabaseAdmin.rpc("crear_venta_atomica", rpcParams)
+    // Con un pedido, el RPC de conversión: corre crear_venta_atomica con los
+    // mismos parámetros, pero antes suelta la reserva del pedido (si no, la
+    // venta la contaría como ajena y faltaría stock) y deja venta_id en él.
+    const { data: rpcResult, error: rpcError } = pedido
+      ? await supabaseAdmin.rpc("convertir_cotizacion_venta_atomica", { ...rpcParams, p_cotizacion_id: pedido.id })
+      : await supabaseAdmin.rpc("crear_venta_atomica", rpcParams)
 
     if (rpcError) {
       // 23505: violación del índice único de idempotencia → la venta ya existe.
@@ -513,6 +537,10 @@ export async function POST(request: Request) {
       if (data.idempotencyKey) {
         const existente = await ventaIdempotente(organizationId!, data.idempotencyKey, role)
         if (existente) return existente
+      }
+
+      if (rpcError.code === "P0020") {
+        return NextResponse.json({ error: "Este pedido ya se cobró en otra venta" }, { status: 409 })
       }
 
       // Mapped deposit error codes
@@ -556,6 +584,18 @@ export async function POST(request: Request) {
     const ventaId = rpcResult?.ventaId || rpcResult
 
     let advertencia: string | undefined
+
+    // Un pedido cobrado sin confirmar antes queda ACEPTADO (el RPC ya le puso
+    // venta_id). Si falla, la venta está hecha y el pedido figura cobrado igual.
+    if (pedido && pedido.estado === "ENVIADA") {
+      const { error: aceptarError } = await supabaseAdmin
+        .from("cotizaciones")
+        .update({ estado: "ACEPTADA", fecha_aprobacion: new Date().toISOString() })
+        .eq("id", pedido.id)
+        .eq("organization_id", organizationId!)
+        .eq("estado", "ENVIADA")
+      if (aceptarError) console.error("No se pudo marcar aceptado el pedido cobrado:", aceptarError)
+    }
 
     // Snapshot fiscal en la venta (solo si el régimen está activo o hubo
     // redondeo). Las columnas existen porque fiscalActivo ⇒ la org configuró
