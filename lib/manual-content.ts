@@ -840,6 +840,11 @@ export const manualSections: ManualSection[] = [
         tip: "Una diferencia chica de centavos suele ser por redondeos. Una diferencia grande indica un movimiento que faltó cargar, un cobro mal asentado o efectivo que se retiró sin registrarlo como egreso. Investigá antes de cerrar.",
       },
       {
+        subtitle: "Vender o cobrar con la caja cerrada",
+        body: "Si no hay una caja abierta en la sucursal, el punto de venta muestra el aviso \"Caja cerrada\". Por defecto se puede vender y cobrar igual, pero esa plata no entra en el arqueo de ninguna caja: no aparece al cerrar. Si preferís que no se pueda, activá \"Exigir caja abierta para vender y cobrar\" en Configuración → Empresa, en la tarjeta \"Caja y punto de venta\". Con eso activo, hasta abrir la caja no se puede vender en el punto de venta, cobrar órdenes, remitos o ventas pendientes, vender un presupuesto, registrar una seña ni un depósito a cuenta corriente.",
+        tip: "La caja que cuenta es la de la sucursal donde cae la plata: la de la orden, la de la venta o la tuya si es un depósito. Si tenés varias sucursales, cada una abre la suya.",
+      },
+      {
         subtitle: "Historial de cierres",
         body: "Desde la pestaña \"Historial de Cierres\" podés consultar todas las sesiones cerradas anteriormente: fecha, usuario que abrió y cerró, saldo inicial, totales, conteo físico, diferencia y observaciones. Útil para auditar discrepancias o ver patrones de caja.",
       },

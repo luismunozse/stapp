@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaEscritura } from "@/lib/sucursal"
 import { cotizacionEnAlcance, resolverAlcanceOrdenesPorId } from "@/lib/ordenes/alcance-lectura"
 import { z } from "zod"
+import { bloqueoCajaCerrada } from "@/lib/caja/sesion-abierta"
 
 const convertSchema = z.object({
   metodoPago: z.enum([
@@ -287,6 +288,11 @@ export async function POST(
     // atribución por sucursal consistente (la cotización es org-wide). Si la
     // cotización no proviene de una orden, usa la sucursal activa resuelta arriba.
     const ventaSucursalId = (cotizacion.ordenes_servicio as any)?.sucursal_id ?? sucursalId
+
+    // Exigir caja abierta (migración 450): la venta y su pago los arquea la caja
+    // de la sucursal de la venta.
+    const cajaCerrada = await bloqueoCajaCerrada(organizationId!, ventaSucursalId)
+    if (cajaCerrada) return cajaCerrada
 
     // Phantom-stock guard: en ACEPTAR, reservar_items_cotizacion (migration 108)
     // reserva stock para TODO item con inventario_id. Tras la venta liberamos las

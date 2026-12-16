@@ -188,6 +188,7 @@ function montar(role: string, userId: string, { practica = false, fallaLaBase = 
           tecnicos_toman_ordenes: true,
           vendedores_manejan_caja: true,
           vendedores_administran_inventario: false,
+          pos_exige_caja_abierta: false,
           zona_horaria: "America/Argentina/Buenos_Aires",
           nombre: "Taller",
           nombre_mostrar: "Taller",

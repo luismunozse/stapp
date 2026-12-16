@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaEscritura } from "@/lib/sucursal"
 import { aplicarSucursalLineas, sucursalDeLineasNoAdmin } from "@/lib/ordenes/alcance-lectura"
 import { z } from "zod"
+import { bloqueoCajaCerrada } from "@/lib/caja/sesion-abierta"
 
 // GET - Obtener saldo y movimientos de cuenta corriente del cliente
 export async function GET(
@@ -132,6 +133,10 @@ export async function POST(
       organizationId: organizationId!,
       userSucursalId: session!.user.sucursalId ?? null,
     })
+
+    // Exigir caja abierta (migración 450): el depósito lo arquea la caja de esa sucursal.
+    const cajaCerrada = await bloqueoCajaCerrada(organizationId!, sucursalId)
+    if (cajaCerrada) return cajaCerrada
 
     const { data: result, error: rpcError } = await supabaseAdmin.rpc(
       "depositar_cuenta_corriente",

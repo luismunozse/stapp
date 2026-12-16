@@ -7,6 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
 import { logAudit } from "@/lib/audit"
 import { claveCobroPagoInformado, METODO_PAGO_INFORMADO_LABEL, type MetodoPagoInformado } from "@/lib/ordenes/pagos-informados"
+import { bloqueoCajaCerrada } from "@/lib/caja/sesion-abierta"
 
 const bodySchema = z.discriminatedUnion("accion", [
   z.object({ accion: z.literal("confirmar") }),
@@ -38,7 +39,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Datos inválidos" }, { status: 400 })
     }
 
-    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(caja), "comercial", { select: "id, codigo_orden, numero_orden" })
+    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(caja), "comercial", { select: "id, codigo_orden, numero_orden, sucursal_id" })
     if ("error" in cargada) return cargada.error
     const practica = await rejectIfPractica(ordenId, organizationId!)
     if (practica) return practica
@@ -90,6 +91,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     // --- confirmar ---
+    // Exigir caja abierta (migración 450): confirmar registra un cobro de la orden
+    // y lo arquea la caja de su sucursal. Rechazar no mueve plata y no se frena.
+    const cajaCerrada = await bloqueoCajaCerrada(
+      organizationId!,
+      ((cargada.orden as { sucursal_id?: string | null }).sucursal_id) ?? null
+    )
+    if (cajaCerrada) return cajaCerrada
+
     const { data: rpcResult, error: rpcError } = await supabaseAdmin.rpc("registrar_cobros_orden_atomica", {
       p_org_id: organizationId!,
       p_orden_id: ordenId,
