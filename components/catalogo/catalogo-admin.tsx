@@ -1,8 +1,9 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { useSearchParams } from "next/navigation"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { Package, FolderTree, Store, BookMarked, Ticket, ShoppingCart, Eye } from "lucide-react"
+import { Package, FolderTree, Store, BookMarked, Ticket, ShoppingCart, Eye, ShoppingBag } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
 import { toast } from "sonner"
@@ -13,11 +14,13 @@ import { CatalogoCategoriasTab } from "./catalogo-categorias-tab"
 import { CatalogoCompartirTab } from "./catalogo-compartir-tab"
 import { CatalogoCuponesTab } from "./catalogo-cupones-tab"
 import { CatalogoCarritosAbandonadosTab } from "./catalogo-carritos-abandonados-tab"
+import { CatalogoPedidosTab } from "./catalogo-pedidos-tab"
 import { CatalogoEstadoCard } from "./catalogo-estado-card"
 import { CatalogoPrimerosPasos, type PasoCatalogo } from "./catalogo-primeros-pasos"
 
 const TABS = [
   { value: "items", label: "Productos", icon: Package },
+  { value: "pedidos", label: "Pedidos", icon: ShoppingBag },
   { value: "categorias", label: "Categorías", icon: FolderTree },
   { value: "tienda", label: "Mi tienda", icon: Store },
   { value: "cupones", label: "Cupones", icon: Ticket },
@@ -25,7 +28,12 @@ const TABS = [
 ] as const
 
 export function CatalogoAdmin() {
-  const [tab, setTab] = useState<string>("items")
+  // ?tab=pedidos&pedido=<id> llega desde la notificación de un pedido nuevo.
+  const searchParams = useSearchParams()
+  const tabInicial = searchParams.get("tab")
+  const [tab, setTab] = useState<string>(TABS.some((t) => t.value === tabInicial) ? tabInicial! : "items")
+  const pedidoDestacado = searchParams.get("pedido")
+  const [pedidosNuevos, setPedidosNuevos] = useState(0)
   const [config, setConfig] = useState<CatalogoConfig | null>(null)
   const [url, setUrl] = useState("")
   const [meta, setMeta] = useState<MetaCatalogo | null>(null)
@@ -47,6 +55,12 @@ export function CatalogoAdmin() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d) setMeta({ totalItems: d.totalItems ?? 0, sinImagenCount: d.sinImagenCount ?? 0 })
+      })
+      .catch(() => {})
+    fetch("/api/catalogo/pedidos")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setPedidosNuevos(d.nuevos ?? 0)
       })
       .catch(() => {})
   }, [])
@@ -177,6 +191,14 @@ export function CatalogoAdmin() {
                 <TabsTrigger key={value} value={value} className="gap-2">
                   <Icon className="h-4 w-4" />
                   {label}
+                  {value === "pedidos" && pedidosNuevos > 0 && (
+                    <span
+                      className="ml-0.5 rounded-full bg-primary px-1.5 text-xs font-semibold leading-5 text-primary-foreground tabular-nums"
+                      aria-label={`${pedidosNuevos} ${pedidosNuevos === 1 ? "pedido nuevo" : "pedidos nuevos"}`}
+                    >
+                      {pedidosNuevos}
+                    </span>
+                  )}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -188,6 +210,9 @@ export function CatalogoAdmin() {
               onMeta={setMeta}
               catalogoUrl={config?.activo ? urlPublica : null}
             />
+          </TabsContent>
+          <TabsContent value="pedidos" className="mt-4">
+            <CatalogoPedidosTab onNuevos={setPedidosNuevos} destacadoId={pedidoDestacado} />
           </TabsContent>
           <TabsContent value="categorias" className="mt-4">
             <CatalogoCategoriasTab />
