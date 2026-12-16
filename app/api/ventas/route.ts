@@ -13,6 +13,8 @@ import { formatVenta } from "@/lib/db-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { resolverDestinoVenta, getNombreSucursal } from "@/lib/sucursal"
 import { getRecargosMetodo } from "@/lib/recargos"
+import { haySesionCajaAbierta } from "@/lib/caja/sesion-abierta"
+import { MENSAJE_CAJA_CERRADA } from "@/lib/caja/mensajes"
 import {
   calcularTotalesVenta,
   conciliarPagos,
@@ -419,6 +421,28 @@ export async function POST(request: Request) {
     })
     const sucursalId = destinoVenta.sucursalId
     const resolvedDepositoId = destinoVenta.depositoId
+
+    // Exigir caja abierta (migración 450, opt-in de la org). La sesión tiene que
+    // estar abierta en la sucursal donde cae la venta: es la que la va a arquear.
+    // Si la consulta falla no se vende: con el interruptor prendido, una venta sin
+    // caja es justo lo que la org pidió evitar.
+    if (orgFiscal?.pos_exige_caja_abierta === true) {
+      const abierta = await haySesionCajaAbierta(organizationId!, sucursalId)
+      if (abierta !== true) {
+        // Reintento de una venta que ya entró mientras la caja estaba abierta:
+        // se devuelve esa venta, no un rechazo por algo que ya pasó.
+        if (data.idempotencyKey) {
+          const existente = await ventaIdempotente(organizationId!, data.idempotencyKey, role)
+          if (existente) return existente
+        }
+        return abierta === false
+          ? NextResponse.json({ error: MENSAJE_CAJA_CERRADA, code: "CAJA_CERRADA" }, { status: 409 })
+          : NextResponse.json(
+              { error: "No se pudo verificar si la caja está abierta. Volvé a intentar." },
+              { status: 503 }
+            )
+      }
+    }
 
     // Resolver vendedor (server-authoritative: valida que pertenezca a la org con rol válido)
     // Quién puede quedar ACREDITADO como operador de la venta. Con el permiso
