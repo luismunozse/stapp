@@ -55,6 +55,7 @@ import { generateWhatsAppUrl } from "@/lib/notifications/whatsapp-templates"
 import { CotizacionForm } from "@/components/cotizaciones/cotizacion-form"
 import { CotizacionApprovalDialog } from "@/components/cotizaciones/cotizacion-approval-dialog"
 import { ConvertirVentaDialog } from "@/components/cotizaciones/convertir-venta-dialog"
+import { puedeVenderCotizacion } from "@/lib/cotizaciones/puede-vender"
 import { OrdenSelector, type OrdenLite } from "@/components/cotizaciones/orden-selector"
 import { SignatureDisplay } from "@/components/firma/signature-display"
 import { GuardarPlantillaDialog } from "@/components/cotizaciones/guardar-plantilla-dialog"
@@ -376,6 +377,38 @@ export default function CotizacionesPage() {
     } catch {
       await showError("No se pudo eliminar el presupuesto")
     }
+  }
+
+  const puedeVender = (c: Cotizacion) => puedeVenderCotizacion(c, puedeConvertirAVenta)
+
+  const [aprobandoParaVenta, setAprobandoParaVenta] = useState<string | null>(null)
+
+  const handleConvertirAVenta = async (c: Cotizacion) => {
+    if (c.estado === "ENVIADA") {
+      // Primero se acepta (reserva el stock); si se cancela la venta, queda
+      // aceptada y se puede convertir más tarde.
+      if (aprobandoParaVenta) return
+      setAprobandoParaVenta(c.id)
+      try {
+        const res = await fetch(`/api/cotizaciones/${c.id}/aprobar`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        })
+        if (!res.ok) {
+          const error = await res.json().catch(() => ({}))
+          await showError(error.error || "No se pudo aceptar el pedido")
+          return
+        }
+        mutate()
+      } catch {
+        await showError("No se pudo aceptar el pedido")
+        return
+      } finally {
+        setAprobandoParaVenta(null)
+      }
+    }
+    setConvertingCotizacion(c)
   }
 
   const handleUpdateEstado = async (cotizacionId: string, estado: string) => {
@@ -940,8 +973,8 @@ export default function CotizacionesPage() {
                                 Rechazar
                               </Button>
                             )}
-                            {cotizacion.estado === "ACEPTADA" && cotizacion.tipo !== "PRESUPUESTO" && !cotizacion.ventaId && puedeConvertirAVenta && (
-                              <Button variant="ghost" size="sm" className={cn(itemMenu, "text-success-600")} onClick={() => setConvertingCotizacion(cotizacion)}>
+                            {puedeVender(cotizacion) && (
+                              <Button variant="ghost" size="sm" className={cn(itemMenu, "text-success-600")} onClick={() => void handleConvertirAVenta(cotizacion)} disabled={aprobandoParaVenta === cotizacion.id}>
                                 <ShoppingCart className="mr-2 h-4 w-4" />
                                 Convertir a venta
                               </Button>
@@ -1129,12 +1162,12 @@ export default function CotizacionesPage() {
                                   </Button>
                                 </>
                               )}
-                              {cotizacion.estado === "ACEPTADA" && cotizacion.tipo !== "PRESUPUESTO" && !cotizacion.ventaId && puedeConvertirAVenta && (
+                              {puedeVender(cotizacion) && (
                                 <Button
                                   variant="ghost"
                                   size="sm"
                                   className="text-success-600 hover:text-success-700"
-                                  onClick={() => setConvertingCotizacion(cotizacion)}
+                                  onClick={() => void handleConvertirAVenta(cotizacion)} disabled={aprobandoParaVenta === cotizacion.id}
                                   title="Convertir a venta"
                                 >
                                   <ShoppingCart className="h-4 w-4" />
@@ -1414,12 +1447,12 @@ export default function CotizacionesPage() {
                           {duplicatingId === cotizacion.id ? "Duplicando..." : "Duplicar"}
                         </Button>
                       )}
-                      {cotizacion.estado === "ACEPTADA" && cotizacion.tipo !== "PRESUPUESTO" && !cotizacion.ventaId && puedeConvertirAVenta && (
+                      {puedeVender(cotizacion) && (
                         <Button
                           size="sm"
                           variant="outline"
                           className="text-success-600 hover:text-success-700"
-                          onClick={() => setConvertingCotizacion(cotizacion)}
+                          onClick={() => void handleConvertirAVenta(cotizacion)} disabled={aprobandoParaVenta === cotizacion.id}
                         >
                           <ShoppingCart className="mr-2 h-3 w-3" />
                           Convertir a venta

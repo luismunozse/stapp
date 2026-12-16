@@ -170,9 +170,12 @@ export async function POST(
       )
     }
 
-    // Firma required for non-PRESUPUESTO
+    // Firma required for non-PRESUPUESTO. Un pedido del catálogo público es la
+    // propia solicitud del cliente, hecha a distancia: no hay a quién pedirle la
+    // firma en el local, y el local lo acepta para pasarlo a venta.
     const esPresupuesto = cotizacion.tipo === "PRESUPUESTO"
-    if (!esPresupuesto && (!data.firmaAprobacion || !data.firmaMime)) {
+    const esPedidoCatalogo = cotizacion.origen === "CATALOGO_PUBLICO"
+    if (!esPresupuesto && !esPedidoCatalogo && (!data.firmaAprobacion || !data.firmaMime)) {
       return NextResponse.json({ error: "La firma es requerida para aprobar" }, { status: 400 })
     }
 
