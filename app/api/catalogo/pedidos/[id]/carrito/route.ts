@@ -2,15 +2,21 @@ import { NextResponse } from "next/server"
 import { requirePosAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { cargarPedidoParaVenta } from "@/lib/catalogo/pedido-para-venta"
+import { resolverDestinoVenta, derivarLecturaVenta } from "@/lib/sucursal"
 
 // GET - Carrito del POS armado con un pedido del catálogo. Las líneas llevan el
 // precio que se le pasó al cliente y, como disponible, el stock libre más lo que
 // el propio pedido tiene apartado (esa reserva se suelta al vender).
 //
+// El disponible se mide en el depósito desde el que vende el POS (igual que
+// check-stock?scope=venta), no en el total de la org: si el pedido apartó stock
+// de otra sucursal, la venta no lo puede tomar. Para esas líneas se informa en
+// qué depósitos sí hay, así el cajero sabe qué transferir.
+//
 // Solo ADMIN, igual que convertir una cotización en venta: abrirlo al vendedor
 // es un cambio de permisos que se decide aparte.
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { error, organizationId, role } = await requirePosAccess()
+  const { error, organizationId, role, session } = await requirePosAccess()
   if (error) return error
   if (role !== "ADMIN") {
     return NextResponse.json({ error: "Solo un administrador puede cobrar pedidos del catálogo" }, { status: 403 })
@@ -25,7 +31,33 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const invIds = Array.from(new Set(pedido.items.map((i) => i.inventarioId).filter(Boolean))) as string[]
     const inventario = new Map<string, any>()
     const reservaPropia = new Map<string, number>()
+    // Detalle por depósito: inventario_id → filas {deposito, stock, reservado}.
+    const porDeposito = new Map<string, Array<{ depositoId: string; nombre: string; stock: number; reservado: number }>>()
+    let depositoVenta: string | null = null
     if (invIds.length > 0) {
+      const destino = await resolverDestinoVenta({
+        role,
+        organizationId: organizationId!,
+        userSucursalId: session?.user?.sucursalId ?? null,
+      })
+      const lectura = derivarLecturaVenta(destino)
+      depositoVenta = lectura.verTodas ? null : lectura.depositoId
+      const { data: filasDep, error: depError } = await supabaseAdmin
+        .from("inventario_depositos")
+        .select("inventario_id, deposito_id, stock, stock_reservado, depositos (nombre)")
+        .in("inventario_id", invIds)
+      if (depError) throw depError
+      for (const f of (filasDep ?? []) as any[]) {
+        const lista = porDeposito.get(f.inventario_id) ?? []
+        lista.push({
+          depositoId: f.deposito_id,
+          nombre: f.depositos?.nombre ?? "Depósito",
+          stock: Number(f.stock) || 0,
+          reservado: Number(f.stock_reservado) || 0,
+        })
+        porDeposito.set(f.inventario_id, lista)
+      }
+
       const [{ data: filas, error: invError }, { data: reservas, error: resError }] = await Promise.all([
         supabaseAdmin
           .from("inventario")
@@ -53,20 +85,39 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
           cantidad: item.cantidad,
           precioUnitario: item.precioUnitario,
           stockDisponible: item.cantidad,
+          stockEnOtrosDepositos: [],
           trackeaSeries: false,
           diasGarantiaDefault: null,
           moneda: null,
           precioListaDivisa: null,
         }
       }
-      const libre = (Number(inv.stock) || 0) - (Number(inv.stock_reservado) || 0)
+      const propia = reservaPropia.get(inv.id) ?? 0
+      let disponible: number
+      let stockEnOtrosDepositos: Array<{ deposito: string; disponible: number }> = []
+      if (depositoVenta) {
+        const filas = porDeposito.get(inv.id) ?? []
+        const aca = filas.find((f) => f.depositoId === depositoVenta)
+        // La reserva del pedido puede estar repartida entre depósitos: acá vuelve,
+        // como mucho, lo que este depósito tiene reservado.
+        disponible = aca ? aca.stock - aca.reservado + Math.min(propia, aca.reservado) : 0
+        if (disponible < item.cantidad) {
+          stockEnOtrosDepositos = filas
+            .filter((f) => f.depositoId !== depositoVenta)
+            .map((f) => ({ deposito: f.nombre, disponible: f.stock - f.reservado + Math.min(propia, f.reservado) }))
+            .filter((f) => f.disponible > 0)
+        }
+      } else {
+        disponible = (Number(inv.stock) || 0) - (Number(inv.stock_reservado) || 0) + propia
+      }
       return {
         inventarioId: inv.id,
         codigo: inv.codigo ?? "",
         nombre: item.descripcion,
         cantidad: item.cantidad,
         precioUnitario: item.precioUnitario,
-        stockDisponible: Math.max(0, libre + (reservaPropia.get(inv.id) ?? 0)),
+        stockDisponible: Math.max(0, disponible),
+        stockEnOtrosDepositos,
         trackeaSeries: inv.trackea_series === true,
         diasGarantiaDefault: inv.dias_garantia_default ?? null,
         // En divisa el servidor cobra el precio de lista a la cotización del día:

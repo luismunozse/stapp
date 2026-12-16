@@ -11,6 +11,8 @@ export interface LineaPedido {
   cantidad: number
   precioUnitario: number
   stockDisponible: number
+  /** Solo si no alcanza en el depósito de la venta: dónde sí hay. */
+  stockEnOtrosDepositos?: Array<{ deposito: string; disponible: number }>
   trackeaSeries: boolean
   diasGarantiaDefault: number | null
   moneda: "USD" | "EUR" | null
@@ -32,6 +34,19 @@ type MonedaContexto = {
 }
 
 /**
+ * El pedido pide más de lo que hay en el depósito desde el que vende el POS (el
+ * stock apartado puede estar en otra sucursal). La línea se carga igual: el
+ * cajero puede bajar la cantidad o transferir antes de cobrar.
+ */
+export function avisoFaltante(l: LineaPedido): string {
+  const otros = (l.stockEnOtrosDepositos ?? []).map((o) => `${o.deposito} (${o.disponible})`)
+  const base = `${l.nombre}: el pedido es de ${l.cantidad} y en esta sucursal hay ${l.stockDisponible}.`
+  return otros.length > 0
+    ? `${base} Hay stock en ${otros.join(", ")}: transferilo o cobrá desde esa sucursal.`
+    : base
+}
+
+/**
  * Arma el carrito con las líneas del pedido, al precio que se le pasó al
  * cliente. Las líneas en divisa siguen la regla del POS (precio de lista a la
  * cotización del día, porque así cobra el servidor) y se avisa; las que no se
@@ -46,6 +61,8 @@ export function lineasPedidoACarrito(
   const avisos: string[] = []
 
   for (const l of lineas) {
+    if (l.inventarioId && l.stockDisponible < l.cantidad) avisos.push(avisoFaltante(l))
+
     const base = {
       lineId: nextLineId(),
       inventarioId: l.inventarioId,
