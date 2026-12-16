@@ -14,7 +14,6 @@ import { resolvePlantilla } from "@/lib/whatsapp/plantillas-catalog"
 import { formatPhoneForWhatsApp } from "@/lib/notifications/whatsapp-templates"
 import { useCurrency } from "@/contexts/currency-context"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { ConvertirVentaDialog } from "@/components/cotizaciones/convertir-venta-dialog"
 import { listaItemsMensaje, textoVencimiento, type EstadoPedido, type FiltroPedidos } from "@/lib/catalogo/pedidos"
 
 export interface PedidoCatalogo {
@@ -77,7 +76,6 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
   const [filtro, setFiltro] = useState<FiltroPedidos>("pendientes")
   const [actuando, setActuando] = useState<string | null>(null)
   const [cancelando, setCancelando] = useState<PedidoCatalogo | null>(null)
-  const [cobrando, setCobrando] = useState<PedidoCatalogo | null>(null)
   const [plantillas, setPlantillas] = useState<Record<string, string> | null>(null)
 
   useEffect(() => {
@@ -162,18 +160,6 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
     }
   }
 
-  const cobrar = async (p: PedidoCatalogo) => {
-    if (p.estado === "nuevo" || p.estado === "vencido") {
-      setActuando(p.id)
-      try {
-        if (!(await aceptar(p))) return
-      } finally {
-        setActuando(null)
-      }
-    }
-    setCobrando(p)
-  }
-
   const cancelar = async () => {
     if (!cancelando) return
     const p = cancelando
@@ -207,7 +193,7 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
               Pedidos del catálogo
             </CardTitle>
             <CardDescription>
-              Confirmá el pedido para avisarle al cliente y cobralo cuando pase a retirarlo. Mientras está nuevo, el stock queda apartado.
+              Confirmá el pedido para avisarle al cliente y cobralo en el POS cuando pase a retirarlo. El stock queda apartado mientras tanto.
             </CardDescription>
           </div>
           <Button variant="ghost" size="sm" onClick={() => void cargar()} disabled={loading} className="gap-1.5">
@@ -331,9 +317,12 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
                       </Button>
                     )}
                     {pendiente && (
-                      <Button size="sm" variant="outline" className="gap-1.5" onClick={() => void cobrar(p)} disabled={ocupado}>
-                        <ShoppingCart className="h-3.5 w-3.5" />
-                        Cobrar
+                      // El POS arma el carrito con el pedido y, al cobrar, suelta su reserva y lo marca cobrado.
+                      <Button asChild size="sm" variant="outline" className="gap-1.5">
+                        <Link href={`/pos?pedido=${p.id}`}>
+                          <ShoppingCart className="h-3.5 w-3.5" />
+                          Cobrar en el POS
+                        </Link>
                       </Button>
                     )}
                     {p.venta && p.estado === "cobrado" && (
@@ -382,30 +371,6 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
         onConfirm={() => void cancelar()}
       />
 
-      {cobrando && (
-        <ConvertirVentaDialog
-          open
-          onClose={() => {
-            setCobrando(null)
-            void cargar()
-          }}
-          onSuccess={(_ventaId, numeroVenta) => {
-            setCobrando(null)
-            toast.success(`Venta #${numeroVenta} registrada`)
-            void cargar()
-          }}
-          cotizacionId={cobrando.id}
-          numeroCotizacion={cobrando.numero}
-          items={cobrando.items.map((i) => ({
-            id: i.id,
-            descripcion: i.descripcion,
-            cantidad: i.cantidad,
-            precioUnitario: i.precioUnitario,
-            subtotal: i.precioUnitario * i.cantidad,
-          }))}
-          total={cobrando.total}
-        />
-      )}
     </Card>
   )
 }

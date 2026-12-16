@@ -62,6 +62,8 @@ interface PosCheckoutDialogProps {
   tipoCambio?: number | null
   /** 409 COTIZACION_CAMBIO: el terminal adopta la nueva (valor y resultado completo) y reconvierte el carrito. */
   onCotizacionCambiada?: (nueva: number, resultado: ResultadoTipoCambio) => void
+  /** Pedido del catálogo que se cobra con esta venta (el servidor suelta su reserva). */
+  cotizacionId?: string | null
 }
 
 export function PosCheckoutDialog({
@@ -75,6 +77,7 @@ export function PosCheckoutDialog({
   fiscal = null,
   tipoCambio = null,
   onCotizacionCambiada,
+  cotizacionId = null,
 }: PosCheckoutDialogProps) {
   const { formatPrice } = useCurrency()
   const { showError } = useModal()
@@ -358,6 +361,7 @@ export function PosCheckoutDialog({
         ...(descuentoMotivo ? { descuentoMotivo } : {}),
         ...(vendedorId ? { vendedorId } : {}),
         tipoCambio,
+        cotizacionId,
       })
 
       const res = await fetch("/api/ventas", {

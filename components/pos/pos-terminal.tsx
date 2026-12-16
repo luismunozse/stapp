@@ -18,6 +18,8 @@ import {
   RotateCcw,
   MoreVertical,
   Check,
+  ShoppingBag,
+  X,
 } from "lucide-react"
 import Link from "next/link"
 import {
@@ -54,6 +56,7 @@ import type {
   CobroMostrador,
 } from "./pos-types"
 import { EMPTY_CLIENT, nextLineId, computeVentaTotals, resolveDiasGarantia } from "./pos-types"
+import { lineasPedidoACarrito, type LineaPedido, type PedidoEnCobro } from "./pos-pedido"
 import { Input } from "@/components/ui/input"
 import {
   buildVentaContext,
@@ -125,6 +128,8 @@ export function PosTerminal() {
     cartItemsRef.current = cartItems
   }, [cartItems])
   const [cliente, setCliente] = useState<PosCliente>({ ...EMPTY_CLIENT })
+  // Pedido del catálogo que se está cobrando (llega como /pos?pedido=<id>).
+  const [pedidoEnCobro, setPedidoEnCobro] = useState<PedidoEnCobro | null>(null)
 
   // Multimoneda: la cotización en uso del carrito (`tcCarrito`) arranca con la del hook y se
   // reemplaza cuando el hook trae otra o el servidor responde 409 COTIZACION_CAMBIO. Cada cambio
@@ -165,6 +170,7 @@ export function PosTerminal() {
   useEffect(() => {
     monedaRef.current = { config: configMoneda, tipoCambio, cargando: monedaCargando, tc: tcCarrito ?? tcHook, unidad: unidadConversion }
   })
+
   const noVendible = useMemo(
     () => (p: InventarioResult): string | null => {
       if (!p.moneda) return null
@@ -255,6 +261,7 @@ export function PosTerminal() {
       })
   }, [])
 
+
   const checkoutBloqueo: string | undefined = !isOnline
     ? "Sin conexión — no se puede cobrar"
     : configEstado === "cargando"
@@ -317,6 +324,51 @@ export function PosTerminal() {
 
   // Mobile tab state
   const [mobileTab, setMobileTab] = useState<MobileTab>("products")
+
+  // /pos?pedido=<id>: arma el carrito con un pedido del catálogo. Espera a que
+  // carguen la moneda (las líneas en divisa se convierten) y la configuración
+  // (garantía por defecto de la org), y corre una sola vez.
+  const pedidoCargado = useRef(false)
+  useEffect(() => {
+    if (pedidoCargado.current || monedaCargando || configEstado === "cargando") return
+    const pedidoId = new URLSearchParams(window.location.search).get("pedido")
+    if (!pedidoId) return
+    pedidoCargado.current = true
+    // Sacar el parámetro: recargar la página no tiene que volver a cargar el pedido.
+    const url = new URL(window.location.href)
+    url.searchParams.delete("pedido")
+    window.history.replaceState(null, "", url.pathname + url.search)
+    void (async () => {
+      try {
+        const res = await fetch(`/api/catalogo/pedidos/${encodeURIComponent(pedidoId)}/carrito`)
+        const data = await res.json().catch(() => null)
+        if (!res.ok || !data) {
+          await showError(data?.error || "No se pudo cargar el pedido")
+          return
+        }
+        if (cartItemsRef.current.length > 0) {
+          await showError("El carrito ya tiene productos. Vaciálo y volvé a tocar Cobrar en el pedido.")
+          return
+        }
+        const { items, avisos } = lineasPedidoACarrito(
+          data.lineas as LineaPedido[],
+          monedaRef.current,
+          orgGarantiaDefault,
+        )
+        setCartItems(items)
+        setCliente(
+          data.cliente
+            ? { id: data.cliente.id, nombre: data.cliente.nombre, telefono: data.cliente.telefono ?? "" }
+            : { ...EMPTY_CLIENT }
+        )
+        setPedidoEnCobro({ id: data.pedido.id, numero: data.pedido.numero, clienteNombre: data.cliente?.nombre ?? null })
+        setMobileTab("cart")
+        if (avisos.length > 0) await showError(avisos.join("\n"))
+      } catch {
+        await showError("No se pudo cargar el pedido")
+      }
+    })()
+  }, [monedaCargando, configEstado, orgGarantiaDefault, showError])
 
   // Thermal printer
   const printer = useThermalPrinter()
@@ -498,6 +550,7 @@ export function PosTerminal() {
   const resetVenta = useCallback(() => {
     setCartItems([])
     setCliente({ ...EMPTY_CLIENT })
+    setPedidoEnCobro(null)
     setShowClienteSearch(false)
     setDescuentoGlobal(null)
     setDescuentoMotivo("")
@@ -566,6 +619,7 @@ export function PosTerminal() {
     saveHeldSales(updated)
     setCartItems([])
     setCliente({ ...EMPTY_CLIENT })
+    setPedidoEnCobro(null)
     setShowClienteSearch(false)
     setDescuentoGlobal(null)
     setDescuentoMotivo("")
@@ -655,6 +709,7 @@ export function PosTerminal() {
       )
       setCartItems(restoredItems)
       setCliente(sale.cliente)
+      setPedidoEnCobro(null)
       setDescuentoGlobal(sale.descuentoGlobal ?? null)
       setDescuentoMotivo(sale.descuentoMotivo ?? "")
       setMobileTab("cart")
@@ -755,6 +810,7 @@ export function PosTerminal() {
     setLastSaleData(ventaData)
     setCartItems([])
     setCliente({ ...EMPTY_CLIENT })
+    setPedidoEnCobro(null)
     setShowClienteSearch(false)
     setDescuentoGlobal(null)
     setDescuentoMotivo("")
@@ -1141,6 +1197,26 @@ export function PosTerminal() {
         </div>
       )}
 
+      {pedidoEnCobro && (
+        <div className="flex items-center gap-2 border-b bg-primary/5 px-4 py-2 text-sm" data-testid="pos-pedido-en-cobro">
+          <ShoppingBag className="h-4 w-4 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1 truncate">
+            Cobrando el pedido <strong>{pedidoEnCobro.numero}</strong> del catálogo
+            {pedidoEnCobro.clienteNombre ? ` de ${pedidoEnCobro.clienteNombre}` : ""}. Al cobrar se suelta su reserva y queda como cobrado.
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 shrink-0 gap-1"
+            onClick={() => setPedidoEnCobro(null)}
+            title="El carrito sigue como una venta común y el pedido queda pendiente"
+          >
+            <X className="h-3.5 w-3.5" />
+            Desvincular
+          </Button>
+        </div>
+      )}
+
       {/* ===== Desktop: Split view ===== */}
       <div className="hidden lg:flex flex-1 overflow-hidden">
         {/* Left: Product search */}
@@ -1298,6 +1374,7 @@ export function PosTerminal() {
         fiscal={fiscal}
         tipoCambio={tcCarrito}
         onCotizacionCambiada={onCotizacionCambiada}
+        cotizacionId={pedidoEnCobro?.id ?? null}
       />
 
       <PosHeldSales

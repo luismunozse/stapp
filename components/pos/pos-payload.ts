@@ -17,6 +17,8 @@ export interface BuildVentaPayloadInput {
   vendedorId?: string | null
   /** Cotización usada para convertir las líneas en divisa (solo se envía si hay alguna). */
   tipoCambio?: number | null
+  /** Pedido del catálogo que se cobra con esta venta. */
+  cotizacionId?: string | null
 }
 
 export interface VentaPayload {
@@ -39,6 +41,7 @@ export interface VentaPayload {
     precioOrigen?: number
   }[]
   tipoCambio?: number
+  cotizacionId?: string
   descuento: number
   tipoDescuento: TipoDescuento
   porcentajeDescuento: number
@@ -58,7 +61,7 @@ export interface VentaPayload {
 }
 
 export function buildVentaPayload(input: BuildVentaPayloadInput): VentaPayload {
-  const { items, cliente, pagosLines, pagoParcial, observaciones, idempotencyKey, descuentoGlobal = null, descuentoMotivo, vendedorId, tipoCambio } = input
+  const { items, cliente, pagosLines, pagoParcial, observaciones, idempotencyKey, descuentoGlobal = null, descuentoMotivo, vendedorId, tipoCambio, cotizacionId } = input
   const hayDivisa = items.some((i) => i.moneda)
   const pagosConMonto = pagosLines.filter((p) => p.monto > 0)
 
@@ -89,6 +92,7 @@ export function buildVentaPayload(input: BuildVentaPayloadInput): VentaPayload {
       }
     }),
     ...(hayDivisa && tipoCambio != null ? { tipoCambio } : {}),
+    ...(cotizacionId ? { cotizacionId } : {}),
     descuento: globalTipo === "MONTO" ? globalValor : 0,
     tipoDescuento: globalTipo,
     porcentajeDescuento: globalTipo === "PORCENTAJE" ? globalValor : 0,
