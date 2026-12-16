@@ -75,6 +75,9 @@ export async function GET() {
       // Estado físico obligatorio al crear una orden (migración 408). select("*") deja
       // la columna sin correr como undefined: se lee como false.
       danosRecepcionObligatorio: org.danos_recepcion_obligatorio === true,
+      // Exigir caja abierta para vender (migración 450). El POS deshabilita Cobrar
+      // sin caja; quien manda es POST /api/ventas. Columna ausente = apagado.
+      posExigeCajaAbierta: org.pos_exige_caja_abierta === true,
       facturacionElectronicaDisponible,
     })
   } catch (error) {

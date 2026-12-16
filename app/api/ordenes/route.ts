@@ -45,6 +45,7 @@ import { checklistRecepcionSchema, guardarChecklistRecepcion } from "@/lib/orden
 import { ESTADOS_ACTIVOS, COBRO_PENDIENTE_ESTADOS_COBRO, COBRO_PENDIENTE_ESTADOS_ORDEN } from "@/lib/ordenes/filtros-url"
 import { ESTADOS_SIN_VENCIMIENTO_IN, limitesHoyUtc } from "@/lib/ordenes/vencimiento"
 import { DEFAULT_TIMEZONE, dayRangeUtc } from "@/lib/timezone"
+import { bloqueoCajaCerrada } from "@/lib/caja/sesion-abierta"
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -553,6 +554,22 @@ async function crearOrden(
       organizationId: organizationId!,
       userSucursalId: session!.user.sucursalId ?? null,
     })
+
+    // Exigir caja abierta (migración 450): una seña es plata que entra y la arquea
+    // la caja de la sucursal de la orden. Se corta ANTES de crear la orden: después
+    // la orden ya existe y la seña se perdería en silencio. Sin seña no se mira.
+    if (data.sena && data.sena > 0) {
+      const cajaCerrada = await bloqueoCajaCerrada(organizationId!, sucursalId)
+      if (cajaCerrada) {
+        const cuerpo = await cajaCerrada.json()
+        return NextResponse.json(
+          cuerpo.code === "CAJA_CERRADA"
+            ? { ...cuerpo, error: "La caja está cerrada. Abrila para registrar la seña, o creá la orden sin seña." }
+            : cuerpo,
+          { status: cajaCerrada.status }
+        )
+      }
+    }
 
     // Resolver técnico asignado: TECNICO → siempre él mismo; otros roles → optativo desde el form
     let tecnicoAsignadoId: string | null = role === "TECNICO" ? userId! : null

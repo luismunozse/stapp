@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAdmin, requirePosAccess, requireCajaAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
-import { sucursalParaEscritura, sucursalParaLectura } from "@/lib/sucursal"
+import { resolverDestinoVenta, sucursalParaEscritura, sucursalParaLectura } from "@/lib/sucursal"
 import { z } from "zod"
 import { DEFAULT_TIMEZONE, todayInTimeZone } from "@/lib/timezone"
 
@@ -39,15 +39,30 @@ export async function GET(request: Request) {
     const filtro = await sucursalParaLectura({ role, userSucursalId: session!.user.sucursalId ?? null })
 
     if (current === "true") {
+      // La caja que importa es la de la sucursal donde cae la venta (la que la
+      // va a arquear, y la que mira POST /api/ventas si la org exige caja
+      // abierta). Un ADMIN en "todas las sucursales" vende desde la que resuelve
+      // resolverDestinoVenta; sin esto se miraba cualquier sesión abierta de la
+      // org, y con dos abiertas maybeSingle fallaba y el POS decía "cerrada".
+      const sucursalCaja = filtro.verTodas
+        ? (
+            await resolverDestinoVenta({
+              role,
+              organizationId: organizationId!,
+              userSucursalId: session!.user.sucursalId ?? null,
+            })
+          ).sucursalId
+        : filtro.sucursalId
       let currentQuery = supabaseAdmin
         .from("sesiones_caja")
         .select("*, users!sesiones_caja_usuario_apertura_id_fkey(id, nombre)")
         .eq("organization_id", organizationId!)
         .eq("estado", "ABIERTA")
-      if (!filtro.verTodas && filtro.sucursalId) {
-        currentQuery = currentQuery.eq("sucursal_id", filtro.sucursalId)
+      if (sucursalCaja) {
+        currentQuery = currentQuery.eq("sucursal_id", sucursalCaja)
       }
-      const { data: sesion } = await currentQuery.maybeSingle()
+      const { data: filas } = await currentQuery.order("opened_at", { ascending: false }).limit(1)
+      const sesion = Array.isArray(filas) ? filas[0] ?? null : null
 
       return NextResponse.json({
         sesion: sesion

@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura } from "@/lib/sucursal"
 import { saldoPendienteVenta } from "@/lib/db-utils"
 import { z } from "zod"
+import { bloqueoCajaCerrada } from "@/lib/caja/sesion-abierta"
 
 const pagoLineSchema = z.object({
   monto: z.number().positive("El monto debe ser mayor a 0"),
@@ -155,6 +156,11 @@ export async function POST(
         { status: 400 }
       )
     }
+
+    // Exigir caja abierta (migración 450): el pago lo arquea la caja de la
+    // sucursal de la venta (fetchMovimientosDia filtra por ventas.sucursal_id).
+    const cajaCerrada = await bloqueoCajaCerrada(organizationId!, venta.sucursal_id ?? null)
+    if (cajaCerrada) return cajaCerrada
 
     // Saldo a favor (CUENTA_CORRIENTE) sin cliente no descuenta de ningún lado
     if (!venta.cliente_id && pagosToProcess.some((p) => p.metodo === "CUENTA_CORRIENTE")) {

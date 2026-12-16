@@ -135,4 +135,13 @@ describe("GET /api/configuracion/operativa", () => {
     mockSupabaseFrom({ organizations: createChainMock({ ...orgAditivo, danos_recepcion_obligatorio: true }) })
     expect((await parseResponse(await GET())).body.danosRecepcionObligatorio).toBe(true)
   })
+
+  it("posExigeCajaAbierta: false si la columna no existe, true si está activa (450)", async () => {
+    mockAuthSuccess({ role: "VENDEDOR" })
+    mockSupabaseFrom({ organizations: createChainMock(orgAditivo) })
+    expect((await parseResponse(await GET())).body.posExigeCajaAbierta).toBe(false)
+
+    mockSupabaseFrom({ organizations: createChainMock({ ...orgAditivo, pos_exige_caja_abierta: true }) })
+    expect((await parseResponse(await GET())).body.posExigeCajaAbierta).toBe(true)
+  })
 })

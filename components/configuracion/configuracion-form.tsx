@@ -18,6 +18,7 @@ import { MonedaConfig } from "@/components/configuracion/moneda-config"
 import { ComisionesConfig } from "@/components/configuracion/comisiones-config"
 import { NotificationSettings } from "@/components/configuracion/notification-settings"
 import { DanosConfig } from "@/components/configuracion/danos-config"
+import { CajaConfig } from "@/components/configuracion/caja-config"
 import { GarantiasConfig, type GarantiasConfigValor } from "@/components/configuracion/garantias-config"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CONFIG_TABS, CONFIG_TAB_SHORT, FORM_TABS, parseConfigTab, type ConfigTab } from "@/components/configuracion/config-tabs"
@@ -110,6 +111,8 @@ export function ConfiguracionForm({
   // Mismo criterio que garantías: null = no se pudo leer, no se guarda.
   const [danosObligatorio, setDanosObligatorio] = useState(false)
   const danosObligatorioGuardado = useRef<boolean | null>(null)
+  const [exigeCajaAbierta, setExigeCajaAbierta] = useState(false)
+  const exigeCajaAbiertaGuardado = useRef<boolean | null>(null)
   const [politicaAbandonoDiasDefault, setPoliticaAbandonoDiasDefault] = useState("60")
   const [anticipoPorcentajeDefault, setAnticipoPorcentajeDefault] = useState("50")
   const [moduloAgenda, setModuloAgenda] = useState(false)
@@ -265,6 +268,39 @@ export function ConfiguracionForm({
     }
   }
 
+  const fetchCajaConfig = async () => {
+    try {
+      const res = await fetch("/api/configuracion/caja")
+      if (!res.ok) return
+      const data = await res.json()
+      const valor = data.exigeCajaAbierta === true
+      setExigeCajaAbierta(valor)
+      exigeCajaAbiertaGuardado.current = valor
+    } catch (error) {
+      console.error("Error fetching caja config:", error)
+    }
+  }
+
+  /** Guarda "exigir caja abierta para vender". Devuelve el error para mostrar, o null. */
+  const saveCajaConfig = async (): Promise<string | null> => {
+    if (exigeCajaAbiertaGuardado.current === null) return null
+    if (exigeCajaAbiertaGuardado.current === exigeCajaAbierta) return null
+    try {
+      const res = await fetch("/api/configuracion/caja", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ exigeCajaAbierta }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        return data?.error || "No se pudo guardar la configuración de caja"
+      }
+      return null
+    } catch {
+      return "No se pudo guardar la configuración de caja"
+    }
+  }
+
   useEffect(() => {
     fetchConfig()
   }, [])
@@ -274,6 +310,7 @@ export function ConfiguracionForm({
     // Términos, ventana y aviso de garantías: endpoint propio, en paralelo.
     void fetchGarantiasConfig()
     void fetchDanosConfig()
+    void fetchCajaConfig()
     try {
       const res = await fetch("/api/configuracion")
       if (res.ok) {
@@ -437,8 +474,9 @@ export function ConfiguracionForm({
       if (res.ok) {
         const errorGarantias = await saveGarantiasConfig()
         const errorDanos = await saveDanosConfig()
-        if (errorGarantias || errorDanos) {
-          setMessage({ type: "error", text: errorGarantias || errorDanos! })
+        const errorCaja = await saveCajaConfig()
+        if (errorGarantias || errorDanos || errorCaja) {
+          setMessage({ type: "error", text: (errorGarantias || errorDanos || errorCaja)! })
         } else {
           setMessage({ type: "success", text: "Configuración guardada exitosamente" })
         }
@@ -814,6 +852,8 @@ export function ConfiguracionForm({
               </label>
             </CardContent>
           </Card>
+
+          <CajaConfig exigeCajaAbierta={exigeCajaAbierta} onChange={setExigeCajaAbierta} allowEdit={allowEdit} />
           </>
         )}
       </TabsContent>

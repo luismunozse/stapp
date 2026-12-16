@@ -73,6 +73,7 @@ import { convertirALocal, unidadRedondeo } from "@/lib/currency/convert"
 import { aplicarCotizacionLineas, mensajeNoVendible, motivoNoVendible } from "@/lib/currency/venta-divisa"
 import { formatDivisa } from "@/lib/currency/formato-divisa"
 import { motivoCorto, reconvertirApartada } from "./pos-divisa"
+import { MENSAJE_CAJA_CERRADA } from "@/lib/caja/mensajes"
 
 const HELD_SALES_KEY = "pos_held_sales"
 const MONEDA_CARGANDO = "Cargando la cotización, probá de nuevo en un instante."
@@ -236,6 +237,9 @@ export function PosTerminal() {
   const [configEstado, setConfigEstado] = useState<"cargando" | "ok" | "error">("cargando")
   // El taller decide: agrupado por defecto; si la config no carga tampoco se desagrupa.
   const [agruparVariantes, setAgruparVariantes] = useState(true)
+  // Exigir caja abierta para vender (migración 450). Quien manda es POST /api/ventas;
+  // acá solo se evita armar el cobro para que lo rechacen.
+  const [exigeCajaAbierta, setExigeCajaAbierta] = useState(false)
   useEffect(() => {
     fetch("/api/configuracion/operativa")
       .then((r) => {
@@ -253,6 +257,7 @@ export function PosTerminal() {
         setOrgGarantiaDefault(Number(data.garantiaDiasDefault) || 0)
         setFacturacionDisponible(!!data.facturacionElectronicaDisponible)
         setAgruparVariantes(data.posAgrupaVariantes !== false)
+        setExigeCajaAbierta(data.posExigeCajaAbierta === true)
         setConfigEstado("ok")
       })
       .catch((err) => {
@@ -261,17 +266,6 @@ export function PosTerminal() {
       })
   }, [])
 
-
-  const checkoutBloqueo: string | undefined = !isOnline
-    ? "Sin conexión — no se puede cobrar"
-    : configEstado === "cargando"
-      ? "Cargando la configuración del negocio…"
-      : configEstado === "error"
-        ? "No se pudo cargar la configuración del negocio (IVA, redondeo). Recargá la página para cobrar."
-        : undefined
-  const abrirCobro = () => {
-    if (cartItems.length > 0 && !checkoutBloqueo) setCheckoutOpen(true)
-  }
 
   useEffect(() => {
     let cancelled = false
@@ -321,6 +315,19 @@ export function PosTerminal() {
       window.removeEventListener("focus", onFocus)
     }
   }, [])
+
+  const checkoutBloqueo: string | undefined = !isOnline
+    ? "Sin conexión — no se puede cobrar"
+    : configEstado === "cargando"
+      ? "Cargando la configuración del negocio…"
+      : configEstado === "error"
+        ? "No se pudo cargar la configuración del negocio (IVA, redondeo). Recargá la página para cobrar."
+        : exigeCajaAbierta && cajaAbierta === false
+          ? MENSAJE_CAJA_CERRADA
+          : undefined
+  const abrirCobro = () => {
+    if (cartItems.length > 0 && !checkoutBloqueo) setCheckoutOpen(true)
+  }
 
   // Mobile tab state
   const [mobileTab, setMobileTab] = useState<MobileTab>("products")
@@ -1186,7 +1193,13 @@ export function PosTerminal() {
           <span className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
-              Caja cerrada<span className="max-sm:hidden"> — las ventas no quedan registradas en el arqueo</span>.
+              Caja cerrada
+              <span className="max-sm:hidden">
+                {exigeCajaAbierta
+                  ? " — abrila para poder vender"
+                  : " — las ventas no quedan registradas en el arqueo"}
+              </span>
+              .
             </span>
           </span>
           <Button
