@@ -35,6 +35,30 @@ describe("lineasPedidoACarrito", () => {
   })
 })
 
+describe("aviso cuando no alcanza en la sucursal", () => {
+  it("dice cuánto hay y dónde está el resto, y carga la línea igual", () => {
+    const { items, avisos } = lineasPedidoACarrito(
+      [linea({ stockDisponible: 0, stockEnOtrosDepositos: [{ deposito: "Depósito Sucursal 2", disponible: 2 }] })],
+      sinDivisa,
+      0,
+    )
+    expect(items).toHaveLength(1)
+    expect(avisos).toEqual([
+      "Funda roja: el pedido es de 2 y en esta sucursal hay 0. Hay stock en Depósito Sucursal 2 (2): transferilo o cobrá desde esa sucursal.",
+    ])
+  })
+
+  it("sin stock en ningún lado, solo dice cuánto hay", () => {
+    const { avisos } = lineasPedidoACarrito([linea({ stockDisponible: 1 })], sinDivisa, 0)
+    expect(avisos).toEqual(["Funda roja: el pedido es de 2 y en esta sucursal hay 1."])
+  })
+
+  it("las líneas libres no avisan", () => {
+    const { avisos } = lineasPedidoACarrito([linea({ inventarioId: null, stockDisponible: 0 })], sinDivisa, 0)
+    expect(avisos).toEqual([])
+  })
+})
+
 describe("buildVentaPayload con pedido", () => {
   const base = {
     items: lineasPedidoACarrito([linea()], sinDivisa, 0).items,

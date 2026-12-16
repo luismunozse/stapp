@@ -2,6 +2,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { mockAuthSuccess, createChainMock, createGetRequest, parseResponse } from "./helpers"
 import { supabaseAdmin } from "@/lib/supabase"
+
+const { lectura } = vi.hoisted(() => ({
+  lectura: { current: { sucursalId: "suc-central", depositoId: "dep-principal", verTodas: false, ventaSucursalId: "suc-central" } as any },
+}))
+vi.mock("@/lib/sucursal", () => ({
+  resolverDestinoVenta: vi.fn().mockResolvedValue({}),
+  derivarLecturaVenta: () => lectura.current,
+}))
 import { cargarPedidoParaVenta } from "@/lib/catalogo/pedido-para-venta"
 import { GET } from "@/app/api/catalogo/pedidos/[id]/carrito/route"
 
@@ -63,13 +71,17 @@ describe("cargarPedidoParaVenta", () => {
 describe("GET /api/catalogo/pedidos/[id]/carrito", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    lectura.current = { sucursalId: "suc-central", depositoId: "dep-principal", verTodas: false, ventaSucursalId: "suc-central" }
     mockAuthSuccess({ role: "ADMIN", organizationId: "org-1" })
   })
 
-  it("arma las líneas al precio del pedido, con el stock libre más la reserva propia", async () => {
+  const invFunda = { id: "inv1", codigo: "FUN1", nombre: "Funda", stock: 5, stock_reservado: 3, precio_venta: "900", trackea_series: false, dias_garantia_default: 30, moneda: null, deleted_at: null }
+
+  it("arma las líneas al precio del pedido, con el stock libre del depósito de la venta más la reserva propia", async () => {
     tablas(cot(), {
-      inventario: [
-        { id: "inv1", codigo: "FUN1", nombre: "Funda", stock: 5, stock_reservado: 3, precio_venta: "900", trackea_series: false, dias_garantia_default: 30, moneda: null, deleted_at: null },
+      inventario: [invFunda],
+      inventario_depositos: [
+        { inventario_id: "inv1", deposito_id: "dep-principal", stock: 5, stock_reservado: 3, depositos: { nombre: "Principal" } },
       ],
     })
     vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: [{ inventario_id: "inv1", cantidad: 2 }], error: null } as any)
@@ -87,10 +99,42 @@ describe("GET /api/catalogo/pedidos/[id]/carrito", () => {
       cantidad: 2,
       precioUnitario: 750,
       stockDisponible: 4, // 5 - 3 reservadas + 2 de este pedido
+      stockEnOtrosDepositos: [],
       diasGarantiaDefault: 30,
       moneda: null,
     })
     expect(body.lineas[1]).toMatchObject({ inventarioId: null, nombre: "Envío", precioUnitario: 500 })
+  })
+
+  it("si el pedido apartó stock de otra sucursal, en la del POS no cuenta y se dice dónde está", async () => {
+    tablas(cot(), {
+      inventario: [{ ...invFunda, stock: 2, stock_reservado: 2 }],
+      inventario_depositos: [
+        { inventario_id: "inv1", deposito_id: "dep-principal", stock: 0, stock_reservado: 0, depositos: { nombre: "Principal" } },
+        { inventario_id: "inv1", deposito_id: "dep-s2", stock: 2, stock_reservado: 2, depositos: { nombre: "Depósito Sucursal 2" } },
+      ],
+    })
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: [{ inventario_id: "inv1", cantidad: 2 }], error: null } as any)
+
+    const { body } = await parseResponse(await GET(createGetRequest(), params("cot-1")))
+
+    expect(body.lineas[0].stockDisponible).toBe(0)
+    expect(body.lineas[0].stockEnOtrosDepositos).toEqual([{ deposito: "Depósito Sucursal 2", disponible: 2 }])
+  })
+
+  it("vendiendo con alcance de toda la org, usa el total", async () => {
+    lectura.current = { sucursalId: null, depositoId: null, verTodas: true, ventaSucursalId: null }
+    tablas(cot(), {
+      inventario: [{ ...invFunda, stock: 2, stock_reservado: 2 }],
+      inventario_depositos: [
+        { inventario_id: "inv1", deposito_id: "dep-s2", stock: 2, stock_reservado: 2, depositos: { nombre: "Depósito Sucursal 2" } },
+      ],
+    })
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: [{ inventario_id: "inv1", cantidad: 2 }], error: null } as any)
+
+    const { body } = await parseResponse(await GET(createGetRequest(), params("cot-1")))
+
+    expect(body.lineas[0].stockDisponible).toBe(2)
   })
 
   it("solo ADMIN", async () => {
