@@ -1391,6 +1391,7 @@ export function PosTerminal() {
         tipoCambio={tcCarrito}
         onCotizacionCambiada={onCotizacionCambiada}
         cotizacionId={pedidoEnCobro?.id ?? null}
+        onSetCliente={setCliente}
       />
 
       <PosHeldSales
@@ -1480,6 +1481,7 @@ export function PosTerminal() {
             else printTicketHTML(successData)
           }}
           printer={{ connected: printer.connected, printing }}
+          puedeGenerarRemito={isAdmin}
           facturacion={{
             disponible: facturacionDisponible,
             emitiendo: emitiendoFE,
