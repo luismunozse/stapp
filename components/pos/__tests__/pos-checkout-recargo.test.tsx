@@ -79,7 +79,7 @@ describe("PosCheckoutDialog — recargo del método igual que el servidor", () =
     expect(payload.pagos).toEqual([{ metodo: "TARJETA_CREDITO", monto: 9900, cuotas: 1 }])
   })
 
-  it("al destildar Pago parcial vuelve al total con el método elegido, no a efectivo", async () => {
+  it("al volver de 'Dejar pendiente' a 'Cobrar ahora' vuelve al total con el método elegido, no a efectivo", async () => {
     const calls = stubFetch()
     render(
       <PosCheckoutDialog
@@ -91,9 +91,8 @@ describe("PosCheckoutDialog — recargo del método igual que el servidor", () =
     fireEvent.click(await screen.findByRole("button", { name: /t\. crédito/i }))
     expect(await screen.findByText("$11000")).toBeInTheDocument()
 
-    const parcial = screen.getByLabelText(/pago parcial/i)
-    fireEvent.click(parcial)
-    fireEvent.click(parcial)
+    fireEvent.click(screen.getByRole("radio", { name: /dejar pendiente/i }))
+    fireEvent.click(screen.getByRole("radio", { name: /cobrar ahora/i }))
 
     const payload = await confirmarYLeerPayload(calls)
     expect(showError).not.toHaveBeenCalled()

@@ -28,6 +28,7 @@ import {
   ChevronUp,
   AlertTriangle,
   RotateCcw,
+  Clock,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { MoneyInput } from "@/components/ui/money-input"
@@ -46,6 +47,7 @@ import {
 import { buildVentaPayload } from "./pos-payload"
 import { avisoLineasAhoraEnDivisa } from "./pos-divisa"
 import { TotalRow } from "@/components/pos/total-row"
+import { PosClientePendiente } from "./pos-cliente-pendiente"
 import type { ResultadoTipoCambio } from "@/lib/currency/tipo-cambio"
 
 interface PosCheckoutDialogProps {
@@ -64,6 +66,8 @@ interface PosCheckoutDialogProps {
   onCotizacionCambiada?: (nueva: number, resultado: ResultadoTipoCambio) => void
   /** Pedido del catálogo que se cobra con esta venta (el servidor suelta su reserva). */
   cotizacionId?: string | null
+  /** Elegir o crear el cliente desde el cobro cuando la venta queda con saldo pendiente. */
+  onSetCliente?: (cliente: PosCliente) => void
 }
 
 export function PosCheckoutDialog({
@@ -78,6 +82,7 @@ export function PosCheckoutDialog({
   tipoCambio = null,
   onCotizacionCambiada,
   cotizacionId = null,
+  onSetCliente,
 }: PosCheckoutDialogProps) {
   const { formatPrice } = useCurrency()
   const { showError } = useModal()
@@ -87,6 +92,8 @@ export function PosCheckoutDialog({
   const [observaciones, setObservaciones] = useState("")
   const [saldoCuenta, setSaldoCuenta] = useState(0)
   const [pagoParcial, setPagoParcial] = useState(false)
+  // Con saldo pendiente: si se muestra el input de la entrega a cuenta.
+  const [mostrarEntrega, setMostrarEntrega] = useState(false)
   const [idempotencyKey, setIdempotencyKey] = useState<string>("")
   const [recargosMetodo, setRecargosMetodo] = useState<Record<string, number>>({})
   // Si los recargos no cargan no se cobra: el servidor siempre aplica el
@@ -146,6 +153,7 @@ export function PosCheckoutDialog({
     setRecargosEstado("cargando")
     setObservaciones("")
     setPagoParcial(false)
+    setMostrarEntrega(false)
     setIdempotencyKey(crypto.randomUUID())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -257,7 +265,7 @@ export function PosCheckoutDialog({
         // la alerta no reentra.
         setLoading(false)
         await showError(
-          `El total de pagos (${formatPrice(totalPagosBase)}) no coincide con el total a cobrar (${formatPrice(totalEfectivo)}). Active "Pago parcial" para dejar saldo pendiente.`
+          `El total de pagos (${formatPrice(totalPagosBase)}) no coincide con el total a cobrar (${formatPrice(totalEfectivo)}). Elegí "Dejar pendiente" para dejar saldo a cuenta del cliente.`
         )
         return
       }
@@ -529,99 +537,163 @@ export function PosCheckoutDialog({
             )}
           </div>
 
-          {/* Quick action: fiar. The label says "cuenta corriente" because that is
-              what the cashier calls a credit sale; the CUENTA_CORRIENTE payment
-              method below spends existing credit instead, so it cannot serve here. */}
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                className="rounded border-gray-300 h-4 w-4"
-                checked={pagoParcial}
-                onChange={(e) => {
-                  setPagoParcial(e.target.checked)
-                  if (!e.target.checked) {
-                    // Volver a cobrar el total con el método (y cuotas,
-                    // referencia, costo) que ya estaba elegido. Antes ponía el
-                    // total de lista en efectivo: se perdía el método y, con
-                    // recargo, el monto no coincidía con el total a cobrar.
-                    // Línea nueva (id nuevo) para que el input no muestre lo
-                    // que se había tipeado como pago parcial.
-                    const primera = pagosLines[0]
-                    setPagosLines([
-                      primera
-                        ? {
-                            ...createPagoLine(totalEfectivo, primera.metodo),
-                            referencia: primera.referencia,
-                            cuotas: primera.cuotas,
-                            recargo: primera.recargo,
-                            costoFinanciero: primera.costoFinanciero,
-                          }
-                        : createPagoLine(totalEfectivo),
-                    ])
-                  }
-                }}
-              />
-              <span className="text-sm text-muted-foreground">
-                Pago parcial
+          {/* Primera decisión del cobro: ¿se cobra ahora o queda pendiente?
+              Antes el cobro venía cargado con el total en efectivo y "fiar" era
+              un botón chico al lado de un tilde "Pago parcial": quien confirmaba
+              sin mirar registraba en caja plata que nunca entró. */}
+          <div role="radiogroup" aria-label="Forma de cobro" className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!pagoParcial}
+              className={cn(
+                "flex flex-col items-start rounded-lg border-2 p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                !pagoParcial ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50"
+              )}
+              onClick={() => {
+                if (!pagoParcial) return
+                setPagoParcial(false)
+                setMostrarEntrega(false)
+                // Volver a cobrar el total con el método (y cuotas, referencia,
+                // costo) que ya estaba elegido. Línea nueva (id nuevo) para que
+                // el input no muestre lo que se había tipeado como entrega.
+                const primera = pagosLines[0]
+                setPagosLines([
+                  primera
+                    ? {
+                        ...createPagoLine(totalEfectivo, primera.metodo),
+                        referencia: primera.referencia,
+                        cuotas: primera.cuotas,
+                        recargo: primera.recargo,
+                        costoFinanciero: primera.costoFinanciero,
+                      }
+                    : createPagoLine(totalEfectivo),
+                ])
+              }}
+            >
+              <span className="flex items-center gap-1.5 text-sm font-semibold">
+                <Banknote className="h-4 w-4" />
+                Cobrar ahora
               </span>
-            </label>
-            {!pagoParcial && (
-              <div className="flex flex-col gap-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={!cliente.id}
-                  className="h-7 text-xs text-warning-text border-warning/40 hover:bg-warning-50"
-                  onClick={() => {
-                    setPagoParcial(true)
-                    setPagosLines([createPagoLine(0)])
-                  }}
-                >
-                  Fiar / Cuenta corriente
-                </Button>
-                {!cliente.id && (
-                  <span className="text-xs text-muted-foreground">
-                    Seleccioná un cliente para fiar
-                  </span>
-                )}
-              </div>
-            )}
+              <span className="text-xs text-muted-foreground">El cliente paga en este momento</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={pagoParcial}
+              className={cn(
+                "flex flex-col items-start rounded-lg border-2 p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                pagoParcial ? "border-warning bg-warning-50" : "border-border hover:bg-muted/50"
+              )}
+              onClick={() => {
+                if (pagoParcial) return
+                setPagoParcial(true)
+                setMostrarEntrega(false)
+                // Sin cobro: la línea queda en cero (no cuenta como pago ni fija
+                // recargo) pero conserva el método, por si se vuelve a "Cobrar ahora".
+                const primera = pagosLines[0]
+                setPagosLines([
+                  primera
+                    ? {
+                        ...createPagoLine(0, primera.metodo),
+                        referencia: primera.referencia,
+                        cuotas: primera.cuotas,
+                        recargo: primera.recargo,
+                        costoFinanciero: primera.costoFinanciero,
+                      }
+                    : createPagoLine(0),
+                ])
+                setMontoRecibido(null)
+              }}
+            >
+              <span className="flex items-center gap-1.5 text-sm font-semibold">
+                <Clock className="h-4 w-4" />
+                Dejar pendiente
+              </span>
+              <span className="text-xs text-muted-foreground">Fiar / cuenta corriente</span>
+            </button>
           </div>
 
-          {/* Payment method - hidden when fully deferred */}
-          {!(pagoParcial && pagosLines.length === 1 && (pagosLines[0].monto || 0) === 0) ? (
-          <div className="space-y-3">
-            <Label className="text-sm font-medium">Método de pago</Label>
-            <MultiPagoInput
-              montoPendiente={totalEfectivo}
-              pagos={pagosLines}
-              onChange={setPagosLines}
-              saldoCuenta={saldoCuenta}
-              showCuentaCorriente={!!cliente.id && saldoCuenta > 0}
-            />
-          </div>
-          ) : (
+          {/* Saldo pendiente sin cliente registrado: se elige o se crea acá. */}
+          {pagoParcial && !cliente.id && (
+            onSetCliente ? (
+              <PosClientePendiente cliente={cliente} onSelect={onSetCliente} />
+            ) : (
+              <p className="text-xs text-destructive-text">Seleccioná un cliente para fiar</p>
+            )
+          )}
+          {pagoParcial && cliente.id && onSetCliente && (
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-muted-foreground">
+                El saldo queda a cuenta de <span className="font-medium text-foreground">{cliente.nombre}</span>
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => onSetCliente({ id: null, nombre: "", telefono: "" })}
+              >
+                Cambiar
+              </Button>
+            </div>
+          )}
+
+          {!pagoParcial ? (
+            <div className="space-y-3">
+              <Label className="text-sm font-medium">Método de pago</Label>
+              <MultiPagoInput
+                montoPendiente={totalEfectivo}
+                pagos={pagosLines}
+                onChange={setPagosLines}
+                saldoCuenta={saldoCuenta}
+                showCuentaCorriente={!!cliente.id && saldoCuenta > 0}
+              />
+            </div>
+          ) : !mostrarEntrega && pagosCobrados(pagosLines).length === 0 ? (
             <div className="rounded-lg bg-warning-50 border border-warning/30 p-4 text-center space-y-2">
               <p className="text-sm font-medium text-warning-text">
                 Venta sin pago — el total queda pendiente
               </p>
               <p className="text-2xl font-bold text-destructive-text">{formatPrice(totalEfectivo)}</p>
               <p className="text-xs text-muted-foreground">
-                El cobro se registra después desde el detalle de la venta
+                No entra plata a la caja. El cobro se registra después desde el detalle de la venta.
               </p>
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                className="text-xs"
-                onClick={() => {
-                  setPagosLines([createPagoLine(totalEfectivo)])
-                }}
+                className="text-xs bg-background"
+                onClick={() => setMostrarEntrega(true)}
               >
-                Quiero registrar un pago parcial
+                El cliente deja una entrega a cuenta
               </Button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-medium">Entrega a cuenta</Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    setMostrarEntrega(false)
+                    const primera = pagosLines[0]
+                    setPagosLines([createPagoLine(0, primera?.metodo)])
+                  }}
+                >
+                  Sin entrega
+                </Button>
+              </div>
+              <MultiPagoInput
+                montoPendiente={totalEfectivo}
+                pagos={pagosLines}
+                onChange={setPagosLines}
+                saldoCuenta={saldoCuenta}
+                showCuentaCorriente={!!cliente.id && saldoCuenta > 0}
+              />
             </div>
           )}
 
@@ -631,14 +703,14 @@ export function PosCheckoutDialog({
             const pendiente = round2(totalEfectivo - totalPagosBase)
             return (pendiente > 0.01 && totalPagosBase > 0) ? (
               <div className="rounded-lg bg-warning-50 border border-warning/30 p-3 space-y-1">
-                <TotalRow label="Total pagos:" amount={formatPrice(totalPagosBase)} tone="success" />
+                <TotalRow label="Entrega:" amount={formatPrice(totalPagosBase)} tone="success" />
                 <TotalRow label="Saldo pendiente:" amount={formatPrice(pendiente)} tone="danger" />
               </div>
             ) : null
           })()}
 
           {/* Cash change calculator */}
-          {isCashOnly && (
+          {isCashOnly && !pagoParcial && (
             <div className="rounded-lg border border-info/20 bg-info-50 p-4 space-y-3">
               <div className="flex items-center gap-2">
                 <Banknote className="h-4 w-4 text-info-text" />
@@ -766,7 +838,7 @@ export function PosCheckoutDialog({
               loading={loading || recargosEstado === "cargando"}
             >
               <CheckCircle2 className="mr-2 h-5 w-5" />
-              Confirmar venta
+              {pagoParcial ? "Confirmar venta con saldo" : "Confirmar venta"}
             </Button>
           </div>
         </div>
