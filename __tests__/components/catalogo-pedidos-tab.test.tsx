@@ -46,11 +46,13 @@ const pedido = (over: Record<string, unknown> = {}) => ({
 describe("CatalogoPedidosTab", () => {
   let fetchMock: ReturnType<typeof vi.fn>
   let lista: unknown[]
+  let vencidosLista: unknown[]
   let aprobarOk: boolean
   let ventana: { location: { href: string }; close: ReturnType<typeof vi.fn> }
 
   beforeEach(() => {
     lista = [pedido()]
+    vencidosLista = []
     aprobarOk = true
     toastMock.success.mockClear()
     toastMock.error.mockClear()
@@ -59,7 +61,9 @@ describe("CatalogoPedidosTab", () => {
     fetchMock = vi.fn((url: unknown, init?: RequestInit) => {
       const href = String(url)
       if (href.startsWith("/api/catalogo/pedidos")) {
-        return Promise.resolve({ ok: true, json: async () => ({ pedidos: lista, nuevos: lista.length }) } as Response)
+        const filtro = new URL(href, "http://x").searchParams.get("filtro")
+        const pedidos = filtro === "vencidos" ? vencidosLista : lista
+        return Promise.resolve({ ok: true, json: async () => ({ pedidos, nuevos: lista.length, vencidos: vencidosLista.length }) } as Response)
       }
       if (href.endsWith("/aprobar")) {
         return Promise.resolve({
@@ -125,5 +129,65 @@ describe("CatalogoPedidosTab", () => {
         expect.objectContaining({ method: "PUT", body: JSON.stringify({ estado: "RECHAZADA" }) }),
       ),
     )
+  })
+})
+
+describe("CatalogoPedidosTab — vencidos y sin precio", () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  let lista: unknown[]
+  let vencidosLista: unknown[]
+
+  beforeEach(() => {
+    lista = [pedido()]
+    vencidosLista = [
+      pedido({ id: "v1", numero: "COT-0038", estado: "vencido", reservaVenceAt: null }),
+      pedido({ id: "v2", numero: "COT-0039", estado: "vencido", reservaVenceAt: null }),
+    ]
+    toastMock.success.mockClear()
+    toastMock.error.mockClear()
+    fetchMock = vi.fn((url: unknown, init?: RequestInit) => {
+      const href = String(url)
+      if (href.startsWith("/api/catalogo/pedidos")) {
+        const filtro = new URL(href, "http://x").searchParams.get("filtro")
+        const pedidos = filtro === "vencidos" ? vencidosLista : lista
+        return Promise.resolve({ ok: true, json: async () => ({ pedidos, nuevos: lista.length, vencidos: vencidosLista.length }) } as Response)
+      }
+      if (init?.method === "PUT") return Promise.resolve({ ok: true, json: async () => ({ estado: "RECHAZADA" }) } as Response)
+      return Promise.resolve({ ok: true, json: async () => ({}) } as Response)
+    })
+    vi.stubGlobal("fetch", fetchMock)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it("el filtro Vencidos muestra cuántos hay y Cancelar todos los rechaza uno por uno", async () => {
+    render(<CatalogoPedidosTab />)
+    const boton = await screen.findByRole("button", { name: /^Vencidos/ })
+    await waitFor(() => expect(boton).toHaveTextContent("Vencidos (2)"))
+    fireEvent.click(boton)
+    await screen.findByTestId("pedido-COT-0038")
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar todos" }))
+    const dialogo = await screen.findByRole("alertdialog").catch(() => screen.findByRole("dialog"))
+    expect(dialogo).toHaveTextContent("¿Cancelar 2 pedidos vencidos?")
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar todos" }))
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith("2 pedidos vencidos cancelados."))
+    const puts = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "PUT").map(([u]) => u)
+    expect(puts).toEqual(["/api/cotizaciones/v1", "/api/cotizaciones/v2"])
+  })
+
+  it("un producto sin precio se marca y avisa que hay que cargarlo en el POS", async () => {
+    lista = [
+      pedido({
+        total: 0,
+        items: [{ id: "i1", descripcion: "Módulo iPhone 16", cantidad: 1, precioUnitario: 0, inventarioId: "inv1", catalogoItemId: "cat1", varianteEtiqueta: null }],
+      }),
+    ]
+    render(<CatalogoPedidosTab />)
+    const card = await screen.findByTestId("pedido-COT-0063")
+    expect(within(card).getByText("Sin precio")).toBeTruthy()
+    expect(within(card).getByTestId("pedido-sin-precio")).toHaveTextContent(/cargalo en el POS/)
   })
 })

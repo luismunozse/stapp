@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { entraEnFiltro, estadoPedido, listaItemsMensaje, textoVencimiento, venceReserva } from "@/lib/catalogo/pedidos"
+import { entraEnFiltro, estadoPedido, listaItemsMensaje, textoVencimiento, tienePrecioPendiente, venceReserva } from "@/lib/catalogo/pedidos"
 
 const ahora = new Date("2026-12-16T12:00:00Z")
 const hace = (h: number) => new Date(ahora.getTime() - h * 3600_000).toISOString()
@@ -27,14 +27,17 @@ describe("estadoPedido", () => {
 })
 
 describe("filtros y textos", () => {
-  it("por atender = nuevo, vencido y confirmado", () => {
-    expect(["nuevo", "vencido", "confirmado", "cobrado", "cancelado"].filter((e) => entraEnFiltro(e as any, "pendientes"))).toEqual([
-      "nuevo",
-      "vencido",
-      "confirmado",
-    ])
+  it("por atender = nuevo y confirmado; los vencidos van aparte", () => {
+    const estados = ["nuevo", "vencido", "confirmado", "cobrado", "cancelado"]
+    expect(estados.filter((e) => entraEnFiltro(e as any, "pendientes"))).toEqual(["nuevo", "confirmado"])
+    expect(estados.filter((e) => entraEnFiltro(e as any, "vencidos"))).toEqual(["vencido"])
     expect(entraEnFiltro("cobrado", "cobrados")).toBe(true)
     expect(entraEnFiltro("cancelado", "cancelados")).toBe(true)
+  })
+
+  it("detecta productos sin precio", () => {
+    expect(tienePrecioPendiente([{ precioUnitario: 750 }])).toBe(false)
+    expect(tienePrecioPendiente([{ precioUnitario: 750 }, { precioUnitario: 0 }])).toBe(true)
   })
 
   it("texto del vencimiento", () => {

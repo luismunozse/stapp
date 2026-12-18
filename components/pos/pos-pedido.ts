@@ -46,6 +46,17 @@ export function avisoFaltante(l: LineaPedido): string {
     : base
 }
 
+export function avisoSinPrecio(nombre: string): string {
+  return `${nombre}: está publicado sin precio. Tocá el producto en el carrito y cargale el precio antes de cobrar.`
+}
+
+/** Motivo para no dejar cobrar: alguna línea quedó sin precio (el servidor rechaza precio 0). */
+export function bloqueoSinPrecio(items: Array<{ nombre: string; precioUnitario: number }>): string | undefined {
+  const sin = items.filter((i) => !(i.precioUnitario > 0)).map((i) => i.nombre)
+  if (sin.length === 0) return undefined
+  return `Falta el precio de ${sin.join(", ")}. Tocá el producto en el carrito y cargalo.`
+}
+
 /**
  * Arma el carrito con las líneas del pedido, al precio que se le pasó al
  * cliente. Las líneas en divisa siguen la regla del POS (precio de lista a la
@@ -89,6 +100,8 @@ export function lineasPedidoACarrito(
       continue
     }
 
+    // Producto publicado "a consultar": entra al carrito sin precio y el POS no deja cobrar hasta cargarlo.
+    if (!(l.precioUnitario > 0)) avisos.push(avisoSinPrecio(l.nombre))
     items.push({ ...base, precioUnitario: l.precioUnitario })
   }
 
