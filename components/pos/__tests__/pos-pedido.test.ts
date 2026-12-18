@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { lineasPedidoACarrito, type LineaPedido } from "../pos-pedido"
+import { bloqueoSinPrecio, lineasPedidoACarrito, type LineaPedido } from "../pos-pedido"
 import { buildVentaPayload } from "../pos-payload"
 
 const linea = (over: Partial<LineaPedido> = {}): LineaPedido => ({
@@ -72,5 +72,23 @@ describe("buildVentaPayload con pedido", () => {
   it("manda cotizacionId cuando hay pedido y no lo manda si no", () => {
     expect(buildVentaPayload({ ...base, cotizacionId: "cot-1" }).cotizacionId).toBe("cot-1")
     expect("cotizacionId" in buildVentaPayload(base)).toBe(false)
+  })
+})
+
+describe("productos publicados sin precio", () => {
+  it("la línea entra al carrito en 0 y avisa que hay que cargar el precio", () => {
+    const { items, avisos } = lineasPedidoACarrito([linea({ nombre: "Módulo iPhone 16", precioUnitario: 0, cantidad: 1 })], sinDivisa, 0)
+    expect(items).toHaveLength(1)
+    expect(items[0].precioUnitario).toBe(0)
+    expect(avisos).toEqual([
+      "Módulo iPhone 16: está publicado sin precio. Tocá el producto en el carrito y cargale el precio antes de cobrar.",
+    ])
+  })
+
+  it("no deja cobrar mientras alguna línea siga sin precio", () => {
+    expect(bloqueoSinPrecio([{ nombre: "Funda", precioUnitario: 750 }])).toBeUndefined()
+    expect(bloqueoSinPrecio([{ nombre: "Funda", precioUnitario: 750 }, { nombre: "Módulo", precioUnitario: 0 }])).toBe(
+      "Falta el precio de Módulo. Tocá el producto en el carrito y cargalo.",
+    )
   })
 })

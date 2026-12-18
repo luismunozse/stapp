@@ -24,17 +24,21 @@ const fila = (over: Record<string, unknown>) => ({
   ...over,
 })
 
-function preparar(filas: unknown[], ventas: unknown[] = [], nuevos = 0) {
+function preparar(filas: unknown[], ventas: unknown[] = [], nuevos = 0, vencidos = 0) {
   const lista = createChainMock(filas)
   const conteo = createChainMock(null, null, nuevos)
+  const conteoVencidos = createChainMock(null, null, vencidos)
   let llamadas = 0
   vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
     if (table === "catalogo_config") return createChainMock({ reserva_horas: 48 }) as any
     if (table === "ventas") return createChainMock(ventas) as any
-    if (table === "cotizaciones") return (++llamadas === 1 ? lista : conteo) as any
+    if (table === "cotizaciones") {
+      llamadas++
+      return (llamadas === 1 ? lista : llamadas === 2 ? conteo : conteoVencidos) as any
+    }
     return createChainMock(null) as any
   })
-  return { lista, conteo }
+  return { lista, conteo, conteoVencidos }
 }
 
 describe("GET /api/catalogo/pedidos", () => {
@@ -59,18 +63,20 @@ describe("GET /api/catalogo/pedidos", () => {
       ],
       [{ id: "v1", numero_venta: 9, estado: "COMPLETADA" }],
       1,
+      1,
     )
 
     const { status, body } = await parseResponse(await GET(createGetRequest("http://localhost/api/catalogo/pedidos")))
 
     expect(status).toBe(200)
     expect(body.nuevos).toBe(1)
+    expect(body.vencidos).toBe(1)
+    // El vencido (COT-0002) no tapa los vigentes: tiene su propio filtro.
     expect(body.pedidos.map((p: any) => [p.numero, p.estado])).toEqual([
       ["COT-0001", "nuevo"],
-      ["COT-0002", "vencido"],
       ["COT-0003", "confirmado"],
     ])
-    const [nuevo, , confirmado] = body.pedidos
+    const [nuevo, confirmado] = body.pedidos
     expect(nuevo.reservaVenceAt).not.toBeNull()
     expect(nuevo.notas).toBeNull()
     expect(nuevo.total).toBe(1500)
@@ -94,5 +100,23 @@ describe("GET /api/catalogo/pedidos", () => {
     const { body } = await parseResponse(await GET(createGetRequest("http://localhost/api/catalogo/pedidos?filtro=cobrados")))
     expect(body.pedidos).toHaveLength(1)
     expect(body.pedidos[0]).toMatchObject({ numero: "COT-0001", estado: "cobrado", venta: { id: "v1", numero: 9 } })
+  })
+})
+
+describe("GET /api/catalogo/pedidos?filtro=vencidos", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockAuthSuccess({ role: "ADMIN", organizationId: "org-1" })
+  })
+
+  it("trae solo los ENVIADA con la reserva vencida", async () => {
+    const { lista, conteoVencidos } = preparar([fila({ id: "c2", numero_cotizacion: "COT-0002", created_at: viejo })], [], 0, 1)
+    const { status, body } = await parseResponse(await GET(createGetRequest("http://localhost/api/catalogo/pedidos?filtro=vencidos")))
+    expect(status).toBe(200)
+    expect(body.pedidos.map((p: any) => [p.numero, p.estado])).toEqual([["COT-0002", "vencido"]])
+    expect(body.vencidos).toBe(1)
+    expect(lista.eq).toHaveBeenCalledWith("estado", "ENVIADA")
+    expect(lista.lte).toHaveBeenCalledWith("created_at", expect.any(String))
+    expect(conteoVencidos.lte).toHaveBeenCalledWith("created_at", expect.any(String))
   })
 })

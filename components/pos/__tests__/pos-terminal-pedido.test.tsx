@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import { PosTerminal } from "@/components/pos/pos-terminal"
 
-const { showErrorMock } = vi.hoisted(() => ({ showErrorMock: vi.fn() }))
+const { showErrorMock, showWarningMock } = vi.hoisted(() => ({ showErrorMock: vi.fn(), showWarningMock: vi.fn() }))
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -19,7 +19,7 @@ vi.mock("@/contexts/currency-context", () => ({
   useCurrency: () => ({ formatPrice: (n: number) => `$${n}`, pais: "AR", timezone: "America/Argentina/Buenos_Aires" }),
 }))
 vi.mock("@/contexts/modal-context", () => ({
-  useModal: () => ({ confirm: vi.fn().mockResolvedValue(true), showSuccess: vi.fn(), showError: showErrorMock }),
+  useModal: () => ({ confirm: vi.fn().mockResolvedValue(true), showSuccess: vi.fn(), showError: showErrorMock, showWarning: showWarningMock }),
 }))
 vi.mock("@/contexts/offline-context", () => ({
   useOffline: () => ({ isOnline: true }),
@@ -86,6 +86,7 @@ describe("PosTerminal — cobrar un pedido del catálogo", () => {
 
   beforeEach(() => {
     showErrorMock.mockClear()
+    showWarningMock.mockClear()
     carritoRespuesta = { ok: true, body: CARRITO }
     fetchMock = vi.fn((url: unknown) => {
       if (String(url).startsWith("/api/catalogo/pedidos/cot-1/carrito")) {
@@ -129,5 +130,32 @@ describe("PosTerminal — cobrar un pedido del catálogo", () => {
     await waitFor(() => expect(showErrorMock).toHaveBeenCalledWith("Este pedido ya se cobró en la venta #12"))
     expect(screen.getAllByTestId("mock-cart")[0]).toHaveTextContent("items:0")
     expect(screen.queryByTestId("pos-pedido-en-cobro")).toBeNull()
+  })
+})
+
+describe("PosTerminal — pedido con avisos", () => {
+  beforeEach(() => {
+    showErrorMock.mockClear()
+    showWarningMock.mockClear()
+    window.history.replaceState(null, "", "/pos?pedido=cot-1")
+  })
+
+  it("un producto sin precio entra al carrito y avisa en amarillo, no como error", async () => {
+    const carrito = {
+      ...CARRITO,
+      lineas: [{ ...CARRITO.lineas[0], nombre: "Módulo iPhone 16", cantidad: 1, precioUnitario: 0 }],
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: unknown) =>
+        String(url).startsWith("/api/catalogo/pedidos/cot-1/carrito")
+          ? Promise.resolve({ ok: true, json: async () => carrito })
+          : Promise.resolve({ ok: false, json: async () => ({}) }),
+      ),
+    )
+    render(<PosTerminal />)
+    await waitFor(() => expect(showWarningMock).toHaveBeenCalledWith(expect.stringContaining("Módulo iPhone 16: está publicado sin precio")))
+    expect(showErrorMock).not.toHaveBeenCalled()
+    expect(screen.getAllByTestId("mock-cart")[0]).toHaveTextContent("items:1")
   })
 })

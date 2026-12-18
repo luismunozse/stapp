@@ -6,7 +6,7 @@ import Link from "next/link"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Clock, CheckCircle2, Loader2, Phone, RefreshCw, ShoppingBag, ShoppingCart, XCircle, ExternalLink, Receipt } from "lucide-react"
+import { AlertTriangle, Clock, CheckCircle2, Loader2, Phone, RefreshCw, ShoppingBag, ShoppingCart, XCircle, ExternalLink, Receipt } from "lucide-react"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -14,7 +14,7 @@ import { resolvePlantilla } from "@/lib/whatsapp/plantillas-catalog"
 import { formatPhoneForWhatsApp } from "@/lib/notifications/whatsapp-templates"
 import { useCurrency } from "@/contexts/currency-context"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { listaItemsMensaje, textoVencimiento, type EstadoPedido, type FiltroPedidos } from "@/lib/catalogo/pedidos"
+import { listaItemsMensaje, textoVencimiento, tienePrecioPendiente, type EstadoPedido, type FiltroPedidos } from "@/lib/catalogo/pedidos"
 
 export interface PedidoCatalogo {
   id: string
@@ -42,6 +42,7 @@ export interface PedidoCatalogo {
 
 const FILTROS: Array<{ value: FiltroPedidos; label: string }> = [
   { value: "pendientes", label: "Por atender" },
+  { value: "vencidos", label: "Vencidos" },
   { value: "cobrados", label: "Cobrados" },
   { value: "cancelados", label: "Cancelados" },
 ]
@@ -76,6 +77,8 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
   const [filtro, setFiltro] = useState<FiltroPedidos>("pendientes")
   const [actuando, setActuando] = useState<string | null>(null)
   const [cancelando, setCancelando] = useState<PedidoCatalogo | null>(null)
+  const [cancelandoVencidos, setCancelandoVencidos] = useState(false)
+  const [cancelandoTodos, setCancelandoTodos] = useState(false)
   const [plantillas, setPlantillas] = useState<Record<string, string> | null>(null)
 
   useEffect(() => {
@@ -91,7 +94,7 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
     }
   }, [])
 
-  const { data, error: swrError, isLoading, isValidating, mutate } = useSWR<{ pedidos: PedidoCatalogo[]; nuevos: number }>(
+  const { data, error: swrError, isLoading, isValidating, mutate } = useSWR<{ pedidos: PedidoCatalogo[]; nuevos: number; vencidos?: number }>(
     `/api/catalogo/pedidos?filtro=${filtro}`,
     async (url: string) => {
       const res = await fetch(url)
@@ -107,6 +110,8 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
   const cargar = async () => {
     await mutate()
   }
+  // El contador de vencidos llega con cualquier filtro.
+  const vencidos = data?.vencidos ?? 0
 
   const linkWhatsApp = (p: PedidoCatalogo): string | null => {
     if (!p.cliente?.telefono) return null
@@ -160,16 +165,19 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
     }
   }
 
+  const rechazar = (id: string) =>
+    fetch(`/api/cotizaciones/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ estado: "RECHAZADA" }),
+    })
+
   const cancelar = async () => {
     if (!cancelando) return
     const p = cancelando
     setActuando(p.id)
     try {
-      const res = await fetch(`/api/cotizaciones/${p.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estado: "RECHAZADA" }),
-      })
+      const res = await rechazar(p.id)
       if (!res.ok) {
         const data = await res.json().catch(() => null)
         toast.error(data?.error || "No se pudo cancelar el pedido")
@@ -182,6 +190,28 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
       setActuando(null)
     }
   }
+
+  // Uno por uno: son pocos y así cada pedido suelta su reserva con la misma regla que al cancelarlo a mano.
+  const cancelarVencidos = async () => {
+    const lista = pedidos.filter((p) => p.estado === "vencido")
+    setCancelandoTodos(true)
+    let fallidos = 0
+    try {
+      for (const p of lista) {
+        const res = await rechazar(p.id).catch(() => null)
+        if (!res?.ok) fallidos++
+      }
+      const ok = lista.length - fallidos
+      if (fallidos === 0) toast.success(`${ok} pedido${ok !== 1 ? "s" : ""} vencido${ok !== 1 ? "s" : ""} cancelado${ok !== 1 ? "s" : ""}.`)
+      else toast.error(`Se cancelaron ${ok} y ${fallidos} no se pudieron cancelar. Probá de nuevo.`)
+      setCancelandoVencidos(false)
+      await cargar()
+    } finally {
+      setCancelandoTodos(false)
+    }
+  }
+
+  const cantidadVencidosVisibles = filtro === "vencidos" ? pedidos.filter((p) => p.estado === "vencido").length : 0
 
   return (
     <Card>
@@ -211,8 +241,21 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
               aria-pressed={filtro === f.value}
             >
               {f.label}
+              {f.value === "vencidos" && vencidos > 0 && <span className="tabular-nums">{` (${vencidos})`}</span>}
             </Button>
           ))}
+          {cantidadVencidosVisibles > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="gap-1.5 text-destructive-text ml-auto"
+              onClick={() => setCancelandoVencidos(true)}
+              disabled={cancelandoTodos}
+            >
+              <XCircle className="h-3.5 w-3.5" />
+              Cancelar todos
+            </Button>
+          )}
         </div>
       </CardHeader>
       <CardContent>
@@ -226,7 +269,9 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
           <div className="py-10 text-center text-sm text-muted-foreground">
             {filtro === "pendientes"
               ? "No hay pedidos por atender. Cuando un cliente haga un pedido desde tu catálogo, aparece acá."
-              : filtro === "cobrados"
+              : filtro === "vencidos"
+                ? "No hay pedidos vencidos. Acá quedan los pedidos que el cliente no vino a buscar a tiempo."
+                : filtro === "cobrados"
                 ? "Todavía no cobraste pedidos del catálogo."
                 : "No hay pedidos cancelados."}
           </div>
@@ -238,6 +283,7 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
               const ocupado = actuando === p.id
               const pendiente = p.estado === "nuevo" || p.estado === "vencido" || p.estado === "confirmado"
               const unidades = p.items.reduce((s, i) => s + i.cantidad, 0)
+              const sinPrecio = pendiente && tienePrecioPendiente(p.items)
               return (
                 <li
                   key={p.id}
@@ -289,10 +335,20 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
                         <span className="truncate">
                           {i.cantidad}× {i.descripcion}
                         </span>
-                        <span className="text-muted-foreground tabular-nums">{formatPrice(i.precioUnitario * i.cantidad)}</span>
+                        {i.precioUnitario > 0 ? (
+                          <span className="text-muted-foreground tabular-nums">{formatPrice(i.precioUnitario * i.cantidad)}</span>
+                        ) : (
+                          <span className="text-amber-700 dark:text-amber-300 font-medium">Sin precio</span>
+                        )}
                       </li>
                     ))}
                   </ul>
+                  {sinPrecio && (
+                    <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300 mb-2" data-testid="pedido-sin-precio">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" />
+                      Tiene productos publicados sin precio. Pasale el precio al cliente y cargalo en el POS antes de cobrar.
+                    </p>
+                  )}
                   {p.notas && <p className="text-xs text-muted-foreground italic mb-2">“{p.notas}”</p>}
 
                   <div className="flex flex-wrap gap-1.5 pt-2 border-t">
@@ -369,6 +425,18 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
         cancelText="Volver"
         loading={!!cancelando && actuando === cancelando.id}
         onConfirm={() => void cancelar()}
+      />
+
+      <ConfirmDialog
+        open={cancelandoVencidos}
+        onOpenChange={(o) => !o && !cancelandoTodos && setCancelandoVencidos(false)}
+        title={`¿Cancelar ${cantidadVencidosVisibles} pedido${cantidadVencidosVisibles !== 1 ? "s" : ""} vencido${cantidadVencidosVisibles !== 1 ? "s" : ""}?`}
+        description="Son pedidos que el cliente no vino a buscar y ya no tienen stock apartado. Pasan a Cancelados y no se pueden reabrir."
+        variant="danger"
+        confirmText="Cancelar todos"
+        cancelText="Volver"
+        loading={cancelandoTodos}
+        onConfirm={() => void cancelarVencidos()}
       />
 
     </Card>

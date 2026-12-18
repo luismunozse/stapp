@@ -14,7 +14,7 @@
 
 export type EstadoPedido = "nuevo" | "vencido" | "confirmado" | "cobrado" | "cancelado"
 
-export type FiltroPedidos = "pendientes" | "cobrados" | "cancelados"
+export type FiltroPedidos = "pendientes" | "vencidos" | "cobrados" | "cancelados"
 
 export const RESERVA_HORAS_DEFECTO = 48
 
@@ -42,7 +42,14 @@ export function venceReserva(createdAt: string, reservaHoras: number): Date {
 export function entraEnFiltro(estado: EstadoPedido, filtro: FiltroPedidos): boolean {
   if (filtro === "cobrados") return estado === "cobrado"
   if (filtro === "cancelados") return estado === "cancelado"
-  return estado === "nuevo" || estado === "vencido" || estado === "confirmado"
+  // Los vencidos van aparte: el cliente no volvió y no tienen que tapar los pedidos vigentes.
+  if (filtro === "vencidos") return estado === "vencido"
+  return estado === "nuevo" || estado === "confirmado"
+}
+
+/** El cliente pidió un producto publicado sin precio ("a consultar"). */
+export function tienePrecioPendiente(items: Array<{ precioUnitario: number }>): boolean {
+  return items.some((i) => !(i.precioUnitario > 0))
 }
 
 /** "vence en 5 h", "vence en 40 min", "venció". */

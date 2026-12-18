@@ -56,7 +56,7 @@ import type {
   CobroMostrador,
 } from "./pos-types"
 import { EMPTY_CLIENT, nextLineId, computeVentaTotals, resolveDiasGarantia } from "./pos-types"
-import { lineasPedidoACarrito, type LineaPedido, type PedidoEnCobro } from "./pos-pedido"
+import { bloqueoSinPrecio, lineasPedidoACarrito, type LineaPedido, type PedidoEnCobro } from "./pos-pedido"
 import { Input } from "@/components/ui/input"
 import {
   buildVentaContext,
@@ -100,7 +100,7 @@ type MobileTab = "products" | "cart"
 export function PosTerminal() {
   const router = useRouter()
   const { formatPrice, pais, timezone } = useCurrency()
-  const { confirm, showSuccess, showError } = useModal()
+  const { confirm, showSuccess, showError, showWarning } = useModal()
   const { isOnline } = useOffline()
   const { data: session } = useSession()
   // Las devoluciones son solo de ADMIN en la API: a otros roles el botón les
@@ -324,7 +324,7 @@ export function PosTerminal() {
         ? "No se pudo cargar la configuración del negocio (IVA, redondeo). Recargá la página para cobrar."
         : exigeCajaAbierta && cajaAbierta === false
           ? MENSAJE_CAJA_CERRADA
-          : undefined
+          : bloqueoSinPrecio(cartItems)
   const abrirCobro = () => {
     if (cartItems.length > 0 && !checkoutBloqueo) setCheckoutOpen(true)
   }
@@ -370,12 +370,13 @@ export function PosTerminal() {
         )
         setPedidoEnCobro({ id: data.pedido.id, numero: data.pedido.numero, clienteNombre: data.cliente?.nombre ?? null })
         setMobileTab("cart")
-        if (avisos.length > 0) await showError(avisos.join("\n"))
+        // Son avisos, no errores: el carrito quedó armado y el cajero lo ajusta antes de cobrar.
+        if (avisos.length > 0) await showWarning(avisos.join("\n"))
       } catch {
         await showError("No se pudo cargar el pedido")
       }
     })()
-  }, [monedaCargando, configEstado, orgGarantiaDefault, showError])
+  }, [monedaCargando, configEstado, orgGarantiaDefault, showError, showWarning])
 
   // Thermal printer
   const printer = useThermalPrinter()

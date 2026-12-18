@@ -9,7 +9,7 @@ import {
   type FiltroPedidos,
 } from "@/lib/catalogo/pedidos"
 
-const FILTROS: FiltroPedidos[] = ["pendientes", "cobrados", "cancelados"]
+const FILTROS: FiltroPedidos[] = ["pendientes", "vencidos", "cobrados", "cancelados"]
 const LIMITE = 100
 
 // GET - Pedidos del catálogo público (cotizaciones con origen CATALOGO_PUBLICO),
@@ -30,6 +30,9 @@ export async function GET(req: Request) {
       .eq("organization_id", organizationId)
       .maybeSingle()
     const reservaHoras = Number(config?.reserva_horas) || RESERVA_HORAS_DEFECTO
+    const ahora = new Date()
+    // Un pedido ENVIADA creado antes de `desde` tiene la reserva vencida.
+    const desde = new Date(ahora.getTime() - reservaHoras * 3600_000).toISOString()
 
     // Estado de la base que corresponde a cada filtro. "cobrados" mira venta_id;
     // una venta anulada devuelve el pedido a pendientes (se puede volver a cobrar).
@@ -47,6 +50,7 @@ export async function GET(req: Request) {
 
     if (filtro === "cancelados") query = query.eq("estado", "RECHAZADA")
     else if (filtro === "cobrados") query = query.not("venta_id", "is", null)
+    else if (filtro === "vencidos") query = query.eq("estado", "ENVIADA").lte("created_at", desde)
     else query = query.in("estado", ["ENVIADA", "ACEPTADA"])
 
     const { data: filas, error } = await query
@@ -64,7 +68,6 @@ export async function GET(req: Request) {
       for (const v of vs ?? []) ventas.set(v.id, { numero_venta: v.numero_venta, estado: v.estado })
     }
 
-    const ahora = new Date()
     const pedidos = (filas ?? [])
       .map((f: any) => {
         const venta = f.venta_id ? ventas.get(f.venta_id) : undefined
@@ -97,21 +100,23 @@ export async function GET(req: Request) {
       })
       .filter((p) => entraEnFiltro(p.estado, filtro))
 
-    // Contador de la pestaña: pedidos nuevos (ENVIADA con la reserva vigente).
-    const desde = new Date(ahora.getTime() - reservaHoras * 3600_000).toISOString()
-    const { count: nuevos, error: countError } = await supabaseAdmin
-      .from("cotizaciones")
-      .select("id", { count: "exact", head: true })
-      .eq("organization_id", organizationId)
-      .eq("origen", "CATALOGO_PUBLICO")
-      .eq("estado", "ENVIADA")
-      .is("deleted_at", null)
-      .is("reemplazada_por", null)
-      .is("venta_id", null)
-      .gt("created_at", desde)
-    if (countError) throw countError
+    // Contadores: pedidos nuevos (ENVIADA con la reserva vigente, para la pestaña)
+    // y vencidos (ENVIADA con la reserva vencida, para su filtro).
+    const enviadas = () =>
+      supabaseAdmin
+        .from("cotizaciones")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", organizationId)
+        .eq("origen", "CATALOGO_PUBLICO")
+        .eq("estado", "ENVIADA")
+        .is("deleted_at", null)
+        .is("reemplazada_por", null)
+        .is("venta_id", null)
+    const [nuevosRes, vencidosRes] = await Promise.all([enviadas().gt("created_at", desde), enviadas().lte("created_at", desde)])
+    if (nuevosRes.error) throw nuevosRes.error
+    if (vencidosRes.error) throw vencidosRes.error
 
-    return NextResponse.json({ pedidos, nuevos: nuevos ?? 0, reservaHoras })
+    return NextResponse.json({ pedidos, nuevos: nuevosRes.count ?? 0, vencidos: vencidosRes.count ?? 0, reservaHoras })
   } catch (err) {
     console.error("Error listando pedidos del catálogo:", err)
     return NextResponse.json({ error: "No se pudieron cargar los pedidos" }, { status: 500 })
