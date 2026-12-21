@@ -309,10 +309,15 @@ describe("POST /api/cotizaciones/[id]/convertir-venta — IVA por producto", () 
     expect(params.p_total).toBe(11050)
   })
 
-  it("presupuesto con IVA 0 graba 0, no 21", async () => {
+  it("presupuesto con IVA 0 no graba tasa en la línea (cae al respaldo, no 0%)", async () => {
     const { params } = await convertir({ ...mockCotizacion, iva_porcentaje: 0, iva: 0 })
-    expect(params.p_items.map((i: any) => i.ivaTasa)).toEqual([0])
+    expect(params.p_items.every((i: any) => !("ivaTasa" in i))).toBe(true)
     expect(params.p_total).toBe(10000)
+  })
+
+  it("presupuesto sin iva_porcentaje no graba tasa en la línea", async () => {
+    const { params } = await convertir({ ...mockCotizacion, iva_porcentaje: null, iva: 0 })
+    expect(params.p_items.every((i: any) => !("ivaTasa" in i))).toBe(true)
   })
 })
 
