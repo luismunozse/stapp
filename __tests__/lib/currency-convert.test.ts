@@ -92,6 +92,25 @@ describe("calcularTotalesMultimoneda: order roundUnit -> recargo -> discounts ->
     expect(r.totales.total).toBe(128700)
   })
 
+  it("venta en USD con dos tasas: porTasa sobre importes locales y Σ coincide con totales", () => {
+    const r = calcularTotalesMultimoneda({
+      lineas: [
+        { cantidad: 1, precioUnitario: 0, moneda: "USD", precioOrigen: 10, ivaTasa: 21 },
+        { cantidad: 2, precioUnitario: 0, moneda: "USD", precioOrigen: 5, ivaTasa: 10.5 },
+      ],
+      tipoCambio: 1000,
+      redondeoConversion: 0,
+      fiscal: { regimen: "INCLUIDO", tasa: 21, redondeoEfectivo: 0 },
+    })
+    expect(r.lineas.map((l) => l.ivaTasa)).toEqual([21, 10.5])
+    expect(r.totales.porTasa.map((g) => [g.tasa, g.base])).toEqual([
+      [21, 10000],
+      [10.5, 10000],
+    ])
+    expect(r.totales.porTasa.reduce((a, g) => a + g.iva, 0)).toBeCloseTo(r.totales.iva, 2)
+    expect(r.totales.porTasa.reduce((a, g) => a + g.neto, 0)).toBeCloseTo(r.totales.neto, 2)
+  })
+
   it("keeps the origin amount and rate on each converted line", () => {
     const r = calcularTotalesMultimoneda({
       lineas: [{ cantidad: 3, precioUnitario: 0, moneda: "USD", precioOrigen: 20 }],

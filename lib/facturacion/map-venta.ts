@@ -1,3 +1,5 @@
+import { desgloseIvaDeVenta, tasaDeLinea } from "@/lib/ventas/iva-desglose"
+
 import type { EmitirInput } from "./types"
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
@@ -46,23 +48,33 @@ function repartir(totalCentavos: number, pesos: number[]): number[] {
 }
 
 export function mapVentaToEmitirInput(venta: any, items: any[]): EmitirInput {
-  // iva_tasa NULL (régimen EXENTO sin snapshot) = 21%: el precio final de un
-  // emisor RI incluye IVA, y un emisor realmente exento emite Factura C.
-  const alic = venta.iva_tasa == null ? 21 : Number(venta.iva_tasa)
   const total = Number(venta.total) || 0
   const lista = items || []
+  // Tasa de cada línea: la suya, si no la de la venta, si no 21% (régimen
+  // EXENTO sin snapshot: el precio final de un emisor RI incluye IVA, y un
+  // emisor realmente exento emite Factura C).
+  const tasas = lista.map((it) => tasaDeLinea(it, venta))
 
-  const importes = repartir(aCentavos(total), lista.map((it) => aCentavos(importeLinea(it)))).map((c) => c / 100)
+  // En ADITIVO el precio guardado es neto: con tasas mezcladas cada línea pesa
+  // su importe con su propio IVA, así el bruto de cada tasa cierra con su base
+  // + IVA. Con una sola tasa el factor es común y se omite (mismo reparto que
+  // antes, sin ruido de punto flotante).
+  const mezclaTasas = new Set(tasas).size > 1
+  const pesos = lista.map((it, i) => {
+    const centavos = aCentavos(importeLinea(it))
+    return venta.iva_regimen === "ADITIVO" && mezclaTasas ? centavos * (1 + tasas[i] / 100) : centavos
+  })
+  const importes = repartir(aCentavos(total), pesos).map((c) => c / 100)
 
-  // El neto y el IVA que guardó la venta valen solo si hay IVA discriminado y
-  // cierran con el total (con redondeo de efectivo ya no suman).
-  const neto = Number(venta.iva_neto)
-  const iva = Number(venta.iva_monto)
+  // El neto y el IVA por tasa que guardó la venta valen solo si hay IVA
+  // discriminado y cierran con el total (con redondeo de efectivo ya no suman).
+  // Un grupo al 0% con IVA no es un desglose válido: se despeja por líneas.
+  const porTasa = desgloseIvaDeVenta(venta, lista)
+  const desgloseIva = porTasa?.map((g) => ({ alicuota: g.tasa, neto: round2(g.neto), iva: round2(g.iva) }))
   const guardadoCierra =
-    (venta.iva_regimen === "INCLUIDO" || venta.iva_regimen === "ADITIVO") &&
-    alic > 0 &&
-    iva > 0 &&
-    aCentavos(neto + iva) === aCentavos(total)
+    !!desgloseIva &&
+    desgloseIva.every((g) => g.alicuota > 0 || aCentavos(g.iva) === 0) &&
+    desgloseIva.reduce((acc, g) => acc + aCentavos(g.neto) + aCentavos(g.iva), 0) === aCentavos(total)
 
   return {
     ventaId: venta.id,
@@ -81,9 +93,9 @@ export function mapVentaToEmitirInput(venta: any, items: any[]): EmitirInput {
         descripcion: it.descripcion || "Item",
         importeUnitario: cantidad > 0 ? round6(importes[i] / cantidad) : importes[i],
         importe: importes[i],
-        alicuotaIva: alic,
+        alicuotaIva: tasas[i],
       }
     }),
-    ...(guardadoCierra ? { desgloseIva: { neto: round2(neto), iva: round2(iva), alicuota: alic } } : {}),
+    ...(guardadoCierra ? { desgloseIva } : {}),
   }
 }

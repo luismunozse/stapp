@@ -6,6 +6,7 @@ import {
   descuentoGlobalDeVenta,
   lineaConRecargo,
   metodoPagoCabecera,
+  repartirProporcional,
 } from "@/lib/ventas/totales"
 
 const SIN_FISCAL = { regimen: "EXENTO" as const, tasa: 0, redondeoEfectivo: 0 }
@@ -237,3 +238,99 @@ describe("descuentoGlobalDeVenta", () => {
     ).toEqual({ tipo: "PORCENTAJE", valor: 5 })
   })
 })
+
+describe("calcularTotalesVenta — IVA por tasa", () => {
+  const INC = { regimen: "INCLUIDO" as const, tasa: 21, redondeoEfectivo: 0 }
+  const ADI = { regimen: "ADITIVO" as const, tasa: 21, redondeoEfectivo: 0 }
+  const mezcla = (a: number, b: number) => [
+    { cantidad: 1, precioUnitario: a, ivaTasa: 21 },
+    { cantidad: 1, precioUnitario: b, ivaTasa: 10.5 },
+  ]
+
+  it("regresión una tasa: un solo grupo que coincide con neto/iva/total", () => {
+    const inc = calcularTotalesVenta([{ cantidad: 3, precioUnitario: 333.33 }], null, INC)
+    expect(inc.porTasa).toEqual([{ tasa: 21, base: 999.99, neto: inc.neto, iva: inc.iva }])
+    expect(inc.neto).toBe(826.44)
+    expect(inc.iva).toBe(173.55)
+    expect(inc.total).toBe(999.99)
+    const adi = calcularTotalesVenta([{ cantidad: 3, precioUnitario: 333.33 }], { tipo: "PORCENTAJE", valor: 7 }, ADI)
+    expect(adi.porTasa).toHaveLength(1)
+    expect(adi.porTasa[0].iva).toBe(adi.iva)
+    expect(adi.total).toBe(round(adi.neto + adi.iva))
+    const ex = calcularTotalesVenta([{ cantidad: 1, precioUnitario: 100 }], null, SIN_FISCAL)
+    expect(ex.porTasa).toEqual([{ tasa: 0, base: 100, neto: 100, iva: 0 }])
+  })
+
+  it("INCLUIDO mezcla", () => {
+    const t = calcularTotalesVenta(mezcla(1210, 1105), null, INC)
+    expect(t.porTasa).toEqual([
+      { tasa: 21, base: 1210, neto: 1000, iva: 210 },
+      { tasa: 10.5, base: 1105, neto: 1000, iva: 105 },
+    ])
+    expect(t.neto).toBe(2000)
+    expect(t.iva).toBe(315)
+    expect(t.total).toBe(2315)
+  })
+
+  it("ADITIVO mezcla", () => {
+    const t = calcularTotalesVenta(mezcla(1000, 1000), null, ADI)
+    expect(t.iva).toBe(315)
+    expect(t.total).toBe(2315)
+    expect(t.porTasa.map((g) => g.iva)).toEqual([210, 105])
+  })
+
+  it("descuento global prorrateado", () => {
+    const t = calcularTotalesVenta(mezcla(1210, 1105), { tipo: "MONTO", valor: 231.5 }, INC)
+    expect(t.porTasa.map((g) => g.base)).toEqual([1089, 994.5])
+    expect(t.base).toBe(2083.5)
+  })
+
+  it("línea al 100% de descuento no genera grupo", () => {
+    const t = calcularTotalesVenta(
+      [
+        { cantidad: 1, precioUnitario: 1210, ivaTasa: 21 },
+        { cantidad: 1, precioUnitario: 500, ivaTasa: 10.5, tipoDescuento: "PORCENTAJE", porcentajeDescuento: 100 },
+      ],
+      null,
+      INC
+    )
+    expect(t.porTasa.map((g) => g.tasa)).toEqual([21])
+    const cero = calcularTotalesVenta(
+      [{ cantidad: 1, precioUnitario: 500, ivaTasa: 10.5, tipoDescuento: "PORCENTAJE", porcentajeDescuento: 100 }],
+      null,
+      INC
+    )
+    expect(cero.porTasa).toEqual([{ tasa: 21, base: 0, neto: 0, iva: 0 }])
+  })
+
+  it("redondeo de efectivo después del IVA", () => {
+    const t = calcularTotalesVenta(mezcla(1000, 1000), null, { ...ADI, redondeoEfectivo: 10 }, true)
+    expect(t.total).toBe(2320)
+    expect(t.redondeo).toBe(5)
+    expect(t.porTasa.map((g) => g.iva)).toEqual([210, 105])
+  })
+
+  it("Σ de bases siempre = base (centavos repartidos)", () => {
+    const t = calcularTotalesVenta(
+      [
+        { cantidad: 1, precioUnitario: 33.33, ivaTasa: 21 },
+        { cantidad: 1, precioUnitario: 33.33, ivaTasa: 10.5 },
+        { cantidad: 1, precioUnitario: 33.34, ivaTasa: 0 },
+      ],
+      { tipo: "MONTO", valor: 0.01 },
+      INC
+    )
+    expect(round(t.porTasa.reduce((a, g) => a + g.base, 0))).toBe(t.base)
+  })
+})
+
+describe("repartirProporcional", () => {
+  it("suma el total y el resto va al peso mayor (empate: el primero)", () => {
+    expect(repartirProporcional(100, [1, 1, 1])).toEqual([34, 33, 33])
+    expect(repartirProporcional(100, [1, 2])).toEqual([33, 67])
+    expect(repartirProporcional(0, [5, 5])).toEqual([0, 0])
+    expect(repartirProporcional(10, [0, 0])).toEqual([0, 0])
+  })
+})
+
+const round = (n: number) => Math.round(n * 100) / 100

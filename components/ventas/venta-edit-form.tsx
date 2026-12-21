@@ -18,6 +18,7 @@ import { useModal } from "@/contexts/modal-context"
 import { Plus, Trash2, Search, X } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { useDebouncedValue } from "@/components/catalogo/use-debounced-value"
+import { lineasIva } from "@/lib/ventas/lineas-iva"
 import {
   calcularTotalesVenta,
   type DescuentoConfig,
@@ -36,6 +37,8 @@ const itemSchema = z.object({
   descuento: z.number().min(0).default(0),
   tipoDescuento: z.enum(["MONTO", "PORCENTAJE"]).default("MONTO"),
   porcentajeDescuento: z.number().min(0).max(100).default(0),
+  // Tasa de IVA de la línea (solo para la vista previa; el servidor la lee del producto o de lo guardado)
+  ivaTasa: z.number().nullable().optional(),
 })
 
 const ventaEditSchema = z.object({
@@ -64,6 +67,7 @@ interface ProductoEncontrado {
   precioVenta: number
   trackeaSeries?: boolean
   diasGarantiaDefault?: number | null
+  ivaTasa?: number | null
 }
 
 interface VentaItem {
@@ -76,6 +80,8 @@ interface VentaItem {
   descuento: number
   tipoDescuento: "MONTO" | "PORCENTAJE"
   porcentajeDescuento: number
+  /** Tasa guardada de la línea; null = la de la venta. */
+  ivaTasa?: number | null
 }
 
 interface VentaData {
@@ -85,6 +91,8 @@ interface VentaData {
   clienteNombre: string
   clienteTelefono: string | null
   items: VentaItem[]
+  /** Tasa de IVA con la que se guardó la venta (respaldo de las líneas sin tasa propia). */
+  ivaTasa?: number | null
   /** Descuento global (sin los de línea): ver descuentoGlobalDeVenta. */
   descuentoGlobal: DescuentoConfig | null
   observaciones: string | null
@@ -116,6 +124,7 @@ function valoresIniciales(venta: VentaData): VentaEditFormData {
       descuento: item.descuento,
       tipoDescuento: item.tipoDescuento,
       porcentajeDescuento: item.porcentajeDescuento,
+      ivaTasa: item.ivaTasa ?? venta.ivaTasa ?? null,
     })),
     tipoDescuentoGlobal: venta.descuentoGlobal?.tipo ?? "MONTO",
     descuentoGlobal: venta.descuentoGlobal?.valor ?? 0,
@@ -235,6 +244,7 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
     tipoDescuento: item?.tipoDescuento,
     descuento: item?.descuento,
     porcentajeDescuento: item?.porcentajeDescuento,
+    ivaTasa: item?.ivaTasa ?? undefined,
   }))
   const totales = calcularTotalesVenta(
     lineas,
@@ -264,6 +274,7 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
       descuento: 0,
       tipoDescuento: "MONTO",
       porcentajeDescuento: 0,
+      ivaTasa: p.ivaTasa ?? null,
     })
     setSearchProducto("")
     setProductos([])
@@ -610,12 +621,13 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
                   <span>-{formatPrice(totales.descuentoTotal)}</span>
                 </div>
               )}
-              {totales.iva > 0 && (
-                <div className="flex justify-between">
-                  <span>IVA ({fiscal?.tasa ?? 0}%):</span>
-                  <span>{formatPrice(totales.iva)}</span>
-                </div>
-              )}
+              {totales.iva > 0 &&
+                lineasIva(totales.porTasa).map((f) => (
+                  <div key={f.label} className="flex justify-between">
+                    <span>{f.label}:</span>
+                    <span>{formatPrice(f.monto)}</span>
+                  </div>
+                ))}
               {totales.redondeo !== 0 && (
                 <div className="flex justify-between">
                   <span>Redondeo efectivo:</span>

@@ -16,6 +16,8 @@ import { cn } from "@/lib/utils"
 import { PosTicketShare } from "./pos-ticket-share"
 import { METODO_LABELS } from "./metodo-pago-labels"
 import type { CobroMostrador } from "./pos-types"
+import { lineasIva } from "@/lib/ventas/lineas-iva"
+import type { IvaPorTasa } from "@/lib/ventas/totales"
 
 /** Cuántos ítems se ven antes de colapsar el resto detrás de "y N más". */
 const ITEMS_VISIBLES = 3
@@ -54,6 +56,7 @@ interface VentaExito {
   items?: VentaExitoItem[]
   pagos?: VentaExitoPago[]
   garantias?: Array<{ numeroGarantia: string | number; diasValidez: number }>
+  ivaPorTasa?: IvaPorTasa[] | null
   [key: string]: unknown
 }
 
@@ -119,6 +122,7 @@ export function PosVentaExito({
   const subtotal = typeof venta.subtotal === "number" ? venta.subtotal : null
   const ajuste = subtotal === null ? 0 : venta.total - (subtotal - descuento)
   const mostrarSubtotal = subtotal !== null && (descuento > 0 || Math.abs(ajuste) > 0.005)
+  const lineasPorTasa = (venta.ivaPorTasa?.length ?? 0) > 1 ? lineasIva(venta.ivaPorTasa!) : []
   const cantGarantias = venta.garantias?.length ?? 0
   const comprobante = facturacion.comprobante
 
@@ -265,6 +269,12 @@ export function PosVentaExito({
                     </dd>
                   </div>
                 )}
+                {lineasPorTasa.map((l) => (
+                  <div key={l.label} className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">{l.label}</dt>
+                    <dd className="tabular-nums">{formatPrice(l.monto)}</dd>
+                  </div>
+                ))}
                 {pagos.map((p, i) => (
                   <div key={i} className="flex justify-between gap-3">
                     <dt className="text-muted-foreground">{METODO_LABELS[p.metodoPago] || p.metodoPago}</dt>

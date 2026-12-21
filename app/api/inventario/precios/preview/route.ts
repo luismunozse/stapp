@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { requireInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { tasasIvaOrganizacion } from "@/lib/inventario-iva"
 import { loadWorkbook, mapRows, planStock, readSheetRows } from "@/lib/precios-import"
 
 const mappingSchema = z.object({
@@ -10,6 +11,7 @@ const mappingSchema = z.object({
   precioCompra: z.number().int().min(0).optional(),
   precioVenta: z.number().int().min(0).optional(),
   stock: z.number().int().min(0).optional(),
+  ivaTasa: z.number().int().min(0).optional(),
 })
 
 const schema = z.object({
@@ -33,9 +35,9 @@ export async function POST(request: Request) {
     const body = await request.json()
     const { file, sheet, headerRow, mapping, options } = schema.parse(body)
 
-    if (mapping.precioCompra == null && mapping.precioVenta == null && mapping.stock == null) {
+    if (mapping.precioCompra == null && mapping.precioVenta == null && mapping.stock == null && mapping.ivaTasa == null) {
       return NextResponse.json(
-        { error: "Mapeá al menos una columna de precio (compra o venta) o de stock" },
+        { error: "Mapeá al menos una columna de precio (compra o venta), de stock o de IVA" },
         { status: 400 }
       )
     }
@@ -54,7 +56,9 @@ export async function POST(request: Request) {
     }
 
     const rows = readSheetRows(ws)
-    const mapped = mapRows(rows, headerRow, mapping)
+    // Las tasas admitidas las da el país de la organización, nunca el navegador.
+    const ivaOpciones = mapping.ivaTasa != null ? await tasasIvaOrganizacion(organizationId!) : []
+    const mapped = mapRows(rows, headerRow, mapping, ivaOpciones)
 
     const codigos = Array.from(
       new Set(mapped.filter((m) => m.codigo).map((m) => m.codigo))
@@ -72,6 +76,7 @@ export async function POST(request: Request) {
       trackea_lotes: boolean | null
       es_kit: boolean | null
       tipo_kit: string | null
+      iva_tasa: string | number | null
     }
     const found: Record<string, InventarioRow> = {}
     if (codigos.length > 0) {
@@ -82,7 +87,7 @@ export async function POST(request: Request) {
         const { data, error: dbError } = await supabaseAdmin
           .from("inventario")
           .select(
-            "id, codigo, nombre, precio_compra, precio_venta, moneda, stock, trackea_series, trackea_lotes, es_kit, tipo_kit"
+            "id, codigo, nombre, precio_compra, precio_venta, moneda, stock, trackea_series, trackea_lotes, es_kit, tipo_kit, iva_tasa"
           )
           .eq("organization_id", organizationId!)
           .is("deleted_at", null)
@@ -111,6 +116,9 @@ export async function POST(request: Request) {
       stockNuevo: number | null
       /** Why the stock of this product is not changed. */
       stockBloqueo: string | null
+      /** Tasa de IVA del producto hoy (null = la del negocio) y la que trae el Excel (null = no cambia). */
+      ivaActual: number | null
+      ivaNuevo: number | null
       cambia: boolean
     }> = []
     const unmatched: Array<{ rowIndex: number; codigo: string; nombre: string }> = []
@@ -138,7 +146,9 @@ export async function POST(request: Request) {
       const cambiaVenta = nuevoVenta != null && nuevoVenta !== actualVenta
       const stock = planStock(inv, stockModo ? m.stock : null, stockModo ?? "reemplazar")
       const cambiaStock = stock.stockNuevo !== null
-      const cambia = cambiaCompra || cambiaVenta || cambiaStock
+      const ivaActual = inv.iva_tasa != null ? Number(inv.iva_tasa) : null
+      const cambiaIva = m.ivaTasa !== null && m.ivaTasa !== ivaActual
+      const cambia = cambiaCompra || cambiaVenta || cambiaStock || cambiaIva
       updates.push({
         id: inv.id,
         codigo: inv.codigo,
@@ -152,6 +162,8 @@ export async function POST(request: Request) {
         stockActual: stock.stockActual,
         stockNuevo: stock.stockNuevo,
         stockBloqueo: stock.bloqueo,
+        ivaActual,
+        ivaNuevo: cambiaIva ? m.ivaTasa : null,
         cambia,
       })
     }

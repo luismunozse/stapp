@@ -13,6 +13,7 @@ import { adjuntarFotoDeRespaldo } from "@/lib/variantes-fotos"
 import { registrarCreacion } from "@/lib/inventario-eventos"
 import { validarMonedaEscritura } from "@/lib/currency/catalogo"
 import { cargarConfigMoneda } from "@/lib/currency/tipo-cambio.server"
+import { validarTasaIvaProducto } from "@/lib/inventario-iva"
 import { z } from "zod"
 
 const inventarioSchema = z.object({
@@ -47,6 +48,8 @@ const inventarioSchema = z.object({
   // Currency of the price: null = the organization's local currency. Any string passes the schema
   // on purpose: validarMonedaEscritura owns the business rule and its message.
   moneda: z.string().nullable().optional(),
+  // Tasa de IVA del producto: null = la del negocio. Se valida contra las tasas del país en el handler.
+  ivaTasa: z.number().nullable().optional(),
 })
 
 const KIT_SIN_TIPO = "Un kit necesita un tipo: ensamblado o virtual"
@@ -55,7 +58,7 @@ const KIT_SIN_TIPO = "Un kit necesita un tipo: ensamblado o virtual"
 // that migration is not applied the database answers with a missing-column error and
 // the list falls back to the plain select, which is the one the list always used.
 const LISTA_SELECT_BASE =
-  "id, codigo, nombre, descripcion, categoria, tipo_dispositivo, stock, stock_reservado, precio_compra, precio_venta, proveedor, proveedor_id, imagen_url, imagen_path, stock_minimo, stock_maximo, punto_reorden, ubicacion, barcode, trackea_lotes, trackea_series, dias_alerta_vencimiento, dias_garantia_default, tiene_variantes, es_kit, tipo_kit, moneda, deleted_at, deleted_by, created_at, proveedores:proveedor_id(id, nombre)"
+  "id, codigo, nombre, descripcion, categoria, tipo_dispositivo, stock, stock_reservado, precio_compra, precio_venta, proveedor, proveedor_id, imagen_url, imagen_path, stock_minimo, stock_maximo, punto_reorden, ubicacion, barcode, trackea_lotes, trackea_series, dias_alerta_vencimiento, dias_garantia_default, tiene_variantes, es_kit, tipo_kit, moneda, iva_tasa, deleted_at, deleted_by, created_at, proveedores:proveedor_id(id, nombre)"
 const LISTA_SELECT_CON_GRUPO = `${LISTA_SELECT_BASE}, grupo_id, atributos`
 
 export async function GET(request: Request) {
@@ -263,6 +266,9 @@ export async function POST(request: Request) {
       moneda = validacion.moneda
     }
 
+    const errorIva = await validarTasaIvaProducto(organizationId!, data.ivaTasa)
+    if (errorIva) return NextResponse.json({ error: errorIva }, { status: 400 })
+
     let codigo = data.codigo
     let inventario = null
     let retries = 3
@@ -301,6 +307,7 @@ export async function POST(request: Request) {
       if (data.diasAlertaVencimiento !== undefined) insertPayload.dias_alerta_vencimiento = data.diasAlertaVencimiento
       if (data.esKit !== undefined) insertPayload.es_kit = data.esKit
       if (data.tipoKit !== undefined) insertPayload.tipo_kit = data.tipoKit
+      if (data.ivaTasa !== undefined) insertPayload.iva_tasa = data.ivaTasa
 
       let { data: result, error: dbError } = await supabaseAdmin
         .from("inventario")

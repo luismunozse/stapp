@@ -5,6 +5,7 @@ import { getIvaGeneral } from "@/lib/countries"
 import { resolveTerminologia } from "@/lib/terminologia"
 import { canEmitirFacturaElectronica } from "@/lib/facturacion/access"
 import { normalizeOrdenPapel } from "@/lib/orden-papel"
+import { ivaPorProductoVisible, ivaTasaDelNegocio } from "@/lib/inventario-iva"
 
 /**
  * GET /api/configuracion/operativa — lo que cualquier usuario de la org necesita
@@ -64,6 +65,9 @@ export async function GET() {
       ivaRegimen: org.iva_regimen ?? "EXENTO",
       // NULL = sin tasa propia, usar la del país (migración 310).
       ivaTasa: org.iva_tasa ?? getIvaGeneral(org.pais),
+      // Tasa efectiva del negocio y si tiene sentido cargar la tasa por producto (formulario de inventario).
+      ivaTasaNegocio: ivaTasaDelNegocio(org),
+      ivaPorProductoVisible: await ivaPorProductoVisible(organizationId!, org.iva_regimen),
       redondeoEfectivo: org.redondeo_efectivo ?? 0,
       garantiaDiasDefault: org.garantia_dias_default ?? 30,
       // POS variants grouping (migration M3). Read as `!== false`: a NULL or a

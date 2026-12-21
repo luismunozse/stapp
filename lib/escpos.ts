@@ -8,6 +8,11 @@
 
 import { resolveTerminologia, t, type Terminologia } from "@/lib/terminologia"
 import { formatCurrencyValue, type CurrencyCode } from "@/lib/currency"
+import type { IvaPorTasa } from "@/lib/ventas/totales"
+
+function tasaConComa(tasa: number): string {
+  return String(tasa).replace(".", ",")
+}
 
 const CHARS_PER_LINE_58 = 32
 const CHARS_PER_LINE_80 = 48
@@ -125,6 +130,8 @@ export interface TicketData {
   ivaRegimen?: string | null
   ivaTasa?: number | null
   ivaMonto?: number | null
+  /** IVA por tasa; con más de un grupo se imprime una línea por tasa. */
+  ivaPorTasa?: IvaPorTasa[] | null
   redondeoMonto?: number | null
   /** Pagos cobrados en la venta; con más de uno se listan. */
   pagos?: Array<{ metodoPago: string; monto: number }>
@@ -439,8 +446,16 @@ export function generateTicketCommands(data: TicketData, printerWidth: 58 | 80 =
   }
 
   const ivaMonto = data.ivaMonto ?? 0
+  const gruposIva = (data.ivaPorTasa?.length ?? 0) > 1 ? data.ivaPorTasa!.filter((g) => g.iva !== 0) : null
+  // Con un solo grupo, el rótulo sale de la tasa del grupo (la que va a ARCA).
+  const tasaRotulo =
+    data.ivaPorTasa?.length === 1 ? tasaConComa(data.ivaPorTasa[0].tasa) : String(data.ivaTasa ?? 0)
   if (data.ivaRegimen === "ADITIVO" && ivaMonto > 0) {
-    add(columns(`IVA (${data.ivaTasa ?? 0}%):`, formatMoney(ivaMonto), W))
+    if (gruposIva) {
+      for (const g of gruposIva) add(columns(`IVA (${tasaConComa(g.tasa)}%):`, formatMoney(g.iva), W))
+    } else {
+      add(columns(`IVA (${tasaRotulo}%):`, formatMoney(ivaMonto), W))
+    }
   }
   const redondeo = data.redondeoMonto ?? 0
   if (redondeo !== 0) {
@@ -453,7 +468,11 @@ export function generateTicketCommands(data: TicketData, printerWidth: 58 | 80 =
   add(CMD.DOUBLE_OFF, CMD.BOLD_OFF)
 
   if (data.ivaRegimen === "INCLUIDO" && ivaMonto > 0) {
-    add(columns(`IVA incluido (${data.ivaTasa ?? 0}%):`, formatMoney(ivaMonto), W))
+    if (gruposIva) {
+      for (const g of gruposIva) add(columns(`IVA incluido (${tasaConComa(g.tasa)}%):`, formatMoney(g.iva), W))
+    } else {
+      add(columns(`IVA incluido (${tasaRotulo}%):`, formatMoney(ivaMonto), W))
+    }
   }
 
   add(separator(W))

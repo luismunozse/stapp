@@ -322,6 +322,7 @@ export async function POST(
     // (descuento_tipo 'porcentaje'/'fijo' → tipoDescuento 'PORCENTAJE'/'MONTO').
     // costo: snapshot histórico (migration 182) para no perder el margen de items
     // manuales (la RPC lo ignora hoy; lo consume la migration 199).
+    const tasaCotizacion = Number(cotizacion.iva_porcentaje) || 0
     const pItems = data.items.map((reqItem) => {
       const cotItem = itemMap.get(reqItem.cotizacionItemId)!
       const descuentoValor = Number(cotItem.descuento_valor) || 0
@@ -336,6 +337,10 @@ export async function POST(
         tipoDescuento: (esPorcentaje ? "PORCENTAJE" : "MONTO") as "MONTO" | "PORCENTAJE",
         porcentajeDescuento: esPorcentaje ? descuentoValor : 0,
         costo: cotItem.costo_unitario != null ? Number(cotItem.costo_unitario) : null,
+        // La venta convertida conserva la tasa del presupuesto, no la del producto.
+        // Solo si el presupuesto discrimina IVA (> 0): con 0 (precios finales, el
+        // default) la línea queda sin tasa y cae al respaldo, como antes.
+        ...(tasaCotizacion > 0 ? { ivaTasa: tasaCotizacion } : {}),
       }
     })
 

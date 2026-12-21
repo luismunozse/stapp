@@ -11,12 +11,16 @@
 // interna. Es deliberado: con la versión pinneada a 2.0.0, si el SDK
 // reestructura sus tipos preferimos que `tsc` falle fuerte en el upgrade antes
 // que mantener una copia local del tipo que derive en silencio.
-import type { INextVoucher } from "@arcasdk/core/lib/domain/types/voucher.types"
+import type { INextVoucher } from "@arcasdk/core/lib/domain/types/voucher.types";
 
-import { CBTE_TIPO_FACTURA } from "@/lib/facturacion/cbte-tipo"
-import { ErrorDeNegocioFacturacion } from "@/lib/facturacion/errores"
-import { deriveTipo } from "@/lib/facturacion/derive"
-import type { ArcaCredenciales, DatosFiscales, EmitirInput } from "@/lib/facturacion/types"
+import { CBTE_TIPO_FACTURA } from "@/lib/facturacion/cbte-tipo";
+import { ErrorDeNegocioFacturacion } from "@/lib/facturacion/errores";
+import { deriveTipo } from "@/lib/facturacion/derive";
+import type {
+  ArcaCredenciales,
+  DatosFiscales,
+  EmitirInput,
+} from "@/lib/facturacion/types";
 
 /**
  * Códigos de `FEParamGetTiposIva`, indexados por la alícuota en porcentaje.
@@ -30,7 +34,12 @@ export const ALICUOTA_ID: Record<number, number> = {
   27: 6,
   5: 8,
   2.5: 9,
-}
+};
+
+/** Inverso de `ALICUOTA_ID`: la alícuota en porcentaje de cada Id de ARCA. */
+export const ALICUOTA_DE_ID: Record<number, number> = Object.fromEntries(
+  Object.entries(ALICUOTA_ID).map(([alicuota, id]) => [id, Number(alicuota)]),
+);
 
 /** Códigos de `FEParamGetTiposDoc`. */
 const DOC_TIPO: Record<string, number> = {
@@ -38,7 +47,7 @@ const DOC_TIPO: Record<string, number> = {
   CUIL: 86,
   DNI: 96,
   "CONSUMIDOR FINAL": 99,
-}
+};
 
 /** Códigos de `FEParamGetCondicionIvaReceptor` (obligatorio desde la RG 5616). */
 const COND_IVA_RECEPTOR: Record<string, number> = {
@@ -51,10 +60,10 @@ const COND_IVA_RECEPTOR: Record<string, number> = {
   MT: 6,
   MONOTRIBUTO: 6,
   "RESPONSABLE MONOTRIBUTO": 6,
-}
+};
 
 function normalizar(valor: string | null | undefined): string {
-  return (valor ?? "").trim().toUpperCase()
+  return (valor ?? "").trim().toUpperCase();
 }
 
 /**
@@ -65,8 +74,10 @@ function normalizar(valor: string | null | undefined): string {
  * de crédito debe copiar la condición del original y por eso necesita saber
  * cuándo no se pudo determinar.
  */
-export function condicionIvaReceptorId(condicionIva: string | null | undefined): number | undefined {
-  return COND_IVA_RECEPTOR[normalizar(condicionIva)]
+export function condicionIvaReceptorId(
+  condicionIva: string | null | undefined,
+): number | undefined {
+  return COND_IVA_RECEPTOR[normalizar(condicionIva)];
 }
 
 /**
@@ -74,12 +85,12 @@ export function condicionIvaReceptorId(condicionIva: string | null | undefined):
  * carga un CUIT o un DNI se descartan acá.
  */
 function soloDigitos(valor: string | undefined): number {
-  const digitos = (valor ?? "").replace(/\D/g, "")
-  return digitos === "" ? 0 : Number(digitos)
+  const digitos = (valor ?? "").replace(/\D/g, "");
+  return digitos === "" ? 0 : Number(digitos);
 }
 
 function round2(n: number): number {
-  return Math.round((n + Number.EPSILON) * 100) / 100
+  return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
 /**
@@ -87,19 +98,22 @@ function round2(n: number): number {
  * mandar el Id equivocado autorizaría un IVA distinto del cobrado.
  */
 function alicuotaId(alicuota: number): number {
-  const id = ALICUOTA_ID[alicuota]
-  if (id === undefined) throw new ErrorDeNegocioFacturacion(`Alícuota de IVA no soportada por ARCA: ${alicuota}%`)
-  return id
+  const id = ALICUOTA_ID[alicuota];
+  if (id === undefined)
+    throw new ErrorDeNegocioFacturacion(
+      `Alícuota de IVA no soportada por ARCA: ${alicuota}%`,
+    );
+  return id;
 }
 
 function aCentavos(n: number): number {
-  return Math.round(n * 100)
+  return Math.round(n * 100);
 }
 
 interface DesgloseIva {
-  iva: Array<{ Id: number; BaseImp: number; Importe: number }>
-  neto: number
-  impuestoIva: number
+  iva: Array<{ Id: number; BaseImp: number; Importe: number }>;
+  neto: number;
+  impuestoIva: number;
 }
 
 /**
@@ -114,68 +128,102 @@ interface DesgloseIva {
  * diferencia se absorbe en el grupo más grande: el total manda.
  */
 function desglosarIva(input: EmitirInput): DesgloseIva {
-  const totalCentavos = aCentavos(input.total)
-  const { desgloseIva } = input
+  const totalCentavos = aCentavos(input.total);
+  const { desgloseIva } = input;
 
-  // Neto e IVA que la venta ya guardó: se respetan si cierran al centavo.
-  if (desgloseIva && aCentavos(desgloseIva.neto + desgloseIva.iva) === totalCentavos) {
-    const neto = round2(desgloseIva.neto)
-    const impuesto = round2(desgloseIva.iva)
+  // Neto e IVA por tasa que la venta ya guardó: se respetan si cierran al
+  // centavo. Una tasa en 0 (sin base ni IVA) no se informa: ARCA no acepta
+  // BaseImp 0.
+  const cierra =
+    !!desgloseIva &&
+    desgloseIva.length > 0 &&
+    desgloseIva.reduce(
+      (acc, g) => acc + aCentavos(g.neto) + aCentavos(g.iva),
+      0,
+    ) === totalCentavos;
+  const informados = cierra
+    ? desgloseIva.filter(
+        (g) => aCentavos(g.neto) !== 0 || aCentavos(g.iva) !== 0,
+      )
+    : [];
+  if (informados.length > 0) {
+    const iva = informados.map((g) => ({
+      Id: alicuotaId(g.alicuota),
+      BaseImp: round2(g.neto),
+      Importe: round2(g.iva),
+    }));
     return {
-      iva: [{ Id: alicuotaId(desgloseIva.alicuota), BaseImp: neto, Importe: impuesto }],
-      neto,
-      impuestoIva: impuesto,
-    }
+      iva,
+      neto: round2(iva.reduce((acc, i) => acc + i.BaseImp, 0)),
+      impuestoIva: round2(iva.reduce((acc, i) => acc + i.Importe, 0)),
+    };
   }
 
-  const brutoPorAlicuota = new Map<number, number>()
+  const brutoPorAlicuota = new Map<number, number>();
   for (const item of input.items) {
-    const bruto = aCentavos(item.importe ?? item.importeUnitario * item.cantidad)
-    brutoPorAlicuota.set(item.alicuotaIva, (brutoPorAlicuota.get(item.alicuotaIva) ?? 0) + bruto)
+    const bruto = aCentavos(
+      item.importe ?? item.importeUnitario * item.cantidad,
+    );
+    brutoPorAlicuota.set(
+      item.alicuotaIva,
+      (brutoPorAlicuota.get(item.alicuotaIva) ?? 0) + bruto,
+    );
   }
-  if (brutoPorAlicuota.size === 0) brutoPorAlicuota.set(21, 0)
+  if (brutoPorAlicuota.size === 0) brutoPorAlicuota.set(21, 0);
 
-  const diferencia = totalCentavos - [...brutoPorAlicuota.values()].reduce((a, b) => a + b, 0)
+  const diferencia =
+    totalCentavos - [...brutoPorAlicuota.values()].reduce((a, b) => a + b, 0);
   if (diferencia !== 0) {
-    const [mayor] = [...brutoPorAlicuota].sort((x, y) => y[1] - x[1])[0]
-    brutoPorAlicuota.set(mayor, (brutoPorAlicuota.get(mayor) ?? 0) + diferencia)
+    const [mayor] = [...brutoPorAlicuota].sort((x, y) => y[1] - x[1])[0];
+    brutoPorAlicuota.set(
+      mayor,
+      (brutoPorAlicuota.get(mayor) ?? 0) + diferencia,
+    );
   }
 
-  const iva = [...brutoPorAlicuota].map(([alicuota, centavos]) => {
-    const bruto = centavos / 100
-    const neto = round2(bruto / (1 + alicuota / 100))
+  // Las tasas que quedaron en 0 (una línea regalada) no van en `Iva`; si toda
+  // la venta es 0 se informa un único grupo en 0, como siempre.
+  const conImporte = [...brutoPorAlicuota].filter(
+    ([, centavos]) => centavos !== 0,
+  );
+  const grupos =
+    conImporte.length > 0 ? conImporte : [...brutoPorAlicuota].slice(0, 1);
+
+  const iva = grupos.map(([alicuota, centavos]) => {
+    const bruto = centavos / 100;
+    const neto = round2(bruto / (1 + alicuota / 100));
     return {
       Id: alicuotaId(alicuota),
       BaseImp: neto,
       Importe: round2(bruto - neto),
-    }
-  })
+    };
+  });
 
   return {
     iva,
     neto: round2(iva.reduce((acc, i) => acc + i.BaseImp, 0)),
     impuestoIva: round2(iva.reduce((acc, i) => acc + i.Importe, 0)),
-  }
+  };
 }
 
 export interface BuildVoucherOptions {
   /** Fecha del comprobante en formato AAAAMMDD (hora argentina). */
-  cbteFch: string
+  cbteFch: string;
 }
 
 export function buildVoucher(
   creds: ArcaCredenciales,
   input: EmitirInput,
-  options: BuildVoucherOptions
+  options: BuildVoucherOptions,
 ): INextVoucher {
-  const tipo = deriveTipo(creds.condicionFiscal)
+  const tipo = deriveTipo(creds.condicionFiscal);
 
   // Factura C no discrimina IVA: el neto ES el total, `ImpIVA` va en cero y
   // el array `Iva` NO se manda (AFIP rechaza una C que lo traiga).
   const { iva, neto, impuestoIva } =
     tipo === "C"
       ? { iva: undefined, neto: round2(input.total), impuestoIva: 0 }
-      : desglosarIva(input)
+      : desglosarIva(input);
 
   return {
     CantReg: 1,
@@ -198,9 +246,10 @@ export function buildVoucher(
     ImpTrib: 0,
     MonId: input.moneda,
     MonCotiz: 1,
-    CondicionIVAReceptorId: condicionIvaReceptorId(input.receptor.condicionIva) ?? 5,
+    CondicionIVAReceptorId:
+      condicionIvaReceptorId(input.receptor.condicionIva) ?? 5,
     ...(iva ? { Iva: iva } : {}),
-  }
+  };
 }
 
 /**
@@ -208,8 +257,11 @@ export function buildVoucher(
  * importes son EXACTAMENTE los autorizados (`ImpTotal`, `ImpNeto`, `ImpIVA`),
  * no un recálculo desde la venta, que puede cambiar después.
  */
-export function datosFiscalesDesdeVoucher(voucher: INextVoucher, cuitEmisor: string): DatosFiscales {
-  const f = String(voucher.CbteFch)
+export function datosFiscalesDesdeVoucher(
+  voucher: INextVoucher,
+  cuitEmisor: string,
+): DatosFiscales {
+  const f = String(voucher.CbteFch);
   return {
     fechaEmision: `${f.slice(0, 4)}-${f.slice(4, 6)}-${f.slice(6, 8)}`,
     cuitEmisor: cuitEmisor.replace(/\D/g, ""),
@@ -222,5 +274,12 @@ export function datosFiscalesDesdeVoucher(voucher: INextVoucher, cuitEmisor: str
     importeTotal: voucher.ImpTotal,
     receptorDocTipoCod: voucher.DocTipo,
     receptorDocNro: String(voucher.DocNro),
-  }
+    ivaDesglose: voucher.Iva
+      ? voucher.Iva.map((g) => ({
+          alicuota: ALICUOTA_DE_ID[g.Id],
+          neto: g.BaseImp,
+          iva: g.Importe,
+        }))
+      : null,
+  };
 }

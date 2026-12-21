@@ -114,4 +114,51 @@ describe("POST /api/inventario/precios/execute — stock", () => {
       expect(res.status).toBe(400)
     }
   })
+
+  describe("IVA column", () => {
+    function chains() {
+      const inventario = createChainMock([{ id: "inv-1" }, { id: "inv-3" }])
+      vi.mocked(supabaseAdmin.from).mockImplementation(((table: string) =>
+        table === "organizations" ? createChainMock({ pais: "AR" }) : table === "inventario" ? inventario : createChainMock(ITEMS)) as any)
+      return inventario
+    }
+
+    it("sets the rate only on rows that carry one", async () => {
+      const inventario = chains()
+      const res = await POST(
+        createPostRequest(
+          { updates: [{ id: "inv-1", ivaTasa: 10.5 }, { id: "inv-2", ivaTasa: null }, { id: "inv-3", ivaTasa: 10.5 }] },
+          URL
+        )
+      )
+      const { status, body: data } = await parseResponse(res)
+      expect(status).toBe(200)
+      expect(data.ivaActualizados).toBe(2)
+      expect(data.ivaErrores).toEqual([])
+      expect(inventario.update).toHaveBeenCalledTimes(1)
+      expect(inventario.update).toHaveBeenCalledWith({ iva_tasa: 10.5 })
+      expect(inventario.in).toHaveBeenCalledWith("id", ["inv-1", "inv-3"])
+      expect(inventario.eq).toHaveBeenCalledWith("organization_id", "org-1")
+      expect(rpcCalls("apply_precios_batch")).toHaveLength(0)
+    })
+
+    it("leaves the rate untouched when no row has one (no update, no country lookup)", async () => {
+      const inventario = chains()
+      await POST(createPostRequest({ updates: [{ id: "inv-1", precioVentaNuevo: 100 }] }, URL))
+      expect(inventario.update).not.toHaveBeenCalled()
+      expect(vi.mocked(supabaseAdmin.from).mock.calls.some(([t]) => t === "organizations")).toBe(false)
+    })
+
+    it("reports a rate the country does not admit and does not apply it", async () => {
+      const inventario = chains()
+      const res = await POST(
+        createPostRequest({ updates: [{ id: "inv-1", ivaTasa: 19 }, { id: "inv-3", ivaTasa: 21 }] }, URL)
+      )
+      const { body: data } = await parseResponse(res)
+      expect(data.ivaErrores).toEqual([{ id: "inv-1", codigo: null, message: "IVA no admitido" }])
+      expect(inventario.update).toHaveBeenCalledTimes(1)
+      expect(inventario.update).toHaveBeenCalledWith({ iva_tasa: 21 })
+      expect(inventario.in).toHaveBeenCalledWith("id", ["inv-3"])
+    })
+  })
 })

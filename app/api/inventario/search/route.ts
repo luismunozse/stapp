@@ -24,6 +24,9 @@ const LIMITE_BUSQUEDA = 50
 const LIMITE_GRUPO = 100
 const SELECT_VERTODAS_CON_GRUPO = `${SELECT_VERTODAS}, ${COLUMNAS_VARIANTE}`
 const SELECT_DEPOSITO_CON_GRUPO = `${SELECT_DEPOSITO}, ${COLUMNAS_VARIANTE}`
+// Tasa de IVA del producto (migración 451): primer paso; sin la migración cae a los selects de hoy.
+const SELECT_VERTODAS_CON_IVA = `${SELECT_VERTODAS_CON_GRUPO}, iva_tasa`
+const SELECT_DEPOSITO_CON_IVA = `${SELECT_DEPOSITO_CON_GRUPO}, iva_tasa`
 
 type ResultadoBusqueda = { data: any[] | null; error: unknown }
 const RESULTADO_VACIO: PromiseLike<ResultadoBusqueda> = Promise.resolve({ data: [], error: null })
@@ -178,7 +181,7 @@ export async function GET(request: Request) {
           }
           return query as unknown as PromiseLike<ResultadoBusqueda>
         },
-        [SELECT_VERTODAS_CON_GRUPO, SELECT_VERTODAS]
+        [SELECT_VERTODAS_CON_IVA, SELECT_VERTODAS_CON_GRUPO, SELECT_VERTODAS]
       )
 
       const { data: items, error: dbError } = await buscar()
@@ -198,6 +201,7 @@ export async function GET(request: Request) {
         trackeaSeries: item.trackea_series ?? false,
         diasGarantiaDefault: (item as any).dias_garantia_default ?? null,
         moneda: item.moneda ?? null,
+        ...("iva_tasa" in item ? { ivaTasa: item.iva_tasa != null ? Number(item.iva_tasa) : null } : {}),
         ...camposDeVarianteParaPos(item),
       }))
 
@@ -239,7 +243,7 @@ export async function GET(request: Request) {
         }
         return query as unknown as PromiseLike<ResultadoBusqueda>
       },
-      [SELECT_DEPOSITO_CON_GRUPO, SELECT_DEPOSITO]
+      [SELECT_DEPOSITO_CON_IVA, SELECT_DEPOSITO_CON_GRUPO, SELECT_DEPOSITO]
     )
 
     const { data: items, error: dbError } = await buscarEnDeposito()
@@ -266,6 +270,7 @@ export async function GET(request: Request) {
         trackeaSeries: item.trackea_series ?? false,
         diasGarantiaDefault: item.dias_garantia_default ?? null,
         moneda: item.moneda ?? null,
+        ...("iva_tasa" in item ? { ivaTasa: item.iva_tasa != null ? Number(item.iva_tasa) : null } : {}),
         ...camposDeVarianteParaPos(item),
       }
     })

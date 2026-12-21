@@ -57,7 +57,8 @@ const UNIQUE_VIOLATION = "23505"
 const MAX_DETALLE = 500
 const MOTIVOS: readonly string[] = ["error_factura", "devolucion_total", "otro"] satisfies readonly MotivoNotaCredito[]
 
-const COLUMNAS_FACTURA = `${SAFE_COLUMNS}, ${SNAPSHOT_COLUMNS}, ${NC_COLUMNS}`
+// `iva_desglose` (migración 451, aplicada antes del deploy): el Iva[] que la NC reusa.
+const COLUMNAS_FACTURA = `${SAFE_COLUMNS}, ${SNAPSHOT_COLUMNS}, ${NC_COLUMNS}, iva_desglose`
 
 const MSG_INCIERTA =
   "No pudimos confirmar si ARCA emitió la nota de crédito. No vuelvas a intentarlo: usá Verificar con ARCA."
@@ -80,6 +81,7 @@ interface FilaFactura {
   receptor_doc_tipo_cod: number | null
   receptor_doc_nro_cod: string | null
   detalle: unknown
+  iva_desglose: unknown
   comprobante_asociado_id: string | null
 }
 
@@ -317,6 +319,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         receptorDocNroCod: factura.receptor_doc_nro_cod,
         receptorCondicionIva: factura.receptor_condicion_iva,
         detalle: factura.detalle,
+        ivaDesglose: factura.iva_desglose,
       },
       consulta,
       { puntoVenta: creds.puntoVenta, cuitEmisor, now: ahora }

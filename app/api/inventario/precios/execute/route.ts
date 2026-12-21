@@ -4,6 +4,7 @@ import { z } from "zod"
 import { requireInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { depositoPorDefecto } from "@/lib/depositos"
+import { tasasIvaOrganizacion, validarTasaIva } from "@/lib/inventario-iva"
 import { planStock, type StockModo } from "@/lib/precios-import"
 
 const updateSchema = z.object({
@@ -14,6 +15,8 @@ const updateSchema = z.object({
   // the units that came in are added to the stock as it is when applying, so a sale
   // made between the preview and now is not overwritten.
   stockValor: z.number().int().min(0).max(1_000_000).nullable().optional(),
+  // Tasa de IVA del Excel: vacía/ausente no toca la del producto. Se valida contra el país.
+  ivaTasa: z.number().nullable().optional(),
 })
 
 const schema = z.object({
@@ -56,6 +59,19 @@ export async function POST(request: Request) {
       )
     }
 
+    // --- IVA: se valida cada tasa contra las del país de la organización ------
+    const conIva = updates.filter((u) => u.ivaTasa != null)
+    const ivaErrores: StockError[] = []
+    const ivaValidos: Array<{ id: string; tasa: number }> = []
+    if (conIva.length > 0) {
+      const opciones = await tasasIvaOrganizacion(organizationId!)
+      for (const u of conIva) {
+        const mensaje = validarTasaIva(opciones, u.ivaTasa)
+        if (mensaje) ivaErrores.push({ id: u.id, codigo: null, message: "IVA no admitido" })
+        else ivaValidos.push({ id: u.id, tasa: u.ivaTasa! })
+      }
+    }
+
     const conPrecio = updates.filter((u) => u.precioCompraNuevo != null || u.precioVentaNuevo != null)
 
     let totalUpdated = 0
@@ -86,11 +102,29 @@ export async function POST(request: Request) {
       }
     }
 
-    if (conPrecio.length > 0 && conStock.length === 0 && totalUpdated === 0 && notFound.length === conPrecio.length) {
+    if (conPrecio.length > 0 && conStock.length === 0 && ivaValidos.length === 0 && totalUpdated === 0 && notFound.length === conPrecio.length) {
       return NextResponse.json(
         { error: "Ningún ítem pertenece a tu organización" },
         { status: 403 }
       )
+    }
+
+    // --- IVA ------------------------------------------------------------------
+    let ivaActualizados = 0
+    const porTasa = new Map<number, string[]>()
+    for (const v of ivaValidos) porTasa.set(v.tasa, [...(porTasa.get(v.tasa) ?? []), v.id])
+    for (const [tasa, ids] of porTasa) {
+      for (let i = 0; i < ids.length; i += RPC_BATCH_SIZE) {
+        const { data, error: dbError } = await supabaseAdmin
+          .from("inventario")
+          .update({ iva_tasa: tasa })
+          .eq("organization_id", organizationId!)
+          .is("deleted_at", null)
+          .in("id", ids.slice(i, i + RPC_BATCH_SIZE))
+          .select("id")
+        if (dbError) throw dbError
+        ivaActualizados += (data ?? []).length
+      }
     }
 
     // --- Stock ---------------------------------------------------------------
@@ -173,13 +207,15 @@ export async function POST(request: Request) {
     }
 
     // Los ítems del catálogo vinculados a inventario muestran su precio y stock.
-    if (totalUpdated > 0 || stockActualizados > 0) revalidateTag("catalogo", "max")
+    if (totalUpdated > 0 || stockActualizados > 0 || ivaActualizados > 0) revalidateTag("catalogo", "max")
 
     return NextResponse.json({
       updated: totalUpdated,
       skipped: totalSkipped,
       notFound,
       stockActualizados,
+      ivaActualizados,
+      ivaErrores,
       stockSaltados,
       stockErrores,
     })

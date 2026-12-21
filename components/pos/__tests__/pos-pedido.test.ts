@@ -35,6 +35,13 @@ describe("lineasPedidoACarrito", () => {
   })
 })
 
+describe("tasa de IVA de la línea", () => {
+  it("la línea del pedido lleva la tasa del producto, o null si no la trae", () => {
+    const { items } = lineasPedidoACarrito([linea({ ivaTasa: 10.5 }), linea({ inventarioId: "inv2" }), linea({ ivaTasa: 0 })], sinDivisa, 0)
+    expect(items.map((i) => i.ivaTasa)).toEqual([10.5, null, 0])
+  })
+})
+
 describe("aviso cuando no alcanza en la sucursal", () => {
   it("dice cuánto hay y dónde está el resto, y carga la línea igual", () => {
     const { items, avisos } = lineasPedidoACarrito(

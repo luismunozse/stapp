@@ -45,6 +45,17 @@ export interface LineaVenta {
   descuento?: number
   /** PORCENTAJE: % sobre el bruto de la línea. */
   porcentajeDescuento?: number
+  /** Tasa de IVA de la línea (%). Ausente = la del negocio (`fiscal.tasa`). */
+  ivaTasa?: number
+}
+
+/** Base, neto e IVA de las líneas que comparten una tasa. */
+export interface IvaPorTasa {
+  tasa: number
+  /** Base post-descuentos de la tasa (Σ de las bases = VentaTotales.base). */
+  base: number
+  neto: number
+  iva: number
 }
 
 export interface VentaTotales {
@@ -57,6 +68,11 @@ export interface VentaTotales {
   /** Neto sin IVA. EXENTO/ADITIVO: = base. INCLUIDO: base/(1+tasa). */
   neto: number
   iva: number
+  /**
+   * Desglose por tasa, de mayor a menor, sin grupos de base 0 (salvo una venta
+   * toda en 0: un grupo con la tasa del negocio).
+   */
+  porTasa: IvaPorTasa[]
   /** Ajuste por redondeo de efectivo (0 si no aplica). */
   redondeo: number
   /** Total final cobrado (con IVA aditivo + redondeo aplicados). */
@@ -69,6 +85,22 @@ export interface PagoMonto {
 }
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+
+/**
+ * Reparte un total en centavos enteros proporcionalmente a los pesos. La suma
+ * da siempre el total: el resto va al peso mayor (empate => el primero).
+ */
+export function repartirProporcional(totalCentavos: number, pesos: number[]): number[] {
+  const suma = pesos.reduce((a, b) => a + b, 0)
+  if (pesos.length === 0 || suma <= 0) return pesos.map(() => 0)
+  const partes = pesos.map((p) => Math.floor((totalCentavos * p) / suma))
+  let mayor = 0
+  pesos.forEach((p, i) => {
+    if (p > pesos[mayor]) mayor = i
+  })
+  partes[mayor] += totalCentavos - partes.reduce((a, b) => a + b, 0)
+  return partes
+}
 
 /** Factor multiplicador del precio para un método: 1 + %/100. Sin config => 1. */
 export function factorRecargo(recargos: Record<string, number>, metodo: string): number {
@@ -190,12 +222,19 @@ export function calcularTotalesVenta(
   roundCash = false,
   factor = 1
 ): VentaTotales {
+  const regimen = fiscal?.regimen ?? "EXENTO"
+  const tasa = fiscal?.tasa ?? 0
   let subtotalBruto = 0
   let descuentoItems = 0
+  // Importe post-descuento de línea por tasa: pesos para repartir el global
+  const pesoPorTasa = new Map<number, number>()
   for (const l of lineas) {
     const lineaBruto = l.cantidad * precioConRecargo(l.precioUnitario, factor)
+    const descLinea = descuentoLinea(l, lineaBruto, factor)
     subtotalBruto += lineaBruto
-    descuentoItems += descuentoLinea(l, lineaBruto, factor)
+    descuentoItems += descLinea
+    const t = l.ivaTasa ?? tasa
+    pesoPorTasa.set(t, (pesoPorTasa.get(t) ?? 0) + (lineaBruto - descLinea))
   }
   const subtotalNeto = subtotalBruto - descuentoItems
 
@@ -210,20 +249,31 @@ export function calcularTotalesVenta(
 
   const base = round2(Math.max(subtotalBruto - descuentoItems - descuentoGlobal, 0))
 
-  const regimen = fiscal?.regimen ?? "EXENTO"
-  const tasa = fiscal?.tasa ?? 0
-  let neto = base
-  let iva = 0
-  let totalPreRound = base
-  if (regimen === "INCLUIDO" && tasa > 0) {
-    neto = round2(base / (1 + tasa / 100))
-    iva = round2(base - neto)
-    totalPreRound = base
-  } else if (regimen === "ADITIVO" && tasa > 0) {
-    neto = base
-    iva = round2(base * (tasa / 100))
-    totalPreRound = round2(base + iva)
-  }
+  // La base total no cambia; solo se reparte entre las tasas según el peso de cada una
+  const tasasOrdenadas = Array.from(pesoPorTasa.keys()).sort((x, y) => y - x)
+  const bases = repartirProporcional(
+    Math.round(base * 100),
+    tasasOrdenadas.map((t) => Math.round((pesoPorTasa.get(t) ?? 0) * 100))
+  )
+  const porTasa: IvaPorTasa[] = []
+  tasasOrdenadas.forEach((t, i) => {
+    const b = round2(bases[i] / 100)
+    if (b <= 0) return
+    let netoT = b
+    let ivaT = 0
+    if (regimen === "INCLUIDO" && t > 0) {
+      netoT = round2(b / (1 + t / 100))
+      ivaT = round2(b - netoT)
+    } else if (regimen === "ADITIVO" && t > 0) {
+      ivaT = round2(b * (t / 100))
+    }
+    porTasa.push({ tasa: t, base: b, neto: netoT, iva: ivaT })
+  })
+  if (porTasa.length === 0) porTasa.push({ tasa, base: 0, neto: 0, iva: 0 })
+
+  const neto = round2(porTasa.reduce((a, g) => a + g.neto, 0))
+  const iva = round2(porTasa.reduce((a, g) => a + g.iva, 0))
+  const totalPreRound = regimen === "ADITIVO" ? round2(base + iva) : base
 
   let redondeo = 0
   let total = totalPreRound
@@ -240,8 +290,9 @@ export function calcularTotalesVenta(
     descuentoGlobal: round2(descuentoGlobal),
     descuentoTotal: round2(descuentoItems + descuentoGlobal),
     base,
-    neto: round2(neto),
-    iva: round2(iva),
+    neto,
+    iva,
+    porTasa,
     redondeo,
     total: round2(total),
   }

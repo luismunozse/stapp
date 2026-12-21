@@ -97,6 +97,7 @@ const FACTURA = {
   receptor_doc_tipo_cod: 99,
   receptor_doc_nro_cod: "0",
   detalle: DETALLE,
+  iva_desglose: null,
   comprobante_asociado_id: null,
   cbte_nro_solicitado: null,
   motivo: null,
@@ -792,6 +793,8 @@ describe("POST /api/facturacion-electronica/comprobantes/[id]/anular", () => {
         importe_total: 1210,
         receptor_doc_tipo_cod: 99,
         receptor_doc_nro_cod: "0",
+        // el Iva[] de la NC, por alícuota
+        iva_desglose: [{ alicuota: 21, neto: 1000, iva: 210 }],
         detalle: DETALLE,
         // anulación
         comprobante_asociado_id: FACTURA_ID,
@@ -921,6 +924,83 @@ describe("POST /api/facturacion-electronica/comprobantes/[id]/anular", () => {
       expect(arcaDirectProvider.ultimoAutorizado).toHaveBeenLastCalledWith(expect.anything(), 9, 8)
       const [, voucher] = vi.mocked(arcaDirectProvider.emitirNotaCredito).mock.calls[0]
       expect(voucher).toMatchObject({ PtoVta: 9, CbtesAsoc: [expect.objectContaining({ PtoVta: 4, Nro: 1 })] })
+    })
+  })
+
+  describe("factura B con varias alícuotas (iva_desglose guardado al emitir)", () => {
+    const DESGLOSE = [
+      { alicuota: 21, neto: 1000, iva: 210 },
+      { alicuota: 10.5, neto: 1000, iva: 105 },
+    ]
+    const DETALLE_DOS_TASAS = [
+      { cantidad: 1, descripcion: "Pantalla", importeUnitario: 1210, importe: 1210, alicuotaIva: 21 },
+      { cantidad: 1, descripcion: "Repuesto", importeUnitario: 1105, importe: 1105, alicuotaIva: 10.5 },
+    ]
+    const FACTURA_DOS_TASAS = {
+      ...FACTURA,
+      total: 2315,
+      importe_neto: 2000,
+      importe_iva: 315,
+      importe_total: 2315,
+      detalle: DETALLE_DOS_TASAS,
+      iva_desglose: DESGLOSE,
+    }
+    const CONSULTA_DOS_TASAS = { ...CONSULTA_B, impTotal: 2315, impNeto: 2000, impIva: 315 }
+
+    it("la factura se lee con su iva_desglose", async () => {
+      const { carga } = montar()
+
+      await anular()
+
+      const [columnas] = vi.mocked(carga.select).mock.calls[0] as [string]
+      expect(columnas).toContain("iva_desglose")
+    })
+
+    it("envía a ARCA el Iva[] de dos entradas tal como se guardó y lo persiste en la NC", async () => {
+      const { insercion } = montar({ factura: FACTURA_DOS_TASAS })
+      vi.mocked(arcaDirectProvider.consultar).mockResolvedValue(CONSULTA_DOS_TASAS)
+
+      const { status } = await anular()
+
+      expect(status).toBe(200)
+      const [, voucher] = vi.mocked(arcaDirectProvider.emitirNotaCredito).mock.calls[0]
+      expect(voucher).toMatchObject({
+        ImpTotal: 2315,
+        ImpNeto: 2000,
+        ImpIVA: 315,
+        Iva: [
+          { Id: 5, BaseImp: 1000, Importe: 210 },
+          { Id: 4, BaseImp: 1000, Importe: 105 },
+        ],
+      })
+      expect(payloads(insercion, "insert")[0]).toMatchObject({
+        iva_desglose: DESGLOSE,
+        detalle: DETALLE_DOS_TASAS,
+      })
+    })
+
+    it("422 si la suma del desglose difiere de ARCA en más de un centavo: nada se escribe ni se envía", async () => {
+      const { insercion } = montar({ factura: FACTURA_DOS_TASAS })
+      vi.mocked(arcaDirectProvider.consultar).mockResolvedValue({ ...CONSULTA_DOS_TASAS, impIva: 315.05, impTotal: 2315.05 })
+
+      const { status, body } = await anular()
+
+      expect(status).toBe(422)
+      expect(body.error).toMatch(/no concuerda con el que autorizó ARCA.*No se emitió la nota de crédito/)
+      expect(insercion.insert).not.toHaveBeenCalled()
+      expect(arcaDirectProvider.emitirNotaCredito).not.toHaveBeenCalled()
+    })
+
+    it("sin iva_desglose y con detalle de varias tasas: el error de siempre, nada se envía", async () => {
+      const { insercion } = montar({ factura: { ...FACTURA_DOS_TASAS, iva_desglose: null } })
+      vi.mocked(arcaDirectProvider.consultar).mockResolvedValue(CONSULTA_DOS_TASAS)
+
+      const { status, body } = await anular()
+
+      expect(status).toBe(422)
+      expect(body.error).toMatch(/más de una alícuota/i)
+      expect(insercion.insert).not.toHaveBeenCalled()
+      expect(arcaDirectProvider.emitirNotaCredito).not.toHaveBeenCalled()
     })
   })
 

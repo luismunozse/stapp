@@ -10,6 +10,7 @@ import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefon
 import { esBloqueoPorReclamos, MENSAJE_VENTA_CON_RECLAMOS } from "@/lib/garantias/errores"
 import { sucursalParaLectura } from "@/lib/sucursal"
 import { getIvaGeneral } from "@/lib/countries"
+import { tasaDeLinea } from "@/lib/ventas/iva-desglose"
 import { z } from "zod"
 import {
   calcularTotalesVenta,
@@ -305,7 +306,61 @@ export async function PUT(
         data.tipoDescuento === "PORCENTAJE"
           ? { tipo: "PORCENTAJE", valor: data.porcentajeDescuento }
           : { tipo: "MONTO", valor: data.descuento }
-      const totales = calcularTotalesVenta(data.items, descuentoGlobal, fiscal, esCobroEnEfectivo(pagosVenta), 1)
+      // Tasa de cada línea (el body no la aporta): una línea de un producto que la venta ya
+      // tenía conserva la suya aunque el negocio haya cambiado de tasa; un producto nuevo toma
+      // la de su ficha (migración 451) o la del negocio; una línea libre, la de la venta.
+      const itemsViejos = lista<{ inventario_id?: string | null; iva_tasa?: unknown }>(venta.items_venta)
+      const tasaViejaPorProducto = new Map<string, number>()
+      for (const it of itemsViejos) {
+        if (it.inventario_id && !tasaViejaPorProducto.has(it.inventario_id)) {
+          tasaViejaPorProducto.set(it.inventario_id, tasaDeLinea(it, venta))
+        }
+      }
+      const idsNuevos = [
+        ...new Set(
+          data.items
+            .map((i) => i.inventarioId)
+            .filter((x): x is string => !!x && !tasaViejaPorProducto.has(x))
+        ),
+      ]
+      // Select propio: si la columna no existe todavía (42703) se usa la tasa del negocio.
+      const tasaProductoNuevo = new Map<string, number>()
+      if (idsNuevos.length > 0) {
+        const { data: filasTasa, error: tasaError } = await supabaseAdmin
+          .from("inventario")
+          .select("id, iva_tasa")
+          .in("id", idsNuevos)
+          .eq("organization_id", organizationId!)
+        if (tasaError && (tasaError as { code?: string }).code !== "42703") throw tasaError
+        if (!tasaError) {
+          const filas = (Array.isArray(filasTasa) ? filasTasa : filasTasa ? [filasTasa] : []) as Array<{
+            id: string; iva_tasa: unknown
+          }>
+          for (const f of filas) {
+            if (f.iva_tasa != null) tasaProductoNuevo.set(f.id, Number(f.iva_tasa))
+          }
+        }
+      }
+      // Una línea libre conserva la tasa de la línea libre que ya tenía la venta (ej. un
+      // presupuesto convertido al 10,5 con la venta sin tasa); si no había, la de la venta.
+      const libreVieja = itemsViejos.find((it) => !it.inventario_id)
+      const tasaVentaVieja = libreVieja
+        ? tasaDeLinea(libreVieja, venta)
+        : venta.iva_tasa != null && venta.iva_tasa !== "" && Number.isFinite(Number(venta.iva_tasa))
+          ? Number(venta.iva_tasa)
+          : ivaTasa
+      const tasaPorItem = data.items.map((it) =>
+        it.inventarioId
+          ? tasaViejaPorProducto.get(it.inventarioId) ?? tasaProductoNuevo.get(it.inventarioId) ?? ivaTasa
+          : tasaVentaVieja
+      )
+      const totales = calcularTotalesVenta(
+        data.items.map((it, i) => ({ ...it, ivaTasa: tasaPorItem[i] })),
+        descuentoGlobal,
+        fiscal,
+        esCobroEnEfectivo(pagosVenta),
+        1
+      )
       const total = totales.total
       const fiscalActivo = ivaRegimen !== "EXENTO" || totales.redondeo !== 0
 
@@ -329,7 +384,7 @@ export async function PUT(
         )
       }
 
-      const pItems = data.items.map((item) => ({
+      const pItems = data.items.map((item, i) => ({
         inventarioId: item.inventarioId || null,
         descripcion: item.descripcion,
         cantidad: item.cantidad,
@@ -338,6 +393,7 @@ export async function PUT(
         descuento: item.tipoDescuento === "PORCENTAJE" ? 0 : item.descuento,
         tipoDescuento: item.tipoDescuento,
         porcentajeDescuento: item.tipoDescuento === "PORCENTAJE" ? item.porcentajeDescuento : 0,
+        ivaTasa: tasaPorItem[i],
       }))
 
       // La RPC solo verifica que el deposito exista (FK): sin esto un request

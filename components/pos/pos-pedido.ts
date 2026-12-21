@@ -17,6 +17,8 @@ export interface LineaPedido {
   diasGarantiaDefault: number | null
   moneda: "USD" | "EUR" | null
   precioListaDivisa: number | null
+  /** Tasa de IVA del producto (%); null/ausente = la del negocio. */
+  ivaTasa?: number | null
 }
 
 /** Pedido del catálogo que el POS está cobrando. */
@@ -73,6 +75,7 @@ export function lineasPedidoACarrito(
       diasGarantia: l.inventarioId ? resolveDiasGarantia(l.diasGarantiaDefault, orgGarantiaDefault ?? 0) : 0,
       trackeaSeries: l.trackeaSeries,
       serieIds: [] as string[],
+      ivaTasa: l.ivaTasa ?? null,
     }
 
     if (l.moneda && l.precioListaDivisa != null) {

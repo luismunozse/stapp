@@ -744,6 +744,10 @@ export const manualSections: ManualSection[] = [
         body: "La factura electrónica está disponible para talleres de Argentina. Se activa en Configuración > pestaña IVA y ARCA, tarjeta \"Facturación electrónica (AFIP/ARCA)\", con la casilla \"Activar facturación electrónica\", que se guarda al tocarla. Las facturas salen a consumidor final: Factura C si sos Monotributo, Factura B si sos Responsable Inscripto. Por ahora se factura desde las ventas, no desde las órdenes.",
       },
       {
+        subtitle: "Tasa de IVA por producto",
+        body: "En Configuración > pestaña IVA y ARCA, \"Tasa de IVA (%)\" es la tasa del negocio. Cada producto puede tener la suya desde Inventario: elegila en el campo \"IVA\" del producto, o cambiá la de varios a la vez con el botón \"IVA\" de la barra de selección. Con \"Usa la del negocio\" el producto toma la tasa general. Una venta con productos de distintas tasas muestra el IVA separado por tasa en el ticket y en la factura B.",
+      },
+      {
         subtitle: "Autorizar a STApp en ARCA (delegación)",
         body: "No necesitás certificados: delegás el servicio de facturación a STApp con tu Clave Fiscal.",
         steps: [

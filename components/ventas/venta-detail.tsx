@@ -72,6 +72,7 @@ interface VentaItem {
   descuento: number
   tipoDescuento: "MONTO" | "PORCENTAJE"
   porcentajeDescuento: number
+  ivaTasa?: number | null
 }
 
 interface Garantia {
@@ -135,6 +136,7 @@ interface VentaDetail {
   descuento: number
   tipoDescuento?: "MONTO" | "PORCENTAJE"
   porcentajeDescuento?: number
+  ivaTasa?: number | null
   total: number
   montoAbonado: number
   /** total − cobrado − lo que las devoluciones descontaron del saldo */
@@ -447,10 +449,15 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
               descuento: item.descuento,
               tipoDescuento: item.tipoDescuento,
               porcentajeDescuento: item.porcentajeDescuento,
+              ivaTasa: item.ivaTasa ?? null,
             })),
+            ivaTasa: venta.ivaTasa ?? null,
             // venta.descuento es el total de descuentos (líneas + global):
             // el formulario recibe solo el global para no descontar dos veces.
-            descuentoGlobal: descuentoGlobalDeVenta(venta),
+            descuentoGlobal: descuentoGlobalDeVenta({
+              ...venta,
+              items: venta.items.map((i) => ({ ...i, ivaTasa: i.ivaTasa ?? undefined })),
+            }),
             observaciones: venta.observaciones,
             montoAbonado: venta.montoAbonado || 0,
             cobroEnEfectivo: esCobroEnEfectivo(

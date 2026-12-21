@@ -312,6 +312,32 @@ export async function POST(request: Request) {
       }
     }
 
+    // Tasa de IVA propia de cada producto (migración 451). Va en su propio select: si la
+    // columna no existe todavía (42703) no se pierde la lógica de moneda de arriba y la
+    // venta sale a la tasa del negocio. El body nunca la aporta.
+    const tasaProducto = new Map<string, number>()
+    if (idsInventario.length > 0) {
+      const { data: filasTasa, error: tasaError } = await supabaseAdmin
+        .from("inventario")
+        .select("id, iva_tasa")
+        .in("id", idsInventario)
+        .eq("organization_id", organizationId!)
+      if (tasaError && (tasaError as { code?: string }).code !== "42703") throw tasaError
+      if (!tasaError) {
+        const filas = (Array.isArray(filasTasa) ? filasTasa : filasTasa ? [filasTasa] : []) as Array<{
+          id: string; iva_tasa: unknown
+        }>
+        for (const f of filas) {
+          if (f.iva_tasa != null) tasaProducto.set(f.id, Number(f.iva_tasa))
+        }
+      }
+    }
+    // Línea de producto: su tasa o la del negocio; línea libre: la del negocio.
+    const itemsConTasa = data.items.map((it) => ({
+      ...it,
+      ivaTasa: (it.inventarioId ? tasaProducto.get(it.inventarioId) : undefined) ?? ivaTasa,
+    }))
+
     let configMoneda: ConfigMoneda | null = null
     let tc: ResultadoTipoCambio | null = null
     let divisa: Extract<ReturnType<typeof resolverLineasDivisa>, { ok: true }> | null = null
@@ -358,7 +384,7 @@ export async function POST(request: Request) {
     const convertida =
       divisa && configMoneda
         ? calcularTotalesMultimoneda({
-            lineas: data.items.map((it, i) => ({
+            lineas: itemsConTasa.map((it, i) => ({
               ...it,
               moneda: divisa.lineas[i]?.moneda ?? null,
               precioOrigen: divisa.lineas[i]?.precioOrigen ?? null,
@@ -372,10 +398,10 @@ export async function POST(request: Request) {
             factor: cobro.factor,
           })
         : null
-    const lineasVenta = convertida ? convertida.lineas : data.items
+    const lineasVenta = convertida ? convertida.lineas : itemsConTasa
     const totales = convertida
       ? convertida.totales
-      : calcularTotalesVenta(data.items, descuentoGlobal, fiscal, cobro.efectivo, cobro.factor)
+      : calcularTotalesVenta(itemsConTasa, descuentoGlobal, fiscal, cobro.efectivo, cobro.factor)
     const subtotal = totales.subtotal
     const descuentoMonto = totales.descuentoTotal
     const total = totales.total
@@ -413,6 +439,7 @@ export async function POST(request: Request) {
         precioUnitario: linea.precioUnitario,
         diasGarantia: item.diasGarantia,
         descuento: linea.descuento,
+        ivaTasa: itemsConTasa[i].ivaTasa,
         tipoDescuento: item.tipoDescuento,
         porcentajeDescuento: item.porcentajeDescuento,
         ...(item.serieIds && item.serieIds.length > 0 && { serieIds: item.serieIds }),
