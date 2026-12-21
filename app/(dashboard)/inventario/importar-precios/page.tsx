@@ -493,7 +493,7 @@ export default function ImportarPreciosPage() {
         // Se manda lo que dice el Excel, no el resultado: al sumar, el servidor lo
         // suma al stock de ESE momento (ver la ruta execute).
         stockValor: u.stockNuevo != null ? (u.stockExcel ?? null) : null,
-        ivaTasa: u.ivaNuevo ?? null,
+        ...(u.ivaNuevo != null ? { ivaTasa: u.ivaNuevo } : {}),
       }))
     if (updates.length === 0) {
       toast.error("No hay cambios seleccionados")
