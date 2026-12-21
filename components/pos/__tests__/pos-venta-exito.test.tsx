@@ -212,4 +212,40 @@ describe("PosVentaExito — pagos y saldo", () => {
     setup({ venta: { ...VENTA, subtotal: 1500, total: 1650 } })
     expect(detalle().getByText("Subtotal")).toBeInTheDocument()
   })
+
+  it("IVA aditivo con varias tasas: el IVA va en sus filas y no también en recargos", () => {
+    setup({
+      venta: {
+        ...VENTA,
+        subtotal: 15000,
+        total: 17625,
+        ivaRegimen: "ADITIVO",
+        ivaPorTasa: [
+          { tasa: 21, base: 10000, neto: 10000, iva: 2100 },
+          { tasa: 10.5, base: 5000, neto: 5000, iva: 525 },
+        ],
+        pagos: [{ metodoPago: "EFECTIVO", monto: 17625 }],
+      },
+    })
+    expect(detalle().getByText("IVA (21%)")).toBeInTheDocument()
+    expect(detalle().getByText("IVA (10,5%)")).toBeInTheDocument()
+    expect(detalle().queryByText("Recargos y ajustes")).not.toBeInTheDocument()
+  })
+
+  it("IVA aditivo con varias tasas y un recargo real: recargos muestra solo el recargo", () => {
+    setup({
+      venta: {
+        ...VENTA,
+        subtotal: 15000,
+        total: 17725,
+        ivaRegimen: "ADITIVO",
+        ivaPorTasa: [
+          { tasa: 21, base: 10000, neto: 10000, iva: 2100 },
+          { tasa: 10.5, base: 5000, neto: 5000, iva: 525 },
+        ],
+        pagos: [{ metodoPago: "EFECTIVO", monto: 17725 }],
+      },
+    })
+    expect(detalle().getByText("Recargos y ajustes").nextSibling?.textContent).toBe("+$100")
+  })
 })

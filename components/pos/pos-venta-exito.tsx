@@ -120,9 +120,15 @@ export function PosVentaExito({
         : [{ metodoPago: venta.metodoPago, monto: venta.total }]
   // Para que las líneas del comprobante sumen al total (recargo, IVA aditivo, redondeo).
   const subtotal = typeof venta.subtotal === "number" ? venta.subtotal : null
-  const ajuste = subtotal === null ? 0 : venta.total - (subtotal - descuento)
-  const mostrarSubtotal = subtotal !== null && (descuento > 0 || Math.abs(ajuste) > 0.005)
   const lineasPorTasa = (venta.ivaPorTasa?.length ?? 0) > 1 ? lineasIva(venta.ivaPorTasa!) : []
+  // Con IVA aditivo el total ya suma el IVA. Si se muestra en sus filas por
+  // tasa, sacarlo de "Recargos y ajustes" para no contarlo dos veces.
+  const ivaEnFilas =
+    lineasPorTasa.length > 0 && venta.ivaRegimen === "ADITIVO"
+      ? venta.ivaPorTasa!.reduce((s, g) => s + g.iva, 0)
+      : 0
+  const ajuste = subtotal === null ? 0 : venta.total - (subtotal - descuento) - ivaEnFilas
+  const mostrarSubtotal = subtotal !== null && (descuento > 0 || Math.abs(ajuste) > 0.005 || ivaEnFilas > 0)
   const cantGarantias = venta.garantias?.length ?? 0
   const comprobante = facturacion.comprobante
 
