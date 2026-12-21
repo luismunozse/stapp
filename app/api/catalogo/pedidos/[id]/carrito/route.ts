@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requirePosAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { cargarPedidoParaVenta } from "@/lib/catalogo/pedido-para-venta"
+import { isMissingColumnError } from "@/lib/db-errors"
 import { resolverDestinoVenta, derivarLecturaVenta } from "@/lib/sucursal"
 
 // GET - Carrito del POS armado con un pedido del catálogo. Las líneas llevan el
@@ -58,14 +59,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         porDeposito.set(f.inventario_id, lista)
       }
 
-      const [{ data: filas, error: invError }, { data: reservas, error: resError }] = await Promise.all([
-        supabaseAdmin
-          .from("inventario")
-          .select("id, codigo, nombre, stock, stock_reservado, precio_venta, trackea_series, dias_garantia_default, moneda, deleted_at")
-          .eq("organization_id", organizationId!)
-          .in("id", invIds),
+      // iva_tasa (migración 451): si la columna todavía no existe, se lee sin ella (= tasa del negocio).
+      const COLUMNAS_INV = "id, codigo, nombre, stock, stock_reservado, precio_venta, trackea_series, dias_garantia_default, moneda, deleted_at"
+      const leerInventario = (columnas: string) =>
+        supabaseAdmin.from("inventario").select(columnas).eq("organization_id", organizationId!).in("id", invIds)
+      const [lecturaInv, { data: reservas, error: resError }] = await Promise.all([
+        leerInventario(`${COLUMNAS_INV}, iva_tasa`),
         supabaseAdmin.rpc("reserva_cotizacion_pendiente", { p_cotizacion_id: pedido.id }),
       ])
+      const { data: filas, error: invError } = isMissingColumnError(lecturaInv.error)
+        ? await leerInventario(COLUMNAS_INV)
+        : lecturaInv
       if (invError) throw invError
       if (resError) throw resError
       for (const f of filas ?? []) inventario.set(f.id, f)
@@ -90,6 +94,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
           diasGarantiaDefault: null,
           moneda: null,
           precioListaDivisa: null,
+          ivaTasa: null,
         }
       }
       const propia = reservaPropia.get(inv.id) ?? 0
@@ -124,6 +129,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         // el POS lo muestra así en vez de prometer el precio del pedido.
         moneda: inv.moneda ?? null,
         precioListaDivisa: inv.moneda ? Number(inv.precio_venta) || 0 : null,
+        // Tasa de IVA del producto: el servidor cobra con ella, el POS la usa para mostrar el mismo total.
+        ivaTasa: inv.iva_tasa != null ? Number(inv.iva_tasa) : null,
       }
     })
 
