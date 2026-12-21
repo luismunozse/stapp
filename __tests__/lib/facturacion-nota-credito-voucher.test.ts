@@ -654,7 +654,9 @@ describe("buildNotaCreditoVoucher — Iva[] guardado al emitir (iva_desglose)", 
     expect(detalle).toEqual(lineasDosTasas)
   })
 
-  it("tolera un centavo de diferencia por suma contra los importes de ARCA", () => {
+  const sumaCentavos = (valores: number[]) => valores.reduce((acc, v) => acc + Math.round(v * 100), 0)
+
+  it("tolera un centavo por suma y lo acomoda en la alícuota de mayor base: el Iva[] suma exacto ImpNeto e ImpIVA", () => {
     const original: FacturaOriginal = {
       ...facturaDosTasas,
       ivaDesglose: [
@@ -665,9 +667,30 @@ describe("buildNotaCreditoVoucher — Iva[] guardado al emitir (iva_desglose)", 
     const { voucher } = buildNotaCreditoVoucher(original, consultaDosTasas, opciones)
 
     expect(voucher.Iva).toEqual([
-      { Id: 5, BaseImp: 1000.01, Importe: 210 },
+      { Id: 5, BaseImp: 1000, Importe: 209.99 },
       { Id: 4, BaseImp: 1000, Importe: 105.01 },
     ])
+    expect(voucher).toMatchObject({ ImpNeto: 2000, ImpIVA: 315 })
+    expect(sumaCentavos(voucher.Iva!.map((g) => g.BaseImp))).toBe(Math.round(voucher.ImpNeto * 100))
+    expect(sumaCentavos(voucher.Iva!.map((g) => g.Importe))).toBe(Math.round(voucher.ImpIVA * 100))
+  })
+
+  it("el centavo va a la alícuota de mayor base aunque no sea la primera", () => {
+    const original: FacturaOriginal = {
+      ...facturaDosTasas,
+      ivaDesglose: [
+        { alicuota: 21, neto: 500, iva: 105 },
+        { alicuota: 10.5, neto: 1499.99, iva: 157.5 },
+      ],
+    }
+    const { voucher } = buildNotaCreditoVoucher(original, consultaBCon(2000, 262.49, 2262.49), opciones)
+
+    expect(voucher.Iva).toEqual([
+      { Id: 5, BaseImp: 500, Importe: 105 },
+      { Id: 4, BaseImp: 1500, Importe: 157.49 },
+    ])
+    expect(sumaCentavos(voucher.Iva!.map((g) => g.BaseImp))).toBe(200000)
+    expect(sumaCentavos(voucher.Iva!.map((g) => g.Importe))).toBe(26249)
   })
 
   it("sin detalle que cierre: una línea sintética por tasa, que suman el total", () => {

@@ -208,6 +208,7 @@ interface Importes {
  * anterior a la migración 451 y se sigue el camino de una sola alícuota. Si lo
  * tiene, tiene que ser legible, con alícuotas que ARCA admite y sumar el neto y
  * el IVA de la consulta (a lo sumo un centavo cada uno); si no, no se anula.
+ * Devuelve el desglose ajustado para que sume exactamente lo de la consulta.
  */
 function leerDesgloseGuardado(crudo: unknown, importes: Importes): IvaDeAlicuota[] | null {
   if (!Array.isArray(crudo) || crudo.length === 0) return null
@@ -240,6 +241,15 @@ function leerDesgloseGuardado(crudo: unknown, importes: Importes): IvaDeAlicuota
     throw negocio(
       `El IVA guardado de la factura (IVA ${ivaGuardado / 100} sobre un neto de ${netoGuardado / 100}) no concuerda con el que autorizó ARCA (IVA ${importes.iva} sobre un neto de ${importes.neto}). No se emitió la nota de crédito.`
     )
+  }
+
+  // WSFE exige que el Iva[] sume EXACTAMENTE el neto y el IVA del comprobante:
+  // el centavo tolerado se acomoda en la alícuota de mayor base (empate: la primera).
+  const mayor = desglose.reduce((iMax, g, i) => (aCentavos(g.neto) > aCentavos(desglose[iMax].neto) ? i : iMax), 0)
+  desglose[mayor] = {
+    ...desglose[mayor],
+    neto: (aCentavos(desglose[mayor].neto) + aCentavos(importes.neto) - netoGuardado) / 100,
+    iva: (aCentavos(desglose[mayor].iva) + aCentavos(importes.iva) - ivaGuardado) / 100,
   }
   return desglose
 }
