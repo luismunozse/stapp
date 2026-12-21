@@ -336,6 +336,8 @@ export async function POST(
         tipoDescuento: (esPorcentaje ? "PORCENTAJE" : "MONTO") as "MONTO" | "PORCENTAJE",
         porcentajeDescuento: esPorcentaje ? descuentoValor : 0,
         costo: cotItem.costo_unitario != null ? Number(cotItem.costo_unitario) : null,
+        // La venta convertida conserva la tasa del presupuesto, no la del producto.
+        ivaTasa: Number(cotizacion.iva_porcentaje ?? 0),
       }
     })
 
