@@ -439,6 +439,8 @@ export function formatItemVenta(item: any) {
     descuento: item.descuento ? parseFloat(item.descuento) : 0,
     tipoDescuento: item.tipo_descuento || "MONTO",
     porcentajeDescuento: item.porcentaje_descuento ? parseFloat(item.porcentaje_descuento) : 0,
+    // Tasa de IVA de la línea (migración 451); null en filas viejas = la de la venta.
+    ivaTasa: item.iva_tasa != null ? parseFloat(item.iva_tasa) : null,
   }
 }
 

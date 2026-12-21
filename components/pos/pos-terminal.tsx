@@ -472,6 +472,7 @@ export function PosTerminal() {
           diasGarantia: resolveDiasGarantia(product.diasGarantiaDefault, orgGarantiaDefault),
           trackeaSeries: product.trackeaSeries ?? false,
           serieIds: [],
+          ivaTasa: product.ivaTasa ?? null,
         },
       ]
     })
@@ -924,6 +925,7 @@ export function PosTerminal() {
         trackeaSeries: item.trackeaSeries ?? false,
         diasGarantiaDefault: item.diasGarantiaDefault ?? null,
         moneda: item.moneda ?? null,
+        ivaTasa: item.ivaTasa ?? null,
       })
       // Item 5: Show brief scan success indicator (~1.2s)
       if (scanSuccessTimerRef.current) clearTimeout(scanSuccessTimerRef.current)

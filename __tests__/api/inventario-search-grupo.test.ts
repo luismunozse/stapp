@@ -29,6 +29,10 @@ const OPCIONES_G1 = [
 const SELECT_HERMANAS = "id, grupo_id, atributos, imagen_url"
 const SELECT_VERTODAS_CON_GRUPO = `${SELECT_VERTODAS_ACTUAL}, ${COLUMNAS_VARIANTE}`
 const SELECT_DEPOSITO_CON_GRUPO = `${SELECT_DEPOSITO_ACTUAL}, ${COLUMNAS_VARIANTE}`
+// Migration 451: the first step also asks for the product's IVA rate. In the fake,
+// the fake ties it to migration 355: both are present or both missing.
+const SELECT_VERTODAS_CON_IVA = `${SELECT_VERTODAS_CON_GRUPO}, iva_tasa`
+const SELECT_DEPOSITO_CON_IVA = `${SELECT_DEPOSITO_CON_GRUPO}, iva_tasa`
 
 const GRUPOS: Record<string, string> = { "g-1": "Funda X", "g-2": "Funda Y" }
 
@@ -47,6 +51,7 @@ const fila = (id: string, extra: Record<string, unknown> = {}) => ({
   deleted_at: null,
   grupo_id: null,
   atributos: null,
+  iva_tasa: null,
   depositos: [{ deposito_id: "dep-1", stock: 5, stock_reservado: 1 }],
   ...extra,
 })
@@ -218,9 +223,9 @@ describe("GET /api/inventario/search: variant fields and the grupoId filter", ()
   })
 
   describe.each([
-    ["aggregate stock (ver todas)", "", SELECT_VERTODAS_ACTUAL, SELECT_VERTODAS_CON_GRUPO],
-    ["sucursal-scoped deposito join", "&scope=venta", SELECT_DEPOSITO_ACTUAL, SELECT_DEPOSITO_CON_GRUPO],
-  ])("%s", (_rama, scope, selectActual, selectConGrupo) => {
+    ["aggregate stock (ver todas)", "", SELECT_VERTODAS_ACTUAL, SELECT_VERTODAS_CON_GRUPO, SELECT_VERTODAS_CON_IVA],
+    ["sucursal-scoped deposito join", "&scope=venta", SELECT_DEPOSITO_ACTUAL, SELECT_DEPOSITO_CON_GRUPO, SELECT_DEPOSITO_CON_IVA],
+  ])("%s", (_rama, scope, selectActual, selectConGrupo, selectConIva) => {
     it("adds grupoId, etiqueta, atributos and grupoNombre to a variant and nothing to a standalone row", async () => {
       fakeInventario({ m1Aplicada: true })
 
@@ -239,7 +244,7 @@ describe("GET /api/inventario/search: variant fields and the grupoId filter", ()
       })
       // A standalone row has exactly today's keys: no variant key at all.
       expect(Object.keys(porId.suelto).sort()).toEqual(
-        ["codigo", "diasGarantiaDefault", "id", "moneda", "nombre", "precioCompra", "precioVenta", "stock", "stockReservado", "trackeaSeries"].sort()
+        ["codigo", "diasGarantiaDefault", "id", "ivaTasa", "moneda", "nombre", "precioCompra", "precioVenta", "stock", "stockReservado", "trackeaSeries"].sort()
       )
       expect(porId.suelto).not.toHaveProperty("grupoId")
       expect(selectConGrupo).toContain(selectActual)
@@ -273,7 +278,7 @@ describe("GET /api/inventario/search: variant fields and the grupoId filter", ()
 
       expect(status).toBe(200)
       // Which select each call carried, not just how many (G10).
-      expect(intentos.map((i) => i.select)).toEqual([selectConGrupo, selectActual])
+      expect(intentos.map((i) => i.select)).toEqual([selectConIva, selectConGrupo, selectActual])
       // Plain rows: the old SELECT returns no variant key.
       expect(ids(body).sort()).toEqual(["azul", "otro-grupo", "rojo", "suelto", "verde"].filter((id) => !scope || id !== "rojo").sort())
       for (const r of body) {
@@ -416,7 +421,7 @@ describe("GET /api/inventario/search: sheet data (photo fallback, cap 100)", () 
 
     expect(ids(body)).toEqual(["suelto"])
     expect(body[0]).not.toHaveProperty("imagenUrl")
-    expect(intentos.map((i) => i.select)).toEqual([SELECT_VERTODAS_CON_GRUPO, SELECT_VERTODAS_ACTUAL])
+    expect(intentos.map((i) => i.select)).toEqual([SELECT_VERTODAS_CON_IVA, SELECT_VERTODAS_CON_GRUPO, SELECT_VERTODAS_ACTUAL])
     expect(SELECT_VERTODAS_ACTUAL).not.toContain("imagen_url")
     expect(SELECT_DEPOSITO_ACTUAL).not.toContain("imagen_url")
   })
