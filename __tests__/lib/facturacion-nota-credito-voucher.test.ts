@@ -30,6 +30,8 @@ const facturaB: FacturaOriginal = {
   receptorCondicionIva: "CF",
   // Legado pre-#516: las líneas suman 1000 pero ARCA autorizó 1210.
   detalle: [{ cantidad: 1, descripcion: "Cambio de pantalla", importeUnitario: 1000, importe: 1000, alicuotaIva: 21 }],
+  // Facturas emitidas antes de la migración 451: sin el Iva[] guardado.
+  ivaDesglose: null,
 }
 
 const consultaB: ConsultaResult = {
@@ -625,5 +627,134 @@ describe("buildNotaCreditoVoucher — alícuota según el detalle de la factura"
       const { voucher } = buildNotaCreditoVoucher(original, consultaBCon(1000, 105, 1105), opciones)
       expect(voucher.Iva).toEqual([{ Id: 4, BaseImp: 1000, Importe: 105 }])
     }
+  })
+})
+
+describe("buildNotaCreditoVoucher — Iva[] guardado al emitir (iva_desglose)", () => {
+  // Factura B por 2315: 1000 al 21% (IVA 210) + 1000 al 10,5% (IVA 105).
+  const consultaDosTasas = consultaBCon(2000, 315, 2315)
+  const desgloseDosTasas = [
+    { alicuota: 21, neto: 1000, iva: 210 },
+    { alicuota: 10.5, neto: 1000, iva: 105 },
+  ]
+  const lineasDosTasas = [
+    { cantidad: 1, descripcion: "Pantalla", importeUnitario: 1210, importe: 1210, alicuotaIva: 21 },
+    { cantidad: 1, descripcion: "Repuesto", importeUnitario: 1105, importe: 1105, alicuotaIva: 10.5 },
+  ]
+  const facturaDosTasas: FacturaOriginal = { ...facturaB, detalle: lineasDosTasas, ivaDesglose: desgloseDosTasas }
+
+  it("dos tasas cuya suma coincide con ARCA: la NC lleva las dos entradas tal como se guardaron", () => {
+    const { voucher, detalle } = buildNotaCreditoVoucher(facturaDosTasas, consultaDosTasas, opciones)
+
+    expect(voucher.Iva).toEqual([
+      { Id: 5, BaseImp: 1000, Importe: 210 },
+      { Id: 4, BaseImp: 1000, Importe: 105 },
+    ])
+    expect(voucher).toMatchObject({ ImpTotal: 2315, ImpNeto: 2000, ImpIVA: 315 })
+    expect(detalle).toEqual(lineasDosTasas)
+  })
+
+  it("tolera un centavo de diferencia por suma contra los importes de ARCA", () => {
+    const original: FacturaOriginal = {
+      ...facturaDosTasas,
+      ivaDesglose: [
+        { alicuota: 21, neto: 1000.01, iva: 210 },
+        { alicuota: 10.5, neto: 1000, iva: 105.01 },
+      ],
+    }
+    const { voucher } = buildNotaCreditoVoucher(original, consultaDosTasas, opciones)
+
+    expect(voucher.Iva).toEqual([
+      { Id: 5, BaseImp: 1000.01, Importe: 210 },
+      { Id: 4, BaseImp: 1000, Importe: 105.01 },
+    ])
+  })
+
+  it("sin detalle que cierre: una línea sintética por tasa, que suman el total", () => {
+    const original: FacturaOriginal = { ...facturaDosTasas, detalle: null }
+    const { detalle } = buildNotaCreditoVoucher(original, consultaDosTasas, opciones)
+
+    expect(detalle).toEqual([
+      expect.objectContaining({ cantidad: 1, importe: 1210, importeUnitario: 1210, alicuotaIva: 21 }),
+      expect.objectContaining({ cantidad: 1, importe: 1105, importeUnitario: 1105, alicuotaIva: 10.5 }),
+    ])
+    expect(detalle[0].descripcion).toMatch(/Anulación de la factura B 0003-00000001/)
+  })
+
+  it("una suma que difiere de ARCA en más de un centavo: error de negocio y no se manda nada", () => {
+    const crear = vi.spyOn(Voucher, "create")
+    for (const ivaDesglose of [
+      [{ alicuota: 21, neto: 1000, iva: 210 }, { alicuota: 10.5, neto: 1000, iva: 105.02 }],
+      [{ alicuota: 21, neto: 999.98, iva: 210 }, { alicuota: 10.5, neto: 1000, iva: 105 }],
+    ]) {
+      const r = mensajeDeError(() =>
+        buildNotaCreditoVoucher({ ...facturaDosTasas, ivaDesglose }, consultaDosTasas, opciones)
+      )
+      expect(r.esNegocio).toBe(true)
+      expect(r.message).toMatch(/no concuerda con el que autorizó ARCA.*No se emitió la nota de crédito/)
+    }
+    expect(crear).not.toHaveBeenCalled()
+  })
+
+  it("una alícuota guardada que ARCA no admite: error de negocio de alícuota no admitida", () => {
+    const original: FacturaOriginal = {
+      ...facturaDosTasas,
+      ivaDesglose: [
+        { alicuota: 19, neto: 1000, iva: 190 },
+        { alicuota: 10.5, neto: 1000, iva: 125 },
+      ],
+    }
+    const r = mensajeDeError(() => buildNotaCreditoVoucher(original, consultaDosTasas, opciones))
+
+    expect(r.esNegocio).toBe(true)
+    expect(r.message).toMatch(/19%.*no es una de las que ARCA admite/)
+    expect(r.message).toMatch(/No se emitió la nota de crédito/)
+  })
+
+  it("una entrada ilegible (no numérica, no finita o no objeto): error de negocio", () => {
+    for (const entrada of [
+      { alicuota: 21, neto: "1000", iva: 210 },
+      { alicuota: 21, neto: Number.NaN, iva: 210 },
+      { alicuota: 21, neto: 1000, iva: Number.POSITIVE_INFINITY },
+      { neto: 1000, iva: 210 },
+      null,
+    ]) {
+      const original: FacturaOriginal = {
+        ...facturaDosTasas,
+        ivaDesglose: [entrada, { alicuota: 10.5, neto: 1000, iva: 105 }],
+      }
+      const r = mensajeDeError(() => buildNotaCreditoVoucher(original, consultaDosTasas, opciones))
+      expect(r.esNegocio).toBe(true)
+      expect(r.message).toMatch(/IVA guardado de la factura no se puede leer.*No se emitió la nota de crédito/)
+    }
+  })
+
+  it("sin desglose (null, vacío o no array) y detalle de una tasa: el voucher de siempre", () => {
+    const base = buildNotaCreditoVoucher(facturaB, consultaB, opciones)
+    for (const ivaDesglose of [null, undefined, [], "basura", {}]) {
+      const armada = buildNotaCreditoVoucher({ ...facturaB, ivaDesglose }, consultaB, opciones)
+      expect(armada).toEqual(base)
+      expect(armada.voucher.Iva).toEqual([{ Id: 5, BaseImp: 1000, Importe: 210 }])
+    }
+  })
+
+  it("sin desglose y detalle de varias tasas: el error de siempre", () => {
+    const r = mensajeDeError(() =>
+      buildNotaCreditoVoucher({ ...facturaDosTasas, ivaDesglose: null }, consultaDosTasas, opciones)
+    )
+
+    expect(r.esNegocio).toBe(true)
+    expect(r.message).toMatch(/más de una alícuota/i)
+  })
+
+  it("una Factura C ignora el desglose: sin Iva[]", () => {
+    const { voucher } = buildNotaCreditoVoucher(
+      { ...facturaC, ivaDesglose: [{ alicuota: 21, neto: 1000, iva: 210 }] },
+      consultaC,
+      opciones
+    )
+
+    expect(voucher.Iva).toBeUndefined()
+    expect(voucher.ImpIVA).toBe(0)
   })
 })

@@ -13,7 +13,11 @@
  *    haber cambiado.
  *  - `Voucher.validate` del SDK solo conoce los tipos 1/6/11, así que las reglas
  *    de IVA de los tipos 8/13 se validan acá (C: sin `Iva` y `ImpIVA` 0; B: `Iva`
- *    con una alícuota y las sumas cerrando).
+ *    con las sumas cerrando).
+ *  - La consulta de ARCA no devuelve el `Iva[]`: una factura B emitida con el
+ *    desglose guardado (`iva_desglose`, migración 451) lo reusa tal cual, con una
+ *    o varias alícuotas; las anteriores usan una sola alícuota, la del detalle o
+ *    la inferida de los importes.
  */
 
 import { Voucher } from "@arcasdk/core"
@@ -24,7 +28,7 @@ import { ALICUOTA_ID, condicionIvaReceptorId } from "@/lib/facturacion/arca/vouc
 import { descripcionAnulacion } from "@/lib/facturacion/comprobante-asociado"
 import { CBTE_TIPO_FACTURA, CBTE_TIPO_NOTA_CREDITO } from "@/lib/facturacion/cbte-tipo"
 import { ErrorDeNegocioFacturacion } from "@/lib/facturacion/errores"
-import type { ConsultaResult, EmitirInput, TipoComprobante } from "@/lib/facturacion/types"
+import type { ConsultaResult, EmitirInput, IvaDeAlicuota, TipoComprobante } from "@/lib/facturacion/types"
 import { DEFAULT_TIMEZONE, todayInTimeZone } from "@/lib/timezone"
 
 type ItemFactura = EmitirInput["items"][number]
@@ -46,6 +50,12 @@ export interface FacturaOriginal {
   receptorCondicionIva: string | null
   /** `detalle` JSONB: los ítems tal como se informaron al emitir. */
   detalle: unknown
+  /**
+   * `iva_desglose` JSONB: el `Iva[]` mandado a ARCA al emitir, como
+   * `[{ alicuota, neto, iva }]`. NULL en Factura C y en las facturas anteriores
+   * a la migración 451.
+   */
+  ivaDesglose: unknown
 }
 
 export interface OpcionesNotaCredito {
@@ -69,7 +79,13 @@ export interface ContextoDetalleNotaCredito {
   /** Número de la factura anulada (`PPPP-NNNNNNNN`), para la línea sintética. */
   numero: string
   impTotal: number
+  /** Alícuota de la línea sintética cuando la factura tiene una sola. */
   alicuota: number
+  /**
+   * Desglose de la factura con más de una alícuota: va una línea sintética por
+   * alícuota (neto + IVA de cada una) en lugar de una sola por el total.
+   */
+  desglose?: IvaDeAlicuota[]
 }
 
 const DOC_TIPO_CONSUMIDOR_FINAL = 99
@@ -184,6 +200,48 @@ interface Importes {
   total: number
   neto: number
   iva: number
+}
+
+/**
+ * `Iva[]` guardado al emitir la factura B, validado contra lo que ARCA autorizó.
+ * `null` si la fila no lo tiene (no es un array o está vacío): la factura es
+ * anterior a la migración 451 y se sigue el camino de una sola alícuota. Si lo
+ * tiene, tiene que ser legible, con alícuotas que ARCA admite y sumar el neto y
+ * el IVA de la consulta (a lo sumo un centavo cada uno); si no, no se anula.
+ */
+function leerDesgloseGuardado(crudo: unknown, importes: Importes): IvaDeAlicuota[] | null {
+  if (!Array.isArray(crudo) || crudo.length === 0) return null
+
+  const desglose: IvaDeAlicuota[] = []
+  for (const entrada of crudo) {
+    const { alicuota, neto, iva } = (typeof entrada === "object" && entrada !== null ? entrada : {}) as Record<
+      string,
+      unknown
+    >
+    if (!esNumero(alicuota) || !esNumero(neto) || !esNumero(iva)) {
+      throw negocio(
+        "El IVA guardado de la factura no se puede leer. Contactá a soporte. No se emitió la nota de crédito."
+      )
+    }
+    if (!(alicuota in ALICUOTA_ID)) {
+      throw negocio(
+        `La alícuota de IVA de la factura (${alicuota}%) no es una de las que ARCA admite. No se emitió la nota de crédito.`
+      )
+    }
+    desglose.push({ alicuota, neto: round2(neto), iva: round2(iva) })
+  }
+
+  const netoGuardado = desglose.reduce((acc, g) => acc + aCentavos(g.neto), 0)
+  const ivaGuardado = desglose.reduce((acc, g) => acc + aCentavos(g.iva), 0)
+  if (
+    Math.abs(netoGuardado - aCentavos(importes.neto)) > TOLERANCIA_REDONDEO_CENTAVOS ||
+    Math.abs(ivaGuardado - aCentavos(importes.iva)) > TOLERANCIA_REDONDEO_CENTAVOS
+  ) {
+    throw negocio(
+      `El IVA guardado de la factura (IVA ${ivaGuardado / 100} sobre un neto de ${netoGuardado / 100}) no concuerda con el que autorizó ARCA (IVA ${importes.iva} sobre un neto de ${importes.neto}). No se emitió la nota de crédito.`
+    )
+  }
+  return desglose
 }
 
 /** Importes de la consulta, validados para una NC con las reglas que el SDK no cubre. */
@@ -320,10 +378,26 @@ export function detalleNotaCredito(detalleOriginal: unknown, contexto: ContextoD
     if (suma === aCentavos(contexto.impTotal)) return lineas
   }
 
+  const descripcion = descripcionAnulacion(contexto.tipo, contexto.numero)
+  if (contexto.desglose && contexto.desglose.length > 1) {
+    // Una línea por alícuota; la última absorbe el centavo que el desglose
+    // pueda diferir de lo autorizado, para que las líneas sumen el total.
+    const importes = contexto.desglose.map((g) => aCentavos(g.neto) + aCentavos(g.iva))
+    const diferencia = aCentavos(contexto.impTotal) - importes.reduce((a, b) => a + b, 0)
+    importes[importes.length - 1] += diferencia
+    return contexto.desglose.map((g, i) => ({
+      cantidad: 1,
+      descripcion,
+      importeUnitario: importes[i] / 100,
+      importe: importes[i] / 100,
+      alicuotaIva: g.alicuota,
+    }))
+  }
+
   return [
     {
       cantidad: 1,
-      descripcion: descripcionAnulacion(contexto.tipo, contexto.numero),
+      descripcion,
       importeUnitario: contexto.impTotal,
       importe: contexto.impTotal,
       alicuotaIva: contexto.alicuota,
@@ -352,10 +426,17 @@ export function buildNotaCreditoVoucher(
   }
 
   // Factura C no discrimina IVA: ni array `Iva` ni alícuota (ARCA rechaza una C
-  // que lo traiga). Factura B: una sola alícuota, la de la factura.
-  const alicuota = original.tipo === "B" ? resolverAlicuota(original.detalle, importes.neto, importes.iva) : 0
-  const iva =
-    original.tipo === "B"
+  // que lo traiga). Factura B: el `Iva[]` guardado al emitir si lo tiene; si no,
+  // una sola alícuota, la de la factura.
+  const desglose = original.tipo === "B" ? leerDesgloseGuardado(original.ivaDesglose, importes) : null
+  const alicuota = desglose
+    ? desglose[0].alicuota
+    : original.tipo === "B"
+      ? resolverAlicuota(original.detalle, importes.neto, importes.iva)
+      : 0
+  const iva = desglose
+    ? desglose.map((g) => ({ Id: ALICUOTA_ID[g.alicuota], BaseImp: g.neto, Importe: g.iva }))
+    : original.tipo === "B"
       ? [{ Id: ALICUOTA_ID[alicuota], BaseImp: importes.neto, Importe: importes.iva }]
       : undefined
 
@@ -397,6 +478,7 @@ export function buildNotaCreditoVoucher(
       numero: original.numero,
       impTotal: importes.total,
       alicuota,
+      ...(desglose ? { desglose } : {}),
     }),
   }
 }
