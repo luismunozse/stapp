@@ -2294,4 +2294,44 @@ describe("PUT /api/inventario/grupos/[id]: tasa de IVA de las variantes nuevas",
     expect(nueva!.iva_tasa ?? null).toBeNull()
     expect(consultas.some((c) => c.tabla === "inventario" && c.op === "update")).toBe(false)
   })
+
+  const fila = (tablas: { inventario: Fila[] }, id: string) => tablas.inventario.find((f) => f.id === id)!
+
+  it("con fuenteCompartidosId toma la tasa de esa fuente, aunque otro hermano tenga otra", async () => {
+    mockAuthSuccess({ role: "ADMIN", organizationId: "org-1" })
+    const { tablas } = instalarBase()
+    fila(tablas as any, "r1").iva_tasa = null
+    fila(tablas as any, "a1").iva_tasa = 10.5
+
+    const { status } = await parseResponse(
+      await putReq("g-1", { ...cuerpoConNueva(), fuenteCompartidosId: "r1" })
+    )
+
+    expect(status).toBe(200)
+    expect(fila(tablas as any, cid(201)).iva_tasa ?? null).toBeNull()
+  })
+
+  it("con fuenteCompartidosId en un hermano de 10,5 la nueva queda en 10,5", async () => {
+    mockAuthSuccess({ role: "ADMIN", organizationId: "org-1" })
+    const { tablas } = instalarBase()
+    fila(tablas as any, "r1").iva_tasa = null
+    fila(tablas as any, "a1").iva_tasa = 10.5
+
+    await putReq("g-1", { ...cuerpoConNueva(), fuenteCompartidosId: "a1" })
+
+    expect(fila(tablas as any, cid(201)).iva_tasa).toBe(10.5)
+  })
+
+  it("sin fuente ignora a un hermano archivado y toma el primero activo", async () => {
+    mockAuthSuccess({ role: "ADMIN", organizationId: "org-1" })
+    const { tablas } = instalarBase()
+    fila(tablas as any, "r1").iva_tasa = 27
+    fila(tablas as any, "a1").iva_tasa = 10.5
+    const cuerpo = cuerpoConNueva()
+
+    const { status } = await parseResponse(await putReq("g-1", { ...cuerpo, variantes: cuerpo.variantes.filter((v) => v.id !== "r1"), archivar: ["r1"] }))
+
+    expect(status).toBe(200)
+    expect(fila(tablas as any, cid(201)).iva_tasa).toBe(10.5)
+  })
 })

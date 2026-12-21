@@ -214,20 +214,32 @@ async function emitirEventosDelGrupo(p: {
 }
 
 /**
- * Gives the variants an RPC call just created the IVA rate of a sibling that already had one
- * (the "base product" of the group). The siblings come from the snapshot read before the RPC: a
- * full-state save lists every active member, so no extra read is needed. With no sibling rate they
- * keep the business one (NULL). It never throws: the save is already committed.
+ * Gives the variants an RPC call just created the IVA rate of the group's base product: the chosen
+ * source (`fuenteCompartidosId`) or, without one, the first member of the payload that already
+ * existed and is not being archived. A null rate (the business one) is inherited too, so the new
+ * variants are left alone. The rows come from the snapshot read before the RPC: no extra read.
+ * It never throws: the save is already committed.
  */
-async function heredarIvaEnVariantesNuevas(organizationId: string, resultado: Fila | null, antes: Map<string, Fila>): Promise<void> {
+async function heredarIvaEnVariantesNuevas(
+  organizationId: string,
+  resultado: Fila | null,
+  antes: Map<string, Fila>,
+  datos: { fuenteCompartidosId?: string | null; archivar?: string[]; variantes: { id: string }[] }
+): Promise<void> {
   try {
     const creados: string[] = Array.isArray(resultado?.creados) ? resultado!.creados : []
     if (creados.length === 0) return
-    const hermano = [...antes.values()].find((f) => !creados.includes(f.id) && f.iva_tasa != null)
-    if (!hermano) return
+    const archivar = new Set(datos.archivar ?? [])
+    const base = datos.fuenteCompartidosId
+      ? antes.get(datos.fuenteCompartidosId)
+      : datos.variantes
+          .filter((v) => !creados.includes(v.id) && !archivar.has(v.id))
+          .map((v) => antes.get(v.id))
+          .find((f) => f && !f.deleted_at)
+    if (!base || base.iva_tasa == null) return
     await supabaseAdmin
       .from("inventario")
-      .update({ iva_tasa: hermano.iva_tasa })
+      .update({ iva_tasa: base.iva_tasa })
       .eq("organization_id", organizationId)
       .in("id", creados)
   } catch (ivaError) {
@@ -381,7 +393,7 @@ export async function PUT(request: Request, { params }: Contexto) {
 
     // New variants inherit the IVA rate of the group's existing members (the RPC does not copy it:
     // it is not one of the nine shared columns). Best-effort, like the re-read below.
-    await heredarIvaEnVariantesNuevas(organizationId!, resultado, antes)
+    await heredarIvaEnVariantesNuevas(organizationId!, resultado, antes, datos)
 
     // From here nothing may turn a committed save into an error: the form would re-send, the
     // rows would look existing and the created events (only the first call can emit them) would
