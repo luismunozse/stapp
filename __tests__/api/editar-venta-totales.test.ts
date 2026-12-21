@@ -559,3 +559,93 @@ describe("Bug 5 (light) — per-item discount fields survive the route", () => {
     expect(args.p_total).toBe(170) // 2*100 * (1 - 0.15) = 170
   })
 })
+
+// ── IVA por producto: la edición conserva la tasa de cada línea ─────────────
+
+describe("IVA por producto — tasa de cada línea al editar", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  const ventaVieja = {
+    ...existingVenta,
+    iva_tasa: 21,
+    items_venta: [
+      { inventario_id: "i1", iva_tasa: null },
+      { inventario_id: "i2", iva_tasa: 10.5 },
+    ],
+  }
+  const linea = (over: Record<string, unknown>) => ({
+    descripcion: "Prod",
+    cantidad: 1,
+    precioUnitario: 100,
+    tipoDescuento: "MONTO",
+    descuento: 0,
+    porcentajeDescuento: 0,
+    ...over,
+  })
+
+  async function editar(items: any[], inventarioRows: any[] = []) {
+    mockAuthSuccess()
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: null, error: null } as any)
+    mockSupabaseFrom({
+      inventario: createChainMock(inventarioRows),
+      ventas: createChainMock(ventaVieja),
+      // el negocio pasó a 10,5 después de la venta
+      organizations: createChainMock({ iva_regimen: "ADITIVO", iva_tasa: 10.5, redondeo_efectivo: 0 }),
+    })
+    const [req, ctx] = createPutRequest({
+      action: "edit",
+      clienteNombre: "CF",
+      metodoPago: "EFECTIVO",
+      descuento: 0,
+      tipoDescuento: "MONTO",
+      porcentajeDescuento: 0,
+      items,
+    })
+    const res = await PUT(req, ctx)
+    return (await parseResponse(res)).status
+  }
+
+  it("editar la cantidad conserva la tasa vieja (21 sin snapshot) aunque el negocio esté en 10,5", async () => {
+    const status = await editar([linea({ inventarioId: "i1", cantidad: 2 })])
+    expect(status).toBe(200)
+    const args = editRpcArgs()
+    expect(args.p_items[0].ivaTasa).toBe(21)
+    expect(args.p_total).toBe(242) // 200 + 21%
+  })
+
+  it("una línea con tasa propia guardada la conserva", async () => {
+    await editar([linea({ inventarioId: "i2" })])
+    const args = editRpcArgs()
+    expect(args.p_items[0].ivaTasa).toBe(10.5)
+    expect(args.p_total).toBe(110.5)
+  })
+
+  it("producto nuevo con iva_tasa 10,5: esa línea 10,5 y totales por tasa", async () => {
+    await editar(
+      [linea({ inventarioId: "i1" }), linea({ inventarioId: "n1" })],
+      [{ id: "n1", iva_tasa: 10.5 }]
+    )
+    const args = editRpcArgs()
+    expect(args.p_items.map((i: any) => i.ivaTasa)).toEqual([21, 10.5])
+    expect(args.p_total).toBe(231.5) // 121 + 110,5
+  })
+
+  it("producto nuevo sin tasa propia: la tasa actual del negocio", async () => {
+    await editar([linea({ inventarioId: "n2" })], [{ id: "n2", iva_tasa: null }])
+    expect(editRpcArgs().p_items[0].ivaTasa).toBe(10.5)
+  })
+
+  it("línea libre: la tasa de la venta vieja", async () => {
+    await editar([linea({ inventarioId: null })])
+    const args = editRpcArgs()
+    expect(args.p_items[0].ivaTasa).toBe(21)
+    expect(args.p_total).toBe(121)
+  })
+
+  it("el body no puede fijar la tasa", async () => {
+    await editar([linea({ inventarioId: "i1", ivaTasa: 0 })])
+    expect(editRpcArgs().p_items[0].ivaTasa).toBe(21)
+  })
+})
