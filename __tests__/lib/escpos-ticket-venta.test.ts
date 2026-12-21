@@ -19,7 +19,33 @@ const base: TicketData = {
   metodoPago: "EFECTIVO",
 }
 
+const dosTasas = [
+  { tasa: 21, base: 1000, neto: 826.45, iva: 173.55 },
+  { tasa: 10.5, base: 500, neto: 452.49, iva: 47.51 },
+]
+
 describe("ticket térmico de venta", () => {
+  it("INCLUIDO con dos tasas imprime una línea por tasa", () => {
+    const t = texto({ ...base, ivaRegimen: "INCLUIDO", ivaTasa: 21, ivaMonto: 221.06, ivaPorTasa: dosTasas })
+    expect(t).toContain("IVA incluido (21%):")
+    expect(t).toContain("IVA incluido (10,5%):")
+    expect(t).toContain("$173,55")
+    expect(t).toContain("$47,51")
+  })
+
+  it("ADITIVO con dos tasas imprime una línea por tasa", () => {
+    const t = texto({ ...base, ivaRegimen: "ADITIVO", ivaTasa: 21, ivaMonto: 221.06, ivaPorTasa: dosTasas })
+    expect(t).toContain("IVA (21%):")
+    expect(t).toContain("IVA (10,5%):")
+  })
+
+  it("con una sola tasa los bytes son idénticos a los de hoy", () => {
+    const sin = texto({ ...base, ivaRegimen: "ADITIVO", ivaTasa: 21, ivaMonto: 210 })
+    const con = texto({ ...base, ivaRegimen: "ADITIVO", ivaTasa: 21, ivaMonto: 210, ivaPorTasa: [dosTasas[0]] })
+    expect(con).toBe(sin)
+    expect(texto({ ...base, ivaRegimen: "ADITIVO", ivaTasa: 21, ivaMonto: 210, ivaPorTasa: null })).toBe(sin)
+  })
+
   it("con IVA aditivo muestra la línea de IVA para que el total cierre", () => {
     const t = texto({ ...base, ivaRegimen: "ADITIVO", ivaTasa: 21, ivaMonto: 210 })
     expect(t).toContain("IVA (21%):")

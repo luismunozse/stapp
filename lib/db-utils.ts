@@ -4,6 +4,7 @@
 
 import { aplicadoNotasCreditoDeOrden } from "@/lib/ordenes/pendiente"
 import { etiquetaVariante } from "@/lib/variantes"
+import { desgloseIvaDeVenta } from "@/lib/ventas/iva-desglose"
 
 // Convertir snake_case a camelCase
 export function snakeToCamel(str: string): string {
@@ -393,6 +394,8 @@ export function formatVenta(venta: any) {
     ivaTasa: venta.iva_tasa != null ? parseFloat(venta.iva_tasa) : null,
     ivaNeto: venta.iva_neto != null ? parseFloat(venta.iva_neto) : null,
     ivaMonto: venta.iva_monto != null ? parseFloat(venta.iva_monto) : null,
+    // IVA por tasa de las líneas guardadas; null sin líneas o sin IVA.
+    ivaPorTasa: venta.items_venta?.length ? desgloseIvaDeVenta(venta, venta.items_venta) : null,
     redondeoMonto: venta.redondeo_monto != null ? parseFloat(venta.redondeo_monto) : null,
     montoAbonado: parseFloat(venta.monto_abonado || "0"),
     // Lo que el cliente todavía debe: total − cobrado − lo que las

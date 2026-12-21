@@ -769,6 +769,7 @@ export function PosTerminal() {
         ivaRegimen: ventaData.ivaRegimen ?? null,
         ivaTasa: ventaData.ivaTasa ?? null,
         ivaMonto: ventaData.ivaMonto ?? null,
+        ivaPorTasa: ventaData.ivaPorTasa ?? null,
         redondeoMonto: ventaData.redondeoMonto ?? null,
         pagos: (ventaData.pagos || []).map((p: any) => ({ metodoPago: p.metodoPago, monto: Number(p.monto) || 0 })),
         saldoPendiente: ventaData.saldoPendiente ?? null,

@@ -74,4 +74,27 @@ describe("buildTicketHTML", () => {
     expect(html).toContain("Saldo pendiente:")
     expect(html).toContain("$500")
   })
+
+  describe("IVA por tasa", () => {
+    const dosTasas = [
+      { tasa: 21, base: 1000, neto: 826.45, iva: 173.55 },
+      { tasa: 10.5, base: 500, neto: 452.49, iva: 47.51 },
+    ]
+    it("INCLUIDO con dos tasas imprime una línea por tasa", () => {
+      const html = buildTicketHTML({ ...base, ivaRegimen: "INCLUIDO", ivaTasa: 21, ivaMonto: 221.06, ivaPorTasa: dosTasas }, opts)
+      expect(html).toContain("IVA incluido (21%):")
+      expect(html).toContain("IVA incluido (10,5%):")
+    })
+    it("ADITIVO con dos tasas imprime una línea por tasa", () => {
+      const html = buildTicketHTML({ ...base, ivaRegimen: "ADITIVO", ivaTasa: 21, ivaMonto: 221.06, ivaPorTasa: dosTasas }, opts)
+      expect(html).toContain("IVA (21%):")
+      expect(html).toContain("IVA (10,5%):")
+    })
+    it("con una sola tasa el HTML es igual al de hoy", () => {
+      const v = { ...base, ivaRegimen: "INCLUIDO", ivaTasa: 21, ivaMonto: 210 }
+      const sin = buildTicketHTML(v, opts)
+      expect(buildTicketHTML({ ...v, ivaPorTasa: [dosTasas[0]] }, opts)).toBe(sin)
+      expect(buildTicketHTML({ ...v, ivaPorTasa: null }, opts)).toBe(sin)
+    })
+  })
 })
