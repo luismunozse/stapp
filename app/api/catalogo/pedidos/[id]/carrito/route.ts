@@ -72,7 +72,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         : lecturaInv
       if (invError) throw invError
       if (resError) throw resError
-      for (const f of filas ?? []) inventario.set(f.id, f)
+      for (const f of (filas ?? []) as unknown as Array<{ id: string }>) inventario.set(f.id, f)
       for (const r of (reservas ?? []) as Array<{ inventario_id: string; cantidad: number }>) {
         reservaPropia.set(r.inventario_id, Number(r.cantidad) || 0)
       }

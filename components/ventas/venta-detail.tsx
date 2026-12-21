@@ -454,7 +454,10 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
             ivaTasa: venta.ivaTasa ?? null,
             // venta.descuento es el total de descuentos (líneas + global):
             // el formulario recibe solo el global para no descontar dos veces.
-            descuentoGlobal: descuentoGlobalDeVenta(venta),
+            descuentoGlobal: descuentoGlobalDeVenta({
+              ...venta,
+              items: venta.items.map((i) => ({ ...i, ivaTasa: i.ivaTasa ?? undefined })),
+            }),
             observaciones: venta.observaciones,
             montoAbonado: venta.montoAbonado || 0,
             cobroEnEfectivo: esCobroEnEfectivo(
