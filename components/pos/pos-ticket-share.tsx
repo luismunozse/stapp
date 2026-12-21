@@ -77,7 +77,7 @@ export function PosTicketShare({
   const ticketIva = hasIvaSnapshot ? (ventaData.iva_monto ?? null) : null
   const ticketIvaTasa = hasIvaSnapshot ? (ventaData.iva_tasa ?? null) : null
   const lineasPorTasa =
-    hasIvaSnapshot && (ventaData.ivaPorTasa?.length ?? 0) > 1 ? lineasIva(ventaData.ivaPorTasa!) : null
+    (ventaData.ivaPorTasa?.length ?? 0) > 1 ? lineasIva(ventaData.ivaPorTasa!) : null
   const ticketRedondeo = (typeof ventaData.redondeo_monto === "number" && ventaData.redondeo_monto !== 0)
     ? ventaData.redondeo_monto
     : null

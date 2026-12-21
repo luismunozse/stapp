@@ -56,3 +56,25 @@ describe("PosTicketShare — menú Enviar", () => {
     open.mockRestore()
   })
 })
+
+describe("PosTicketShare — IVA por tasa", () => {
+  const dos = [
+    { tasa: 21, base: 1210, neto: 1000, iva: 210 },
+    { tasa: 10.5, base: 1105, neto: 1000, iva: 105 },
+  ]
+  const renderConIva = (ivaPorTasa: any) =>
+    render(<PosTicketShare ventaData={{ ...BASE, total: 2315, ivaPorTasa }} countryCode="AR" />)
+
+  it("con dos tasas muestra una fila por tasa", () => {
+    renderConIva(dos)
+    expect(screen.getByText("IVA (21%):")).toBeInTheDocument()
+    expect(screen.getByText("IVA (10,5%):")).toBeInTheDocument()
+  })
+
+  it("con una tasa o sin desglose no agrega filas de IVA", () => {
+    renderConIva([dos[0]])
+    expect(screen.queryByText(/^IVA/)).not.toBeInTheDocument()
+    renderConIva(null)
+    expect(screen.queryByText(/^IVA/)).not.toBeInTheDocument()
+  })
+})
