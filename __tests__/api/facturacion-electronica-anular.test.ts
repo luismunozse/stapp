@@ -792,6 +792,8 @@ describe("POST /api/facturacion-electronica/comprobantes/[id]/anular", () => {
         importe_total: 1210,
         receptor_doc_tipo_cod: 99,
         receptor_doc_nro_cod: "0",
+        // el Iva[] de la NC, por alícuota
+        iva_desglose: [{ alicuota: 21, neto: 1000, iva: 210 }],
         detalle: DETALLE,
         // anulación
         comprobante_asociado_id: FACTURA_ID,

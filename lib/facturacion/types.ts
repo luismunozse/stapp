@@ -33,10 +33,18 @@ export interface EmitirInput {
   /** Total de la venta, el mismo que se cobró. Es el ImpTotal del comprobante. */
   total: number
   /**
-   * Neto e IVA que la venta guardó (regímenes INCLUIDO y ADITIVO). Solo se
-   * setea cuando suman exactamente `total`; si no, el IVA se despeja del total.
+   * Neto e IVA que la venta guardó (regímenes INCLUIDO y ADITIVO), uno por
+   * tasa. Solo se setea cuando suman exactamente `total`; si no, el IVA se
+   * despeja del total por líneas.
    */
-  desgloseIva?: { neto: number; iva: number; alicuota: number }
+  desgloseIva?: IvaDeAlicuota[]
+}
+
+/** Neto e IVA de una alícuota (en porcentaje) de un comprobante. */
+export interface IvaDeAlicuota {
+  alicuota: number
+  neto: number
+  iva: number
 }
 
 /**
@@ -62,6 +70,8 @@ export interface DatosFiscales {
   receptorDocTipoCod: number
   /** Número de documento del receptor, solo dígitos ("0" para consumidor final). */
   receptorDocNro: string
+  /** El `Iva[]` mandado a ARCA, por alícuota en porcentaje. Null en Factura C. */
+  ivaDesglose: IvaDeAlicuota[] | null
 }
 
 export interface ComprobanteResult {

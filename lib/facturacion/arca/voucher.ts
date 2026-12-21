@@ -32,6 +32,11 @@ export const ALICUOTA_ID: Record<number, number> = {
   2.5: 9,
 }
 
+/** Inverso de `ALICUOTA_ID`: la alícuota en porcentaje de cada Id de ARCA. */
+export const ALICUOTA_DE_ID: Record<number, number> = Object.fromEntries(
+  Object.entries(ALICUOTA_ID).map(([alicuota, id]) => [id, Number(alicuota)])
+)
+
 /** Códigos de `FEParamGetTiposDoc`. */
 const DOC_TIPO: Record<string, number> = {
   CUIT: 80,
@@ -117,14 +122,24 @@ function desglosarIva(input: EmitirInput): DesgloseIva {
   const totalCentavos = aCentavos(input.total)
   const { desgloseIva } = input
 
-  // Neto e IVA que la venta ya guardó: se respetan si cierran al centavo.
-  if (desgloseIva && aCentavos(desgloseIva.neto + desgloseIva.iva) === totalCentavos) {
-    const neto = round2(desgloseIva.neto)
-    const impuesto = round2(desgloseIva.iva)
+  // Neto e IVA por tasa que la venta ya guardó: se respetan si cierran al
+  // centavo. Una tasa en 0 (sin base ni IVA) no se informa: ARCA no acepta
+  // BaseImp 0.
+  const cierra =
+    !!desgloseIva &&
+    desgloseIva.length > 0 &&
+    desgloseIva.reduce((acc, g) => acc + aCentavos(g.neto) + aCentavos(g.iva), 0) === totalCentavos
+  const informados = cierra ? desgloseIva.filter((g) => aCentavos(g.neto) !== 0 || aCentavos(g.iva) !== 0) : []
+  if (informados.length > 0) {
+    const iva = informados.map((g) => ({
+      Id: alicuotaId(g.alicuota),
+      BaseImp: round2(g.neto),
+      Importe: round2(g.iva),
+    }))
     return {
-      iva: [{ Id: alicuotaId(desgloseIva.alicuota), BaseImp: neto, Importe: impuesto }],
-      neto,
-      impuestoIva: impuesto,
+      iva,
+      neto: round2(iva.reduce((acc, i) => acc + i.BaseImp, 0)),
+      impuestoIva: round2(iva.reduce((acc, i) => acc + i.Importe, 0)),
     }
   }
 
@@ -141,7 +156,12 @@ function desglosarIva(input: EmitirInput): DesgloseIva {
     brutoPorAlicuota.set(mayor, (brutoPorAlicuota.get(mayor) ?? 0) + diferencia)
   }
 
-  const iva = [...brutoPorAlicuota].map(([alicuota, centavos]) => {
+  // Las tasas que quedaron en 0 (una línea regalada) no van en `Iva`; si toda
+  // la venta es 0 se informa un único grupo en 0, como siempre.
+  const conImporte = [...brutoPorAlicuota].filter(([, centavos]) => centavos !== 0)
+  const grupos = conImporte.length > 0 ? conImporte : [...brutoPorAlicuota].slice(0, 1)
+
+  const iva = grupos.map(([alicuota, centavos]) => {
     const bruto = centavos / 100
     const neto = round2(bruto / (1 + alicuota / 100))
     return {
@@ -222,5 +242,8 @@ export function datosFiscalesDesdeVoucher(voucher: INextVoucher, cuitEmisor: str
     importeTotal: voucher.ImpTotal,
     receptorDocTipoCod: voucher.DocTipo,
     receptorDocNro: String(voucher.DocNro),
+    ivaDesglose: voucher.Iva
+      ? voucher.Iva.map((g) => ({ alicuota: ALICUOTA_DE_ID[g.Id], neto: g.BaseImp, iva: g.Importe }))
+      : null,
   }
 }

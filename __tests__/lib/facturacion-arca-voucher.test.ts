@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 
-import { ALICUOTA_ID, buildVoucher, condicionIvaReceptorId, datosFiscalesDesdeVoucher } from "@/lib/facturacion/arca/voucher"
+import { ALICUOTA_DE_ID, ALICUOTA_ID, buildVoucher, condicionIvaReceptorId, datosFiscalesDesdeVoucher } from "@/lib/facturacion/arca/voucher"
 import type { ArcaCredenciales, EmitirInput } from "@/lib/facturacion/types"
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -134,7 +134,7 @@ describe("buildVoucher — Factura B (responsable inscripto)", () => {
     const voucher = buildVoucher(
       credsRI,
       inputB(1000.05, [{ cantidad: 1, descripcion: "A", importeUnitario: 1000.05, importe: 1000.05, alicuotaIva: 21 }], {
-        desgloseIva: { neto: 826.44, iva: 173.61, alicuota: 21 },
+        desgloseIva: [{ alicuota: 21, neto: 826.44, iva: 173.61 }],
       }),
       { cbteFch: "20260829" }
     )
@@ -149,7 +149,7 @@ describe("buildVoucher — Factura B (responsable inscripto)", () => {
     const voucher = buildVoucher(
       credsRI,
       inputB(1215, [{ cantidad: 1, descripcion: "A", importeUnitario: 1215, importe: 1215, alicuotaIva: 21 }], {
-        desgloseIva: { neto: 1000, iva: 210, alicuota: 21 },
+        desgloseIva: [{ alicuota: 21, neto: 1000, iva: 210 }],
       }),
       { cbteFch: "20260829" }
     )
@@ -174,7 +174,7 @@ describe("buildVoucher — Factura B (responsable inscripto)", () => {
       buildVoucher(
         credsRI,
         inputB(1150, [{ cantidad: 1, descripcion: "A", importeUnitario: 1150, importe: 1150, alicuotaIva: 15 }], {
-          desgloseIva: { neto: 1000, iva: 150, alicuota: 15 },
+          desgloseIva: [{ alicuota: 15, neto: 1000, iva: 150 }],
         }),
         { cbteFch: "20260829" }
       )
@@ -192,6 +192,120 @@ describe("buildVoucher — Factura B (responsable inscripto)", () => {
     expect(voucher.ImpNeto).toBe(500)
     expect(voucher.ImpIVA).toBe(0)
     expect(voucher.Iva).toEqual([{ Id: 3, BaseImp: 500, Importe: 0 }])
+  })
+
+  describe("varias alícuotas", () => {
+    const lineas: EmitirInput["items"] = [
+      { cantidad: 1, descripcion: "Funda", importeUnitario: 121, importe: 121, alicuotaIva: 21 },
+      { cantidad: 1, descripcion: "Celular", importeUnitario: 110.5, importe: 110.5, alicuotaIva: 10.5 },
+    ]
+
+    it("un desglose de dos tasas que cierra va tal cual: un Iva por alícuota", () => {
+      const voucher = buildVoucher(
+        credsRI,
+        inputB(231.5, lineas, {
+          desgloseIva: [
+            { alicuota: 21, neto: 100, iva: 21 },
+            { alicuota: 10.5, neto: 100, iva: 10.5 },
+          ],
+        }),
+        { cbteFch: "20260829" }
+      )
+
+      expect(voucher.Iva).toEqual([
+        { Id: 5, BaseImp: 100, Importe: 21 },
+        { Id: 4, BaseImp: 100, Importe: 10.5 },
+      ])
+      expect(voucher.ImpNeto).toBe(200)
+      expect(voucher.ImpIVA).toBe(31.5)
+      expect(voucher.ImpTotal).toBe(231.5)
+    })
+
+    it("un desglose que no cierra (redondeo) se despeja por líneas y la diferencia va al grupo mayor", () => {
+      const voucher = buildVoucher(
+        credsRI,
+        inputB(
+          232,
+          [
+            { cantidad: 1, descripcion: "Funda", importeUnitario: 121, importe: 121, alicuotaIva: 21 },
+            { cantidad: 1, descripcion: "Celular", importeUnitario: 111, importe: 111, alicuotaIva: 10.5 },
+          ],
+          {
+            desgloseIva: [
+              { alicuota: 21, neto: 100, iva: 21 },
+              { alicuota: 10.5, neto: 100, iva: 10.5 },
+            ],
+          }
+        ),
+        { cbteFch: "20260829" }
+      )
+
+      // 121 / 1,21 = 100 + 21; 111 / 1,105 = 100,45 + 10,55
+      expect(voucher.Iva).toEqual([
+        { Id: 5, BaseImp: 100, Importe: 21 },
+        { Id: 4, BaseImp: 100.45, Importe: 10.55 },
+      ])
+      expect(voucher.ImpTotal).toBe(232)
+      expect(round2(Number(voucher.ImpNeto) + Number(voucher.ImpIVA))).toBe(232)
+    })
+
+    it("Factura C con líneas de varias tasas: sin Iva e ImpIVA 0", () => {
+      const voucher = buildVoucher(
+        credsMonotributo,
+        inputB(231.5, lineas, {
+          desgloseIva: [
+            { alicuota: 21, neto: 100, iva: 21 },
+            { alicuota: 10.5, neto: 100, iva: 10.5 },
+          ],
+        }),
+        { cbteFch: "20260829" }
+      )
+
+      expect(voucher.Iva).toBeUndefined()
+      expect(voucher.ImpIVA).toBe(0)
+      expect(voucher.ImpNeto).toBe(231.5)
+    })
+
+    it("una tasa con base 0 no entra en Iva (por líneas)", () => {
+      const voucher = buildVoucher(
+        credsRI,
+        inputB(121, [
+          { cantidad: 1, descripcion: "Funda", importeUnitario: 121, importe: 121, alicuotaIva: 21 },
+          { cantidad: 1, descripcion: "Regalo", importeUnitario: 0, importe: 0, alicuotaIva: 10.5 },
+        ]),
+        { cbteFch: "20260829" }
+      )
+
+      expect(voucher.Iva).toEqual([{ Id: 5, BaseImp: 100, Importe: 21 }])
+    })
+
+    it("una tasa con base 0 no entra en Iva (desglose guardado)", () => {
+      const voucher = buildVoucher(
+        credsRI,
+        inputB(121, lineas, {
+          desgloseIva: [
+            { alicuota: 21, neto: 100, iva: 21 },
+            { alicuota: 10.5, neto: 0, iva: 0 },
+          ],
+        }),
+        { cbteFch: "20260829" }
+      )
+
+      expect(voucher.Iva).toEqual([{ Id: 5, BaseImp: 100, Importe: 21 }])
+    })
+
+    it("una venta toda en 0 conserva un único grupo en 0", () => {
+      const voucher = buildVoucher(
+        credsRI,
+        inputB(0, [
+          { cantidad: 1, descripcion: "A", importeUnitario: 0, importe: 0, alicuotaIva: 21 },
+          { cantidad: 1, descripcion: "B", importeUnitario: 0, importe: 0, alicuotaIva: 10.5 },
+        ]),
+        { cbteFch: "20260829" }
+      )
+
+      expect(voucher.Iva).toEqual([{ Id: 5, BaseImp: 0, Importe: 0 }])
+    })
   })
 })
 
@@ -271,6 +385,7 @@ describe("datosFiscalesDesdeVoucher", () => {
       importeTotal: 1000,
       receptorDocTipoCod: 99,
       receptorDocNro: "0",
+      ivaDesglose: null,
     })
   })
 
@@ -298,6 +413,26 @@ describe("datosFiscalesDesdeVoucher", () => {
     expect(datos.receptorDocNro).toBe("30710955057")
   })
 
+  it("Factura B con dos alícuotas: ivaDesglose las trae en porcentaje", () => {
+    const voucher = buildVoucher(
+      credsRI,
+      {
+        ...inputConsumidorFinal,
+        total: 231.5,
+        items: [
+          { cantidad: 1, descripcion: "Funda", importeUnitario: 121, importe: 121, alicuotaIva: 21 },
+          { cantidad: 1, descripcion: "Celular", importeUnitario: 110.5, importe: 110.5, alicuotaIva: 10.5 },
+        ],
+      },
+      { cbteFch: "20260101" }
+    )
+
+    expect(datosFiscalesDesdeVoucher(voucher, "30710955057").ivaDesglose).toEqual([
+      { alicuota: 21, neto: 100, iva: 21 },
+      { alicuota: 10.5, neto: 100, iva: 10.5 },
+    ])
+  })
+
   it("el CUIT emisor se normaliza a solo dígitos", () => {
     const voucher = buildVoucher(credsMonotributo, inputConsumidorFinal, { cbteFch: "20260829" })
 
@@ -308,6 +443,10 @@ describe("datosFiscalesDesdeVoucher", () => {
 describe("ALICUOTA_ID", () => {
   it("expone los Id de FEParamGetTiposIva por alicuota en porcentaje", () => {
     expect(ALICUOTA_ID).toEqual({ 0: 3, 10.5: 4, 21: 5, 27: 6, 5: 8, 2.5: 9 })
+  })
+
+  it("ALICUOTA_DE_ID es el inverso", () => {
+    expect(ALICUOTA_DE_ID).toEqual({ 3: 0, 4: 10.5, 5: 21, 6: 27, 8: 5, 9: 2.5 })
   })
 })
 

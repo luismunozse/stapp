@@ -47,8 +47,13 @@ describe("columnasFiscales", () => {
     importeTotal: 1210,
     receptorDocTipoCod: 99,
     receptorDocNro: "0",
+    ivaDesglose: [{ alicuota: 21, neto: 1000, iva: 210 }],
   }
   const detalle = [{ cantidad: 1, descripcion: "Servicio", importeUnitario: 1210, alicuotaIva: 21 }]
+
+  it("Factura C: iva_desglose queda en null", () => {
+    expect(columnasFiscales({ ...fiscal, ivaDesglose: null }, detalle).iva_desglose).toBeNull()
+  })
 
   it("traduce la foto fiscal a las columnas de comprobantes_fiscales", () => {
     expect(columnasFiscales(fiscal, detalle)).toEqual({
@@ -63,12 +68,13 @@ describe("columnasFiscales", () => {
       importe_total: 1210,
       receptor_doc_tipo_cod: 99,
       receptor_doc_nro_cod: "0",
+      iva_desglose: [{ alicuota: 21, neto: 1000, iva: 210 }],
       detalle,
     })
   })
 
-  it("las claves son exactamente las que SNAPSHOT_COLUMNS lee, más concepto", () => {
+  it("las claves son exactamente las que SNAPSHOT_COLUMNS lee, más concepto e iva_desglose", () => {
     const claves = Object.keys(columnasFiscales(fiscal, detalle)).sort()
-    expect(claves).toEqual([...lista(SNAPSHOT_COLUMNS), "concepto"].sort())
+    expect(claves).toEqual([...lista(SNAPSHOT_COLUMNS), "concepto", "iva_desglose"].sort())
   })
 })

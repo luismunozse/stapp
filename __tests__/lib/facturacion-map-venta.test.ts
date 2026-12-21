@@ -80,7 +80,7 @@ describe("mapVentaToEmitirInput — importes de las líneas", () => {
 
     const input = mapVentaToEmitirInput(venta, items)
 
-    expect(input.desgloseIva).toEqual({ neto: 1000, iva: 210, alicuota: 21 })
+    expect(input.desgloseIva).toEqual([{ alicuota: 21, neto: 1000, iva: 210 }])
     expect(sumaLineas(input.items)).toBe(centavos(1210))
   })
 
@@ -95,7 +95,7 @@ describe("mapVentaToEmitirInput — importes de las líneas", () => {
 
     expect(input.items[0].importe).toBe(1210)
     expect(input.items[0].importeUnitario).toBeCloseTo(605, 6)
-    expect(input.desgloseIva).toEqual({ neto: 1000, iva: 210, alicuota: 21 })
+    expect(input.desgloseIva).toEqual([{ alicuota: 21, neto: 1000, iva: 210 }])
   })
 
   it("descuento por línea en monto y en porcentaje", () => {
@@ -185,7 +185,7 @@ describe("mapVentaToEmitirInput — importes de las líneas", () => {
     const input = mapVentaToEmitirInput(venta, items)
 
     expect(input.items[0].alicuotaIva).toBe(10.5)
-    expect(input.desgloseIva).toEqual({ neto: 1000, iva: 105, alicuota: 10.5 })
+    expect(input.desgloseIva).toEqual([{ alicuota: 10.5, neto: 1000, iva: 105 }])
   })
 
   it("muchas líneas de un centavo con un total chico: ninguna queda negativa y suman exacto", () => {
@@ -228,6 +228,95 @@ describe("mapVentaToEmitirInput — importes de las líneas", () => {
   })
 })
 
+describe("mapVentaToEmitirInput — IVA por producto", () => {
+  it("cada línea lleva su tasa; sin tasa propia, la de la venta", () => {
+    const venta = { id: "m1", total: 331, iva_regimen: null, iva_tasa: 21 }
+    const items = [
+      { cantidad: 1, descripcion: "Celular", precio_unitario: 221, descuento: 0, iva_tasa: 10.5 },
+      { cantidad: 1, descripcion: "Funda", precio_unitario: 110, descuento: 0, iva_tasa: null },
+    ]
+
+    const input = mapVentaToEmitirInput(venta, items)
+
+    expect(input.items.map((i) => i.alicuotaIva)).toEqual([10.5, 21])
+  })
+
+  it("venta vieja (sin tasa en las líneas): el input es el de siempre", () => {
+    const venta = {
+      id: "m2", total: 3333.33, subtotal: 3333.33, descuento: 0,
+      iva_regimen: "INCLUIDO", iva_tasa: 21, iva_neto: 2754.82, iva_monto: 578.51, redondeo_monto: 0,
+    }
+    const items = [
+      { cantidad: 1, descripcion: "A", precio_unitario: 1111.11, descuento: 0 },
+      { cantidad: 2, descripcion: "B", precio_unitario: 1111.11, descuento: 0 },
+    ]
+
+    const input = mapVentaToEmitirInput(venta, items)
+
+    expect(input.items).toEqual([
+      { cantidad: 1, descripcion: "A", importeUnitario: 1111.11, importe: 1111.11, alicuotaIva: 21 },
+      { cantidad: 2, descripcion: "B", importeUnitario: 1111.11, importe: 2222.22, alicuotaIva: 21 },
+    ])
+    expect(input.desgloseIva).toEqual([{ alicuota: 21, neto: 2754.82, iva: 578.51 }])
+  })
+
+  it("ADITIVO con tasas mezcladas: cada línea pesa su importe con su IVA y cada grupo cierra con base + IVA", () => {
+    // 1000 al 21% (IVA 210) + 1000 al 10,5% (IVA 105) = 2315
+    const venta = {
+      id: "m3", total: 2315, subtotal: 2000, descuento: 0,
+      iva_regimen: "ADITIVO", iva_tasa: 21, iva_neto: 2000, iva_monto: 315, redondeo_monto: 0,
+    }
+    const items = [
+      { cantidad: 1, descripcion: "Funda", precio_unitario: 1000, descuento: 0, iva_tasa: 21 },
+      { cantidad: 1, descripcion: "Celular", precio_unitario: 1000, descuento: 0, iva_tasa: 10.5 },
+    ]
+
+    const input = mapVentaToEmitirInput(venta, items)
+
+    expect(input.items.map((i) => i.importe)).toEqual([1210, 1105])
+    expect(input.desgloseIva).toEqual([
+      { alicuota: 21, neto: 1000, iva: 210 },
+      { alicuota: 10.5, neto: 1000, iva: 105 },
+    ])
+  })
+
+  it("INCLUIDO con tasas mezcladas: desgloseIva es el desglose por tasa de la venta", () => {
+    // 121 al 21% (100 + 21) + 110,50 al 10,5% (100 + 10,50)
+    const venta = {
+      id: "m4", total: 231.5, subtotal: 231.5, descuento: 0,
+      iva_regimen: "INCLUIDO", iva_tasa: 21, iva_neto: 200, iva_monto: 31.5, redondeo_monto: 0,
+    }
+    const items = [
+      { cantidad: 1, descripcion: "Funda", precio_unitario: 121, descuento: 0, iva_tasa: 21 },
+      { cantidad: 1, descripcion: "Celular", precio_unitario: 110.5, descuento: 0, iva_tasa: 10.5 },
+    ]
+
+    const input = mapVentaToEmitirInput(venta, items)
+
+    expect(input.items.map((i) => i.importe)).toEqual([121, 110.5])
+    expect(input.desgloseIva).toEqual([
+      { alicuota: 21, neto: 100, iva: 21 },
+      { alicuota: 10.5, neto: 100, iva: 10.5 },
+    ])
+  })
+
+  it("tasas mezcladas con redondeo de efectivo: no manda desglose y el voucher sale por líneas", () => {
+    const venta = {
+      id: "m5", total: 2320, subtotal: 2000, descuento: 0,
+      iva_regimen: "ADITIVO", iva_tasa: 21, iva_neto: 2000, iva_monto: 315, redondeo_monto: 5,
+    }
+    const items = [
+      { cantidad: 1, descripcion: "Funda", precio_unitario: 1000, descuento: 0, iva_tasa: 21 },
+      { cantidad: 1, descripcion: "Celular", precio_unitario: 1000, descuento: 0, iva_tasa: 10.5 },
+    ]
+
+    const input = mapVentaToEmitirInput(venta, items)
+
+    expect(input.desgloseIva).toBeUndefined()
+    expect(sumaLineas(input.items)).toBe(centavos(2320))
+  })
+})
+
 describe("venta -> comprobante: lo autorizado es lo cobrado", () => {
   const creds = (condicionFiscal: ArcaCredenciales["condicionFiscal"]): ArcaCredenciales => ({
     organizationId: "org-1",
@@ -261,6 +350,22 @@ describe("venta -> comprobante: lo autorizado es lo cobrado", () => {
         { cantidad: 2, descripcion: "B", precio_unitario: 1111.11, descuento: 0 },
       ],
     },
+    {
+      nombre: "ADITIVO con 21% y 10,5%",
+      venta: { id: "x4", total: 2315, subtotal: 2000, descuento: 0, iva_regimen: "ADITIVO", iva_tasa: 21, iva_neto: 2000, iva_monto: 315, redondeo_monto: 0 },
+      items: [
+        { cantidad: 1, descripcion: "A", precio_unitario: 1000, descuento: 0, iva_tasa: 21 },
+        { cantidad: 1, descripcion: "B", precio_unitario: 1000, descuento: 0, iva_tasa: 10.5 },
+      ],
+    },
+    {
+      nombre: "ADITIVO con 21% y 10,5% y redondeo",
+      venta: { id: "x5", total: 2320, subtotal: 2000, descuento: 0, iva_regimen: "ADITIVO", iva_tasa: 21, iva_neto: 2000, iva_monto: 315, redondeo_monto: 5 },
+      items: [
+        { cantidad: 1, descripcion: "A", precio_unitario: 1000, descuento: 0, iva_tasa: 21 },
+        { cantidad: 1, descripcion: "B", precio_unitario: 1000, descuento: 0, iva_tasa: 10.5 },
+      ],
+    },
   ]
 
   it.each(casos)("Factura B ($nombre): ImpTotal == venta.total y neto + IVA cierran", ({ venta, items }) => {
@@ -268,6 +373,18 @@ describe("venta -> comprobante: lo autorizado es lo cobrado", () => {
 
     expect(voucher.ImpTotal).toBe(venta.total)
     expect(centavos(Number(voucher.ImpNeto) + Number(voucher.ImpIVA))).toBe(centavos(venta.total))
+  })
+
+  it("Factura B con 21% y 10,5%: un Iva por alícuota con los importes guardados", () => {
+    const { venta, items } = casos[3]
+    const voucher = buildVoucher(creds("RESPONSABLE_INSCRIPTO"), mapVentaToEmitirInput(venta, items), { cbteFch: "20260829" })
+
+    expect(voucher.Iva).toEqual([
+      { Id: 5, BaseImp: 1000, Importe: 210 },
+      { Id: 4, BaseImp: 1000, Importe: 105 },
+    ])
+    expect(voucher.ImpNeto).toBe(2000)
+    expect(voucher.ImpIVA).toBe(315)
   })
 
   it.each(casos)("Factura C ($nombre): ImpTotal == ImpNeto == venta.total, sin IVA", ({ venta, items }) => {

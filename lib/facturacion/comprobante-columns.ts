@@ -44,6 +44,8 @@ export function columnasFiscales(fiscal: DatosFiscales, detalle: EmitirInput["it
     importe_total: fiscal.importeTotal,
     receptor_doc_tipo_cod: fiscal.receptorDocTipoCod,
     receptor_doc_nro_cod: fiscal.receptorDocNro,
+    // Migracion 451: el Iva[] mandado a ARCA, que la nota de credito reusa.
+    iva_desglose: fiscal.ivaDesglose,
     detalle,
   }
 }
