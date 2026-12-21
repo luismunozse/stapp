@@ -341,8 +341,12 @@ export async function PUT(
           }
         }
       }
-      const tasaVentaVieja =
-        venta.iva_tasa != null && venta.iva_tasa !== "" && Number.isFinite(Number(venta.iva_tasa))
+      // Una línea libre conserva la tasa de la línea libre que ya tenía la venta (ej. un
+      // presupuesto convertido al 10,5 con la venta sin tasa); si no había, la de la venta.
+      const libreVieja = itemsViejos.find((it) => !it.inventario_id)
+      const tasaVentaVieja = libreVieja
+        ? tasaDeLinea(libreVieja, venta)
+        : venta.iva_tasa != null && venta.iva_tasa !== "" && Number.isFinite(Number(venta.iva_tasa))
           ? Number(venta.iva_tasa)
           : ivaTasa
       const tasaPorItem = data.items.map((it) =>

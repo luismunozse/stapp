@@ -585,12 +585,12 @@ describe("IVA por producto — tasa de cada línea al editar", () => {
     ...over,
   })
 
-  async function editar(items: any[], inventarioRows: any[] = []) {
+  async function editar(items: any[], inventarioRows: any[] = [], venta: any = ventaVieja) {
     mockAuthSuccess()
     vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: null, error: null } as any)
     mockSupabaseFrom({
       inventario: createChainMock(inventarioRows),
-      ventas: createChainMock(ventaVieja),
+      ventas: createChainMock(venta),
       // el negocio pasó a 10,5 después de la venta
       organizations: createChainMock({ iva_regimen: "ADITIVO", iva_tasa: 10.5, redondeo_efectivo: 0 }),
     })
@@ -642,6 +642,25 @@ describe("IVA por producto — tasa de cada línea al editar", () => {
     const args = editRpcArgs()
     expect(args.p_items[0].ivaTasa).toBe(21)
     expect(args.p_total).toBe(121)
+  })
+
+  it("línea libre: conserva la tasa de la línea libre vieja (presupuesto convertido, venta sin tasa)", async () => {
+    // el negocio está en 10,5; el presupuesto convertido grabó 27 en la línea y NULL en la venta
+    const convertida = {
+      ...existingVenta,
+      iva_tasa: null,
+      items_venta: [{ inventario_id: null, iva_tasa: 27 }],
+    }
+    await editar([linea({ inventarioId: null })], [], convertida)
+    const args = editRpcArgs()
+    expect(args.p_items[0].ivaTasa).toBe(27)
+    expect(args.p_total).toBe(127)
+  })
+
+  it("línea libre vieja sin tasa propia: la de la venta", async () => {
+    const vieja = { ...existingVenta, iva_tasa: 21, items_venta: [{ inventario_id: null, iva_tasa: null }] }
+    await editar([linea({ inventarioId: null })], [], vieja)
+    expect(editRpcArgs().p_items[0].ivaTasa).toBe(21)
   })
 
   it("el body no puede fijar la tasa", async () => {
