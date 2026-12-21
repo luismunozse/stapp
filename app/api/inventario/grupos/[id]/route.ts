@@ -213,6 +213,28 @@ async function emitirEventosDelGrupo(p: {
   }
 }
 
+/**
+ * Gives the variants an RPC call just created the IVA rate of a sibling that already had one
+ * (the "base product" of the group). The siblings come from the snapshot read before the RPC: a
+ * full-state save lists every active member, so no extra read is needed. With no sibling rate they
+ * keep the business one (NULL). It never throws: the save is already committed.
+ */
+async function heredarIvaEnVariantesNuevas(organizationId: string, resultado: Fila | null, antes: Map<string, Fila>): Promise<void> {
+  try {
+    const creados: string[] = Array.isArray(resultado?.creados) ? resultado!.creados : []
+    if (creados.length === 0) return
+    const hermano = [...antes.values()].find((f) => !creados.includes(f.id) && f.iva_tasa != null)
+    if (!hermano) return
+    await supabaseAdmin
+      .from("inventario")
+      .update({ iva_tasa: hermano.iva_tasa })
+      .eq("organization_id", organizationId)
+      .in("id", creados)
+  } catch (ivaError) {
+    console.error("Error copiando la tasa de IVA a las variantes nuevas:", ivaError)
+  }
+}
+
 // Create or edit a group in ONE atomic RPC call: the group row, its variants (by client id),
 // the shared fields, the initial stock of NEW variants, archive and restore. The save is
 // FULL-STATE (every active member must be in the payload) and last-write-wins: there is no
@@ -356,6 +378,10 @@ export async function PUT(request: Request, { params }: Contexto) {
     } catch (cacheError) {
       console.error("Error invalidando el catálogo tras guardar el grupo:", cacheError)
     }
+
+    // New variants inherit the IVA rate of the group's existing members (the RPC does not copy it:
+    // it is not one of the nine shared columns). Best-effort, like the re-read below.
+    await heredarIvaEnVariantesNuevas(organizationId!, resultado, antes)
 
     // From here nothing may turn a committed save into an error: the form would re-send, the
     // rows would look existing and the created events (only the first call can emit them) would

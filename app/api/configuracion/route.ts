@@ -8,6 +8,7 @@ import { resolveTerminologia, sanitizeTerminologia } from "@/lib/terminologia"
 import { isMissingColumnError } from "@/lib/db-errors"
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { normalizeOrdenPapel, parseOrdenPapel } from "@/lib/orden-papel"
+import { ivaPorProductoVisible, ivaTasaDelNegocio } from "@/lib/inventario-iva"
 
 // GET - Obtener configuraciÃ³n (solo ADMIN)
 export async function GET() {
@@ -288,6 +289,9 @@ export async function GET() {
       ordenFormatoPapel: normalizeOrdenPapel(organization.orden_formato_papel),
       ivaRegimen: organization.iva_regimen ?? "EXENTO",
       ivaTasa: organization.iva_tasa ?? getIvaGeneral(organization.pais),
+      // Tasa efectiva del negocio y si tiene sentido cargar la tasa por producto.
+      ivaTasaNegocio: ivaTasaDelNegocio(organization),
+      ivaPorProductoVisible: await ivaPorProductoVisible(organizationId!, organization.iva_regimen),
       redondeoEfectivo: organization.redondeo_efectivo ?? 0,
       comisionAplicaSinReparacion: organization.comision_aplica_sin_reparacion ?? false,
       terminologia: resolveTerminologia(organization.terminologia),

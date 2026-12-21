@@ -353,6 +353,8 @@ export function formatInventario(item: any, includeCost = false) {
     // Variant groups (migration 355). The signal is the `grupo_id` KEY, not its value:
     // a select that never asked for the column (M1 not applied) leaves the output of a
     // standalone row exactly as it always was.
+    // Tasa de IVA propia del producto (migración 451): la clave solo sale si el select la pidió.
+    ...("iva_tasa" in item ? { ivaTasa: item.iva_tasa != null ? Number(item.iva_tasa) : null } : {}),
     ...("grupo_id" in item
       ? {
           grupoId: item.grupo_id ?? null,

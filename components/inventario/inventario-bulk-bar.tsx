@@ -5,9 +5,11 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Archive, Tag, Percent, X, Printer, Truck, Trash2, Layers, Gauge } from "lucide-react"
+import { Archive, Tag, Percent, X, Printer, Truck, Trash2, Layers, Gauge, Receipt } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
 import { ExportButton } from "@/components/export/export-button"
+import { useCurrency } from "@/contexts/currency-context"
+import { SelectorIvaProducto } from "@/components/inventario/selector-iva-producto"
 
 interface ProveedorLite {
   id: string
@@ -48,9 +50,11 @@ export function InventarioBulkBar({
   const [categoria, setCategoria] = useState("")
   const [proveedorSel, setProveedorSel] = useState<string>("")
   const [minimo, setMinimo] = useState("")
+  const { ivaPorProductoVisible } = useCurrency()
+  const [ivaSel, setIvaSel] = useState<number | null>(null)
 
   const runBulk = async (
-    action: "archive" | "set_category" | "price_adjust" | "set_proveedor" | "set_stock_minimo",
+    action: "archive" | "set_category" | "price_adjust" | "set_proveedor" | "set_stock_minimo" | "set_iva",
     payload?: Record<string, unknown>
   ) => {
     setPending(true)
@@ -201,6 +205,12 @@ export function InventarioBulkBar({
     setMinimo("")
   }
 
+  /** null = volver a la tasa del negocio. */
+  const handleSetIva = async () => {
+    await runBulk("set_iva", { ivaTasa: ivaSel })
+    setIvaSel(null)
+  }
+
   return (
     // Below `lg` the fixed mobile header (h-14 + safe-area) covers the top; from `lg` the floating top-right
     // bar (top-3, ~2.75rem tall, z-40) does. Stick under whichever applies. z-10 keeps popovers/dialogs above.
@@ -315,6 +325,25 @@ export function InventarioBulkBar({
             </Button>
           </PopoverContent>
         </Popover>
+
+        {/* IVA por producto: solo si el negocio lo usa */}
+        {ivaPorProductoVisible && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button size="sm" variant="outline" disabled={pending}>
+                <Receipt className="mr-2 h-4 w-4" />
+                IVA
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-64 space-y-2">
+              <div className="text-sm font-medium">Cambiar IVA</div>
+              <SelectorIvaProducto value={ivaSel} onChange={setIvaSel} />
+              <Button size="sm" className="w-full" onClick={handleSetIva} disabled={pending}>
+                Aplicar
+              </Button>
+            </PopoverContent>
+          </Popover>
+        )}
 
         {/* Pedido a proveedor: solo lo seleccionado, con cantidad sugerida */}
         <ExportButton

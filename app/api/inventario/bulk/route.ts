@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
+import { validarTasaIvaProducto } from "@/lib/inventario-iva"
 import { z } from "zod"
 import { MAX_IDS_ACCION_MASIVA } from "@/lib/inventario-bulk"
 
@@ -16,7 +17,7 @@ const bulkSchema = z.object({
       MAX_IDS_ACCION_MASIVA,
       `No se pueden procesar más de ${MAX_IDS_ACCION_MASIVA} items por vez. Seleccioná menos items y repetí la acción.`
     ),
-  action: z.enum(["archive", "set_category", "price_adjust", "set_proveedor", "set_stock_minimo", "delete"]),
+  action: z.enum(["archive", "set_category", "price_adjust", "set_proveedor", "set_stock_minimo", "set_iva", "delete"]),
   payload: z
     .object({
       categoria: z.string().optional(),
@@ -27,6 +28,8 @@ const bulkSchema = z.object({
       proveedorId: z.string().min(1).nullable().optional(),
       // set_stock_minimo: mínimo propio, o null para volver al umbral general
       stockMinimo: z.number().int().min(0).max(100000).nullable().optional(),
+      // set_iva: tasa propia, o null para volver a la del negocio
+      ivaTasa: z.number().nullable().optional(),
     })
     .optional(),
 })
@@ -163,6 +166,22 @@ export async function PATCH(request: Request) {
       const { data, error: dbError } = await supabaseAdmin
         .from("inventario")
         .update({ stock_minimo: payload.stockMinimo, updated_at: new Date().toISOString() })
+        .in("id", ids)
+        .eq("organization_id", organizationId!)
+        .is("deleted_at", null)
+        .select("id")
+
+      if (dbError) throw dbError
+      updatedCount = data?.length || 0
+    } else if (action === "set_iva") {
+      if (payload?.ivaTasa === undefined) {
+        return NextResponse.json({ error: "Tasa de IVA requerida" }, { status: 400 })
+      }
+      const errorIva = await validarTasaIvaProducto(organizationId!, payload.ivaTasa)
+      if (errorIva) return NextResponse.json({ error: errorIva }, { status: 400 })
+      const { data, error: dbError } = await supabaseAdmin
+        .from("inventario")
+        .update({ iva_tasa: payload.ivaTasa, updated_at: new Date().toISOString() })
         .in("id", ids)
         .eq("organization_id", organizationId!)
         .is("deleted_at", null)

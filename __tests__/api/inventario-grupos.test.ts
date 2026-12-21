@@ -2260,3 +2260,38 @@ describe("PUT /api/inventario/grupos/[id]: moneda", () => {
     ).toBe(true)
   })
 })
+
+describe("PUT /api/inventario/grupos/[id]: tasa de IVA de las variantes nuevas", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const cuerpoConNueva = () => {
+    const base = cuerpoG1()
+    return { ...base, variantes: [...base.variantes, { id: cid(201), atributos: ATR("Verde"), codigo: "FX-Verde", precioVenta: 900 }] }
+  }
+
+  it("la variante nueva hereda la tasa de un hermano que ya la tenía", async () => {
+    mockAuthSuccess({ role: "ADMIN", organizationId: "org-1" })
+    const { tablas } = instalarBase()
+    ;(tablas.inventario as Fila[]).find((f) => f.id === "r1")!.iva_tasa = 10.5
+
+    const { status } = await parseResponse(await putReq("g-1", cuerpoConNueva()))
+
+    expect(status).toBe(200)
+    const nueva = (tablas.inventario as Fila[]).find((f) => f.id === cid(201))
+    expect(nueva).toBeDefined()
+    expect(nueva!.iva_tasa).toBe(10.5)
+  })
+
+  it("sin tasa en los hermanos la nueva queda con la del negocio y no hay escritura extra", async () => {
+    mockAuthSuccess({ role: "ADMIN", organizationId: "org-1" })
+    const { tablas, consultas } = instalarBase()
+
+    const { status } = await parseResponse(await putReq("g-1", cuerpoConNueva()))
+
+    expect(status).toBe(200)
+    const nueva = (tablas.inventario as Fila[]).find((f) => f.id === cid(201))
+    expect(nueva).toBeDefined()
+    expect(nueva!.iva_tasa ?? null).toBeNull()
+    expect(consultas.some((c) => c.tabla === "inventario" && c.op === "update")).toBe(false)
+  })
+})

@@ -905,6 +905,9 @@ export function ConfiguracionForm({
                     placeholder={String(getIvaGeneral(pais))}
                     disabled={!allowEdit}
                   />
+                  <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+                    Es la tasa del negocio. Cada producto puede tener la suya desde Inventario.
+                  </p>
                 </div>
               )}
               <div>
