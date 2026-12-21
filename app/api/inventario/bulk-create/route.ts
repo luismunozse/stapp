@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { depositoPorDefecto, moverStockInicialADeposito } from "@/lib/depositos"
 import { formatInventario } from "@/lib/db-utils"
 import { createAuditLogger } from "@/lib/audit"
-import { validarTasaIvaProducto } from "@/lib/inventario-iva"
+import { tasasIvaOrganizacion, validarTasaIva } from "@/lib/inventario-iva"
 import { z } from "zod"
 
 const CATEGORIA_PREFIJOS: Record<string, string> = {
@@ -63,9 +63,13 @@ export async function POST(request: Request) {
     const body = await request.json()
     const { items } = bulkSchema.parse(body)
 
-    for (const it of items) {
-      const errorIva = await validarTasaIvaProducto(organizationId!, it.ivaTasa)
-      if (errorIva) return NextResponse.json({ error: errorIva }, { status: 400 })
+    // El país se lee una vez por pedido y contra él se validan todas las tasas.
+    if (items.some((it) => it.ivaTasa !== null && it.ivaTasa !== undefined)) {
+      const opciones = await tasasIvaOrganizacion(organizationId!)
+      for (const it of items) {
+        const errorIva = validarTasaIva(opciones, it.ivaTasa)
+        if (errorIva) return NextResponse.json({ error: errorIva }, { status: 400 })
+      }
     }
 
     const created: unknown[] = []

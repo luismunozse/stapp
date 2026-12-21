@@ -103,4 +103,32 @@ describe("POST /api/inventario/bulk-create — depósito por defecto", () => {
       { index: 0, nombre: "A", advertencia: "El stock quedó en el depósito principal" },
     ])
   })
+
+  it("graba la tasa de IVA de cada item y lee el país una sola vez", async () => {
+    const orgs = createChainMock({ pais: "AR", vendedores_administran_inventario: true })
+    setup()
+    mockSupabaseFrom({
+      organizations: orgs,
+      inventario: (() => {
+        const c = createChainMock(null)
+        c.single.mockResolvedValue({ data: { id: "inv-1", codigo: "C1", nombre: "X", stock: 0 }, error: null })
+        return c
+      })(),
+      audit_logs: createChainMock(null),
+    })
+    const inventario = vi.mocked(supabaseAdmin.from)("inventario") as any
+    const res = await post([{ ...item("A", 0), ivaTasa: 10.5 }, { ...item("B", 0), ivaTasa: 21 }, item("C", 0)])
+    expect((await parseResponse(res)).status).toBe(201)
+    expect(orgs.single).toHaveBeenCalledTimes(1)
+    expect(inventario.insert).toHaveBeenCalledWith(expect.objectContaining({ iva_tasa: 10.5 }))
+    expect(inventario.insert).toHaveBeenCalledWith(expect.objectContaining({ iva_tasa: 21 }))
+    const sinTasa = inventario.insert.mock.calls.map((c: any[]) => c[0]).find((r: any) => r.nombre === "C")
+    expect("iva_tasa" in sinTasa).toBe(false)
+  })
+
+  it("rechaza todo el lote si una tasa no es del país", async () => {
+    setup()
+    const res = await post([{ ...item("A", 0), ivaTasa: 21 }, { ...item("B", 0), ivaTasa: 19 }])
+    expect((await parseResponse(res)).status).toBe(400)
+  })
 })

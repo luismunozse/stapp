@@ -4,22 +4,37 @@ import { tipoEmisionOrganizacion } from "@/lib/facturacion/tipo-emision"
 
 export const IVA_NO_ADMITIDO = "Tasa de IVA no admitida"
 
+/** Tasas de IVA admitidas en un producto: las del país de la organización. */
+export async function tasasIvaOrganizacion(organizationId: string): Promise<number[]> {
+  const { data: org } = await supabaseAdmin
+    .from("organizations")
+    .select("pais")
+    .eq("id", organizationId)
+    .single()
+  return getCountryConfig(org?.pais).ivaOptions
+}
+
+/**
+ * Valida la tasa de un producto contra las tasas ya leídas (`tasasIvaOrganizacion`).
+ * `null` (usa la del negocio) y `undefined` (no se toca) siempre sirven.
+ * Devuelve el mensaje de error, o null si la tasa sirve.
+ */
+export function validarTasaIva(opciones: number[], ivaTasa: number | null | undefined): string | null {
+  if (ivaTasa === null || ivaTasa === undefined) return null
+  return opciones.includes(ivaTasa) ? null : IVA_NO_ADMITIDO
+}
+
 /**
  * Valida la tasa de IVA de un producto contra las del país de la organización.
- * `null` (usa la del negocio) y `undefined` (no se toca) no necesitan consulta.
- * Devuelve el mensaje de error, o null si la tasa sirve.
+ * Sin tasa que validar no hace consulta. Para varias tasas usá `tasasIvaOrganizacion`
+ * una vez y `validarTasaIva` por cada una.
  */
 export async function validarTasaIvaProducto(
   organizationId: string,
   ivaTasa: number | null | undefined
 ): Promise<string | null> {
   if (ivaTasa === null || ivaTasa === undefined) return null
-  const { data: org } = await supabaseAdmin
-    .from("organizations")
-    .select("pais")
-    .eq("id", organizationId)
-    .single()
-  return getCountryConfig(org?.pais).ivaOptions.includes(ivaTasa) ? null : IVA_NO_ADMITIDO
+  return validarTasaIva(await tasasIvaOrganizacion(organizationId), ivaTasa)
 }
 
 /**
