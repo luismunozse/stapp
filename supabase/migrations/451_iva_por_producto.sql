@@ -25,7 +25,7 @@ ALTER TABLE comprobantes_fiscales ADD COLUMN IF NOT EXISTS iva_desglose JSONB NU
 
 COMMENT ON COLUMN inventario.iva_tasa IS 'Tasa de IVA del producto (%). NULL = la tasa del negocio.';
 COMMENT ON COLUMN items_venta.iva_tasa IS 'Tasa de IVA (%) de la linea al vender. NULL = la de ventas.iva_tasa.';
-COMMENT ON COLUMN comprobantes_fiscales.iva_desglose IS 'Iva[] enviado a ARCA al emitir (Id, BaseImp, Importe); la nota de credito lo reusa.';
+COMMENT ON COLUMN comprobantes_fiscales.iva_desglose IS 'Iva[] enviado a ARCA al emitir, como [{ alicuota, neto, iva }] (tasa %, base imponible, importe de IVA); la nota de credito lo reusa.';
 
 CREATE OR REPLACE FUNCTION public.crear_venta_atomica(p_org_id text, p_vendedor_id text, p_cliente_id text, p_cliente_nombre text, p_cliente_telefono text, p_subtotal numeric, p_descuento numeric, p_tipo_descuento text, p_porcentaje_descuento numeric, p_total numeric, p_metodo_pago text, p_observaciones text, p_numero_referencia text, p_cuotas integer, p_recargo_porcentaje numeric, p_monto_original numeric, p_items jsonb, p_pagos jsonb DEFAULT NULL::jsonb, p_idempotency_key text DEFAULT NULL::text, p_deposito_id text DEFAULT NULL::text, p_sucursal_id text DEFAULT NULL::text)
  RETURNS jsonb

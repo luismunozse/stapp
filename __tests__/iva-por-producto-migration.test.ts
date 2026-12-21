@@ -43,6 +43,12 @@ describe("451: hygiene", () => {
     expect(sql).toContain("ALTER TABLE items_venta ADD COLUMN IF NOT EXISTS iva_tasa NUMERIC NULL;")
     expect(sql).toContain("ALTER TABLE comprobantes_fiscales ADD COLUMN IF NOT EXISTS iva_desglose JSONB NULL;")
   })
+
+  it("the iva_desglose comment describes the stored shape", () => {
+    const sql = collapse(migRaw())
+    expect(sql).toContain("COMMENT ON COLUMN comprobantes_fiscales.iva_desglose IS 'Iva[] enviado a ARCA al emitir, como [{ alicuota, neto, iva }]")
+    expect(sql).not.toContain("(Id, BaseImp, Importe)")
+  })
 })
 
 describe("451: the sale RPCs persist ivaTasa", () => {
