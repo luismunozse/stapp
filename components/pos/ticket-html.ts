@@ -81,7 +81,17 @@ export function buildTicketHTML(venta: TicketHtmlVenta, opts: TicketHtmlOptions)
   // "Subtotal $1.000 / TOTAL $1.210" y no cuadraba.
   const tasa = venta.ivaTasa != null ? Number(venta.ivaTasa) : null
   const ivaMonto = Number(venta.ivaMonto || 0)
-  const tasaTxt = tasa ? ` (${escapeHtml(String(tasa))}%)` : ""
+  // Con un solo grupo, el rótulo sale de la tasa del grupo (la que va a ARCA):
+  // un producto al 10,5% en un negocio al 21% no puede decir "IVA (21%)".
+  const tasaUnica = venta.ivaPorTasa?.length === 1 ? venta.ivaPorTasa[0].tasa : null
+  const tasaTxt =
+    tasaUnica != null
+      ? tasaUnica
+        ? ` (${escapeHtml(String(tasaUnica).replace(".", ","))}%)`
+        : ""
+      : tasa
+        ? ` (${escapeHtml(String(tasa))}%)`
+        : ""
   const gruposIva = (venta.ivaPorTasa?.length ?? 0) > 1 ? venta.ivaPorTasa!.filter((g) => g.iva !== 0) : null
   let fiscalHTML = ""
   if (venta.ivaRegimen === "ADITIVO" && ivaMonto > 0) {

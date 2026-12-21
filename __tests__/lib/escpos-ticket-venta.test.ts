@@ -46,6 +46,16 @@ describe("ticket térmico de venta", () => {
     expect(texto({ ...base, ivaRegimen: "ADITIVO", ivaTasa: 21, ivaMonto: 210, ivaPorTasa: null })).toBe(sin)
   })
 
+  it("una sola tasa distinta de la del negocio rotula con la tasa del grupo", () => {
+    const unaDiez = [{ tasa: 10.5, base: 1000, neto: 1000, iva: 105 }]
+    const ad = texto({ ...base, total: 1105, ivaRegimen: "ADITIVO", ivaTasa: 21, ivaMonto: 105, ivaPorTasa: unaDiez })
+    expect(ad).toContain("IVA (10,5%):")
+    expect(ad).not.toContain("IVA (21%)")
+    const inc = texto({ ...base, ivaRegimen: "INCLUIDO", ivaTasa: 21, ivaMonto: 95.02, ivaPorTasa: unaDiez })
+    expect(inc).toContain("IVA incluido (10,5%):")
+    expect(inc).not.toContain("(21%)")
+  })
+
   it("con IVA aditivo muestra la línea de IVA para que el total cierre", () => {
     const t = texto({ ...base, ivaRegimen: "ADITIVO", ivaTasa: 21, ivaMonto: 210 })
     expect(t).toContain("IVA (21%):")

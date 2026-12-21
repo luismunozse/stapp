@@ -90,6 +90,15 @@ describe("buildTicketHTML", () => {
       expect(html).toContain("IVA (21%):")
       expect(html).toContain("IVA (10,5%):")
     })
+    it("una sola tasa distinta de la del negocio rotula con la tasa del grupo", () => {
+      const unaDiez = [{ tasa: 10.5, base: 1000, neto: 1000, iva: 105 }]
+      const ad = buildTicketHTML({ ...base, ivaRegimen: "ADITIVO", ivaTasa: 21, ivaMonto: 105, ivaPorTasa: unaDiez }, opts)
+      expect(ad).toContain("IVA (10,5%):")
+      expect(ad).not.toContain("(21%)")
+      const inc = buildTicketHTML({ ...base, ivaRegimen: "INCLUIDO", ivaTasa: 21, ivaMonto: 95.02, ivaPorTasa: unaDiez }, opts)
+      expect(inc).toContain("IVA incluido (10,5%):")
+      expect(inc).not.toContain("(21%)")
+    })
     it("con una sola tasa el HTML es igual al de hoy", () => {
       const v = { ...base, ivaRegimen: "INCLUIDO", ivaTasa: 21, ivaMonto: 210 }
       const sin = buildTicketHTML(v, opts)

@@ -75,7 +75,13 @@ export function PosTicketShare({
   const hasIvaSnapshot = typeof ventaData.iva_monto === "number" && ventaData.iva_monto > 0
   const ticketNeto = hasIvaSnapshot ? (ventaData.iva_neto ?? null) : null
   const ticketIva = hasIvaSnapshot ? (ventaData.iva_monto ?? null) : null
-  const ticketIvaTasa = hasIvaSnapshot ? (ventaData.iva_tasa ?? null) : null
+  // Con un solo grupo de IVA, el rótulo sale de la tasa del grupo (la que va a ARCA).
+  const tasaUnica = ventaData.ivaPorTasa?.length === 1 ? ventaData.ivaPorTasa[0].tasa : null
+  const ticketIvaTasa = hasIvaSnapshot
+    ? tasaUnica != null
+      ? String(tasaUnica).replace(".", ",")
+      : (ventaData.iva_tasa ?? null)
+    : null
   const lineasPorTasa =
     (ventaData.ivaPorTasa?.length ?? 0) > 1 ? lineasIva(ventaData.ivaPorTasa!) : null
   const ticketRedondeo = (typeof ventaData.redondeo_monto === "number" && ventaData.redondeo_monto !== 0)
