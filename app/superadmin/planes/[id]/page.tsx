@@ -7,6 +7,7 @@ import { PageShell } from "@/components/ui/page-shell"
 import { PlanForm } from "../_components/plan-form"
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
 import type { PlanWithUsage } from "@/types/superadmin"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -28,7 +29,7 @@ export default function EditPlanPage({ params }: PageProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        <STAppSpinner />
       </div>
     )
   }

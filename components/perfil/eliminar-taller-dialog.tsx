@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Download, Loader2 } from "lucide-react"
+import { Download } from "lucide-react"
 import { toast } from "sonner"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -11,6 +11,7 @@ import { GRACE_DAYS } from "@/lib/account-deletion/state"
 import type { DeletionInfo } from "@/lib/account-deletion/types"
 import { ReauthFields, EMPTY_REAUTH, isReauthComplete, toReauthPayload, reauthErrorMessage, type ReauthValue } from "./reauth-fields"
 import { cerrarSesionTrasBaja } from "./cerrar-sesion-tras-baja"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Props {
   open: boolean
@@ -166,7 +167,7 @@ export function EliminarTallerDialog({ open, onOpenChange, info }: Props) {
             documentación fiscal es obligación del taller: STApp no la guarda después de los {GRACE_DAYS} días.
           </p>
           <Button type="button" variant="outline" size="sm" className={TOUCH} onClick={descargarRespaldo} disabled={busy}>
-            {downloading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+            {downloading ? <AroCarga className="mr-2 h-4 w-4" /> : <Download className="mr-2 h-4 w-4" />}
             Descargar respaldo
           </Button>
           {nativeHint ? <p className="text-sm text-muted-foreground">{NATIVE_HINT}</p> : null}
@@ -223,7 +224,7 @@ export function EliminarTallerDialog({ open, onOpenChange, info }: Props) {
             Cancelar
           </Button>
           <Button variant="destructive" className={TOUCH} onClick={submit} disabled={!canSubmit}>
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {loading && <AroCarga className="mr-2 h-4 w-4" />}
             Eliminar el taller
           </Button>
         </DialogFooter>

@@ -19,9 +19,9 @@ import {
   Lightbulb,
   HelpCircle,
   ImagePlus,
-  Loader2,
   Trash2,
 } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface TicketCreateDialogProps {
   onClose: () => void
@@ -246,7 +246,7 @@ export function TicketCreateDialog({ onClose, onSuccess }: TicketCreateDialogPro
             <Button type="submit" disabled={loading || !tipo || !asunto || !descripcion}>
               {loading ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <AroCarga className="h-4 w-4 mr-2" />
                   Enviando...
                 </>
               ) : (

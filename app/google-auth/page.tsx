@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation"
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { ArrowLeft, Loader2, Store } from "lucide-react"
+import { ArrowLeft, Store } from "lucide-react"
 import { BusinessLogo } from "@/components/shared/business-logo"
 import { AuthSplitLayout } from "@/components/auth/auth-split-layout"
 import { extractAuthCode, parseRequires2FA } from "@/lib/auth-client"
@@ -15,6 +15,7 @@ import { isValidTenantSlug } from "@/lib/account-deletion/urls"
 import { useIsNativePlatform } from "@/hooks/use-is-native-platform"
 import { useNativeGoogleSignInAvailable } from "@/hooks/use-native-google-sign-in"
 import { nativeGoogleSignIn, NativeGoogleSignInCancelled } from "@/lib/native-google-signin"
+import { AroCarga } from "@/components/ui/spinner"
 
 /**
  * Página de autenticación con Google en el dominio raíz.
@@ -383,7 +384,7 @@ function GoogleAuthContent() {
 
         {loading ? (
           <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed py-8" aria-live="polite">
-            <Loader2 className="h-7 w-7 animate-spin text-primary" aria-hidden="true" />
+            <AroCarga className="h-7 w-7 text-primary" />
             <p className="text-sm text-muted-foreground">{loadingMsg}</p>
           </div>
         ) : nativeGoogle ? (

@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { ChevronLeft, Loader2 } from "lucide-react"
+import { ChevronLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -10,6 +10,7 @@ import { Chips } from "./chips"
 import type { NuevaPractica } from "./practica-api"
 import { marcasParaPractica, problemasParaPractica } from "./wizard-state"
 import type { TipoPractica } from "./types"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface PracticaRecibirProps {
   tipos: TipoPractica[]
@@ -169,7 +170,7 @@ export function PracticaRecibir({ tipos, terminologia, ownerEmail, enviando, onE
           disabled={!completo || enviando}
           aria-describedby={completo ? undefined : "practica-recibir-ayuda"}
         >
-          {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+          {enviando && <AroCarga className="mr-2 h-4 w-4" />}
           {enviando ? "Cargando…" : "Cargar orden de práctica"}
         </Button>
         <Button type="button" variant="ghost" onClick={onAtras} disabled={enviando}>

@@ -31,6 +31,7 @@ import { ReasignarOrdenesDialog } from "@/components/tecnicos/reasignar-ordenes-
 import { HorarioLaboralEditor } from "@/components/tecnicos/horario-laboral-editor"
 import { useModal } from "@/contexts/modal-context"
 import { useCurrency } from "@/contexts/currency-context"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 interface TecnicoDetalle {
   id: string
@@ -173,7 +174,7 @@ export default function TecnicoDetallePage({ params }: { params: Promise<{ id: s
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+        <STAppSpinner />
       </div>
     )
   }

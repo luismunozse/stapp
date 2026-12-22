@@ -7,9 +7,10 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { ClipboardCheck, Loader2, Save } from "lucide-react"
+import { ClipboardCheck, Save } from "lucide-react"
 import { SignaturePad } from "@/components/firma/signature-pad"
 import { useModal } from "@/contexts/modal-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface TemplateItem {
   id: string
@@ -274,7 +275,7 @@ export function ChecklistForm({
             <Button type="submit" disabled={loading}>
               {loading ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <AroCarga className="mr-2 h-4 w-4" />
                   Guardando...
                 </>
               ) : (

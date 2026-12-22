@@ -4,8 +4,9 @@ import { useEffect, useState, useCallback, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Loader2, CheckCircle2, RefreshCw, Send } from "lucide-react"
+import { CheckCircle2, Send } from "lucide-react"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
+import { AroCarga } from "@/components/ui/spinner"
 
 type Status = "loading" | "disconnected" | "pairing" | "connected"
 
@@ -162,7 +163,7 @@ export function WhatsAppSetup() {
 
       {status === "loading" && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" /> Verificando estado…
+          <AroCarga className="h-4 w-4" /> Verificando estado…
         </div>
       )}
 
@@ -189,7 +190,7 @@ export function WhatsAppSetup() {
                 className="sm:flex-1"
               />
               <Button size="sm" onClick={handleTestSend} disabled={testSending || !testPhone.trim()}>
-                {testSending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}
+                {testSending ? <AroCarga className="h-4 w-4 mr-2" /> : <Send className="h-4 w-4 mr-2" />}
                 Enviar prueba
               </Button>
             </div>
@@ -221,7 +222,7 @@ export function WhatsAppSetup() {
             <img src={qr} alt="QR de WhatsApp" className="h-56 w-56 border rounded" />
           ) : (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" /> Generando QR…
+              <AroCarga className="h-4 w-4" /> Generando QR…
             </div>
           )}
           {pairingCode && (
@@ -230,7 +231,7 @@ export function WhatsAppSetup() {
             </p>
           )}
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <RefreshCw className="h-3 w-3 animate-spin" /> Esperando vinculación…
+            <AroCarga className="h-3 w-3" /> Esperando vinculación…
           </div>
         </div>
       )}

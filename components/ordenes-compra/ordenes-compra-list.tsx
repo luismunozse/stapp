@@ -14,6 +14,7 @@ import { OrdenCompraForm } from "./orden-compra-form"
 import { RecibirOCDialog } from "./recibir-oc-dialog"
 import { estadoBadge } from "./estado-badge"
 import { useModal } from "@/contexts/modal-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 const fetcher = (url: string) => fetch(url, { cache: "no-store" }).then(res => res.json())
 
@@ -218,7 +219,7 @@ export function OrdenesCompraList() {
 
       {isLoading ? (
         <div className="flex justify-center py-12">
-          <div className="animate-spin h-6 w-6 border-2 border-primary border-t-transparent rounded-full" />
+          <AroCarga className="h-6 w-6 text-primary" />
         </div>
       ) : items.length === 0 ? (
         <Card>

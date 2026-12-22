@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { Plus, FolderTree, Pencil, Trash2, Loader2, GripVertical, ImageOff, X } from "lucide-react"
+import { Plus, FolderTree, Pencil, Trash2, GripVertical, ImageOff, X } from "lucide-react"
 import { toast } from "sonner"
 import { subirImagenCatalogo } from "@/lib/catalogo/upload-imagen"
 import { FotoPicker } from "./foto-picker"
@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import type { CatalogoCategoria } from "@/types/database"
 import { useDragReorder } from "./use-drag-reorder"
+import { AroCarga } from "@/components/ui/spinner"
 
 export function CatalogoCategoriasTab() {
   const [categorias, setCategorias] = useState<CatalogoCategoria[]>([])
@@ -289,7 +290,7 @@ function CategoriaDialog({
         <div className="flex justify-end gap-2 pt-3 border-t">
           <Button variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
           <Button onClick={handleSave} disabled={saving}>
-            {saving && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
+            {saving && <AroCarga className="h-4 w-4 mr-1.5" />}
             Guardar
           </Button>
         </div>

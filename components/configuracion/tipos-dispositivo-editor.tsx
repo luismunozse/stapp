@@ -11,7 +11,6 @@ import {
   Smartphone,
   Plus,
   Trash2,
-  Loader2,
   ChevronDown,
   ChevronUp,
   Power,
@@ -21,6 +20,7 @@ import {
 import { useModal } from "@/contexts/modal-context"
 import { TipoConfigEditor } from "@/components/configuracion/tipo-config-editor"
 import type { TipoDispositivoCustom, TipoDispositivoConfig } from "@/types"
+import { AroCarga } from "@/components/ui/spinner"
 
 export function TiposDispositivoEditor() {
   const { confirm, showError } = useModal()
@@ -203,7 +203,7 @@ export function TiposDispositivoEditor() {
     return (
       <Card>
         <CardContent className="py-8 flex items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <AroCarga className="h-6 w-6 text-muted-foreground" />
         </CardContent>
       </Card>
     )
@@ -280,7 +280,7 @@ export function TiposDispositivoEditor() {
               <div className="flex gap-2">
                 <Button type="submit" disabled={saving || !nombre.trim() || !codigo.trim() || !prefijoOrden.trim()}>
                   {saving ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <AroCarga className="mr-2 h-4 w-4" />
                   ) : (
                     <Plus className="mr-2 h-4 w-4" />
                   )}

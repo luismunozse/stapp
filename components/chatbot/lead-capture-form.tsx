@@ -2,10 +2,11 @@
 "use client"
 
 import { useState } from "react"
-import { Loader2, Send } from "lucide-react"
+import { Send } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { validateLeadForm } from "./lead-form-validation"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface LeadCaptureFormProps {
   sessionId: string
@@ -69,7 +70,7 @@ export function LeadCaptureForm({ sessionId, conversacionId, onCaptured }: LeadC
       />
       {error && <p className="text-xs text-destructive-text">{error}</p>}
       <Button onClick={handleSubmit} disabled={submitting} className="w-full" size="sm">
-        {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4 mr-1" />}
+        {submitting ? <AroCarga className="w-4 h-4" /> : <Send className="w-4 h-4 mr-1" />}
         Enviar
       </Button>
     </div>

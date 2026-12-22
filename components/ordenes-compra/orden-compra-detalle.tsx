@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { AlertTriangle, Package } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { estadoBadge } from "./estado-badge"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface ItemOC {
   id: string
@@ -55,7 +56,7 @@ export function OrdenCompraDetalle({ ordenCompraId }: OrdenCompraDetalleProps) {
   if (isLoading) {
     return (
       <div className="flex justify-center py-12">
-        <div className="animate-spin h-6 w-6 border-2 border-primary border-t-transparent rounded-full" />
+        <AroCarga className="h-6 w-6 text-primary" />
       </div>
     )
   }

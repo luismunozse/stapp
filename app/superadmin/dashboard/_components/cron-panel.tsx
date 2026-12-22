@@ -5,9 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { Play, Loader2, CheckCircle2, XCircle, Timer } from "lucide-react"
+import { Play, CheckCircle2, XCircle, Timer } from "lucide-react"
 import { toast } from "sonner"
 import { CRON_JOBS, type CronJobDefinition } from "@/lib/cron-config"
+import { AroCarga } from "@/components/ui/spinner"
 
 type CronStatus = "idle" | "running" | "success" | "error"
 
@@ -74,7 +75,7 @@ export function CronPanel() {
             disabled={runningAll}
           >
             {runningAll ? (
-              <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+              <AroCarga className="h-3.5 w-3.5 mr-1.5" />
             ) : (
               <Play className="h-3.5 w-3.5 mr-1.5" />
             )}
@@ -133,7 +134,7 @@ export function CronPanel() {
                   title={`Ejecutar ${job.name}`}
                 >
                   {status === "running" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <AroCarga className="h-3.5 w-3.5" />
                   ) : (
                     <Play className="h-3.5 w-3.5" />
                   )}

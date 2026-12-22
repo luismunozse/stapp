@@ -19,11 +19,12 @@ import {
 } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import { FormActionBar } from "@/components/ui/form-action-bar"
-import { Star, X, Upload, ImageIcon, Trash2, Loader2 } from "lucide-react"
+import { Star, X, Upload, ImageIcon, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { useModal } from "@/contexts/modal-context"
 import { useCurrency } from "@/contexts/currency-context"
 import { getTaxIdLabel } from "@/lib/countries"
+import { AroCarga } from "@/components/ui/spinner"
 
 const CONDICION_IVA_OPTIONS = [
   { value: "RESPONSABLE_INSCRIPTO", label: "Responsable Inscripto" },
@@ -275,7 +276,7 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
                   <label
                     className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded border hover:bg-muted cursor-pointer ${uploadingLogo ? "opacity-50 pointer-events-none" : ""}`}
                   >
-                    {uploadingLogo ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+                    {uploadingLogo ? <AroCarga className="h-3 w-3" /> : <Upload className="h-3 w-3" />}
                     {logoUrl ? "Cambiar" : "Subir"}
                     <input
                       type="file"

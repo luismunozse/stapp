@@ -8,13 +8,14 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Camera, Upload, X, Loader2, ImagePlus, Trash2, QrCode } from "lucide-react"
+import { Camera, Upload, X, ImagePlus, Trash2, QrCode } from "lucide-react"
 import { compressImage } from "@/lib/image-compression"
 import { isNativePlatform } from "@/lib/capacitor"
 import { useModal } from "@/contexts/modal-context"
 import { cn } from "@/lib/utils"
 import { SOLO_PC, useZonaArchivos } from "./use-zona-archivos"
 import { FotoCelularDialog } from "./foto-celular-dialog"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface FotoUploadProps {
   ordenId: string
@@ -287,7 +288,7 @@ export function FotoUpload({ ordenId, onSuccess, onUploaded, onClose }: FotoUplo
         {/* Indicador de compresión */}
         {comprimiendo && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <AroCarga className="h-4 w-4" />
             Comprimiendo imágenes...
           </div>
         )}
@@ -372,7 +373,7 @@ export function FotoUpload({ ordenId, onSuccess, onUploaded, onClose }: FotoUplo
           <Button onClick={handleUpload} disabled={ocupado || pendientes.length === 0}>
             {loading ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <AroCarga className="mr-2 h-4 w-4" />
                 Subiendo {Math.min(progreso + 1, pendientes.length)} de {pendientes.length}...
               </>
             ) : (

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { X, Send, Loader2, Bot, CheckCircle2 } from "lucide-react"
+import { X, Send, Bot, CheckCircle2 } from "lucide-react"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { ChatMessage } from "./chat-message"
 import { LeadCaptureForm } from "./lead-capture-form"
 import { v4 as uuidv4 } from "uuid"
+import { AroCarga } from "@/components/ui/spinner"
 
 const WHATSAPP_NUMBER = "5491169625733"
 const WHATSAPP_MESSAGE = encodeURIComponent(
@@ -223,7 +224,7 @@ export function ChatbotPanel({ isOpen, onClose }: ChatbotPanelProps) {
         {isLoading && (
           <div className="flex items-center gap-2 text-muted-foreground mb-4">
             <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center">
-              <Loader2 className="w-4 h-4 animate-spin text-primary" />
+              <AroCarga className="w-4 h-4 text-primary" />
             </div>
             <span className="text-sm">Santi está escribiendo...</span>
           </div>

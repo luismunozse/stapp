@@ -15,7 +15,6 @@ import {
   XCircle,
   Clock,
   Mail,
-  Loader2,
   AlertCircle,
   Phone,
   MapPin,
@@ -28,6 +27,7 @@ import { formatCurrencyValue, type CurrencyCode } from "@/lib/currency"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { TITULO_SIN_REVISAR, detalleSinRevisar } from "@/lib/cotizacion-sin-revisar"
 import { formatDateValue, dateNumberInTimeZone } from "@/lib/timezone"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface CotizacionData {
   id: string
@@ -219,7 +219,7 @@ export function CotizacionPublica({ token }: { token: string }) {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-4">
-        <Loader2 className="h-10 w-10 animate-spin text-primary" />
+        <AroCarga className="h-10 w-10 text-primary" />
         <p className="text-muted-foreground">Cargando presupuesto...</p>
       </div>
     )

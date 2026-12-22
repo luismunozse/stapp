@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { Plus, Trash2, Loader2, Save } from "lucide-react"
+import { Plus, Trash2, Save } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 type DiaSemana = "lun" | "mar" | "mie" | "jue" | "vie" | "sab" | "dom"
 interface Franja { de: string; a: string }
@@ -172,7 +173,7 @@ export function HorarioLaboralEditor({ tecnicoId, initial, onSaved }: HorarioLab
         <div className="flex items-center justify-between pt-2 border-t">
           <span className="text-xs text-muted-foreground">{msg}</span>
           <Button onClick={save} disabled={saving} size="sm">
-            {saving ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Save className="h-3 w-3 mr-1" />}
+            {saving ? <AroCarga className="h-3 w-3 mr-1" /> : <Save className="h-3 w-3 mr-1" />}
             Guardar
           </Button>
         </div>

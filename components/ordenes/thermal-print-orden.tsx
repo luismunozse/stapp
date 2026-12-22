@@ -10,7 +10,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog"
-import { Receipt, Loader2, Usb, Printer, Eye } from "lucide-react"
+import { Receipt, Usb, Printer, Eye } from "lucide-react"
 import { useThermalPrinter } from "@/components/pos/use-thermal-printer"
 import { useTerminologia } from "@/contexts/currency-context"
 import { ajustarPaginaImpresion } from "@/lib/print-fit-page"
@@ -33,6 +33,7 @@ import type { OrdenServicio } from "@/types"
 import { detallePresupuesto } from "@/lib/ordenes/trabajo-a-realizar"
 import { lineasEstadoFisico, type EstadoFisicoPDF } from "@/lib/ordenes/estado-fisico-lineas"
 import { useCurrency } from "@/contexts/currency-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface ThermalPrintOrdenProps {
   orden: OrdenServicio & {
@@ -349,7 +350,7 @@ ${styles}
                 disabled={connecting || printingThermal}
               >
                 {connecting || printingThermal ? (
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <AroCarga className="h-4 w-4 mr-2" />
                 ) : connected ? (
                   <Receipt className="h-4 w-4 mr-2" />
                 ) : (

@@ -18,11 +18,11 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-  Loader2,
   Calendar,
   Hash,
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Orden {
   id: string
@@ -128,7 +128,7 @@ export function TecnicoHistorial({ tecnicoId }: { tecnicoId: string }) {
       <CardContent className="p-4 sm:p-6 pt-0">
         {isLoading && !data ? (
           <div className="py-8 text-center text-muted-foreground flex items-center justify-center gap-2 text-sm">
-            <Loader2 className="h-4 w-4 animate-spin" /> Cargando…
+            <AroCarga className="h-4 w-4" /> Cargando…
           </div>
         ) : items.length === 0 ? (
           <div className="py-8 text-center text-muted-foreground">

@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { AlertCircle, Banknote, CheckCircle2, Clock, Copy, Loader2, Upload, Wallet } from "lucide-react"
+import { AlertCircle, Banknote, CheckCircle2, Clock, Copy, Upload, Wallet } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -14,6 +14,7 @@ import {
   requiereComprobante,
   type MetodoPagoInformado,
 } from "@/lib/ordenes/pagos-informados"
+import { AroCarga } from "@/components/ui/spinner"
 
 export interface PagoSeguimiento {
   total: number
@@ -236,7 +237,7 @@ export function PagarOrden({ token, pago, onInformado }: PagarOrdenProps) {
         )}
 
         <Button type="button" className="w-full" disabled={enviando} onClick={enviar}>
-          {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {enviando && <AroCarga className="mr-2 h-4 w-4" />}
           {metodo === "EFECTIVO" ? "Avisar al taller" : "Informar pago"}
         </Button>
         <p className="text-xs text-muted-foreground text-center">

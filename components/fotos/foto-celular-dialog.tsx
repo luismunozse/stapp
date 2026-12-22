@@ -10,7 +10,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { AlertCircle, Loader2, RefreshCw } from "lucide-react"
+import { AlertCircle, RefreshCw } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface FotoCelularDialogProps {
   /**
@@ -220,7 +221,7 @@ export function FotoCelularDialog({
             </>
           ) : !enlace ? (
             <div className="flex h-60 items-center gap-2 text-muted-foreground">
-              <Loader2 className="h-5 w-5 animate-spin" />
+              <AroCarga className="h-5 w-5" />
               Generando código...
             </div>
           ) : vencido ? (

@@ -30,7 +30,6 @@ import {
   Trash2,
   Star,
   Printer,
-  Loader2,
   Play,
   AlertTriangle,
 } from "lucide-react"
@@ -44,6 +43,7 @@ import {
   type LabelTemplate as ZplLabelTemplate,
 } from "@/lib/labels/zpl"
 import { toast } from "sonner"
+import { AroCarga } from "@/components/ui/spinner"
 
 type Formato = "ZPL" | "EPL" | "PDF"
 
@@ -188,7 +188,7 @@ export function LabelTemplatesManager() {
 
             {isLoading ? (
               <div className="flex items-center justify-center py-10">
-                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                <AroCarga className="h-5 w-5 text-muted-foreground" />
               </div>
             ) : byFormato[f].length === 0 ? (
               <div className="border-2 border-dashed rounded-lg py-10 text-center text-sm text-muted-foreground">
@@ -506,7 +506,7 @@ function TemplateEditorDialog({ open, onOpenChange, template, onSave, busy }: Ed
             Cancelar
           </Button>
           <Button onClick={() => onSave(draft)} disabled={busy || !valid}>
-            {busy && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+            {busy && <AroCarga className="h-4 w-4 mr-1" />}
             Guardar
           </Button>
         </DialogFooter>

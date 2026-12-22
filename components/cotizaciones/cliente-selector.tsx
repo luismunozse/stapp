@@ -4,9 +4,10 @@ import { useState, useEffect, useRef, useCallback } from "react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
-import { Search, User, Loader2, UserPlus } from "lucide-react"
+import { Search, User, UserPlus } from "lucide-react"
 import { ClienteForm } from "@/components/clientes/cliente-form"
 import { TipoPrecioBadge } from "@/components/clientes/tipo-precio-badge"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Cliente {
   id: string
@@ -181,7 +182,7 @@ export function ClienteSelector({ value, onChange, disabled }: ClienteSelectorPr
         <div className="absolute z-50 w-full mt-1 bg-popover border rounded-lg shadow-lg max-h-60 overflow-y-auto">
           {loading ? (
             <div className="flex items-center justify-center py-4">
-              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              <AroCarga className="h-4 w-4 text-muted-foreground" />
             </div>
           ) : results.length === 0 ? (
             <div className="py-3 px-4 space-y-2">

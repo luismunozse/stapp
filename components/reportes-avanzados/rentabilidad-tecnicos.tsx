@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { DateRangePicker } from "@/components/ui/date-picker"
-import { Loader2, TrendingUp, DollarSign, Clock, Users } from "lucide-react"
+import { TrendingUp, DollarSign, Clock, Users } from "lucide-react"
 import { EmptyState } from "@/components/ui/empty-state"
 import { fetchReporte } from "@/lib/reportes/fetch-reporte"
 import { ReporteBloqueado, ReporteError } from "./reporte-estados"
@@ -25,6 +25,7 @@ import { ChartTooltipContent } from "@/components/ui/chart-tooltip"
 import { useCurrency } from "@/contexts/currency-context"
 import { CHART_CONCEPT_COLORS } from "@/lib/chart-colors"
 import { formatCompactCurrency } from "@/lib/utils"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 interface TecnicoRentabilidad {
   tecnicoId: string
@@ -210,7 +211,7 @@ export function RentabilidadTecnicos() {
         </div>
         <Card>
           <CardContent className="flex items-center justify-center py-20">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            <STAppSpinner />
           </CardContent>
         </Card>
       </div>

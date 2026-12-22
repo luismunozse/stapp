@@ -28,6 +28,7 @@ import { formatearDuracion, siguienteCodigo } from "@/lib/servicios/codigo-y-dur
 import { VariantesEditor, type VarianteDraft } from "@/components/servicios/variantes-editor"
 import { variantesSchema, type VarianteServicio } from "@/lib/servicios/variantes"
 import { parseMonto } from "@/lib/parse-money"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 interface Servicio {
   id: string
@@ -373,7 +374,7 @@ export function ServiciosClient() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+        <STAppSpinner />
       </div>
     )
   }

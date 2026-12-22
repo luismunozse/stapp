@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { Eye, Users, FileText, TrendingUp, Loader2 } from "lucide-react"
+import { Eye, Users, FileText, TrendingUp } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 type SerieDia = { fecha: string; vistas: number }
 type ItemTop = { id: string; nombre: string; vistas: number }
@@ -48,7 +49,7 @@ export function CatalogoStatsCard() {
       <CardContent>
         {loading ? (
           <div className="flex items-center justify-center py-8 text-muted-foreground">
-            <Loader2 className="h-5 w-5 animate-spin" />
+            <AroCarga className="h-5 w-5" />
           </div>
         ) : !stats ? (
           <p className="text-sm text-muted-foreground py-4 text-center">

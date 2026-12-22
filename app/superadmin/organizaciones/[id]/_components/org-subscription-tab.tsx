@@ -7,7 +7,6 @@ import { Badge } from "@/components/ui/badge"
 import {
   CreditCard,
   RefreshCw,
-  Loader2,
   CheckCircle,
   Clock,
   AlertTriangle,
@@ -29,6 +28,7 @@ import {
 import { useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { formatDate } from "@/lib/utils"
 import type { SubscriptionWithPlan } from "@/types/superadmin"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface OrgSubscriptionTabProps {
   subscription: SubscriptionWithPlan | null
@@ -281,7 +281,7 @@ export function OrgSubscriptionTab({
                 >
                   {renewLoading ? (
                     <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      <AroCarga className="h-4 w-4 mr-2" />
                       Procesando...
                     </>
                   ) : (

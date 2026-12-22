@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ClipboardCheck, Loader2 } from "lucide-react"
+import { ClipboardCheck } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface TemplateItem {
   id: string
@@ -116,7 +117,7 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
   if (loading) {
     return (
       <div className="p-3 border rounded-lg bg-muted/30 flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" /> Cargando checklist...
+        <AroCarga className="h-4 w-4" /> Cargando checklist...
       </div>
     )
   }

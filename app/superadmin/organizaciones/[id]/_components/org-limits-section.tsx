@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Settings, RotateCcw, Loader2, Infinity } from "lucide-react"
+import { Settings, RotateCcw, Infinity } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import {
@@ -23,6 +23,7 @@ import type {
   OrganizationLimitOverrides,
   Plan,
 } from "@/types/superadmin"
+import { AroCarga } from "@/components/ui/spinner"
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -401,7 +402,7 @@ export function OrgLimitsSection({
             <Button onClick={handleSaveOverrides} disabled={loading}>
               {loading ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <AroCarga className="h-4 w-4 mr-2" />
                   Guardando...
                 </>
               ) : (

@@ -1,10 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { Loader2, X, Star, ImagePlus } from "lucide-react"
+import { X, Star, ImagePlus } from "lucide-react"
 import { addImage, setCover, removeCover, removeFromGallery, type Gallery } from "@/lib/catalogo/gallery"
 import { useZonaArchivos, SOLO_PC } from "@/components/fotos/use-zona-archivos"
 import { FotoPicker } from "./foto-picker"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface ImageGalleryInputProps {
   cover: string | null
@@ -96,7 +97,7 @@ export function ImageGalleryInput({ cover, gallery, onChange, onUpload, uploadin
           ))}
           {ocupado && (
             <div className="aspect-square rounded-md border bg-muted/50 flex flex-col items-center justify-center gap-1 text-muted-foreground" role="status">
-              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+              <AroCarga className="h-5 w-5" />
               <span className="text-xs">
                 {progreso && progreso.total > 1 ? `Subiendo ${progreso.actual} de ${progreso.total}` : "Subiendo…"}
               </span>

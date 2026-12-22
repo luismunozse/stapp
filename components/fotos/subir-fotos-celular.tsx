@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { AlertCircle, Camera, CheckCircle2, Images, Loader2, RefreshCw } from "lucide-react"
+import { AlertCircle, Camera, CheckCircle2, Images, RefreshCw } from "lucide-react"
 import { compressImage } from "@/lib/image-compression"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Sesion {
   /** null = orden nueva: las fotos van al formulario abierto en la PC. */
@@ -148,7 +149,7 @@ export function SubirFotosCelular({ token }: { token: string }) {
   if (cargando) {
     return (
       <div className="flex items-center justify-center gap-2 py-24 text-muted-foreground">
-        <Loader2 className="h-5 w-5 animate-spin" />
+        <AroCarga className="h-5 w-5" />
         Cargando...
       </div>
     )
@@ -245,7 +246,7 @@ export function SubirFotosCelular({ token }: { token: string }) {
               <img src={s.preview} alt="Foto" className="h-full w-full object-cover" />
               {s.estado === "subiendo" && (
                 <div className="absolute inset-0 flex items-center justify-center bg-background/60">
-                  <Loader2 className="h-6 w-6 animate-spin" />
+                  <AroCarga className="h-6 w-6" />
                 </div>
               )}
               {s.estado === "ok" && (

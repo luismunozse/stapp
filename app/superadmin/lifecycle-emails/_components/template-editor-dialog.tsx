@@ -14,7 +14,6 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import {
-  Loader2,
   Save,
   Send,
   AlertTriangle,
@@ -28,6 +27,7 @@ import {
 import { useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Template {
   id: string
@@ -260,7 +260,7 @@ export function TemplateEditorDialog({ id, onClose }: Props) {
 
         {loading ? (
           <div className="flex-1 flex items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin" />
+            <AroCarga className="h-6 w-6" />
           </div>
         ) : (
           <div className="flex-1 overflow-hidden flex flex-col min-h-0">
@@ -413,17 +413,17 @@ export function TemplateEditorDialog({ id, onClose }: Props) {
                 Cerrar
               </Button>
               <Button variant="outline" onClick={handleSaveDraft} disabled={saving}>
-                {saving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Save className="h-4 w-4 mr-1" />}
+                {saving ? <AroCarga className="h-4 w-4 mr-1" /> : <Save className="h-4 w-4 mr-1" />}
                 Guardar borrador
               </Button>
               {isPublished ? (
                 <Button variant="outline" onClick={handleUnpublish} disabled={publishing}>
-                  {publishing ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}
+                  {publishing ? <AroCarga className="h-4 w-4 mr-1" /> : null}
                   Despublicar
                 </Button>
               ) : (
                 <Button onClick={handlePublish} disabled={publishing || !hasBody}>
-                  {publishing ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Send className="h-4 w-4 mr-1" />}
+                  {publishing ? <AroCarga className="h-4 w-4 mr-1" /> : <Send className="h-4 w-4 mr-1" />}
                   Publicar
                 </Button>
               )}

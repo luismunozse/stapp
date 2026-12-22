@@ -9,6 +9,7 @@ import { ArrowLeft, History, Package, ChevronLeft, ChevronRight } from "lucide-r
 import { AuditTimeline } from "../../_components/audit-timeline"
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
 import type { PlanAudit } from "@/types/superadmin"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 const PAGE_SIZE = 20
 
@@ -44,7 +45,7 @@ export default function PlanHistorialPage({ params }: PageProps) {
   if (loading && !data) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        <STAppSpinner />
       </div>
     )
   }

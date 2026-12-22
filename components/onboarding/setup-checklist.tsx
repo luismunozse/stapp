@@ -27,10 +27,10 @@ import {
   ClipboardList,
   Image as ImageIcon,
   Sparkles,
-  Loader2,
   Rocket,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface OnboardingStatus {
   hasClients: boolean
@@ -287,7 +287,7 @@ export function SetupChecklist() {
               Cancelar
             </Button>
             <Button onClick={handleSeed} disabled={seeding} className="gap-2">
-              {seeding && <Loader2 className="h-4 w-4 animate-spin" />}
+              {seeding && <AroCarga className="h-4 w-4" />}
               {seeding ? "Cargando..." : "Sí, cargar datos de ejemplo"}
             </Button>
           </DialogFooter>

@@ -13,8 +13,10 @@ import { ChangePassword } from "@/components/perfil/change-password"
 import { SecuritySettings } from "@/components/configuracion/security-settings"
 import { PushSettings } from "@/components/notifications/push-settings"
 import { ZonaDePeligro } from "@/components/perfil/zona-de-peligro"
-import { Camera, Trash2, Loader2, User, Shield, Info, Bell } from "lucide-react"
+import { Camera, Trash2, User, Shield, Info, Bell } from "lucide-react"
 import { toast } from "sonner"
+import { AroCarga } from "@/components/ui/spinner"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 interface ProfileData {
   nombre: string
@@ -146,7 +148,7 @@ export default function PerfilPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <STAppSpinner />
       </div>
     )
   }
@@ -196,7 +198,7 @@ export default function PerfilPage() {
                       onClick={() => fileInputRef.current?.click()}
                     >
                       {uploading ? (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        <AroCarga className="mr-2 h-4 w-4" />
                       ) : (
                         <Camera className="mr-2 h-4 w-4" />
                       )}
