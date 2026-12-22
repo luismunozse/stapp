@@ -4,14 +4,49 @@ import { tipoEmisionOrganizacion } from "@/lib/facturacion/tipo-emision"
 
 export const IVA_NO_ADMITIDO = "Tasa de IVA no admitida"
 
-/** Tasas de IVA admitidas en un producto: las del país de la organización. */
+export const IVA_SIN_TASAS = "Elegí al menos una tasa de IVA"
+export const IVA_POR_DEFECTO_NO_MARCADA = "La tasa por defecto tiene que estar entre las que usás"
+
+/**
+ * Tasas de IVA que usa el negocio (`organizations.iva_tasas`), en el orden del
+ * país. Sin elección (NULL), o si ninguna de las elegidas es del país, son
+ * todas las del país.
+ */
+export function tasasIvaDelNegocio(org: { pais?: string | null; iva_tasas?: unknown } | null | undefined): number[] {
+  const delPais = getCountryConfig(org?.pais).ivaOptions
+  if (!Array.isArray(org?.iva_tasas)) return delPais
+  const elegidas = new Set(org.iva_tasas.map(Number))
+  const tasas = delPais.filter((t) => elegidas.has(t))
+  return tasas.length > 0 ? tasas : delPais
+}
+
+/**
+ * Valida la elección de Configuración: al menos una tasa, todas del país y la
+ * de por defecto entre las marcadas. Devuelve el mensaje de error, o null.
+ */
+export function validarTasasNegocio(pais: string | null | undefined, tasas: number[], porDefecto: number): string | null {
+  if (tasas.length === 0) return IVA_SIN_TASAS
+  const delPais = getCountryConfig(pais).ivaOptions
+  if (tasas.some((t) => !delPais.includes(t))) return IVA_NO_ADMITIDO
+  if (!tasas.includes(porDefecto)) return IVA_POR_DEFECTO_NO_MARCADA
+  return null
+}
+
+/** Tasas de IVA admitidas en un producto: las que usa el negocio. */
 export async function tasasIvaOrganizacion(organizationId: string): Promise<number[]> {
-  const { data: org } = await supabaseAdmin
+  const { data: org, error } = await supabaseAdmin
+    .from("organizations")
+    .select("pais, iva_tasas")
+    .eq("id", organizationId)
+    .single()
+  if (!error) return tasasIvaDelNegocio(org)
+  // Sin la migración 452 la columna no existe: quedan las del país.
+  const { data: soloPais } = await supabaseAdmin
     .from("organizations")
     .select("pais")
     .eq("id", organizationId)
     .single()
-  return getCountryConfig(org?.pais).ivaOptions
+  return getCountryConfig(soloPais?.pais).ivaOptions
 }
 
 /**
