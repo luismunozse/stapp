@@ -25,6 +25,7 @@ interface RespuestaDanos {
   danos: DanoOrden[]
   sinDanos: boolean
   diagrama: string
+  firmado: boolean
   puedeAgregar: boolean
 }
 
@@ -61,6 +62,7 @@ export function EstadoFisicoCard({ ordenId, estado, onCargado, soloLectura = fal
         danos: json.danos,
         sinDanos,
         diagrama: json.diagrama,
+        firmado: json.firmado === true,
         puedeAgregar: json.puedeAgregar === true,
       })
       onCargado?.({ diagrama: json.diagrama, sinDanos, danos: json.danos })
@@ -156,7 +158,7 @@ export function EstadoFisicoCard({ ordenId, estado, onCargado, soloLectura = fal
         {deRecepcion.length > 0 && (
           <section className="space-y-1.5">
             <h3 className="text-sm font-medium">Al recibir</h3>
-            <ListaDanos pins={deRecepcion} resaltado={resaltado} onSeleccionar={setResaltado} />
+            <ListaDanos pins={deRecepcion} firmado={datos.firmado} resaltado={resaltado} onSeleccionar={setResaltado} />
           </section>
         )}
         {deDiagnostico.length > 0 && (

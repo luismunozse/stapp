@@ -135,9 +135,18 @@ describe("ListaDanos", () => {
     expect(screen.getByText(/2026/)).toBeInTheDocument()
   })
 
-  it("los pins de recepción muestran candado y leyenda, sin botón de quitar", () => {
+  it("sin firma no dice que el cliente firmó ni muestra el candado", () => {
+    render(<ListaDanos onBorrar={vi.fn()} pins={[{ ...pinsBase[0], momento: "recepcion", id: "a" }]} />)
+    expect(screen.queryByText("Firmado por el cliente")).toBeNull()
+    expect(screen.queryByTestId("icono-candado")).toBeNull()
+    expect(screen.getByText("Registrado al recibir")).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Quitar/)).toBeNull()
+  })
+
+  it("los pins de recepción firmados muestran candado y leyenda, sin botón de quitar", () => {
     render(
       <ListaDanos
+        firmado
         onBorrar={vi.fn()}
         pins={[{ ...pinsBase[0], momento: "recepcion", id: "a" }]}
       />,
