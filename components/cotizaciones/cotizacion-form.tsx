@@ -27,6 +27,8 @@ import { useModal } from "@/contexts/modal-context"
 import { ItemRow, calcItemNeto } from "./item-row"
 import { PedidoClienteNota } from "./pedido-cliente-nota"
 import { ClienteSelector } from "./cliente-selector"
+import { VehiculoSelector } from "@/components/vehiculos/vehiculo-selector"
+import type { Vehiculo } from "@/lib/vehiculos/vehiculo"
 import { OrdenSelector, type OrdenLite } from "./orden-selector"
 import { ChecklistPicker, type ChecklistPickerValue } from "./checklist-picker"
 
@@ -314,6 +316,29 @@ export function CotizacionForm({
     }
     fetchSectores()
   }, [clienteId, esClienteEmpresa])
+
+  /** Completa el equipo (y el cliente, si falta) con un vehículo ya cargado. */
+  const handleVehiculo = async (v: Vehiculo) => {
+    const tipo = tiposDispositivo.find((td) => td.codigo === v.tipo)
+    if (tipo && tipo.id !== equipo.tipoDispositivoId) setChecklistValue(null)
+    setEquipo((prev) => ({
+      ...prev,
+      ...(tipo ? { tipoDispositivoId: tipo.id, tipoDispositivo: tipo.codigo } : {}),
+      marca: v.marca,
+      modelo: v.modelo,
+      numeroSerie: v.patente,
+    }))
+    if (!isStandalone || isEditing || clienteId || !v.clienteId) return
+    setClienteId(v.clienteId)
+    try {
+      const res = await fetch(`/api/clientes/${v.clienteId}`)
+      if (!res.ok) return
+      const cliente = await res.json()
+      setClienteObj({ tipoCliente: cliente.tipoCliente, razonSocial: cliente.razonSocial })
+    } catch {
+      // El cliente ya quedó elegido; solo faltan sus sectores.
+    }
+  }
 
   const handleCrearSector = async () => {
     if (!nuevoSectorNombre.trim() || !clienteId) return
@@ -646,6 +671,7 @@ export function CotizacionForm({
           {isPresupuesto && (
             <CollapsibleSection title={`Datos del ${t("equipo").toLowerCase()}`} icon={Smartphone} defaultOpen>
               <div className="space-y-3 p-3 border rounded-lg bg-muted/20">
+                <VehiculoSelector clienteId={clienteId} onSelect={handleVehiculo} disabled={loading} />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <Label>Tipo de {t("equipo").toLowerCase()} *</Label>

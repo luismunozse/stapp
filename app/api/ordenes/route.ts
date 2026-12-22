@@ -109,6 +109,7 @@ export async function GET(request: Request) {
     const estado = searchParams.get("estado") || ""
     const tecnicoId = searchParams.get("tecnicoId") || ""
     const clienteId = searchParams.get("clienteId") || ""
+    const vehiculoId = searchParams.get("vehiculoId") || ""
     const search = searchParams.get("search") || ""
     // Teléfono del cliente: un TECNICO no lo recibe si la organización apagó el permiso (416).
     const verTelefono = await puedeVerTelefonoClientes(role, organizationId!)
@@ -208,6 +209,7 @@ export async function GET(request: Request) {
       query = query.eq("tecnico_id", tecnicoId)
     }
 
+    if (vehiculoId) query = query.eq("vehiculo_id", vehiculoId)
     if (clienteId) {
       query = query.eq("cliente_id", clienteId)
     }

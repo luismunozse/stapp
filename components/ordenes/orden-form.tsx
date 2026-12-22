@@ -42,6 +42,8 @@ import { useModal } from "@/contexts/modal-context"
 import { STORES } from "@/lib/offline/constants"
 import type { Cliente, CampoExtra } from "@/types"
 import { isValidImei, sanitizeImei } from "@/lib/imei"
+import { VehiculoSelector } from "@/components/vehiculos/vehiculo-selector"
+import type { Vehiculo } from "@/lib/vehiculos/vehiculo"
 import { tecnicoOfrecido } from "@/lib/sucursal-ordenes"
 import { parseMoneyInput } from "@/lib/parse-money"
 import { FotosIngreso, type FotoPreview } from "./fotos-ingreso"
@@ -860,6 +862,35 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     const hasUsarComoDispositivo = nuevoConfig?.camposExtra?.some((c) => c.usarComoDispositivo)
     if (hasUsarComoDispositivo) {
       setValue("dispositivo", "")
+    }
+  }
+
+  /** Completa el equipo (y el cliente, si falta) con un vehículo ya cargado. */
+  const handleVehiculo = async (v: Vehiculo) => {
+    const tipo = tiposDispositivo.find((t) => t.codigo === v.tipo)
+    if (tipo && tipo.codigo !== getValues("tipoDispositivo")) {
+      await handleTipoChange(tipo.codigo)
+      // Se arrepintió de cambiar el tipo: no se toca nada más.
+      if (getValues("tipoDispositivo") !== tipo.codigo) return
+    }
+    setValue("imei", v.patente)
+    setValue("marca", v.marca || "")
+    setValue("dispositivo", v.modelo || "", { shouldValidate: !!v.modelo })
+    // El kilometraje no se copia: hay que anotar el de este ingreso.
+    const claves = new Set(tipo?.config?.camposExtra?.map((c) => c.key) ?? [])
+    const extras = Object.fromEntries(
+      Object.entries({ anio: v.anio, combustible: v.combustible, chasis: v.chasis }).filter(([k, val]) => val && claves.has(k))
+    )
+    setCamposExtraValues(({ anio: _a, combustible: _c, chasis: _ch, kilometraje: _k, ...prev }) => ({ ...prev, ...extras }))
+
+    if (!v.clienteId || getValues("clienteId")) return
+    const duenio = v.clienteId
+    setValue("clienteId", duenio, { shouldValidate: true })
+    try {
+      const res = await fetch(`/api/clientes/${duenio}`, { cache: "no-store" })
+      if (res.ok && getValues("clienteId") === duenio) setSelectedClienteObj(toClienteResumen(await res.json()))
+    } catch {
+      // El cliente ya quedó elegido; solo falta su resumen.
     }
   }
 
@@ -1767,6 +1798,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
           })()}
 
           {currentStep === 1 && (<div key="paso-1" className={animacionPaso}>
+          <VehiculoSelector clienteId={watch("clienteId") || null} onSelect={handleVehiculo} />
           <div>
             <ClienteSelector
               value={watch("clienteId") || null}

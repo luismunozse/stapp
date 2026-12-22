@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ClienteSelector } from "@/components/cotizaciones/cliente-selector"
+import { VehiculoSelector } from "@/components/vehiculos/vehiculo-selector"
 import { AlertTriangle, AlertCircle } from "lucide-react"
 import type { TipoTurno, TurnoConRelaciones } from "@/types"
 import { StatusBanner } from "@/components/ui/status-banner"
@@ -419,6 +420,19 @@ export function TurnoFormDialog({
           </div>
 
           {/* Equipo */}
+          <VehiculoSelector
+            clienteId={usarSnapshot ? null : clienteId}
+            onSelect={(v) => {
+              setTipoDispositivo(v.tipo || "")
+              setMarca(v.marca || "")
+              setModelo(v.modelo || "")
+              setNumeroSerie(v.patente)
+              if (v.clienteId && !clienteId && !(usarSnapshot && snapNombre.trim())) {
+                setUsarSnapshot(false)
+                setClienteId(v.clienteId)
+              }
+            }}
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label className="text-sm">Tipo de {t("equipo").toLowerCase()}</Label>
