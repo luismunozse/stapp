@@ -15,6 +15,7 @@ import { BusinessLogo } from "@/components/shared/business-logo"
 import { savePWATokens } from "@/components/auth/session-refresher"
 import { extractAuthCode, parseRequires2FA, tenantDashboardUrl } from "@/lib/auth-client"
 import { isNativePlatform } from "@/lib/capacitor"
+import { rememberTenant } from "@/lib/app-entry-tenants"
 import { useIsNativePlatform } from "@/hooks/use-is-native-platform"
 import { useNativeGoogleSignInAvailable } from "@/hooks/use-native-google-sign-in"
 import { TwoFactorVerify } from "@/components/auth/two-factor-verify"
@@ -49,6 +50,15 @@ function extractSubdomain(): string | null {
   if (subdomain === "www") return null
 
   return subdomain
+}
+
+/**
+ * Sale del login con la sesión iniciada. En la app el login no queda en el
+ * historial: el botón Atrás volvía al formulario y parecía cerrar la sesión.
+ */
+function entrarAlPanel(destino: string) {
+  if (isNativePlatform()) window.location.replace(destino)
+  else window.location.href = destino
 }
 
 function LoginForm() {
@@ -239,7 +249,7 @@ function LoginForm() {
         }
 
         await saveRefreshTokenForPWA()
-        window.location.href = safeCallbackPath(searchParams.get("callbackUrl"))
+        entrarAlPanel(safeCallbackPath(searchParams.get("callbackUrl")))
       } else {
         const orgRes = await fetch("/api/auth/user-organization", {
           credentials: "include",
@@ -248,7 +258,8 @@ function LoginForm() {
         if (orgRes.ok) {
           const { organization } = await orgRes.json()
           // La sesión ya vale en el subdominio (cookie en `.{ROOT_DOMAIN}`)
-          window.location.href = tenantDashboardUrl(organization.slug)
+          if (isNativePlatform()) rememberTenant(organization.slug)
+          entrarAlPanel(tenantDashboardUrl(organization.slug))
         } else {
           setError("No se pudo obtener la organización")
           setLoading(false)
@@ -328,7 +339,7 @@ function LoginForm() {
         await saveRefreshTokenForPWA()
 
         // Ya estamos en el subdominio correcto - usar window.location para navegación completa
-        window.location.href = safeCallbackPath(searchParams.get("callbackUrl"))
+        entrarAlPanel(safeCallbackPath(searchParams.get("callbackUrl")))
         return
       } else {
         // Login desde el dominio principal: la cookie de sesión está scopeada a
@@ -342,7 +353,8 @@ function LoginForm() {
 
         if (orgRes.ok) {
           const { organization } = await orgRes.json()
-          window.location.href = tenantDashboardUrl(organization.slug)
+          if (isNativePlatform()) rememberTenant(organization.slug)
+          entrarAlPanel(tenantDashboardUrl(organization.slug))
           return
         } else {
           setError("No se pudo obtener la organización")
