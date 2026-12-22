@@ -172,6 +172,25 @@ export async function POST(
     // reception commission trigger snapshots the rate from recibido_por.
     const recibidoPor = await resolveOperador(organizationId!, null, userId!)
 
+    // Multimoneda S7 (REQ-5.4): con líneas en divisa, la orden hereda la cotización del presupuesto
+    // y no consulta la del día. tipo_cambio_fuente solo existe cuando la fijaron esas líneas (el
+    // "tipo de cambio" libre de antes no la tiene).
+    let cotizacionHeredada: { tipo_cambio: number; tipo_cambio_fuente: string } | null = null
+    if (cotizacion.tipo_cambio && cotizacion.tipo_cambio_fuente) {
+      const { count, error: divisaError } = await supabaseAdmin
+        .from("items_cotizacion")
+        .select("id", { count: "exact", head: true })
+        .eq("cotizacion_id", id)
+        .not("moneda_origen", "is", null)
+      if (divisaError) throw divisaError
+      if ((count ?? 0) > 0) {
+        cotizacionHeredada = {
+          tipo_cambio: Number(cotizacion.tipo_cambio),
+          tipo_cambio_fuente: cotizacion.tipo_cambio_fuente,
+        }
+      }
+    }
+
     // Crear la orden con los datos del snapshot
     const { data: orden, error: ordenError } = await supabaseAdmin
       .from("ordenes_servicio")
@@ -191,6 +210,7 @@ export async function POST(
         problema_reportado: equipo.problemaReportado,
         diagnostico: diagnostico,
         presupuesto: cotizacion.total || null,
+        ...(cotizacionHeredada ?? {}),
         sena: 0,
         fecha_prometida: fechaPrometida,
         observaciones: obsLines.join("\n"),

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import Link from "next/link"
 import { Input } from "@/components/ui/input"
 import { parseMoneyInput } from "@/lib/parse-money"
 import { Button } from "@/components/ui/button"
@@ -12,9 +13,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Trash2, Percent, DollarSign, Package, X } from "lucide-react"
+import { AlertTriangle, ArrowLeftRight, Trash2, Percent, DollarSign, Package, X } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
+import { motivoBloqueoDivisa, type CotizacionLineaNueva } from "@/components/ordenes/divisa-orden"
+import { convertirALocal, type MonedaExtranjera } from "@/lib/currency/convert"
+import { formatDivisa } from "@/lib/currency/formato-divisa"
+import { mensajeNoVendible } from "@/lib/currency/venta-divisa"
 import { coincideBusqueda, leerVariantes, nombreConVariante } from "@/lib/servicios/variantes"
 
 const UNIDADES = [
@@ -39,6 +44,9 @@ interface ItemRowProps {
     servicioId?: string | null
     tipoRepuesto?: string
     precioCompra?: number | null
+    /** Línea en divisa: se edita precioOrigen; precioUnitario ya viene convertido a moneda local. */
+    moneda?: MonedaExtranjera | null
+    precioOrigen?: number | null
   }
   index: number
   onUpdate: (index: number, field: string, value: string | number | null) => void
@@ -47,6 +55,19 @@ interface ItemRowProps {
   showTipoRepuesto?: boolean
   /** Cost/margin data is ADMIN-only. Defaults to hidden (fail-closed). */
   mostrarCostos?: boolean
+  /** Cotización con la que se convierten las líneas en divisa del presupuesto. */
+  cotizacion?: CotizacionLineaNueva
+}
+
+const CLASE_RESULTADO =
+  "w-full text-left px-3 py-2 text-sm hover:bg-accent disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-transparent"
+
+const SIN_COTIZACION: CotizacionLineaNueva = {
+  habilitada: false,
+  monedaExtranjera: null,
+  tipoCambio: null,
+  deLaOrden: false,
+  unidad: 0,
 }
 
 const TIPO_REPUESTO_OPTIONS = [
@@ -72,7 +93,7 @@ export function calcItemNeto(item: { cantidad: number; precioUnitario: number; d
   return Math.max(0, bruto * (1 - dv / 100))
 }
 
-export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRepuesto, mostrarCostos }: ItemRowProps) {
+export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRepuesto, mostrarCostos, cotizacion = SIN_COTIZACION }: ItemRowProps) {
   const { formatPrice } = useCurrency()
   const { confirm } = useModal()
   const bruto = item.cantidad * item.precioUnitario
@@ -85,7 +106,9 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
   // Local string state for numeric fields so the user can clear & retype freely.
   // The numeric value pushed to onUpdate (and thus to totals) is unchanged.
   const [cantidadStr, setCantidadStr] = useState(item.cantidad ? String(item.cantidad) : "")
-  const [precioStr, setPrecioStr] = useState(item.precioUnitario ? String(item.precioUnitario) : "")
+  // En una línea en divisa el precio que se escribe es el de la divisa.
+  const precioEditable = item.moneda ? item.precioOrigen ?? 0 : item.precioUnitario
+  const [precioStr, setPrecioStr] = useState(precioEditable ? String(precioEditable) : "")
   const [descuentoStr, setDescuentoStr] = useState(item.descuentoValor ? String(item.descuentoValor) : "")
 
   // Sync local strings when the prop changes from outside (e.g. selecting an
@@ -98,11 +121,11 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.cantidad])
   useEffect(() => {
-    if ((parseMoneyInput(precioStr) || 0) !== (item.precioUnitario || 0)) {
-      setPrecioStr(item.precioUnitario ? String(item.precioUnitario) : "")
+    if ((parseMoneyInput(precioStr) || 0) !== (precioEditable || 0)) {
+      setPrecioStr(precioEditable ? String(precioEditable) : "")
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item.precioUnitario])
+  }, [precioEditable])
   useEffect(() => {
     if ((parseMoneyInput(descuentoStr) || 0) !== (item.descuentoValor || 0)) {
       setDescuentoStr(item.descuentoValor ? String(item.descuentoValor) : "")
@@ -142,6 +165,45 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
     return () => document.removeEventListener("mousedown", handleClick)
   }, [])
 
+  // Motivo por el que la línea en divisa no se puede convertir (función apagada, otra divisa, sin cotización).
+  const motivoLinea = motivoBloqueoDivisa(item.moneda, cotizacion)
+
+  const cambiarPrecio = (texto: string) => {
+    setPrecioStr(texto)
+    onUpdate(index, item.moneda ? "precioOrigen" : "precioUnitario", parseMoneyInput(texto) || 0)
+  }
+
+  /** Línea sin vínculo: el número cargado era de la otra moneda, así que se vuelve a escribir. */
+  const cambiarMoneda = (moneda: MonedaExtranjera | null) => {
+    if ((item.moneda ?? null) === moneda) return
+    setPrecioStr("")
+    onUpdate(index, "moneda", moneda)
+    onUpdate(index, "precioOrigen", moneda ? 0 : null)
+    onUpdate(index, "precioUnitario", 0)
+  }
+
+  /** Moneda y precio de lo elegido en el buscador. En moneda local no agrega nada a lo de siempre. */
+  const fijarPrecioDeCatalogo = (precio: number, moneda: MonedaExtranjera | null | undefined) => {
+    if (moneda) {
+      onUpdate(index, "moneda", moneda)
+      onUpdate(index, "precioOrigen", precio)
+      return
+    }
+    onUpdate(index, "precioUnitario", precio)
+    if (item.moneda !== undefined) {
+      onUpdate(index, "moneda", null)
+      onUpdate(index, "precioOrigen", null)
+    }
+  }
+
+  const precioDe = (monto: number, moneda: MonedaExtranjera | null | undefined) =>
+    moneda ? formatDivisa(monto, moneda) : formatPrice(monto)
+
+  const bloqueoDe = (r: any): string | null => {
+    const motivo = motivoBloqueoDivisa(r.moneda, cotizacion)
+    return motivo ? mensajeNoVendible(motivo, r.nombre, r.moneda) : null
+  }
+
   const selectInvItem = async (inv: any) => {
     const disponible = (Number(inv.stock) || 0) - (Number(inv.stockReservado) || 0)
     if (disponible <= 0) {
@@ -155,9 +217,16 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
       if (!ok) return
     }
     onUpdate(index, "descripcion", inv.nombre)
-    onUpdate(index, "precioUnitario", Number(inv.precioVenta))
+    fijarPrecioDeCatalogo(Number(inv.precioVenta), inv.moneda)
     onUpdate(index, "inventarioId", inv.id)
-    onUpdate(index, "precioCompra", Number(inv.precioCompra) || 0)
+    // El precio de compra de un producto en divisa se muestra convertido; el que se guarda lo
+    // calcula el servidor con la cotización del presupuesto.
+    const costo = costoDeInventario(inv)
+    const costoLocal =
+      costo !== null && inv.moneda
+        ? cotizacion.tipoCambio ? convertirALocal(costo, cotizacion.tipoCambio, cotizacion.unidad) : null
+        : costo
+    onUpdate(index, "precioCompra", costoLocal ?? 0)
     // El costo del producto anterior no aplica al nuevo. El servidor solo
     // re-deriva el costo cuando el rol NO ve costos; al ADMIN le confía el
     // costoUnitario del payload, y el input manual está oculto mientras el item
@@ -165,7 +234,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
     // del producto viejo, sin forma de verlo ni corregirlo.
     // null, no 0, cuando el producto no tiene precio_compra: mismo criterio que
     // la re-derivación del servidor (un 0 se lee como "sale gratis").
-    onUpdate(index, "costoUnitario", costoDeInventario(inv))
+    onUpdate(index, "costoUnitario", costoLocal)
     setShowInvSearch(false)
     setInvSearch("")
     setInvResults([])
@@ -175,7 +244,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
   // el margen de la linea queda sin costo conocido, no con costo cero.
   const selectServicio = (srv: any) => {
     onUpdate(index, "descripcion", srv.nombre)
-    onUpdate(index, "precioUnitario", Number(srv.precio) || 0)
+    fijarPrecioDeCatalogo(Number(srv.precio) || 0, srv.moneda)
     onUpdate(index, "unidad", "Servicio")
     onUpdate(index, "servicioId", srv.id)
     setShowInvSearch(false)
@@ -201,6 +270,56 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
   const margenPct = item.precioUnitario > 0 && costoUnit > 0
     ? Math.round(((item.precioUnitario - costoUnit) / item.precioUnitario) * 100)
     : null
+  const opcionesMoneda = cotizacion.habilitada && cotizacion.monedaExtranjera && !vinculado
+    ? ([null, cotizacion.monedaExtranjera] as const)
+    : null
+
+  // Moneda de la línea y su conversión. Nada si la línea es local y la función está apagada.
+  const divisaDeLinea = (opcionesMoneda || item.moneda) && (
+    <div className="mt-1 space-y-1">
+      {opcionesMoneda && (
+        <div role="group" aria-label="Moneda del precio" className="inline-flex rounded-md border bg-muted p-0.5">
+          {opcionesMoneda.map((m) => (
+            <button
+              key={m ?? "local"}
+              type="button"
+              disabled={disabled}
+              aria-pressed={(item.moneda ?? null) === m}
+              onClick={() => cambiarMoneda(m)}
+              className={`rounded px-2 py-0.5 text-xs transition-colors ${
+                (item.moneda ?? null) === m ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {m ?? "Moneda local"}
+            </button>
+          ))}
+        </div>
+      )}
+      {item.moneda && (
+        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+          <ArrowLeftRight className="mt-0.5 h-3 w-3 shrink-0" />
+          <span>
+            {formatDivisa(item.precioOrigen ?? 0, item.moneda)} →{" "}
+            <strong className="text-foreground">{formatPrice(item.precioUnitario)}</strong>
+            {cotizacion.tipoCambio && !motivoLinea
+              ? ` · cotización ${cotizacion.deLaOrden ? "del presupuesto" : "de hoy"} ${formatPrice(cotizacion.tipoCambio)}`
+              : ""}
+          </span>
+        </p>
+      )}
+      {item.moneda && motivoLinea && (
+        <p role="alert" className="flex items-start gap-1.5 text-xs text-warning-700 dark:text-warning-500">
+          <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+          <span>
+            {mensajeNoVendible(motivoLinea, item.descripcion || "La línea", item.moneda)}{" "}
+            <Link href="/configuracion?tab=moneda" className="underline underline-offset-2">
+              Ir a Configuración
+            </Link>
+          </span>
+        </p>
+      )}
+    </div>
+  )
   const showCostInfo = !!mostrarCostos && !!item.inventarioId && costoUnit > 0
 
   return (
@@ -222,10 +341,11 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
                     {invResults.map((inv) => {
                       if (inv.tipo === "SERVICIO") {
                         return (
-                          <button key={`srv-${inv.id}-${inv.variante ?? ""}`} type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-accent" onClick={() => selectServicio(inv)}>
+                          <button key={`srv-${inv.id}-${inv.variante ?? ""}`} type="button" className={CLASE_RESULTADO} disabled={!!bloqueoDe(inv)} onClick={() => selectServicio(inv)}>
                             <div className="font-medium">{inv.nombre}</div>
                             <div className="text-xs text-muted-foreground">Servicio{inv.categoria ? ` · ${inv.categoria}` : ""}</div>
-                            <div className="text-xs text-muted-foreground mt-0.5">Precio: {formatPrice(Number(inv.precio) || 0)}</div>
+                            <div className="text-xs text-muted-foreground mt-0.5">Precio: {precioDe(Number(inv.precio) || 0, inv.moneda)}</div>
+                            {bloqueoDe(inv) && <div className="text-xs text-warning-700 dark:text-warning-500 mt-0.5">{bloqueoDe(inv)}</div>}
                           </button>
                         )
                       }
@@ -234,7 +354,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
                       const mPct = pv > 0 && pc > 0 ? Math.round(((pv - pc) / pv) * 100) : null
                       const disp = (Number(inv.stock) || 0) - (Number(inv.stockReservado) || 0)
                       return (
-                        <button key={inv.id} type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-accent" onClick={() => selectInvItem(inv)}>
+                        <button key={inv.id} type="button" className={CLASE_RESULTADO} disabled={!!bloqueoDe(inv)} onClick={() => selectInvItem(inv)}>
                           <div className="font-medium">{inv.nombre}</div>
                           <div className="text-xs text-muted-foreground">
                             {disp <= 0 ? (
@@ -245,9 +365,10 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
                           </div>
                           <div className="text-xs text-muted-foreground mt-0.5">
                             {mostrarCostos
-                              ? <>Costo: {formatPrice(pc)} · Venta: {formatPrice(pv)}{mPct !== null ? ` · ${mPct}%` : ""}</>
-                              : <>Venta: {formatPrice(pv)}</>}
+                              ? <>Costo: {precioDe(pc, inv.moneda)} · Venta: {precioDe(pv, inv.moneda)}{mPct !== null ? ` · ${mPct}%` : ""}</>
+                              : <>Venta: {precioDe(pv, inv.moneda)}</>}
                           </div>
+                          {bloqueoDe(inv) && <div className="text-xs text-warning-700 dark:text-warning-500 mt-0.5">{bloqueoDe(inv)}</div>}
                         </button>
                       )
                     })}
@@ -328,7 +449,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
             </Select>
           </div>
           <div>
-            <label htmlFor={`item-precio-${index}`} className="text-xs text-muted-foreground">Precio</label>
+            <label htmlFor={`item-precio-${index}`} className="text-xs text-muted-foreground">Precio{item.moneda ? ` (${item.moneda})` : ""}</label>
             <Input
               id={`item-precio-${index}`}
               type="text"
@@ -337,14 +458,15 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
               step="0.01"
               placeholder="Precio"
               value={precioStr}
-              onChange={(e) => { setPrecioStr(e.target.value); onUpdate(index, "precioUnitario", parseMoneyInput(e.target.value) || 0) }}
-              disabled={disabled}
+              onChange={(e) => cambiarPrecio(e.target.value)}
+              disabled={disabled || !!motivoLinea}
             />
           </div>
         </div>
+        {divisaDeLinea}
         {mostrarCostos && !item.inventarioId && (
           <div>
-            <label className="text-xs text-muted-foreground">Costo unitario (opcional, para margen)</label>
+            <label className="text-xs text-muted-foreground">Costo unitario (opcional, para margen){item.moneda ? " en moneda local" : ""}</label>
             <Input
               type="text"
               inputMode="decimal"
@@ -431,7 +553,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
               {invResults.map((inv) => {
                 if (inv.tipo === "SERVICIO") {
                   return (
-                    <button key={`srv-${inv.id}-${inv.variante ?? ""}`} type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-accent" onClick={() => selectServicio(inv)}>
+                    <button key={`srv-${inv.id}-${inv.variante ?? ""}`} type="button" className={CLASE_RESULTADO} disabled={!!bloqueoDe(inv)} onClick={() => selectServicio(inv)}>
                       <div className="flex justify-between gap-2">
                         <div>
                           <span className="font-medium">{inv.nombre}</span>
@@ -440,8 +562,9 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
                         <span className="text-xs text-muted-foreground shrink-0">Servicio</span>
                       </div>
                       <div className="text-xs text-muted-foreground mt-0.5">
-                        Precio: {formatPrice(Number(inv.precio) || 0)}{inv.categoria ? ` · ${inv.categoria}` : ""}
+                        Precio: {precioDe(Number(inv.precio) || 0, inv.moneda)}{inv.categoria ? ` · ${inv.categoria}` : ""}
                       </div>
+                      {bloqueoDe(inv) && <div className="text-xs text-warning-700 dark:text-warning-500 mt-0.5">{bloqueoDe(inv)}</div>}
                     </button>
                   )
                 }
@@ -450,7 +573,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
                 const mPct = pv > 0 && pc > 0 ? Math.round(((pv - pc) / pv) * 100) : null
                 const disp = (Number(inv.stock) || 0) - (Number(inv.stockReservado) || 0)
                 return (
-                  <button key={inv.id} type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-accent" onClick={() => selectInvItem(inv)}>
+                  <button key={inv.id} type="button" className={CLASE_RESULTADO} disabled={!!bloqueoDe(inv)} onClick={() => selectInvItem(inv)}>
                     <div className="flex justify-between gap-2">
                       <div>
                         <span className="font-medium">{inv.nombre}</span>
@@ -466,14 +589,16 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
                     </div>
                     <div className="text-xs text-muted-foreground mt-0.5">
                       {mostrarCostos
-                        ? <>Costo: {formatPrice(pc)} · Venta: {formatPrice(pv)}{mPct !== null ? ` · margen ${mPct}%` : ""}</>
-                        : <>Venta: {formatPrice(pv)}</>}
+                        ? <>Costo: {precioDe(pc, inv.moneda)} · Venta: {precioDe(pv, inv.moneda)}{mPct !== null ? ` · margen ${mPct}%` : ""}</>
+                        : <>Venta: {precioDe(pv, inv.moneda)}</>}
                     </div>
+                    {bloqueoDe(inv) && <div className="text-xs text-warning-700 dark:text-warning-500 mt-0.5">{bloqueoDe(inv)}</div>}
                   </button>
                 )
               })}
             </div>
           )}
+          {divisaDeLinea}
           {showCostInfo && (
             <div className="text-xs text-muted-foreground mt-1 flex justify-between gap-2">
               <span>Costo {formatPrice(costoUnit)} · Total {formatPrice(costoTotal)}</span>
@@ -482,7 +607,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
           )}
           {mostrarCostos && !item.inventarioId && (
             <div className="mt-1 flex items-center gap-1">
-              <span className="text-xs text-muted-foreground shrink-0">Costo:</span>
+              <span className="text-xs text-muted-foreground shrink-0">{item.moneda ? "Costo (moneda local):" : "Costo:"}</span>
               <Input
                 type="text"
                 inputMode="decimal"
@@ -551,8 +676,9 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
             step="0.01"
             placeholder="Precio"
             value={precioStr}
-            onChange={(e) => { setPrecioStr(e.target.value); onUpdate(index, "precioUnitario", parseMoneyInput(e.target.value) || 0) }}
-            disabled={disabled}
+            onChange={(e) => cambiarPrecio(e.target.value)}
+            disabled={disabled || !!motivoLinea}
+            aria-label={item.moneda ? `Precio en ${item.moneda}` : undefined}
           />
         </div>
         <div className="flex items-center gap-1">

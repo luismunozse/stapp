@@ -25,6 +25,7 @@ const MANEJADORES_ESPERADOS = [
   "[id]/aprobar#POST",
   "[id]/convertir-orden#POST",
   "[id]/convertir-venta#POST",
+  "[id]/cotizacion-cambio#POST",
   "[id]/duplicar#POST",
   "[id]/enviar#POST",
   "[id]/historial#GET",

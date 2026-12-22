@@ -12,6 +12,7 @@ import { CotizacionList } from "@/components/cotizaciones/cotizacion-list"
 
 vi.mock("swr", () => ({
   default: () => ({ data: [], isLoading: false, mutate: vi.fn() }),
+  useSWRConfig: () => ({ mutate: vi.fn() }),
 }))
 
 vi.mock("@/hooks/use-subscription", () => ({

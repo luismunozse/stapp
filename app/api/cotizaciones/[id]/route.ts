@@ -1,4 +1,6 @@
 import { idsConLineasNuevas, rechazarItemsEnDivisa } from "@/lib/currency/bloqueo-divisa.server"
+import { camposDivisa, columnasDivisa, type FilaGuardada } from "@/lib/currency/presupuesto-divisa"
+import { resolverDivisaPresupuesto } from "@/lib/currency/presupuesto-divisa.server"
 import { NextResponse } from "next/server"
 import { requireAuth, canViewCotizacionCosts } from "@/lib/auth-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
@@ -49,6 +51,9 @@ const itemSchema = z.object({
   inventarioId: z.string().nullable().optional(),
   servicioId: z.string().nullable().optional(),
   tipoRepuesto: z.enum(["ORIGINAL", "ALTERNATIVO", "RECICLADO", "NO_APLICA"]).optional(),
+  // Multimoneda S7: línea en divisa. precioUnitario (local) lo recalcula el servidor.
+  moneda: z.enum(["USD", "EUR"]).nullable().optional(),
+  precioOrigen: z.number().positive("Precio debe ser mayor a 0").nullable().optional(),
 })
 
 const condicionesSchema = z.object({
@@ -278,6 +283,7 @@ function formatCotizacion(c: any, includeCosts: boolean) {
       // Lo que el cliente escribió y adjuntó a la línea desde el catálogo.
       comentarioCliente: i.comentario_cliente ?? null,
       adjuntos: adjuntosDeLinea(i.adjuntos),
+      ...camposDivisa(i),
     })),
   }
 }
@@ -384,7 +390,7 @@ export async function PUT(
     // Verify cotizacion exists and belongs to org
     const { data: existing, error: fetchError } = await supabaseAdmin
       .from("cotizaciones")
-      .select("id, estado, tipo, origen, organization_id, created_by, iva_porcentaje, descuento_global_tipo, descuento_global_valor, orden_id, revision_de, veredicto, diagnostico_tecnico, causa_dano, presentado_ante, venta_id, convertida_a_orden_id, reemplazada_por, fecha_vencimiento, items_cotizacion(id), ordenes_servicio!cotizaciones_orden_id_fkey(id, sucursal_id, tecnico_id)")
+      .select("id, estado, tipo, origen, organization_id, created_by, iva_porcentaje, descuento_global_tipo, descuento_global_valor, orden_id, revision_de, veredicto, diagnostico_tecnico, causa_dano, presentado_ante, venta_id, convertida_a_orden_id, reemplazada_por, fecha_vencimiento, tipo_cambio, tipo_cambio_fuente, items_cotizacion(id), ordenes_servicio!cotizaciones_orden_id_fkey(id, sucursal_id, tecnico_id)")
       .eq("id", id)
       .eq("organization_id", organizationId!)
       .single()
@@ -522,7 +528,9 @@ export async function PUT(
     if (data.descuentoGlobalTipo !== undefined) updateData.descuento_global_tipo = data.descuentoGlobalTipo
     if (data.descuentoGlobalValor !== undefined) updateData.descuento_global_valor = data.descuentoGlobalValor
     if (data.ivaPorcentaje !== undefined) updateData.iva_porcentaje = data.ivaPorcentaje
-    if (data.tipoCambio !== undefined) updateData.tipo_cambio = data.tipoCambio
+    // Multimoneda S7: con fuente, la cotización es la de las líneas en divisa y no se pisa con el
+    // campo libre (se cambia por /cotizacion-cambio, que recalcula las líneas).
+    if (data.tipoCambio !== undefined && !existing.tipo_cambio_fuente) updateData.tipo_cambio = data.tipoCambio
     if (data.sectorId !== undefined) updateData.sector_id = data.sectorId
 
     if (data.veredicto !== undefined) updateData.veredicto = data.veredicto
@@ -709,10 +717,31 @@ export async function PUT(
       const { data: existingItemRows, error: existingItemsError } = await supabaseAdmin
         .from("items_cotizacion")
         .select(
-          "id, descripcion, costo_unitario, inventario_id, servicio_id, catalogo_item_id, variante_id, variante_etiqueta, comentario_cliente, adjuntos"
+          "id, descripcion, costo_unitario, inventario_id, servicio_id, catalogo_item_id, variante_id, variante_etiqueta, comentario_cliente, adjuntos, precio_unitario, moneda_origen, precio_origen, tipo_cambio"
         )
         .eq("cotizacion_id", id)
       if (existingItemsError) throw existingItemsError
+
+      // Which stored row each requested line continues (by id, then by natural key: ids change on
+      // every save). Only for the currency snapshot; costs and catalog origin keep their own maps.
+      const filasPorId = new Map<string, FilaGuardada>()
+      const filasPorClave = new Map<string, FilaGuardada | null>()
+      for (const r of (existingItemRows || []) as Array<FilaGuardada & { id: string; descripcion: string | null }>) {
+        filasPorId.set(r.id, r)
+        const clave = naturalKey(r.descripcion, r.inventario_id ?? null)
+        const previa = filasPorClave.get(clave)
+        const coincide =
+          previa &&
+          (previa.moneda_origen ?? null) === (r.moneda_origen ?? null) &&
+          Number(previa.precio_origen ?? 0) === Number(r.precio_origen ?? 0) &&
+          Number(previa.precio_unitario ?? 0) === Number(r.precio_unitario ?? 0) &&
+          Number(previa.costo_unitario ?? -1) === Number(r.costo_unitario ?? -1)
+        filasPorClave.set(clave, !filasPorClave.has(clave) || coincide ? r : null)
+      }
+      const filaGuardadaDe = (item: (typeof data.items)[number]): FilaGuardada | undefined =>
+        item.id
+          ? filasPorId.get(item.id) ?? filasPorClave.get(naturalKey(item.descripcion, item.inventarioId ?? null)) ?? undefined
+          : undefined
 
       // Only NEW catalog lines are checked: a stored line already carries a local price,
       // so editing a quote keeps working if its item later switched to a foreign currency. An id
@@ -728,7 +757,35 @@ export async function PUT(
           (existingItemRows || []).map((r: any) => r.servicio_id)
         ),
       })
-      if (enDivisa) return enDivisa
+
+      // Multimoneda S7: a quote that neither has nor receives a foreign-currency line keeps the
+      // path it always had. A quote that has one keeps its own rate; otherwise today's applies.
+      const teniaDivisa = (existingItemRows || []).some((r: any) => r.moneda_origen)
+      const tipoCambioGuardado = Number(existing.tipo_cambio) > 0 ? Number(existing.tipo_cambio) : null
+      const divisa = enDivisa || teniaDivisa || data.items.some((i) => i.moneda)
+        ? await resolverDivisaPresupuesto({
+            organizationId: organizationId!,
+            lineas: data.items,
+            guardadas: data.items.map(filaGuardadaDe),
+            documento: teniaDivisa && tipoCambioGuardado
+              ? { tipoCambio: tipoCambioGuardado, fuente: existing.tipo_cambio_fuente ?? null }
+              : null,
+            rechazo: enDivisa,
+          })
+        : null
+      if (divisa && !divisa.ok) return divisa.respuesta
+      const lineasDivisa = divisa?.lineas ?? []
+      const cotizacionDivisa = divisa?.cotizacion ?? null
+      if (cotizacionDivisa) {
+        updateData.tipo_cambio = cotizacionDivisa.tipoCambio
+        updateData.tipo_cambio_fuente = cotizacionDivisa.fuente
+        if (cotizacionDivisa.en) updateData.tipo_cambio_en = cotizacionDivisa.en
+      } else if (teniaDivisa) {
+        // Se quitaron todas las líneas en divisa: la cotización ya no describe nada.
+        updateData.tipo_cambio = null
+        updateData.tipo_cambio_fuente = null
+        updateData.tipo_cambio_en = null
+      }
 
       for (const row of existingItemRows || []) {
         const stored: StoredItemCost = {
@@ -835,12 +892,17 @@ export async function PUT(
         return null
       }
 
-      const items = data.items.map((item) => ({
-        ...item,
-        subtotal: calcItemNeto(item),
-        costoUnitario: resolveCostoUnitario(item),
-        origen: findOrigen(item),
-      }))
+      const items = data.items.map((pedido, i) => {
+        const enOrigen = lineasDivisa[i]
+        const item = enOrigen ? { ...pedido, precioUnitario: enOrigen.precioLocal } : pedido
+        return {
+          ...item,
+          subtotal: calcItemNeto(item),
+          // Artículo en divisa: el costo lo resuelve la conversión (nunca el número crudo en divisa).
+          costoUnitario: enOrigen?.costoLocal !== undefined ? enOrigen.costoLocal : resolveCostoUnitario(item),
+          origen: findOrigen(item),
+        }
+      })
       const subtotalNeto = items.reduce((sum, item) => sum + item.subtotal, 0)
 
       let descGlobal = 0
@@ -926,7 +988,7 @@ export async function PUT(
       const { error: insertItemsErr } = await supabaseAdmin
         .from("items_cotizacion")
         .insert(
-          items.map((item: any) => ({
+          items.map((item: any, i: number) => ({
             cotizacion_id: id,
             descripcion: item.descripcion,
             cantidad: item.cantidad,
@@ -949,6 +1011,7 @@ export async function PUT(
             // cada edición.
             comentario_cliente: item.origen.comentarioCliente,
             adjuntos: item.origen.adjuntos,
+            ...columnasDivisa(lineasDivisa[i], cotizacionDivisa?.tipoCambio ?? null),
           }))
         )
       if (insertItemsErr && editaAceptada) {
