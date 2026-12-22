@@ -11,9 +11,11 @@ import { isValidTenantSlug } from "@/lib/account-deletion/urls"
 import { rememberTenant } from "@/lib/app-entry-tenants"
 import { Mail, CheckCircle2, AlertCircle, ArrowRight } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { useInicioHref } from "@/hooks/use-inicio-href"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 function VerificarContent() {
+  const inicioHref = useInicioHref()
   const searchParams = useSearchParams()
   const email = searchParams.get("email") || ""
   const slug = searchParams.get("slug") || ""
@@ -163,7 +165,7 @@ function VerificarContent() {
         </div>
 
         <p className="text-center text-sm text-muted-foreground">
-          <Link href="/" className="hover:text-primary hover:underline">
+          <Link href={inicioHref} className="hover:text-primary hover:underline">
             Volver al inicio
           </Link>
         </p>
