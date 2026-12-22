@@ -239,7 +239,7 @@ export function Navbar() {
             collapsed ? "justify-center px-2 py-4" : "justify-between px-6 py-4"
           )}>
             <Link href="/dashboard" className="hover:opacity-80 active:opacity-60 transition-opacity overflow-hidden">
-              <BusinessLogo size="sm" showText={!collapsed} textClassName="text-xl" />
+              <BusinessLogo recordarPara={session?.user?.organizationId} size="sm" showText={!collapsed} textClassName="text-xl" />
             </Link>
             {!collapsed && (
               <Button
@@ -459,7 +459,7 @@ export function Navbar() {
                 </Link>
               ) : (
                 <Link href="/dashboard" aria-label="Inicio" className="shrink-0 hover:opacity-80 transition-opacity">
-                  <BusinessLogo size="sm" showText={false} />
+                  <BusinessLogo recordarPara={session?.user?.organizationId} size="sm" showText={false} />
                 </Link>
               )}
               <span className="truncate text-lg font-semibold tracking-tight" aria-hidden>
@@ -468,7 +468,7 @@ export function Navbar() {
             </div>
           ) : (
             <Link href="/dashboard" className="hover:opacity-80 transition-opacity min-w-0 flex-shrink overflow-hidden">
-              <BusinessLogo size="sm" showText={true} textClassName="text-base truncate" />
+              <BusinessLogo recordarPara={session?.user?.organizationId} size="sm" showText={true} textClassName="text-base truncate" />
             </Link>
           )}
           <div className="flex items-center gap-1 flex-shrink-0">
