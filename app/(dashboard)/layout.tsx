@@ -122,7 +122,7 @@ export default async function DashboardLayout({
               // pill when it shows. Desktop has no fixed top bar.
               "--app-sticky-top":
                 showMaintenanceBanner || showTrialBanner
-                  ? "calc(3.5rem + 2.5rem + env(safe-area-inset-top, 0px))"
+                  ? "calc(3.5rem + var(--aviso-alto, 2.5rem) + env(safe-area-inset-top, 0px))"
                   : "calc(3.5rem + env(safe-area-inset-top, 0px))",
             } as React.CSSProperties
           }
@@ -151,7 +151,7 @@ export default async function DashboardLayout({
           <SidebarMain
             className={
               showMaintenanceBanner || showTrialBanner
-                ? "pt-[calc(3.5rem+2.5rem+env(safe-area-inset-top,0px))] lg:pt-10"
+                ? "pt-[calc(3.5rem+var(--aviso-alto,2.5rem)+env(safe-area-inset-top,0px))] lg:pt-10"
                 : "pt-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:pt-0"
             }
           >

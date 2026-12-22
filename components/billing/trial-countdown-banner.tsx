@@ -154,7 +154,7 @@ export function TrialCountdownBanner() {
         role="alert"
       >
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-        <div className="flex-1 min-w-0 truncate">
+        <div className="flex-1 min-w-0 sm:truncate">
           <span className="font-medium">Tu prueba venció — </span>
           <span>reactivá para seguir usando STApp sin restricciones.</span>
         </div>
@@ -177,7 +177,7 @@ export function TrialCountdownBanner() {
         role="status"
       >
         <Zap className="h-3.5 w-3.5 shrink-0" />
-        <div className="flex-1 min-w-0 truncate">
+        <div className="flex-1 min-w-0 sm:truncate">
           <span className="font-medium">Estás en plan Free — </span>
           <span>actualizá a Profesional para desbloquear todas las funciones.</span>
         </div>
@@ -231,7 +231,7 @@ export function TrialCountdownBanner() {
       role={isCritical ? "alert" : "status"}
     >
       <Clock className="h-3.5 w-3.5 shrink-0" />
-      <div className="flex-1 min-w-0 truncate">
+      <div className="flex-1 min-w-0 sm:truncate">
         <span className="font-medium">
           {daysRemaining === 0
             ? "Tu prueba termina hoy"
