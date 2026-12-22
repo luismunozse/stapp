@@ -56,10 +56,7 @@ export function NieveNavidad({ className }: { className?: string }) {
 export function GorroNavidad() {
   return (
     <g className="navidad-gorro">
-      <path d="M13.5 12C15 5.5 20 1.5 26 2c5 .4 9 3.5 11.5 7.500L33 12Z" fill="#dc2626" />
-      <path d="M26 2c5 .4 9 3.5 11.5 7.500L33 10C31 6.5 28.5 4 26 2Z" fill="#b91c1c" />
-      <rect x="11" y="10.5" width="25" height="5" rx="2.5" fill="#fff" stroke="#cbd5e1" strokeWidth="0.6" />
-      <circle cx="38.5" cy="10.5" r="3" fill="#fff" stroke="#cbd5e1" strokeWidth="0.6" />
+      <image href="/gorro-navidad.svg" x="8.9" y="-5.1" width="33.2" height="33.2" />
     </g>
   )
 }

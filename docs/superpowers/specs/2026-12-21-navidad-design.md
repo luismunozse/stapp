@@ -15,3 +15,8 @@
 **Alternativas:** GIF/Lottie (más peso, no sigue el modo oscuro) e interruptor en superadmin (más trabajo, innecesario con fechas automáticas). Elegido: SVG y CSS propios.
 
 **Decisión técnica:** la fecha se evalúa en el navegador después de hidratar, porque la landing es estática y el HTML guardado podría ser de otra fecha.
+
+## Segunda parte (pedida el 2026-12-21)
+- Gorro nuevo, vectorial, generado con ElevenLabs (`public/gorro-navidad.svg`).
+- Ícono de la pestaña con gorro; no en el catálogo público. El ícono del acceso directo no cambia: queda guardado en el dispositivo y el gorro podría no irse.
+- Saludo de 2,4 s al abrir la app instalada (acceso directo o Android), una vez por apertura y con 10 minutos de pausa. Se cierra con un toque.

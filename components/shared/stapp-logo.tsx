@@ -53,7 +53,7 @@ export function STAppLogo({
         </defs>
         {/* En Navidad el teléfono se achica dentro del mismo cuadro para dejarle
             lugar al gorro: el logo ocupa lo mismo y nada se corre. */}
-        <g transform={navidad ? "translate(4.8 8.6) scale(0.8)" : undefined}>
+        <g transform={navidad ? "translate(6.7 15.3) scale(0.72)" : undefined}>
         {/* Phone body */}
         <rect
           x="10"
