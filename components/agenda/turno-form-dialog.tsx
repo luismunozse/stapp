@@ -21,10 +21,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ClienteSelector } from "@/components/cotizaciones/cliente-selector"
-import { Loader2, AlertTriangle, AlertCircle } from "lucide-react"
+import { AlertTriangle, AlertCircle } from "lucide-react"
 import type { TipoTurno, TurnoConRelaciones } from "@/types"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 const fetcher = (u: string) => fetch(u).then(r => r.json())
 
@@ -548,7 +549,7 @@ export function TurnoFormDialog({
               Cancelar
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {saving && <AroCarga className="mr-2 h-4 w-4" />}
               {isEdit ? "Guardar cambios" : "Agendar turno"}
             </Button>
           </div>

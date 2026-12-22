@@ -22,6 +22,7 @@ import {
 import { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { cn } from "@/lib/utils"
 import { BusinessLogo } from "@/components/shared/business-logo"
+import { GuirnaldaNavidad } from "@/components/shared/navidad"
 import { useFocusTrap } from "@/hooks/use-focus-trap"
 import { useEscapeKey } from "@/hooks/use-escape-key"
 import { isNativePlatform } from "@/lib/capacitor"
@@ -230,6 +231,7 @@ export function Navbar() {
           collapsed ? "lg:w-14" : "lg:w-64"
         )}
       >
+        <GuirnaldaNavidad />
         <div className="flex flex-col flex-1 min-h-0">
           {/* Header con logo y botón toggle */}
           <div className={cn(
@@ -237,7 +239,7 @@ export function Navbar() {
             collapsed ? "justify-center px-2 py-4" : "justify-between px-6 py-4"
           )}>
             <Link href="/dashboard" className="hover:opacity-80 active:opacity-60 transition-opacity overflow-hidden">
-              <BusinessLogo size="sm" showText={!collapsed} textClassName="text-xl" />
+              <BusinessLogo recordarPara={session?.user?.organizationId} size="sm" showText={!collapsed} textClassName="text-xl" />
             </Link>
             {!collapsed && (
               <Button
@@ -439,6 +441,7 @@ export function Navbar() {
 
       {/* Mobile Header */}
       <header className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-sm border-b border-border safe-area-inset-top">
+        <GuirnaldaNavidad className="top-full" />
         <div className="flex items-center justify-between h-14 pl-4 pr-2 gap-2">
           {/* Like a native app bar: the current screen's name (published by
               its PageHeader) next to a small logo; the business name only
@@ -456,7 +459,7 @@ export function Navbar() {
                 </Link>
               ) : (
                 <Link href="/dashboard" aria-label="Inicio" className="shrink-0 hover:opacity-80 transition-opacity">
-                  <BusinessLogo size="sm" showText={false} />
+                  <BusinessLogo recordarPara={session?.user?.organizationId} size="sm" showText={false} />
                 </Link>
               )}
               <span className="truncate text-lg font-semibold tracking-tight" aria-hidden>
@@ -465,7 +468,7 @@ export function Navbar() {
             </div>
           ) : (
             <Link href="/dashboard" className="hover:opacity-80 transition-opacity min-w-0 flex-shrink overflow-hidden">
-              <BusinessLogo size="sm" showText={true} textClassName="text-base truncate" />
+              <BusinessLogo recordarPara={session?.user?.organizationId} size="sm" showText={true} textClassName="text-base truncate" />
             </Link>
           )}
           <div className="flex items-center gap-1 flex-shrink-0">

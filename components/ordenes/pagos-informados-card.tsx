@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Check, ExternalLink, Loader2, Wallet, X } from "lucide-react"
+import { Check, ExternalLink, Wallet, X } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -13,6 +13,7 @@ import {
   type EstadoPagoInformado,
   type MetodoPagoInformado,
 } from "@/lib/ordenes/pagos-informados"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface PagoInformado {
   id: string
@@ -148,7 +149,7 @@ export function PagosInformadosCard({ ordenId, onResuelto }: PagosInformadosCard
                       resolver(p.id, { accion: "rechazar", motivo: motivo.trim() || undefined }, "Pago informado rechazado")
                     }
                   >
-                    {accionEnCurso === p.id && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+                    {accionEnCurso === p.id && <AroCarga className="mr-1 h-4 w-4" />}
                     Rechazar
                   </Button>
                   <Button variant="ghost" size="sm" onClick={() => setRechazando(null)}>
@@ -164,7 +165,7 @@ export function PagosInformadosCard({ ordenId, onResuelto }: PagosInformadosCard
                   onClick={() => resolver(p.id, { accion: "confirmar" }, `Cobro de ${formatPrice(p.monto)} registrado`)}
                 >
                   {accionEnCurso === p.id ? (
-                    <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                    <AroCarga className="mr-1 h-4 w-4" />
                   ) : (
                     <Check className="mr-1 h-4 w-4" />
                   )}

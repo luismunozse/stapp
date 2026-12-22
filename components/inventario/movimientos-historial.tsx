@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -185,7 +186,7 @@ export function MovimientosHistorial({
         <div className="flex-1 overflow-y-auto min-h-0">
           {loading ? (
             <div className="flex items-center justify-center py-12">
-              <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
+              <AroCarga className="h-5 w-5 text-muted-foreground" />
               <span className="ml-2 text-muted-foreground">Cargando movimientos...</span>
             </div>
           ) : movimientos.length === 0 ? (

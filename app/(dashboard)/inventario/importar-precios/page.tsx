@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { FileSpreadsheet, Upload, Loader2, Check, X, AlertTriangle } from "lucide-react"
+import { FileSpreadsheet, Upload, Check, X, AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -22,8 +22,10 @@ import { DraftRestoredNotice } from "@/components/ui/draft-restored-notice"
 import { useFormDraft } from "@/hooks/use-form-draft"
 import { ignoreSelectEcho } from "@/lib/radix-select-echo"
 import { useMoneda } from "@/hooks/use-moneda"
+import { useCurrency } from "@/contexts/currency-context"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import type { MonedaCatalogo } from "@/lib/currency/catalogo"
+import { AroCarga } from "@/components/ui/spinner"
 
 type Cell = string | number | null
 
@@ -48,6 +50,9 @@ interface PreviewUpdate {
   stockActual?: number
   stockNuevo?: number | null
   stockBloqueo?: string | null
+  /** IVA del producto hoy (null = el del negocio) y el del Excel (null = no cambia). */
+  ivaActual?: number | null
+  ivaNuevo?: number | null
   cambia: boolean
 }
 
@@ -77,6 +82,7 @@ interface ColumnMapping {
   precioCompra?: number
   precioVenta?: number
   stock?: number
+  ivaTasa?: number
 }
 
 interface StockError {
@@ -142,6 +148,7 @@ function mapeoEntraEnLaPlanilla(mapping: ColumnMapping, columnas: number): boole
     mapping.precioCompra,
     mapping.precioVenta,
     mapping.stock,
+    mapping.ivaTasa,
   ].filter((i): i is number => typeof i === "number")
   if (indices.length === 0) return false
   return indices.every((i) => Number.isInteger(i) && i >= 0 && i < columnas)
@@ -171,6 +178,7 @@ function deltaPct(actual: number | null, nuevo: number | null): string {
 export default function ImportarPreciosPage() {
   const router = useRouter()
   const { config } = useMoneda()
+  const { ivaPorProductoVisible } = useCurrency()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState<Step>("upload")
   const [fileName, setFileName] = useState<string>("")
@@ -425,8 +433,8 @@ export default function ImportarPreciosPage() {
       toast.error("Tenés que mapear la columna de código")
       return
     }
-    if (mapping.precioCompra == null && mapping.precioVenta == null && mapping.stock == null) {
-      toast.error("Mapeá al menos una columna de precio o de stock")
+    if (mapping.precioCompra == null && mapping.precioVenta == null && mapping.stock == null && mapping.ivaTasa == null) {
+      toast.error("Mapeá al menos una columna de precio, de stock o de IVA")
       return
     }
     if (mapping.stock != null && !stockModo) {
@@ -486,6 +494,7 @@ export default function ImportarPreciosPage() {
         // Se manda lo que dice el Excel, no el resultado: al sumar, el servidor lo
         // suma al stock de ESE momento (ver la ruta execute).
         stockValor: u.stockNuevo != null ? (u.stockExcel ?? null) : null,
+        ...(u.ivaNuevo != null ? { ivaTasa: u.ivaNuevo } : {}),
       }))
     if (updates.length === 0) {
       toast.error("No hay cambios seleccionados")
@@ -513,6 +522,10 @@ export default function ImportarPreciosPage() {
       const partes: string[] = []
       if (data.updated > 0) partes.push(`${data.updated} precio${data.updated === 1 ? "" : "s"}`)
       if (data.stockActualizados > 0) partes.push(`${data.stockActualizados} stock${data.stockActualizados === 1 ? "" : "s"}`)
+      if (data.ivaActualizados > 0) partes.push(`${data.ivaActualizados} IVA`)
+      if ((data.ivaErrores ?? []).length > 0) {
+        toast.warning(`${data.ivaErrores.length} producto${data.ivaErrores.length === 1 ? "" : "s"} sin cambio de IVA: tasa no admitida`)
+      }
       const errores: StockError[] = [...(data.stockErrores ?? []), ...(data.stockSaltados ?? [])]
       if (errores.length > 0) {
         // Lo que sí se aplicó ya está guardado: se queda en la pantalla para que se
@@ -544,6 +557,7 @@ export default function ImportarPreciosPage() {
     config?.habilitada === true || (preview?.updates.some((u) => (u.moneda ?? null) !== null) ?? false)
 
   const mostrarStock = mapping.stock != null
+  const mostrarIva = mapping.ivaTasa != null
 
   const stockBloqueados = preview ? preview.updates.filter((u) => u.stockBloqueo) : []
 
@@ -643,7 +657,7 @@ export default function ImportarPreciosPage() {
             </div>
             {loading && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <AroCarga className="h-4 w-4" />
                 Procesando archivo...
               </div>
             )}
@@ -857,6 +871,33 @@ export default function ImportarPreciosPage() {
               </div>
             </div>
 
+            {ivaPorProductoVisible && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label>IVA</Label>
+                  <Select
+                    value={mapping.ivaTasa != null ? String(mapping.ivaTasa) : NONE_VALUE}
+                    onValueChange={ignoreSelectEcho((v) => elegirColumna("ivaTasa", v))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Elegí columna..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE_VALUE}>— sin mapear —</SelectItem>
+                      {columnOptions.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Opcional. Tasa de IVA de cada producto (21, 10,5…). Las celdas vacías no cambian la tasa.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {mapping.stock != null && (
               <fieldset className="space-y-2 rounded-md border p-3">
                 <legend className="px-1 text-sm font-medium">
@@ -907,7 +948,7 @@ export default function ImportarPreciosPage() {
                 Atrás
               </Button>
               <Button type="button" onClick={runPreview} disabled={loading}>
-                {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                {loading ? <AroCarga className="h-4 w-4 mr-2" /> : null}
                 Ver cambios
               </Button>
             </div>
@@ -969,6 +1010,8 @@ export default function ImportarPreciosPage() {
                         <th className="px-3 py-2 text-right">Venta nueva</th>
                         {mostrarStock && <th className="px-3 py-2 text-right">Stock actual</th>}
                         {mostrarStock && <th className="px-3 py-2 text-right">Stock nuevo</th>}
+                        {mostrarIva && <th className="px-3 py-2 text-right">IVA actual</th>}
+                        {mostrarIva && <th className="px-3 py-2 text-right">IVA nuevo</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -1039,6 +1082,16 @@ export default function ImportarPreciosPage() {
                                   ) : (
                                     "—"
                                   )}
+                                </td>
+                              )}
+                              {mostrarIva && (
+                                <td className="px-3 py-2 text-right tabular-nums">
+                                  {u.ivaActual != null ? `${u.ivaActual}%` : "El del negocio"}
+                                </td>
+                              )}
+                              {mostrarIva && (
+                                <td className="px-3 py-2 text-right tabular-nums">
+                                  {u.ivaNuevo != null ? `${u.ivaNuevo}%` : "—"}
                                 </td>
                               )}
                             </tr>
@@ -1180,7 +1233,7 @@ export default function ImportarPreciosPage() {
                   onClick={applyChanges}
                   disabled={loading || cambiosCount === 0 || resultadoErrores !== null}
                 >
-                  {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Check className="h-4 w-4 mr-2" />}
+                  {loading ? <AroCarga className="h-4 w-4 mr-2" /> : <Check className="h-4 w-4 mr-2" />}
                   Aplicar {cambiosCount} cambio{cambiosCount === 1 ? "" : "s"}
                 </Button>
               </div>

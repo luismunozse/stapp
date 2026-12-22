@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
-  Clock, CheckCircle2, Loader2, Trash2,
+  Clock, CheckCircle2, Trash2,
   ShoppingCart, RefreshCw, Mail, Phone,
 } from "lucide-react"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
@@ -14,6 +14,7 @@ import { resolvePlantilla } from "@/lib/whatsapp/plantillas-catalog"
 import { useCurrency } from "@/contexts/currency-context"
 import { formatPhoneForWhatsApp } from "@/lib/notifications/whatsapp-templates"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface CarritoItem {
   itemId: string
@@ -313,7 +314,7 @@ export function CatalogoCarritosAbandonadosTab() {
                             className="gap-1.5"
                           >
                             {actingId === c.id ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <AroCarga className="h-3.5 w-3.5" />
                             ) : (
                               <CheckCircle2 className="h-3.5 w-3.5" />
                             )}

@@ -10,7 +10,6 @@ import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Truck,
-  Loader2,
   AlertTriangle,
   Flame,
   TrendingDown,
@@ -23,6 +22,7 @@ import { PageShell } from "@/components/ui/page-shell"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { toast } from "sonner"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface RepoItem {
   inventarioId: string
@@ -261,7 +261,7 @@ export default function ReposicionPage() {
 
       {isLoading ? (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
       ) : !data || data.proveedores.length === 0 ? (
         <Card>
@@ -384,7 +384,7 @@ export default function ReposicionPage() {
             </span>
           ) : (
             <Button onClick={handleGenerar} disabled={generating}>
-              {generating && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              {generating && <AroCarga className="h-4 w-4 mr-1" />}
               <Truck className="h-4 w-4 mr-1" /> Generar {seleccionados.length} OC
             </Button>
           )}

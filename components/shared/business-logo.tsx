@@ -11,6 +11,8 @@ interface BusinessLogoProps {
   imageClassName?: string
   size?: "sm" | "md" | "lg" | "xl"
   showText?: boolean
+  /** Id del taller con sesión: recuerda su logo para no parpadear al cambiar de pantalla. */
+  recordarPara?: string
 }
 
 interface LogoData {
@@ -18,6 +20,12 @@ interface LogoData {
   logoUrl?: string
   nombreEmpresa: string
 }
+
+const LOGO_STAPP: LogoData = { hasLogo: false, nombreEmpresa: "STApp" }
+
+// El encabezado del celular se vuelve a montar al cambiar de pantalla. Se muestra
+// lo último que se supo del taller y se consulta de nuevo por detrás.
+let recordado: { taller: string; logo: LogoData } | null = null
 
 const sizeMap = {
   sm: { width: 32, height: 32, text: "text-lg" },
@@ -32,22 +40,30 @@ export function BusinessLogo({
   imageClassName,
   size = "md",
   showText = true,
+  recordarPara,
 }: BusinessLogoProps) {
-  const [logoData, setLogoData] = useState<LogoData | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [consultado, setConsultado] = useState<LogoData | null>(null)
+  const [fallo, setFallo] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
     fetch("/api/logo", { signal: controller.signal })
-      .then(res => res.json())
-      .then(data => { setLogoData(data); setLoading(false) })
-      .catch(() => { if (!controller.signal.aborted) { setLogoData({ hasLogo: false, nombreEmpresa: "STApp" }); setLoading(false) } })
+      .then(res => { if (res.ok === false) throw new Error("logo"); return res.json() })
+      .then((data: LogoData) => setConsultado(data))
+      .catch(() => { if (!controller.signal.aborted) setFallo(true) })
     return () => controller.abort()
   }, [])
 
+  useEffect(() => {
+    if (recordarPara && consultado) recordado = { taller: recordarPara, logo: consultado }
+  }, [recordarPara, consultado])
+
+  const delTaller = recordarPara && recordado?.taller === recordarPara ? recordado.logo : null
+  const logoData = consultado ?? delTaller ?? (fallo ? LOGO_STAPP : null)
+
   const { width, height, text } = sizeMap[size]
 
-  if (loading) {
+  if (!logoData) {
     return (
       <div className={cn("flex items-center gap-2", className)}>
         <div
@@ -62,7 +78,7 @@ export function BusinessLogo({
   }
 
   // Si hay logo de organización, mostrarlo
-  if (logoData?.hasLogo && logoData.logoUrl) {
+  if (logoData.hasLogo && logoData.logoUrl) {
     return (
       <div className={cn("flex items-center gap-2 min-w-0", className)}>
         <Image

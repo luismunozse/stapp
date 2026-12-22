@@ -1,7 +1,7 @@
 "use client"
 
 import { Label } from "@/components/ui/label"
-import { Loader2 } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface TipoDispositivoPickerProps {
   tipos: Array<{ codigo: string; nombre: string }>
@@ -25,7 +25,7 @@ export function TipoDispositivoPicker({
       <Label>{label}</Label>
       {loading ? (
         <div className="flex items-center justify-center py-4">
-          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          <AroCarga className="h-5 w-5 text-muted-foreground" />
         </div>
       ) : (
         <div className={`grid gap-2 mt-2 ${

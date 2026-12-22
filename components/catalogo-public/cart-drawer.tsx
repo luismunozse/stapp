@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { useRouter } from "next/navigation"
 import {
-  X, Plus, Minus, Trash2, ShoppingCart, Loader2, CheckCircle2,
+  X, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
   ImagePlus, MessageSquare, Camera, Ticket, AlertCircle,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -18,6 +18,7 @@ import { useCupon } from "./use-cupon"
 import { useCatalogoUpload } from "./use-catalogo-upload"
 import { catalogoWhatsAppUrl } from "@/lib/catalogo/whatsapp"
 import { construirMensajePedidoWhatsApp, NOTAS_PEDIDO_MAX } from "@/lib/catalogo/pedido-whatsapp"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Props {
   open: boolean
@@ -487,7 +488,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                                       aria-label="Agregar foto"
                                     >
                                       {isUploading ? (
-                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        <AroCarga className="h-3.5 w-3.5" />
                                       ) : (
                                         <Camera className="h-3.5 w-3.5" />
                                       )}
@@ -616,7 +617,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                           disabled={validatingCupon || !cuponInput.trim()}
                           className="gap-1.5 shrink-0"
                         >
-                          {validatingCupon && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                          {validatingCupon && <AroCarga className="h-3.5 w-3.5" />}
                           Aplicar
                         </Button>
                       </div>
@@ -775,7 +776,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                       className="flex-1 h-12 gap-1.5 text-base font-semibold shadow-md hover:shadow-lg transition-shadow"
                       style={{ backgroundColor: brandColor }}
                     >
-                      {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                      {submitting && <AroCarga className="h-4 w-4" />}
                       {soloWhatsapp ? "Enviar pedido por WhatsApp" : "Enviar solicitud"}
                     </Button>
                   </div>

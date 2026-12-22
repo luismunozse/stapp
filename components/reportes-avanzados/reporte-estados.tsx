@@ -1,10 +1,11 @@
 "use client"
 
-import { AlertCircle, Loader2 } from "lucide-react"
+import { AlertCircle } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { FeatureLockedView } from "@/components/billing/feature-locked-view"
 import { BENEFICIOS_REPORTES_PRO, REPORTES_PRO, type ReportePro } from "./reportes-pro"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 /** Estado bloqueado de un reporte Profesional, dentro de su pestaña. */
 export function ReporteBloqueado({ reporte }: { reporte: ReportePro }) {
@@ -46,7 +47,7 @@ export function ReporteCargando() {
   return (
     <Card>
       <CardContent className="flex items-center justify-center py-20">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <STAppSpinner />
       </CardContent>
     </Card>
   )

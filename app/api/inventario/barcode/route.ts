@@ -156,10 +156,16 @@ export async function GET(request: Request) {
     // The row is read with select("*"), so formatInventario already carries grupoId / atributos /
     // etiqueta when migration 355 is applied. The group name needs one best-effort lookup, and
     // only for a variant; an item read without the migration gets no variant key at all.
-    const itemRespuesta =
+    const itemConGrupo =
       "grupo_id" in item
         ? { ...formattedItem, grupoNombre: item.grupo_id ? await nombreDelGrupo(organizationId!, item.grupo_id) : null }
         : formattedItem
+    // Tasa de IVA del producto (migración 451): select("*") la trae si la columna existe;
+    // sin la migración queda null (= la del negocio). Solo para el POS (scope=venta): el escáner del inventario manda este objeto de vuelta al
+    // formulario de edición, que no necesita la tasa.
+    const itemRespuesta = scopeVenta
+      ? { ...itemConGrupo, ivaTasa: item.iva_tasa != null ? Number(item.iva_tasa) : null }
+      : itemConGrupo
 
     return NextResponse.json({
       found: true,

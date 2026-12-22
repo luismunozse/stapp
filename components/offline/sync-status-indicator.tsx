@@ -2,9 +2,10 @@
 
 import { useState } from "react"
 import { useOffline } from "@/contexts/offline-context"
-import { Cloud, CloudOff, Loader2, AlertTriangle, RefreshCw, ChevronDown, Check, Trash2 } from "lucide-react"
+import { Cloud, CloudOff, AlertTriangle, RefreshCw, ChevronDown, Check, Trash2 } from "lucide-react"
 import { OPERATION_LABELS, MAX_RETRIES, isAbandoned } from "@/lib/offline/constants"
 import type { StoreName } from "@/lib/offline/constants"
+import { AroCarga } from "@/components/ui/spinner"
 
 export function SyncStatusIndicator() {
   const {
@@ -47,7 +48,7 @@ export function SyncStatusIndicator() {
         {!isOnline ? (
           <CloudOff className="h-4 w-4" />
         ) : isSyncing ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
+          <AroCarga className="h-4 w-4" />
         ) : atencion > 0 ? (
           <AlertTriangle className="h-4 w-4" />
         ) : (

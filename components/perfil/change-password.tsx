@@ -5,9 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
-import { Lock, Loader2, Eye, EyeOff, Check, X } from "lucide-react"
+import { Lock, Eye, EyeOff, Check, X } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { AroCarga } from "@/components/ui/spinner"
 
 export function ChangePassword() {
   const [currentPassword, setCurrentPassword] = useState("")
@@ -149,7 +150,7 @@ export function ChangePassword() {
 
           <Button type="submit" disabled={!canSubmit || saving} size="sm">
             {saving ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <AroCarga className="mr-2 h-4 w-4" />
             ) : (
               <Lock className="mr-2 h-4 w-4" />
             )}

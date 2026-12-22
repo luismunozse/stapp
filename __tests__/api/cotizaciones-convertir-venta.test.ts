@@ -272,6 +272,55 @@ describe("POST /api/cotizaciones/[id]/convertir-venta", () => {
   })
 })
 
+describe("POST /api/cotizaciones/[id]/convertir-venta — IVA por producto", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  async function convertir(cotizacion: any) {
+    mockAuthSuccess()
+    vi.mocked(sucursalParaEscritura).mockResolvedValue("suc-A")
+    const cotizacionChain = createChainMock(cotizacion)
+    vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
+      if (table === "cotizaciones") return cotizacionChain as any
+      if (table === "ventas") return createChainMock({ numero_venta: 1 }) as any
+      return createChainMock(null) as any
+    })
+    let params: any = null
+    vi.mocked(supabaseAdmin.rpc).mockImplementation((fn: string, p?: any) => {
+      if (fn === "convertir_cotizacion_venta_atomica") {
+        params = p
+        return Promise.resolve({ data: { ventaId: "venta-1", numeroVenta: 1, garantias: [], items: [] }, error: null }) as any
+      }
+      return Promise.resolve({ data: null, error: null }) as any
+    })
+    const response = await POST(createPostRequest(validBody), createParams("cot-1"))
+    const { status } = await parseResponse(response)
+    return { status, params }
+  }
+
+  it("cada línea graba la tasa del presupuesto aunque el producto tenga otra", async () => {
+    const { status, params } = await convertir({
+      ...mockCotizacion,
+      iva_porcentaje: 10.5,
+      iva: 1050,
+      items_cotizacion: [{ ...mockCotizacion.items_cotizacion[0], inventario_id: "prod-21" }],
+    })
+    expect(status).toBe(201)
+    expect(params.p_items.map((i: any) => i.ivaTasa)).toEqual([10.5])
+    expect(params.p_total).toBe(11050)
+  })
+
+  it("presupuesto con IVA 0 no graba tasa en la línea (cae al respaldo, no 0%)", async () => {
+    const { params } = await convertir({ ...mockCotizacion, iva_porcentaje: 0, iva: 0 })
+    expect(params.p_items.every((i: any) => !("ivaTasa" in i))).toBe(true)
+    expect(params.p_total).toBe(10000)
+  })
+
+  it("presupuesto sin iva_porcentaje no graba tasa en la línea", async () => {
+    const { params } = await convertir({ ...mockCotizacion, iva_porcentaje: null, iva: 0 })
+    expect(params.p_items.every((i: any) => !("ivaTasa" in i))).toBe(true)
+  })
+})
+
 describe("POST /api/cotizaciones/[id]/convertir-venta — exigir caja abierta (450)", () => {
   beforeEach(() => vi.clearAllMocks())
 

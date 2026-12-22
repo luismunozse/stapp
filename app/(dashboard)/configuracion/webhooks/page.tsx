@@ -21,7 +21,6 @@ import {
   Plus,
   Pencil,
   Trash2,
-  Loader2,
   Webhook as WebhookIcon,
   Send,
   History,
@@ -31,6 +30,7 @@ import {
   RotateCw,
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 // Lista de eventos disponibles. Mantener en sync con EVENT_TYPES del dispatcher.
 const EVENT_TYPES = [
@@ -310,7 +310,7 @@ export default function WebhooksPage() {
 
       {loading ? (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
       ) : webhooks.length === 0 ? (
         <Card>
@@ -524,7 +524,7 @@ export default function WebhooksPage() {
               Cancelar
             </Button>
             <Button onClick={handleSave} disabled={saving}>
-              {saving && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              {saving && <AroCarga className="h-4 w-4 mr-1" />}
               Guardar
             </Button>
           </DialogFooter>
@@ -587,7 +587,7 @@ export default function WebhooksPage() {
           </DialogHeader>
           {testing ? (
             <div className="flex items-center justify-center py-6">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <AroCarga className="h-6 w-6 text-muted-foreground" />
             </div>
           ) : testResult ? (
             <div className="space-y-3">
@@ -636,7 +636,7 @@ export default function WebhooksPage() {
           </DialogHeader>
           {deliveriesLoading ? (
             <div className="flex items-center justify-center py-6">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <AroCarga className="h-6 w-6 text-muted-foreground" />
             </div>
           ) : deliveries.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-6">
@@ -720,7 +720,7 @@ function DeliveryRow({
               disabled={retrying}
             >
               {retrying ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
+                <AroCarga className="h-3 w-3" />
               ) : (
                 <RotateCw className="h-3 w-3" />
               )}

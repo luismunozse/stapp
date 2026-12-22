@@ -3,11 +3,9 @@
 import { useEffect, useRef, useState } from "react"
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
   ChevronDown,
   FileText,
-  Loader2,
   Printer,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -16,6 +14,10 @@ import { cn } from "@/lib/utils"
 import { PosTicketShare } from "./pos-ticket-share"
 import { METODO_LABELS } from "./metodo-pago-labels"
 import type { CobroMostrador } from "./pos-types"
+import { lineasIva } from "@/lib/ventas/lineas-iva"
+import type { IvaPorTasa } from "@/lib/ventas/totales"
+import { AroCarga } from "@/components/ui/spinner"
+import { TildeAnimado } from "@/components/ui/tilde-animado"
 
 /** Cuántos ítems se ven antes de colapsar el resto detrás de "y N más". */
 const ITEMS_VISIBLES = 3
@@ -54,6 +56,7 @@ interface VentaExito {
   items?: VentaExitoItem[]
   pagos?: VentaExitoPago[]
   garantias?: Array<{ numeroGarantia: string | number; diasValidez: number }>
+  ivaPorTasa?: IvaPorTasa[] | null
   [key: string]: unknown
 }
 
@@ -159,8 +162,15 @@ export function PosVentaExito({
         : [{ metodoPago: venta.metodoPago, monto: venta.total }]
   // Para que las líneas del comprobante sumen al total (recargo, IVA aditivo, redondeo).
   const subtotal = typeof venta.subtotal === "number" ? venta.subtotal : null
-  const ajuste = subtotal === null ? 0 : venta.total - (subtotal - descuento)
-  const mostrarSubtotal = subtotal !== null && (descuento > 0 || Math.abs(ajuste) > 0.005)
+  const lineasPorTasa = (venta.ivaPorTasa?.length ?? 0) > 1 ? lineasIva(venta.ivaPorTasa!) : []
+  // Con IVA aditivo el total ya suma el IVA. Si se muestra en sus filas por
+  // tasa, sacarlo de "Recargos y ajustes" para no contarlo dos veces.
+  const ivaEnFilas =
+    lineasPorTasa.length > 0 && venta.ivaRegimen === "ADITIVO"
+      ? venta.ivaPorTasa!.reduce((s, g) => s + g.iva, 0)
+      : 0
+  const ajuste = subtotal === null ? 0 : venta.total - (subtotal - descuento) - ivaEnFilas
+  const mostrarSubtotal = subtotal !== null && (descuento > 0 || Math.abs(ajuste) > 0.005 || ivaEnFilas > 0)
   const cantGarantias = venta.garantias?.length ?? 0
   const comprobante = facturacion.comprobante
 
@@ -213,7 +223,7 @@ export function PosVentaExito({
         <div className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 duration-200 ease-snappy">
           <header className="flex items-center gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-success/10 motion-safe:animate-in motion-safe:zoom-in-90 duration-200 ease-snappy">
-              <Check className="h-6 w-6 text-success-text" aria-hidden="true" />
+              <TildeAnimado className="h-6 w-6 text-success-text" />
             </div>
             <div className="min-w-0">
               <h2 id="venta-exito-titulo" className="text-xl font-bold leading-tight text-foreground md:text-2xl">
@@ -313,6 +323,12 @@ export function PosVentaExito({
                     </dd>
                   </div>
                 )}
+                {lineasPorTasa.map((l) => (
+                  <div key={l.label} className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">{l.label}</dt>
+                    <dd className="tabular-nums">{formatPrice(l.monto)}</dd>
+                  </div>
+                ))}
                 {pagos.map((p, i) => (
                   <div key={i} className="flex justify-between gap-3">
                     <dt className="text-muted-foreground">{METODO_LABELS[p.metodoPago] || p.metodoPago}</dt>
@@ -436,7 +452,7 @@ function EstadoItem({
   tono: "ok" | "pendiente" | "error"
   children: React.ReactNode
 }) {
-  const Icono = tono === "ok" ? CheckCircle2 : tono === "error" ? AlertCircle : Loader2
+  const Icono: React.ComponentType<{ className?: string; "aria-hidden"?: "true" }> = tono === "ok" ? CheckCircle2 : tono === "error" ? AlertCircle : AroCarga
   return (
     <li
       className={cn(
@@ -449,7 +465,7 @@ function EstadoItem({
         className={cn(
           "mt-0.5 h-4 w-4 shrink-0",
           tono === "ok" && "text-success-text",
-          tono === "pendiente" && "animate-spin text-muted-foreground"
+          tono === "pendiente" && "text-muted-foreground"
         )}
       />
       <span className="min-w-0">{children}</span>

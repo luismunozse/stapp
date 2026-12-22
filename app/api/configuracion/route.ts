@@ -8,6 +8,7 @@ import { resolveTerminologia, sanitizeTerminologia } from "@/lib/terminologia"
 import { isMissingColumnError } from "@/lib/db-errors"
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { normalizeOrdenPapel, parseOrdenPapel } from "@/lib/orden-papel"
+import { guardarTasasNegocio, ivaPorProductoVisible, ivaTasaDelNegocio } from "@/lib/inventario-iva"
 
 // GET - Obtener configuraciÃ³n (solo ADMIN)
 export async function GET() {
@@ -288,6 +289,9 @@ export async function GET() {
       ordenFormatoPapel: normalizeOrdenPapel(organization.orden_formato_papel),
       ivaRegimen: organization.iva_regimen ?? "EXENTO",
       ivaTasa: organization.iva_tasa ?? getIvaGeneral(organization.pais),
+      // Tasa efectiva del negocio y si tiene sentido cargar la tasa por producto.
+      ivaTasaNegocio: ivaTasaDelNegocio(organization),
+      ivaPorProductoVisible: await ivaPorProductoVisible(organizationId!, organization.iva_regimen),
       redondeoEfectivo: organization.redondeo_efectivo ?? 0,
       comisionAplicaSinReparacion: organization.comision_aplica_sin_reparacion ?? false,
       terminologia: resolveTerminologia(organization.terminologia),
@@ -325,7 +329,7 @@ export async function PUT(request: Request) {
         { status: 413 }
       )
     }
-    const { logoData, logoMime, nombreEmpresa, telefono, direccion, ciudad, provincia, codigoPostal, moneda, zonaHoraria, umbralStockBajo, ivaPorcentaje, cotizacionValidezDias, cotizacionTerminos, recepcionTerminos, comprobanteTerminos, garantiaDiasDefault, politicaAbandonoDiasDefault, anticipoPorcentajeDefault, pais, moduloAgenda, vendedoresAdministranInventario, tecnicosOperanPos, vendedoresManejanCaja, tecnicosCobranCotizaciones, tecnicosTomanOrdenes, tecnicosVenDeudaClientes, vendedoresVenIngresos, ivaRegimen, ivaTasa, redondeoEfectivo, comisionAplicaSinReparacion, terminologia, cuit, condicionIva, domicilioFiscal, cbuAlias, mediosPagoTexto, plazoPagoDias, facturacionElectronicaHabilitada, ingresosBrutos, inicioActividades, posAgrupaVariantes, ordenFormatoPapel } = body
+    const { logoData, logoMime, nombreEmpresa, telefono, direccion, ciudad, provincia, codigoPostal, moneda, zonaHoraria, umbralStockBajo, ivaPorcentaje, cotizacionValidezDias, cotizacionTerminos, recepcionTerminos, comprobanteTerminos, garantiaDiasDefault, politicaAbandonoDiasDefault, anticipoPorcentajeDefault, pais, moduloAgenda, vendedoresAdministranInventario, tecnicosOperanPos, vendedoresManejanCaja, tecnicosCobranCotizaciones, tecnicosTomanOrdenes, tecnicosVenDeudaClientes, vendedoresVenIngresos, ivaRegimen, ivaTasa, ivaTasas, redondeoEfectivo, comisionAplicaSinReparacion, terminologia, cuit, condicionIva, domicilioFiscal, cbuAlias, mediosPagoTexto, plazoPagoDias, facturacionElectronicaHabilitada, ingresosBrutos, inicioActividades, posAgrupaVariantes, ordenFormatoPapel } = body
 
     const updateData: Record<string, any> = {}
 
@@ -630,6 +634,19 @@ export async function PUT(request: Request) {
     const selectColsVenDeuda = selectColsTomanOrdenes + ", tecnicos_ven_deuda_clientes"
 
     // Solo actualizar si hay cambios
+    // Tasas de IVA que usa el negocio (migración 452): update aparte, antes del
+    // resto, para que un error de validación (400/409) corte el guardado sin
+    // haber escrito nada de lo demás.
+    const errorTasas = await guardarTasasNegocio(
+      organizationId!,
+      ivaTasas,
+      typeof updateData.pais === "string" ? updateData.pais : undefined,
+      typeof updateData.iva_tasa === "number" ? updateData.iva_tasa : undefined
+    )
+    if (errorTasas) {
+      return NextResponse.json({ error: errorTasas.error }, { status: errorTasas.status })
+    }
+
     if (Object.keys(updateData).length === 0) {
       // Retornar estado actual. Mismo escalonado PGRST204 que el resto del
       // archivo: PostgREST solo devuelve las columnas pedidas, así que usar

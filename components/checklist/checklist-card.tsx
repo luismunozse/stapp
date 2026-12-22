@@ -3,9 +3,10 @@
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { ClipboardCheck, Plus, Loader2 } from "lucide-react"
+import { ClipboardCheck, Plus } from "lucide-react"
 import { ChecklistForm } from "./checklist-form"
 import { ChecklistView } from "./checklist-view"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface TemplateItem {
   id: string
@@ -95,7 +96,7 @@ export function ChecklistCard({ ordenId, soloLectura = false }: ChecklistCardPro
     return (
       <Card>
         <CardContent className="py-6 flex items-center justify-center">
-          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          <AroCarga className="h-5 w-5 text-muted-foreground" />
         </CardContent>
       </Card>
     )

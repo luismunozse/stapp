@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import { AlertTriangle, ExternalLink, FileCheck, Loader2 } from "lucide-react"
+import { AlertTriangle, ExternalLink, FileCheck } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -35,6 +35,7 @@ import {
   type ListadoComprobantesResponse,
 } from "@/lib/facturacion/comprobante-ui"
 import type { TipoComprobante } from "@/lib/facturacion/types"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface ComprobanteFiscalCardProps {
   ventaId: string
@@ -372,7 +373,7 @@ function FacturaBloque({ grupo, puedeAnular = false, onAnular, verificandoId = n
           >
             {verificandoId === factura.id ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                <AroCarga className="mr-2 h-4 w-4" />
                 Verificando...
               </>
             ) : (

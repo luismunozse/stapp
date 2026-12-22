@@ -1,7 +1,6 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -9,6 +8,7 @@ import { GRACE_DAYS } from "@/lib/account-deletion/state"
 import type { DeletionInfo } from "@/lib/account-deletion/types"
 import { ReauthFields, EMPTY_REAUTH, isReauthComplete, toReauthPayload, reauthErrorMessage, type ReauthValue } from "./reauth-fields"
 import { cerrarSesionTrasBaja } from "./cerrar-sesion-tras-baja"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Props {
   open: boolean
@@ -116,7 +116,7 @@ export function EliminarUsuarioDialog({ open, onOpenChange, info }: Props) {
             Cancelar
           </Button>
           <Button variant="destructive" className={TOUCH} onClick={submit} disabled={!canSubmit}>
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {loading && <AroCarga className="mr-2 h-4 w-4" />}
             Eliminar mi usuario
           </Button>
         </DialogFooter>

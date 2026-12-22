@@ -1,11 +1,12 @@
 "use client"
 
 import { useState } from "react"
-import { Loader2, Rocket } from "lucide-react"
+import { Rocket } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { VerLoQueVeTuCliente } from "@/components/onboarding/ver-lo-que-ve-tu-cliente"
 import type { PracticaOrden } from "@/lib/onboarding/practica-shared"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface ListoStepProps {
   practica: PracticaOrden | null
@@ -48,11 +49,11 @@ export function ListoStep({ practica, completando, onCompletar }: ListoStepProps
           onClick={() => ir(PRIMERA_ORDEN)}
           disabled={completando}
         >
-          {completando && destino === PRIMERA_ORDEN && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+          {completando && destino === PRIMERA_ORDEN && <AroCarga className="mr-2 h-4 w-4" />}
           Cargar mi primera orden real
         </Button>
         <Button size="lg" variant="outline" className="w-full" onClick={() => ir(PANEL)} disabled={completando}>
-          {completando && destino === PANEL && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+          {completando && destino === PANEL && <AroCarga className="mr-2 h-4 w-4" />}
           Ir al panel
         </Button>
         <p className="text-center text-xs text-muted-foreground">

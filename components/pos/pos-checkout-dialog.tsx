@@ -36,6 +36,7 @@ import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/pagos/multi-pago-input"
 import type { PosCartItem, PosCliente, DescuentoConfig, FiscalConfig, CobroMostrador } from "./pos-types"
+import { lineasIva } from "@/lib/ventas/lineas-iva"
 import { computeVentaTotals } from "./pos-types"
 import {
   condicionDeCobro,
@@ -516,7 +517,9 @@ export function PosCheckoutDialog({
                 {t.iva > 0 && (
                   <>
                     <TotalRow label="Neto" amount={formatPrice(t.neto)} />
-                    <TotalRow label={`IVA (${fiscal?.tasa ?? 0}%)`} amount={formatPrice(t.iva)} />
+                    {lineasIva(t.porTasa).map((f) => (
+                      <TotalRow key={f.label} label={f.label} amount={formatPrice(f.monto)} />
+                    ))}
                   </>
                 )}
                 {t.redondeo !== 0 && (

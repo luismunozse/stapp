@@ -14,12 +14,12 @@ import {
   Trash2,
   GripVertical,
   Save,
-  Loader2,
   ChevronDown,
   ChevronUp,
 } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface TemplateItem {
   id: string
@@ -313,7 +313,7 @@ export function TemplateEditor() {
     return (
       <Card>
         <CardContent className="py-8 flex items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <AroCarga className="h-6 w-6 text-muted-foreground" />
         </CardContent>
       </Card>
     )
@@ -373,7 +373,7 @@ export function TemplateEditor() {
               <div className="flex gap-2">
                 <Button type="submit" disabled={creatingTemplate || !newTemplateName.trim()}>
                   {creatingTemplate ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <AroCarga className="h-4 w-4" />
                   ) : (
                     "Crear"
                   )}
@@ -598,7 +598,7 @@ export function TemplateEditor() {
               </div>
               <Button type="submit" disabled={saving || !newItemLabel.trim()}>
                 {saving ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <AroCarga className="mr-2 h-4 w-4" />
                 ) : (
                   <Plus className="mr-2 h-4 w-4" />
                 )}

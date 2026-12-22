@@ -89,12 +89,30 @@ export function parseStock(raw: Cell): number | null {
   return n
 }
 
+/**
+ * Parse a VAT-rate cell ("21", "10,5", "10.5", "10,5%", 10.5) against the rates the
+ * country admits. Empty → `valor: null` (leave the product's rate alone). A value
+ * that is not one of `opciones` (or not a number) is `{ ok: false }`.
+ */
+export function parseIvaTasa(
+  raw: Cell,
+  opciones: number[]
+): { ok: true; valor: number | null } | { ok: false } {
+  if (raw === null || raw === undefined) return { ok: true, valor: null }
+  const texto = typeof raw === "string" ? raw.replace(/%/g, "").trim() : raw
+  if (texto === "") return { ok: true, valor: null }
+  const n = typeof texto === "number" ? texto : parseMonto(texto)
+  if (n === null || !Number.isFinite(n) || !opciones.includes(n)) return { ok: false }
+  return { ok: true, valor: n }
+}
+
 export interface ColumnMapping {
   codigo?: number
   nombre?: number
   precioCompra?: number
   precioVenta?: number
   stock?: number
+  ivaTasa?: number
 }
 
 export interface MappedRow {
@@ -104,13 +122,18 @@ export interface MappedRow {
   precioCompra: number | null
   precioVenta: number | null
   stock: number | null
+  /** Tasa de IVA leída de la columna (null = vacía o sin columna). */
+  ivaTasa: number | null
+  ivaInvalido: boolean
   errors: string[]
 }
 
 export function mapRows(
   rows: Cell[][],
   headerRow: number,
-  mapping: ColumnMapping
+  mapping: ColumnMapping,
+  /** Tasas de IVA que admite el país; solo hace falta con la columna de IVA mapeada. */
+  ivaOpciones: number[] = []
 ): MappedRow[] {
   const dataRows = rows.slice(headerRow + 1)
   const out: MappedRow[] = []
@@ -150,19 +173,37 @@ export function mapRows(
       }
     }
 
+    let ivaTasa: number | null = null
+    let ivaInvalido = false
+    if (mapping.ivaTasa != null) {
+      const v = row[mapping.ivaTasa]
+      const r = parseIvaTasa(v, ivaOpciones)
+      if (!r.ok) {
+        errors.push(`IVA no admitido: "${v}"`)
+        ivaInvalido = true
+      } else ivaTasa = r.valor
+    }
+
     // skip fully empty rows silently
     const isEmpty =
-      !codigo && !nombre && precioCompra === null && precioVenta === null && stock === null && !stockInvalido
+      !codigo &&
+      !nombre &&
+      precioCompra === null &&
+      precioVenta === null &&
+      stock === null &&
+      !stockInvalido &&
+      ivaTasa === null &&
+      !ivaInvalido
     if (isEmpty) return
 
     if (!codigo) errors.push("código vacío")
     const mapeaPrecio = mapping.precioCompra != null || mapping.precioVenta != null
     const mapeaStock = mapping.stock != null
-    if (precioCompra === null && precioVenta === null && stock === null && !stockInvalido) {
+    if (precioCompra === null && precioVenta === null && stock === null && !stockInvalido && ivaTasa === null && !ivaInvalido) {
       errors.push(mapeaPrecio && mapeaStock ? "sin precio ni stock" : mapeaStock ? "sin stock" : "sin precio")
     }
 
-    out.push({ rowIndex: idx, codigo, nombre, precioCompra, precioVenta, stock, errors })
+    out.push({ rowIndex: idx, codigo, nombre, precioCompra, precioVenta, stock, ivaTasa, ivaInvalido, errors })
   })
   return out
 }

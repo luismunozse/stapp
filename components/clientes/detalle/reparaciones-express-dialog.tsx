@@ -11,11 +11,12 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
-import { Plus, Trash2, Loader2, Wrench } from "lucide-react"
+import { Plus, Trash2, Wrench } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { toast } from "sonner"
 import type { Cliente } from "@/types"
 import { RevertirCargoDialog } from "./revertir-cargo-dialog"
+import { AroCarga } from "@/components/ui/spinner"
 
 // This app has no global SWR fetcher: every component declares its own
 // (see cliente-detalle.tsx). useSWR(key) with no fetcher would throw.
@@ -365,7 +366,7 @@ export function ReparacionesExpressDialog({
             Cancelar
           </Button>
           <Button onClick={handleGuardar} disabled={loading || total <= 0}>
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wrench className="h-4 w-4" />}
+            {loading ? <AroCarga className="h-4 w-4" /> : <Wrench className="h-4 w-4" />}
             Cargar a cuenta corriente
           </Button>
         </DialogFooter>

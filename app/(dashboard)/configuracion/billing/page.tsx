@@ -8,10 +8,11 @@ import { PaymentHistory } from "@/components/billing/payment-history"
 import { UpgradeModal } from "@/components/billing/upgrade-modal"
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
-import { CheckCircle, XCircle, Loader2 } from "lucide-react"
+import { CheckCircle, XCircle } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
 import type { SubscriptionInfo, UsageInfo } from "@/lib/subscriptions"
 import { getMpRejectionInfo, type MpRejectionInfo } from "@/lib/mp-status-detail"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 interface Plan {
   id: string
@@ -146,7 +147,7 @@ function BillingContent() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <STAppSpinner />
       </div>
     )
   }
@@ -241,7 +242,7 @@ export default function BillingPage() {
     <Suspense
       fallback={
         <div className="flex items-center justify-center min-h-[400px]">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <STAppSpinner />
         </div>
       }
     >

@@ -4,7 +4,8 @@ import { useState, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Textarea } from "@/components/ui/textarea"
-import { DollarSign, CheckCircle2, XCircle, Loader2, PenTool, Search } from "lucide-react"
+import { DollarSign, CheckCircle2, XCircle, PenTool, Search } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface BudgetApprovalProps {
   token: string
@@ -260,7 +261,7 @@ export function BudgetApproval({
                 disabled={loading}
               >
                 {loading ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <AroCarga className="mr-2 h-4 w-4" />
                 ) : (
                   <XCircle className="mr-2 h-4 w-4" />
                 )}
@@ -312,7 +313,7 @@ export function BudgetApproval({
                 disabled={loading}
               >
                 {loading ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <AroCarga className="mr-2 h-4 w-4" />
                 ) : (
                   <CheckCircle2 className="mr-2 h-4 w-4" />
                 )}

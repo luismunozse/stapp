@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { AlertTriangle, ArrowRight, Loader2 } from "lucide-react"
+import { AlertTriangle, ArrowRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -26,6 +26,7 @@ import {
   type RedondeoAjuste,
 } from "@/lib/servicios/ajuste-precios"
 import { quedanBajoCosto, type CampoPrecio } from "@/lib/inventario/ajuste-precios"
+import { AroCarga } from "@/components/ui/spinner"
 
 export interface ItemAjustable {
   id: string
@@ -189,7 +190,7 @@ function Contenido({ alcance, cargar, aplicando, setAplicando, onCerrar, onAplic
         <p className="text-sm text-destructive-text">{errorCarga}</p>
       ) : !items ? (
         <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" /> Cargando ítems…
+          <AroCarga className="h-4 w-4" /> Cargando ítems…
         </div>
       ) : (
         <>
@@ -297,7 +298,7 @@ function Contenido({ alcance, cargar, aplicando, setAplicando, onCerrar, onAplic
       <DialogFooter>
         <Button variant="ghost" onClick={onCerrar} disabled={aplicando}>Cancelar</Button>
         <Button onClick={aplicar} disabled={aplicando || cambios.length === 0}>
-          {aplicando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {aplicando && <AroCarga className="mr-2 h-4 w-4" />}
           {aplicando ? "Aplicando…" : `Aplicar a ${cambios.length} ${cambios.length === 1 ? "ítem" : "ítems"}`}
         </Button>
       </DialogFooter>

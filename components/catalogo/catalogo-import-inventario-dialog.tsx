@@ -7,9 +7,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
-import { Search, Loader2, CheckSquare, Square, Package, Download } from "lucide-react"
+import { Search, CheckSquare, Square, Package, Download } from "lucide-react"
 import { toast } from "sonner"
 import type { CatalogoCategoria } from "@/types/database"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface InventarioItem {
   id: string
@@ -165,7 +166,7 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
         <div className="flex-1 overflow-y-auto px-6 min-h-[200px]">
           {loading ? (
             <div className="flex items-center justify-center py-12 text-muted-foreground">
-              <Loader2 className="h-5 w-5 animate-spin" />
+              <AroCarga className="h-5 w-5" />
             </div>
           ) : items.length === 0 ? (
             <div className="text-center py-12 text-sm text-muted-foreground">
@@ -251,7 +252,7 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
                 Cancelar
               </Button>
               <Button onClick={handleImport} disabled={selected.size === 0 || importing} className="gap-1.5">
-                {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                {importing ? <AroCarga className="h-4 w-4" /> : <Download className="h-4 w-4" />}
                 Importar
               </Button>
             </div>

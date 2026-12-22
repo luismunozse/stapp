@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
-import { Loader2, ArrowRight, AlertTriangle, Warehouse, Star } from "lucide-react"
+import { ArrowRight, AlertTriangle, Warehouse, Star } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface DepositoStock {
   depositoId: string
@@ -137,7 +138,7 @@ export function TransferirStockDialog({
 
         {loading ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            <AroCarga className="h-5 w-5 text-muted-foreground" />
           </div>
         ) : data.length < 2 ? (
           <div className="text-sm text-muted-foreground py-4 text-center">

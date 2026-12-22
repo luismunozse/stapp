@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from "react"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { Upload, Camera, Trash2, Loader2, ImagePlus, QrCode } from "lucide-react"
+import { Upload, Camera, Trash2, ImagePlus, QrCode } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { SOLO_PC, useZonaArchivos } from "@/components/fotos/use-zona-archivos"
 import { FotoCelularDialog } from "@/components/fotos/foto-celular-dialog"
 import { isNativePlatform } from "@/lib/capacitor"
+import { AroCarga } from "@/components/ui/spinner"
 
 export interface FotoPreview {
   id: string
@@ -124,7 +125,7 @@ export function FotosIngreso({
 
         {comprimiendo && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <AroCarga className="h-4 w-4" />
             Comprimiendo imágenes...
           </div>
         )}

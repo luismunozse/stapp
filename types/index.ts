@@ -243,6 +243,8 @@ export interface Inventario {
   tipoKit?: "ENSAMBLADO" | "VIRTUAL" | null
   /** Currency of the price: null = the organization's local currency. */
   moneda?: "USD" | "EUR" | null
+  /** Tasa de IVA propia del producto (%): null = la del negocio. */
+  ivaTasa?: number | null
   deletedAt?: string | null
   deletedBy?: string | null
   // Variant groups: present only when the API answered with the M1 columns.

@@ -29,6 +29,8 @@ export interface PosCartItem {
   tipoDescuento?: TipoDescuento
   descuento?: number
   porcentajeDescuento?: number
+  /** Tasa de IVA del producto (%); null = la del negocio. El servidor la lee del producto. */
+  ivaTasa?: number | null
 }
 
 /**
@@ -43,7 +45,13 @@ export function computeVentaTotals(
   roundCash = false,
   factor = 1
 ): VentaTotales {
-  return calcularTotalesVenta(items, global, fiscal, roundCash, factor)
+  return calcularTotalesVenta(
+    items.map((i) => ({ ...i, ivaTasa: i.ivaTasa ?? undefined })),
+    global,
+    fiscal,
+    roundCash,
+    factor
+  )
 }
 
 /**
@@ -83,6 +91,8 @@ export interface InventarioResult {
   diasGarantiaDefault?: number | null
   /** Divisa del precio de lista; null/ausente = moneda local. */
   moneda?: "USD" | "EUR" | null
+  /** Tasa de IVA del producto (%); null/ausente = la del negocio. */
+  ivaTasa?: number | null
   // Variant fields (additive): present only on a variant, absent on a standalone item and while
   // migration 355 is not applied. `etiqueta` is e.g. "Azul / M"; `grupoNombre` is the group's base name.
   grupoId?: string | null

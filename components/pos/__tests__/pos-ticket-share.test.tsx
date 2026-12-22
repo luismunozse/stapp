@@ -56,3 +56,53 @@ describe("PosTicketShare — menú Enviar", () => {
     open.mockRestore()
   })
 })
+
+describe("PosTicketShare — IVA por tasa", () => {
+  const dos = [
+    { tasa: 21, base: 1210, neto: 1000, iva: 210 },
+    { tasa: 10.5, base: 1105, neto: 1000, iva: 105 },
+  ]
+  const renderConIva = (ivaPorTasa: any) =>
+    render(<PosTicketShare ventaData={{ ...BASE, total: 2315, ivaPorTasa }} countryCode="AR" />)
+
+  it("con dos tasas muestra una fila por tasa", () => {
+    renderConIva(dos)
+    expect(screen.getByText("IVA (21%):")).toBeInTheDocument()
+    expect(screen.getByText("IVA (10,5%):")).toBeInTheDocument()
+  })
+
+  it("con una tasa o sin desglose no agrega filas de IVA", () => {
+    renderConIva([dos[0]])
+    expect(screen.queryByText(/^IVA/)).not.toBeInTheDocument()
+    renderConIva(null)
+    expect(screen.queryByText(/^IVA/)).not.toBeInTheDocument()
+  })
+
+  it("una sola tasa distinta de la del negocio rotula con la tasa del grupo", () => {
+    render(
+      <PosTicketShare
+        ventaData={{
+          ...BASE,
+          total: 1105,
+          iva_neto: 1000,
+          iva_monto: 105,
+          iva_tasa: 21,
+          ivaPorTasa: [{ tasa: 10.5, base: 1105, neto: 1000, iva: 105 }],
+        }}
+        countryCode="AR"
+      />
+    )
+    expect(screen.getByText("IVA (10,5%):")).toBeInTheDocument()
+    expect(screen.queryByText("IVA (21%):")).not.toBeInTheDocument()
+  })
+
+  it("una sola tasa igual a la del negocio se ve como hoy", () => {
+    render(
+      <PosTicketShare
+        ventaData={{ ...BASE, total: 1210, iva_neto: 1000, iva_monto: 210, iva_tasa: 21, ivaPorTasa: [dos[0]] }}
+        countryCode="AR"
+      />
+    )
+    expect(screen.getByText("IVA (21%):")).toBeInTheDocument()
+  })
+})

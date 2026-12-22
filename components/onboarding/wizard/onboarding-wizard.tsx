@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { CheckCircle2, ChevronRight, Loader2, Sparkles } from "lucide-react"
+import { CheckCircle2, ChevronRight, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { useCurrency } from "@/contexts/currency-context"
@@ -14,6 +14,7 @@ import { PracticaStep } from "./practica-step"
 import { PreguntaStep } from "./pregunta-step"
 import { PASOS, pasoInicial, subPasoPractica } from "./wizard-state"
 import type { CaminoCompletar, OnboardingWizardProps, PasoWizard, RubroVigente } from "./types"
+import { AroCarga } from "@/components/ui/spinner"
 
 export function OnboardingWizard(props: OnboardingWizardProps) {
   const router = useRouter()
@@ -186,7 +187,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
             disabled={completando}
             className="text-muted-foreground"
           >
-            {omitiendo && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+            {omitiendo && <AroCarga className="mr-2 h-4 w-4" />}
             {omitiendo ? "Entrando…" : "Omitir y entrar al panel"}
           </Button>
         </div>

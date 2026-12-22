@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dialog"
 import { useCurrency } from "@/contexts/currency-context"
 import { Package, TrendingUp, TrendingDown, Clock, AlertTriangle } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface AnalyticsData {
   ventasUlt30d: number
@@ -60,7 +61,7 @@ export function InventarioAnalyticsModal({ open, onOpenChange, inventarioId, inv
 
         {loading ? (
           <div className="flex items-center justify-center py-8">
-            <div className="animate-spin h-6 w-6 border-2 border-primary border-t-transparent rounded-full" />
+            <AroCarga className="h-6 w-6 text-primary" />
           </div>
         ) : !data ? (
           <p className="text-sm text-muted-foreground py-4">No se pudieron cargar los datos.</p>

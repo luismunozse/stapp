@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { EmptyState } from "@/components/ui/empty-state"
 import {
   Plus, Search, Pencil, Trash2, ImageOff, Package, Wrench, GripVertical,
-  CheckSquare, Square, X, Eye, EyeOff, Star, FolderInput, Loader2, Copy, MoreVertical,
+  CheckSquare, Square, X, Eye, EyeOff, Star, FolderInput, Copy, MoreVertical,
   Download, LayoutGrid, Rows3, AlertTriangle, ChevronLeft, ChevronRight, Camera, Store,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -31,6 +31,7 @@ import { useDebouncedValue } from "./use-debounced-value"
 import { subirImagenCatalogo, dataUrlAFile } from "@/lib/catalogo/upload-imagen"
 import { isNativePlatform } from "@/lib/capacitor"
 import { linkWhatsAppCompartir } from "./catalogo-estado-card"
+import { AroCarga } from "@/components/ui/spinner"
 
 type ItemConCategoria = CatalogoItem & {
   categoria?: { id: string; nombre: string } | null
@@ -759,7 +760,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                     >
                       {subiendoFotoId === item.id ? (
                         <>
-                          <Loader2 className="h-7 w-7 animate-spin" />
+                          <AroCarga className="h-7 w-7" />
                           <span className="text-xs font-medium">Subiendo…</span>
                         </>
                       ) : (
@@ -966,7 +967,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
               className="h-8 w-8 rounded-full"
               aria-label="Cancelar selección"
             >
-              {bulkLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
+              {bulkLoading ? <AroCarga className="h-4 w-4" /> : <X className="h-4 w-4" />}
             </Button>
           </div>
         </div>

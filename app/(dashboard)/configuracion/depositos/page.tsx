@@ -10,8 +10,9 @@ import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
-import { Plus, Pencil, Trash2, Loader2, Warehouse, Star } from "lucide-react"
+import { Plus, Pencil, Trash2, Warehouse, Star } from "lucide-react"
 import { toast } from "sonner"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Deposito {
   id: string
@@ -159,7 +160,7 @@ export default function DepositosPage() {
 
       {loading ? (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
       ) : (
         <div className="space-y-4">
@@ -249,7 +250,7 @@ export default function DepositosPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
             <Button onClick={handleSave} disabled={saving}>
-              {saving && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              {saving && <AroCarga className="h-4 w-4 mr-1" />}
               Guardar
             </Button>
           </DialogFooter>

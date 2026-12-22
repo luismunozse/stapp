@@ -20,12 +20,12 @@ import {
   MessageSquare,
   Paperclip,
   Search,
-  Loader2,
   Headset,
 } from "lucide-react"
 import { TicketCreateDialog } from "./ticket-create-dialog"
 import { useCurrency } from "@/contexts/currency-context"
 import { TICKET_ESTADO, TICKET_PRIORIDAD, TICKET_TIPO } from "@/components/soporte/ticket-config"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface TicketListItem {
   id: string
@@ -117,7 +117,7 @@ export function TicketList() {
         <CardContent>
           {loading ? (
             <div className="flex justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <AroCarga className="h-6 w-6 text-muted-foreground" />
             </div>
           ) : filteredTickets.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">

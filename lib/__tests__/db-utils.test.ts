@@ -828,3 +828,30 @@ describe('formatInventario: tieneVariantes derives from the group (VL-3)', () =>
     expect(formatInventario(base)).toHaveProperty('tieneVariantes', false)
   })
 })
+
+describe('formatVenta — ivaPorTasa', () => {
+  const venta = {
+    ...ventaBase(),
+    subtotal: '2315',
+    total: '2315',
+    iva_regimen: 'INCLUIDO',
+    iva_tasa: '21',
+    iva_neto: '2000',
+    iva_monto: '315',
+  }
+  const linea = (precio: number, tasa: number | null) => ({
+    cantidad: 1, precio_unitario: precio, descuento: 0, tipo_descuento: 'MONTO', porcentaje_descuento: 0, iva_tasa: tasa,
+  })
+
+  it('con líneas de distinta tasa devuelve un grupo por tasa que suma lo guardado', () => {
+    const r = formatVenta({ ...venta, items_venta: [linea(1210, 21), linea(1105, 10.5)] })!
+    expect(r.ivaPorTasa).toHaveLength(2)
+    expect(r.ivaPorTasa!.map((g) => g.tasa).sort()).toEqual([10.5, 21])
+    expect(r.ivaPorTasa!.reduce((a, g) => a + g.neto, 0)).toBeCloseTo(2000, 2)
+    expect(r.ivaPorTasa!.reduce((a, g) => a + g.iva, 0)).toBeCloseTo(315, 2)
+  })
+
+  it('sin items_venta es null', () => {
+    expect(formatVenta(venta)!.ivaPorTasa).toBeNull()
+  })
+})

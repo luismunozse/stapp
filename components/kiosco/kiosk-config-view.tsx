@@ -14,7 +14,6 @@ import {
   Trash2,
   Copy,
   ExternalLink,
-  Loader2,
   CheckCircle2,
   Settings,
   ChevronDown,
@@ -23,6 +22,7 @@ import {
 } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
 import { ESTADO_ORDEN_UI } from "@/lib/estado-orden-ui"
+import { AroCarga } from "@/components/ui/spinner"
 
 const ESTADOS_DISPONIBLES = (
   ["RECIBIDO", "EN_DIAGNOSTICO", "PRESUPUESTADO", "APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO", "REPARADO"] as const
@@ -260,7 +260,7 @@ export function KioskConfigView() {
               disabled={creating || !newName.trim()}
             >
               {creating ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <AroCarga className="mr-2 h-4 w-4" />
               ) : (
                 <Plus className="mr-2 h-4 w-4" />
               )}
@@ -273,7 +273,7 @@ export function KioskConfigView() {
       {/* Token list */}
       {loading ? (
         <div className="text-center py-8 text-muted-foreground">
-          <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2" />
+          <AroCarga className="h-6 w-6 mx-auto mb-2" />
           Cargando...
         </div>
       ) : tokens.length === 0 ? (
@@ -511,7 +511,7 @@ export function KioskConfigView() {
                       <div className="flex justify-end pt-2">
                         <Button onClick={() => handleSave(t.id)} disabled={saving === t.id}>
                           {saving === t.id ? (
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            <AroCarga className="mr-2 h-4 w-4" />
                           ) : (
                             <Save className="mr-2 h-4 w-4" />
                           )}

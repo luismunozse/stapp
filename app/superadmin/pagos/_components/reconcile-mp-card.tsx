@@ -5,10 +5,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Wand2, Loader2, AlertTriangle, CheckCircle2, ExternalLink } from "lucide-react"
+import { Wand2, AlertTriangle, CheckCircle2, ExternalLink } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
+import { AroCarga } from "@/components/ui/spinner"
 
 /**
  * Reconciliador manual de pagos MercadoPago.
@@ -151,7 +152,7 @@ export function ReconcileMpCard({ onReconciled }: { onReconciled?: () => void })
           />
           <Button onClick={() => submit(false)} disabled={isDisabled}>
             {loading ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              <AroCarga className="h-4 w-4 mr-2" />
             ) : (
               <Wand2 className="h-4 w-4 mr-2" />
             )}

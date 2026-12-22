@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { FormActionBar } from "@/components/ui/form-action-bar"
 import { DraftRestoredNotice, RecordChangedNotice } from "@/components/ui/draft-restored-notice"
-import { X, ChevronDown, ChevronUp, Plus, Check, Loader2, ImagePlus, Trash2, Package, AlertTriangle, PlusCircle, Pencil, MapPin } from "lucide-react"
+import { X, ChevronDown, ChevronUp, Plus, Check, ImagePlus, Trash2, Package, AlertTriangle, PlusCircle, Pencil, MapPin } from "lucide-react"
 import type { Inventario } from "@/types"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
 import { compressImage } from "@/lib/image-compression"
@@ -38,6 +38,9 @@ import { DialogoCambioMoneda } from "@/components/moneda/dialogo-cambio-moneda"
 import { useMoneda } from "@/hooks/use-moneda"
 import { convertirPrecioCatalogo, cotizacionDe, type MonedaCatalogo } from "@/lib/currency/catalogo"
 import { unidadRedondeo } from "@/lib/currency/convert"
+import { useCurrency } from "@/contexts/currency-context"
+import { SelectorIvaProducto } from "@/components/inventario/selector-iva-producto"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface ProveedorLite {
   id: string
@@ -110,6 +113,8 @@ const inventarioSchema = z.object({
   tipoKit: z.enum(["ENSAMBLADO", "VIRTUAL"]).nullable().optional(),
   // Currency of the price (null = local). In a variant group it is the group's.
   moneda: z.enum(["USD", "EUR"]).nullable().optional(),
+  // Tasa de IVA propia del producto (%): null = la del negocio.
+  ivaTasa: z.number().nullable().optional(),
 })
 
 type InventarioFormData = z.infer<typeof inventarioSchema>
@@ -160,6 +165,7 @@ function inventarioFormDefaults(
         esKit: item.esKit ?? false,
         tipoKit: item.tipoKit ?? null,
         moneda: item.moneda ?? null,
+        ivaTasa: item.ivaTasa ?? null,
       }
     : {
         nombre: prefill?.nombre ?? "",
@@ -181,6 +187,7 @@ function inventarioFormDefaults(
         esKit: false,
         tipoKit: null,
         moneda: null,
+        ivaTasa: null,
       }
 }
 
@@ -466,6 +473,8 @@ export function InventarioForm({
   // variant's price and the group PUT carries it. Without the section a variant cannot change it (the
   // API refuses it too: the database would copy it to the siblings without converting their prices).
   const { config: configMoneda, tipoCambio } = useMoneda()
+  // Tasa de IVA por producto: el select solo aparece si el negocio la usa (ver /api/configuracion/operativa).
+  const { ivaPorProductoVisible } = useCurrency()
   const moneda: MonedaCatalogo = watch("moneda") ?? null
   /** The currency the server has: the item's, or the one a save in this session applied. */
   const monedaGuardada = useRef<MonedaCatalogo>(item?.moneda ?? null)
@@ -1270,7 +1279,7 @@ export function InventarioForm({
       // precio_compra real con cero. El PUT lo acepta opcional, así que
       // omitirlo deja la columna intacta.
       // `depositoId` sale de `rest` y vuelve solo en el alta (ver depositoAEnviar).
-      const { precioCompra, stock, depositoId: _depositoId, moneda: monedaElegida, ...rest } = data
+      const { precioCompra, stock, depositoId: _depositoId, moneda: monedaElegida, ivaTasa: ivaTasaElegida, ...rest } = data
       // El selector muestra "Ensamblado" por defecto aunque el valor siga en null;
       // el servidor exige tipo para un kit, así que se manda lo que se ve.
       if (rest.esKit && !rest.tipoKit) rest.tipoKit = "ENSAMBLADO"
@@ -1283,13 +1292,21 @@ export function InventarioForm({
       // The currency goes on every create; on an edit only when it changed (a variant may not change it).
       const monedaField = !item || (monedaElegida ?? null) !== monedaGuardada.current ? { moneda: monedaElegida ?? null } : {}
 
+      // La tasa solo viaja con el select a la vista: oculto, el valor guardado no se toca. En una edición,
+      // además, solo si cambió (un item que llegó sin la tasa no la pisa con null).
+      const ivaField =
+        ivaPorProductoVisible && (!item || (ivaTasaElegida ?? null) !== (item.ivaTasa ?? null))
+          ? { ivaTasa: ivaTasaElegida ?? null }
+          : {}
+
       const payload = item
-        ? { ...rest, ...costoField, ...stockField, ...monedaField, barcode: normalizedBarcode }
+        ? { ...rest, ...costoField, ...stockField, ...monedaField, ...ivaField, barcode: normalizedBarcode }
         : {
             ...rest,
             ...costoField,
             ...stockField,
             ...monedaField,
+            ...ivaField,
             ...depositoAEnviar(Number(stock)),
             barcode: normalizedBarcode,
             codigo: generatedCode,
@@ -1496,7 +1513,7 @@ export function InventarioForm({
                           disabled={consolidating !== null}
                         >
                           {consolidating === match.id ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <AroCarga className="h-3.5 w-3.5" />
                           ) : (
                             <PlusCircle className="h-3.5 w-3.5" />
                           )}
@@ -2046,6 +2063,21 @@ export function InventarioForm({
               Días de garantía pre-cargados al agregar este producto en el POS. Dejalo vacío para usar el valor de la organización.
             </p>
           </div>
+
+          {/* Tasa de IVA propia: solo si el negocio discrimina IVA o factura como Responsable Inscripto */}
+          {ivaPorProductoVisible && (
+            <div>
+              <Label htmlFor="ivaTasa">IVA</Label>
+              <SelectorIvaProducto
+                id="ivaTasa"
+                value={watch("ivaTasa") ?? null}
+                onChange={(tasa) => setValue("ivaTasa", tasa, { shouldDirty: true })}
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Si este producto lleva una tasa distinta a la del negocio, elegila acá.
+              </p>
+            </div>
+          )}
 
           {/* Tracking avanzado — opt-in por item */}
           <details className="border rounded-md">

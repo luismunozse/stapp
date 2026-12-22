@@ -6,7 +6,7 @@ import Link from "next/link"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Clock, CheckCircle2, Loader2, Phone, RefreshCw, ShoppingBag, ShoppingCart, XCircle, ExternalLink, Receipt } from "lucide-react"
+import { Clock, CheckCircle2, Phone, RefreshCw, ShoppingBag, ShoppingCart, XCircle, ExternalLink, Receipt } from "lucide-react"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -15,6 +15,7 @@ import { formatPhoneForWhatsApp } from "@/lib/notifications/whatsapp-templates"
 import { useCurrency } from "@/contexts/currency-context"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { listaItemsMensaje, textoVencimiento, type EstadoPedido, type FiltroPedidos } from "@/lib/catalogo/pedidos"
+import { AroCarga } from "@/components/ui/spinner"
 
 export interface PedidoCatalogo {
   id: string
@@ -218,7 +219,7 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
       <CardContent>
         {loading && pedidos.length === 0 ? (
           <div className="flex justify-center py-10 text-muted-foreground">
-            <Loader2 className="h-5 w-5 animate-spin" />
+            <AroCarga className="h-5 w-5" />
           </div>
         ) : error ? (
           <div className="py-8 text-center text-sm text-destructive-text">{error}</div>
@@ -304,7 +305,7 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
                         disabled={ocupado}
                         title={wa ? undefined : "El cliente no dejó teléfono"}
                       >
-                        {ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                        {ocupado ? <AroCarga className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
                         {wa ? "Confirmar y avisar" : "Confirmar"}
                       </Button>
                     )}

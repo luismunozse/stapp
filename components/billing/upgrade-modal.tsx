@@ -10,9 +10,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { Check, Loader2, Crown, Shield, Zap, Globe } from "lucide-react"
+import { Check, Crown, Shield, Zap, Globe } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useModal } from "@/contexts/modal-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 type PaymentMethod = "mercadopago" | "creem"
 
@@ -376,7 +377,7 @@ export function UpgradeModal({
           >
             {loading ? (
               <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                <AroCarga className="h-4 w-4 mr-2" />
                 Procesando...
               </>
             ) : (

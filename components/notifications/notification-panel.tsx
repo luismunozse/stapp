@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { CheckCheck, Bell, Loader2, X, ChevronDown, ChevronUp } from "lucide-react"
+import { CheckCheck, Bell, X, ChevronDown, ChevronUp } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { UserNotification } from "@/types/database"
 import {
@@ -20,6 +20,7 @@ import {
   Wallet,
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 function getNotificationIcon(type: string) {
   switch (type) {
@@ -224,7 +225,7 @@ export function NotificationPanel({
       <div className="overflow-y-auto flex-1">
         {isLoading ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            <AroCarga className="h-5 w-5 text-muted-foreground" />
           </div>
         ) : notifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">

@@ -18,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Loader2, FileText, Pencil, Trash2, ExternalLink, Bell, AlertCircle } from "lucide-react"
+import { FileText, Pencil, Trash2, ExternalLink, Bell, AlertCircle } from "lucide-react"
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
 import type { EstadoTurno, TipoTurno, TurnoConRelaciones } from "@/types"
@@ -28,6 +28,7 @@ import { ESTADO_LABELS } from "@/lib/turno-colors"
 import { TurnoEstadoBadge } from "@/components/agenda/turno-estado-badge"
 import { useModal } from "@/contexts/modal-context"
 import { useTelefonoClienteOculto } from "@/hooks/use-telefono-cliente-oculto"
+import { AroCarga } from "@/components/ui/spinner"
 
 const TIPO_LABELS: Record<TipoTurno, string> = {
   visita_diagnostico: "Visita de diagnóstico",
@@ -294,7 +295,7 @@ export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit, solo
                 onClick={handleEliminar}
                 disabled={busy}
               >
-                {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
+                {busy ? <AroCarga className="mr-2 h-4 w-4" /> : <Trash2 className="mr-2 h-4 w-4" />}
                 Eliminar
               </Button>
             )}

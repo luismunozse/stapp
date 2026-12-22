@@ -2,7 +2,8 @@
 
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { AlertTriangle, X, Loader2, Trash2 } from "lucide-react"
+import { AlertTriangle, X, Trash2 } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 export function SampleDataBanner() {
   const [visible, setVisible] = useState(true)
@@ -43,7 +44,7 @@ export function SampleDataBanner() {
             className="text-amber-800 border-amber-300 hover:bg-amber-100 dark:text-amber-200 dark:border-amber-700 dark:hover:bg-amber-900"
           >
             {cleaning ? (
-              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+              <AroCarga className="mr-1 h-3 w-3" />
             ) : (
               <Trash2 className="mr-1 h-3 w-3" />
             )}

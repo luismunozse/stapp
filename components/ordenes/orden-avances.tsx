@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { ListChecks, Trash2, Eye, EyeOff, Loader2 } from "lucide-react"
+import { ListChecks, Trash2, Eye, EyeOff } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -9,6 +9,7 @@ import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { ESTADO_LABELS } from "@/lib/orden-state-machine"
 import { AVANCE_MAX_CHARS } from "@/lib/ordenes/avances"
+import { AroCarga } from "@/components/ui/spinner"
 
 export interface Avance {
   id: string
@@ -176,7 +177,7 @@ export function OrdenAvances({ ordenId, userId, isAdmin }: OrdenAvancesProps) {
             Visible para el cliente (sale en el PDF de entrega)
           </label>
           <Button type="button" size="sm" onClick={agregar} disabled={saving || !texto.trim()}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {saving && <AroCarga className="mr-2 h-4 w-4" />}
             Agregar avance
           </Button>
         </div>

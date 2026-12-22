@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { Loader2, PackageSearch, Search, X } from "lucide-react"
+import { PackageSearch, Search, X } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { formatDivisa } from "@/lib/currency/formato-divisa"
+import { AroCarga } from "@/components/ui/spinner"
 
 export interface InventarioOption {
   id: string
@@ -259,7 +260,7 @@ export function InventarioSearchCombobox({
           onKeyDown={onKeyDown}
         />
         {loading && (
-          <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+          <AroCarga className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         )}
       </div>
 
@@ -269,7 +270,7 @@ export function InventarioSearchCombobox({
             <div className="p-3 text-sm text-destructive-text">{error}</div>
           ) : loading && !results.length ? (
             <div className="flex items-center gap-2 p-3 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <AroCarga className="h-4 w-4" />
               Buscando...
             </div>
           ) : !results.length ? (

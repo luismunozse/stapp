@@ -9,7 +9,6 @@ import {
   FileText,
   CheckCircle2,
   XCircle,
-  Loader2,
   PenTool,
   CalendarClock,
   Download,
@@ -17,6 +16,7 @@ import {
 } from "lucide-react"
 import { formatCurrencyValue, type CurrencyCode } from "@/lib/currency"
 import { formatDateValue } from "@/lib/timezone"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface CotizacionItem {
   id: string
@@ -413,7 +413,7 @@ export function CotizacionApproval({
                 disabled={loading}
               >
                 {loading ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <AroCarga className="mr-2 h-4 w-4" />
                 ) : (
                   <XCircle className="mr-2 h-4 w-4" />
                 )}
@@ -462,7 +462,7 @@ export function CotizacionApproval({
                 disabled={loading || !firma}
               >
                 {loading ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <AroCarga className="mr-2 h-4 w-4" />
                 ) : (
                   <CheckCircle2 className="mr-2 h-4 w-4" />
                 )}

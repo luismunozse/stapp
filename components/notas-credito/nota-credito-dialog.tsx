@@ -9,9 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "sonner"
 import { useModal } from "@/contexts/modal-context"
-import { Loader2 } from "lucide-react"
 import { useNotasCreditoOrden } from "./notas-credito-orden"
 import { disponibleParaNotaCredito } from "@/lib/notas-credito/tope"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface NotaCreditoDialogProps {
   open: boolean
@@ -168,7 +168,7 @@ export function NotaCreditoDialog({
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>Cancelar</Button>
           <Button onClick={handleSubmit} disabled={pending || cargando}>
-            {pending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
+            {pending ? <AroCarga className="h-4 w-4 mr-1" /> : null}
             Emitir NC
           </Button>
         </DialogFooter>

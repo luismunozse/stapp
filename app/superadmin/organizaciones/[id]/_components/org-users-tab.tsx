@@ -11,12 +11,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Users, CheckCircle, Loader2, Search, KeyRound, UserX, UserCheck } from "lucide-react"
+import { Users, CheckCircle, Search, KeyRound, UserX, UserCheck } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { formatDate } from "@/lib/utils"
 import { toast } from "sonner"
 import type { OrganizationUser, UserRole } from "@/types/superadmin"
 import { useModal } from "@/contexts/modal-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface OrgUsersTabProps {
   users: OrganizationUser[]
@@ -200,7 +201,7 @@ export function OrgUsersTab({ users: initialUsers, onUpdated }: OrgUsersTabProps
                           title="Enviar email para restablecer la contraseña"
                         >
                           {isLoading ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
+                            <AroCarga className="h-4 w-4" />
                           ) : (
                             <KeyRound className="h-4 w-4" />
                           )}

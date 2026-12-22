@@ -11,12 +11,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { EmptyState } from "@/components/ui/empty-state"
 import {
-  Plus, Loader2, Pencil, Trash2, Copy, Ticket, Percent, DollarSign, Calendar, Users,
+  Plus, Pencil, Trash2, Copy, Ticket, Percent, DollarSign, Calendar, Users,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useCurrency } from "@/contexts/currency-context"
 import { formatDateValue } from "@/lib/timezone"
 import { cuponDiaAFin, cuponDiaAInicio, cuponFechaADia } from "@/lib/catalogo/cupon-fechas"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Cupon {
   id: string
@@ -436,7 +437,7 @@ function CuponDialog({
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="ghost" onClick={onClose} disabled={saving}>Cancelar</Button>
           <Button onClick={save} disabled={saving} className="gap-1.5">
-            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+            {saving && <AroCarga className="h-4 w-4" />}
             Guardar
           </Button>
         </div>

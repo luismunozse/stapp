@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { depositoPorDefecto, moverStockInicialADeposito } from "@/lib/depositos"
 import { formatInventario } from "@/lib/db-utils"
 import { createAuditLogger } from "@/lib/audit"
+import { tasasIvaOrganizacion, validarTasaIva } from "@/lib/inventario-iva"
 import { z } from "zod"
 
 const CATEGORIA_PREFIJOS: Record<string, string> = {
@@ -42,6 +43,8 @@ const itemSchema = z.object({
   stockMaximo: z.number().int().min(0).nullable().optional(),
   puntoReorden: z.number().int().min(0).nullable().optional(),
   barcode: z.string().nullable().optional(),
+  // Tasa de IVA del producto (null = la del negocio); se valida contra las tasas del país.
+  ivaTasa: z.number().nullable().optional(),
 })
 
 const bulkSchema = z.object({
@@ -59,6 +62,15 @@ export async function POST(request: Request) {
 
     const body = await request.json()
     const { items } = bulkSchema.parse(body)
+
+    // El país se lee una vez por pedido y contra él se validan todas las tasas.
+    if (items.some((it) => it.ivaTasa !== null && it.ivaTasa !== undefined)) {
+      const opciones = await tasasIvaOrganizacion(organizationId!)
+      for (const it of items) {
+        const errorIva = validarTasaIva(opciones, it.ivaTasa)
+        if (errorIva) return NextResponse.json({ error: errorIva }, { status: 400 })
+      }
+    }
 
     const created: unknown[] = []
     const errors: { index: number; nombre: string; error: string }[] = []
@@ -112,6 +124,7 @@ export async function POST(request: Request) {
             punto_reorden: data.puntoReorden ?? null,
             barcode: data.barcode?.trim() || null,
             moneda: null,
+            ...(data.ivaTasa !== undefined ? { iva_tasa: data.ivaTasa } : {}),
             organization_id: organizationId!,
           })
           .select("*, proveedores:proveedor_id(id, nombre)")

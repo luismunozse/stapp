@@ -4,6 +4,7 @@
 
 import { aplicadoNotasCreditoDeOrden } from "@/lib/ordenes/pendiente"
 import { etiquetaVariante } from "@/lib/variantes"
+import { desgloseIvaDeVenta } from "@/lib/ventas/iva-desglose"
 
 // Convertir snake_case a camelCase
 export function snakeToCamel(str: string): string {
@@ -352,6 +353,8 @@ export function formatInventario(item: any, includeCost = false) {
     // Variant groups (migration 355). The signal is the `grupo_id` KEY, not its value:
     // a select that never asked for the column (M1 not applied) leaves the output of a
     // standalone row exactly as it always was.
+    // Tasa de IVA propia del producto (migración 451): la clave solo sale si el select la pidió.
+    ...("iva_tasa" in item ? { ivaTasa: item.iva_tasa != null ? Number(item.iva_tasa) : null } : {}),
     ...("grupo_id" in item
       ? {
           grupoId: item.grupo_id ?? null,
@@ -393,6 +396,8 @@ export function formatVenta(venta: any) {
     ivaTasa: venta.iva_tasa != null ? parseFloat(venta.iva_tasa) : null,
     ivaNeto: venta.iva_neto != null ? parseFloat(venta.iva_neto) : null,
     ivaMonto: venta.iva_monto != null ? parseFloat(venta.iva_monto) : null,
+    // IVA por tasa de las líneas guardadas; null sin líneas o sin IVA.
+    ivaPorTasa: venta.items_venta?.length ? desgloseIvaDeVenta(venta, venta.items_venta) : null,
     redondeoMonto: venta.redondeo_monto != null ? parseFloat(venta.redondeo_monto) : null,
     montoAbonado: parseFloat(venta.monto_abonado || "0"),
     // Lo que el cliente todavía debe: total − cobrado − lo que las
@@ -439,6 +444,8 @@ export function formatItemVenta(item: any) {
     descuento: item.descuento ? parseFloat(item.descuento) : 0,
     tipoDescuento: item.tipo_descuento || "MONTO",
     porcentajeDescuento: item.porcentaje_descuento ? parseFloat(item.porcentaje_descuento) : 0,
+    // Tasa de IVA de la línea (migración 451); null en filas viejas = la de la venta.
+    ivaTasa: item.iva_tasa != null ? parseFloat(item.iva_tasa) : null,
   }
 }
 

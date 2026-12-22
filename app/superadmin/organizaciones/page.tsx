@@ -9,7 +9,7 @@ import { PageShell } from "@/components/ui/page-shell"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DataTable, Column } from "@/components/ui/data-table"
-import { Search, Eye, Power, PowerOff, Building2, Loader2, Download, CheckCircle, XCircle, X, Phone, AlertTriangle, Users, CreditCard, CalendarPlus, TrendingUp, ExternalLink, Trash2, Copy, MoreHorizontal } from "lucide-react"
+import { Search, Eye, Power, PowerOff, Building2, Download, CheckCircle, XCircle, X, Phone, AlertTriangle, Users, CreditCard, CalendarPlus, TrendingUp, ExternalLink, Trash2, Copy, MoreHorizontal } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -31,6 +31,7 @@ import { useLastUpdated } from "@/hooks/use-last-updated"
 import { LastUpdated } from "@/components/superadmin/last-updated"
 import type { OrganizationListItem, OrganizationsKpis } from "@/types/superadmin"
 import { getEffectivePlanLabel, isEffectivelyPremium, isTrialExpired, isActiveExpired } from "@/lib/subscription-status"
+import { AroCarga } from "@/components/ui/spinner"
 
 const PAGE_SIZE = 20
 
@@ -451,7 +452,7 @@ export default function OrganizacionesPage() {
             disabled={togglingId === org.id}
           >
             {togglingId === org.id ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <AroCarga className="h-4 w-4" />
             ) : org.activo ? (
               <PowerOff className="h-4 w-4 text-red-500" />
             ) : (
@@ -467,7 +468,7 @@ export default function OrganizacionesPage() {
                 disabled={deletingId === org.id}
               >
                 {deletingId === org.id ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <AroCarga className="h-4 w-4" />
                 ) : (
                   <MoreHorizontal className="h-4 w-4" />
                 )}
@@ -699,7 +700,7 @@ export default function OrganizacionesPage() {
                   disabled={bulkLoading}
                 >
                   {bulkLoading ? (
-                    <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                    <AroCarga className="h-4 w-4 mr-1.5" />
                   ) : (
                     <CheckCircle className="h-4 w-4 mr-1.5" />
                   )}
@@ -814,7 +815,7 @@ export default function OrganizacionesPage() {
             >
               {togglingId === confirmToggleOrg?.id ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <AroCarga className="h-4 w-4 mr-2" />
                   Desactivando...
                 </>
               ) : (
@@ -860,7 +861,7 @@ export default function OrganizacionesPage() {
             >
               {bulkLoading ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <AroCarga className="h-4 w-4 mr-2" />
                   Desactivando...
                 </>
               ) : (
@@ -895,7 +896,7 @@ export default function OrganizacionesPage() {
             <Button variant="destructive" onClick={handleDeleteOrg} disabled={!!deletingId}>
               {deletingId ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <AroCarga className="h-4 w-4 mr-2" />
                   Archivando...
                 </>
               ) : (
@@ -930,7 +931,7 @@ export default function OrganizacionesPage() {
             <Button variant="destructive" onClick={handleBulkDelete} disabled={bulkLoading}>
               {bulkLoading ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <AroCarga className="h-4 w-4 mr-2" />
                   Archivando...
                 </>
               ) : (

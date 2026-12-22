@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useSession } from "next-auth/react"
-import { Loader2 } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 /**
  * Permiso fino de POS para el rol TECNICO.
@@ -55,7 +55,7 @@ export function PosAccessGate({ children }: { children: React.ReactNode }) {
   if (necesitaPermiso && !verificado) {
     return (
       <div className="flex items-center justify-center py-24 text-muted-foreground">
-        <Loader2 className="h-5 w-5 animate-spin mr-2" />
+        <AroCarga className="h-5 w-5 mr-2" />
         <span className="text-sm">Verificando permisos…</span>
       </div>
     )

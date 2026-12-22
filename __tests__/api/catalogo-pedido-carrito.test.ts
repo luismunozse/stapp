@@ -106,6 +106,47 @@ describe("GET /api/catalogo/pedidos/[id]/carrito", () => {
     expect(body.lineas[1]).toMatchObject({ inventarioId: null, nombre: "Envío", precioUnitario: 500 })
   })
 
+  it("lleva la tasa de IVA del producto (null si no tiene)", async () => {
+    tablas(cot(), {
+      inventario: [{ ...invFunda, iva_tasa: "10.5" }],
+      inventario_depositos: [{ inventario_id: "inv1", deposito_id: "dep-principal", stock: 5, stock_reservado: 0, depositos: { nombre: "Principal" } }],
+    })
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: [], error: null } as any)
+    const { body } = await parseResponse(await GET(createGetRequest(), params("cot-1")))
+    expect(body.lineas[0].ivaTasa).toBe(10.5)
+    expect(body.lineas[1].ivaTasa).toBeNull()
+  })
+
+  it("sin la migración 451 reintenta sin iva_tasa y la tasa queda null", async () => {
+    const selects: string[] = []
+    vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
+      if (table === "cotizaciones") return createChainMock(cot()) as any
+      if (table === "inventario") {
+        const chain: any = createChainMock([invFunda])
+        chain.select = vi.fn((cols: string) => {
+          selects.push(cols)
+          const res = cols.includes("iva_tasa")
+            ? { data: null, error: { code: "42703", message: "column inventario.iva_tasa does not exist" } }
+            : { data: [invFunda], error: null }
+          const c: any = { eq: () => c, in: () => c, then: (ok: any, ko?: any) => Promise.resolve(res).then(ok, ko) }
+          return c
+        })
+        return chain
+      }
+      if (table === "inventario_depositos") {
+        return createChainMock([{ inventario_id: "inv1", deposito_id: "dep-principal", stock: 5, stock_reservado: 0, depositos: { nombre: "Principal" } }]) as any
+      }
+      return createChainMock(null) as any
+    })
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: [], error: null } as any)
+    const { status, body } = await parseResponse(await GET(createGetRequest(), params("cot-1")))
+    expect(status).toBe(200)
+    expect(selects).toHaveLength(2)
+    expect(selects[0]).toContain("iva_tasa")
+    expect(selects[1]).not.toContain("iva_tasa")
+    expect(body.lineas[0].ivaTasa).toBeNull()
+  })
+
   it("si el pedido apartó stock de otra sucursal, en la del POS no cuenta y se dice dónde está", async () => {
     tablas(cot(), {
       inventario: [{ ...invFunda, stock: 2, stock_reservado: 2 }],

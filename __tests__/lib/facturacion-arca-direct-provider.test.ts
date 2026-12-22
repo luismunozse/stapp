@@ -124,6 +124,7 @@ describe("arcaDirectProvider.emitir", () => {
         importeTotal: enviado.ImpTotal,
         receptorDocTipoCod: 99,
         receptorDocNro: "0",
+        ivaDesglose: null,
       })
     })
 

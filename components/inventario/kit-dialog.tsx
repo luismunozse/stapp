@@ -23,7 +23,6 @@ import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
-  Loader2,
   Package,
   Plus,
   Trash2,
@@ -37,6 +36,7 @@ import {
 import { useCurrency } from "@/contexts/currency-context"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import type { MonedaCatalogo } from "@/lib/currency/catalogo"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Componente {
   id: string // id del row inventario_kit_items
@@ -429,7 +429,7 @@ export function KitDialog({
 
         {loading ? (
           <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            <AroCarga className="h-6 w-6 text-muted-foreground" />
           </div>
         ) : !data ? (
           <div className="py-8 text-center text-sm text-destructive-text">
@@ -533,7 +533,7 @@ export function KitDialog({
                     <div className="border rounded-md max-h-48 overflow-y-auto bg-background">
                       {searching ? (
                         <div className="flex items-center justify-center py-3">
-                          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                          <AroCarga className="h-4 w-4 text-muted-foreground" />
                         </div>
                       ) : searchResults.length === 0 ? (
                         <div className="text-xs text-muted-foreground p-3 text-center">
@@ -796,7 +796,7 @@ export function KitDialog({
               <TabsContent value="explosionado" className="space-y-3 overflow-y-auto max-h-[55vh] pr-1">
                 {data.explosionado === null ? (
                   <div className="flex items-center justify-center py-6">
-                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                    <AroCarga className="h-4 w-4 text-muted-foreground" />
                   </div>
                 ) : data.explosionado.length === 0 ? (
                   <div className="text-sm text-muted-foreground text-center py-6">

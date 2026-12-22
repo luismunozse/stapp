@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
-import { Loader2, Star, ChevronDown } from "lucide-react"
+import { Star, ChevronDown } from "lucide-react"
 import { toast } from "sonner"
 import type { CatalogoItem, CatalogoCategoria } from "@/types/database"
 import { CatalogoVariantesEditor } from "./catalogo-variantes-editor"
@@ -15,6 +15,7 @@ import { TagsInput } from "./tags-input"
 import { ImageGalleryInput } from "./image-gallery-input"
 import type { Gallery } from "@/lib/catalogo/gallery"
 import { subirImagenCatalogo } from "@/lib/catalogo/upload-imagen"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Props {
   item: CatalogoItem | null
@@ -356,7 +357,7 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
         <div className="flex justify-end gap-2 pt-4 border-t">
           <Button variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
           <Button onClick={handleSave} disabled={saving || uploading}>
-            {saving && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
+            {saving && <AroCarga className="h-4 w-4 mr-1.5" />}
             {item ? "Guardar cambios" : "Agregar al catálogo"}
           </Button>
         </div>

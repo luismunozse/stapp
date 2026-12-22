@@ -9,6 +9,7 @@ import { sucursalParaEscritura, getDepositoDeSucursal } from "@/lib/sucursal"
 import { esViolacionKitEnGrupo, MENSAJE_KIT_EN_GRUPO } from "@/lib/variantes"
 import { validarMonedaEscritura } from "@/lib/currency/catalogo"
 import { cargarConfigMoneda } from "@/lib/currency/tipo-cambio.server"
+import { validarTasaIvaProducto } from "@/lib/inventario-iva"
 import { z } from "zod"
 
 const inventarioSchema = z.object({
@@ -39,6 +40,8 @@ const inventarioSchema = z.object({
   tipoKit: z.enum(["ENSAMBLADO", "VIRTUAL"]).nullable().optional(),
   // Any string passes the schema: validarMonedaEscritura owns the rule and its message.
   moneda: z.string().nullable().optional(),
+  // undefined = no se toca; null = vuelve a "la del negocio". Se valida contra las tasas del país.
+  ivaTasa: z.number().nullable().optional(),
 })
 
 export async function GET(
@@ -145,6 +148,9 @@ export async function PUT(
       return NextResponse.json({ error: "Cambiá la moneda desde el grupo de variantes" }, { status: 400 })
     }
 
+    const errorIva = await validarTasaIvaProducto(organizationId!, data.ivaTasa)
+    if (errorIva) return NextResponse.json({ error: errorIva }, { status: 400 })
+
     // Preparar datos para update
     const updateData: Record<string, any> = {}
     if (monedaNueva !== undefined) updateData.moneda = monedaNueva
@@ -176,6 +182,7 @@ export async function PUT(
     if (data.diasAlertaVencimiento !== undefined) updateData.dias_alerta_vencimiento = data.diasAlertaVencimiento
     if (data.esKit !== undefined) updateData.es_kit = data.esKit
     if (data.tipoKit !== undefined) updateData.tipo_kit = data.tipoKit
+    if (data.ivaTasa !== undefined) updateData.iva_tasa = data.ivaTasa
     if (data.diasGarantiaDefault !== undefined) {
       const v = data.diasGarantiaDefault
       updateData.dias_garantia_default =

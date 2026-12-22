@@ -1,10 +1,11 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Camera, ImagePlus, Loader2 } from "lucide-react"
+import { Camera, ImagePlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { isNativePlatform } from "@/lib/capacitor"
 import { dataUrlAFile } from "@/lib/catalogo/upload-imagen"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface FotoPickerProps {
   /** Recibe las fotos elegidas o recién sacadas. */
@@ -106,7 +107,7 @@ export function FotoPicker({
         className="gap-1.5"
         onClick={() => galeriaRef.current?.click()}
       >
-        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+        {loading ? <AroCarga className="h-4 w-4" /> : <ImagePlus className="h-4 w-4" />}
         {loading ? "Subiendo…" : labelElegir ?? (multiple ? "Elegir fotos" : "Elegir foto")}
       </Button>
     </div>

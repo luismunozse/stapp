@@ -26,6 +26,7 @@ import { OrgUsageTab } from "./_components/org-usage-tab"
 import { OrgPaymentsTab } from "./_components/org-payments-tab"
 import { formatDate } from "@/lib/utils"
 import type { OrganizationDetailResponse } from "@/types/superadmin"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -47,7 +48,7 @@ export default function OrganizacionDetallePage({ params }: PageProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        <STAppSpinner />
       </div>
     )
   }

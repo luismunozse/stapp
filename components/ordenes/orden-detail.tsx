@@ -6,7 +6,6 @@ import { useSession } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Card, CardContent } from "@/components/ui/card"
-import { OrderStatusBadge } from "@/components/ui/badge"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -78,6 +77,7 @@ import { FormActionBar } from "@/components/ui/form-action-bar"
 import { pendienteOrden } from "@/lib/ordenes/pendiente"
 import { accionPrincipalOrden } from "@/lib/ordenes/accion-principal"
 import { PracticaOrdenDetail } from "@/components/ordenes/practica-orden-detail"
+import { EstadoOrdenAnimado } from "@/components/ordenes/estado-orden-animado"
 import { OrdenEstadoCard } from "@/components/ordenes/orden-estado-card"
 import { dateOnlyToNoonUtcISO, todayInTimeZone } from "@/lib/timezone"
 import { OrdenTecnicoCard } from "@/components/ordenes/orden-tecnico-card"
@@ -783,7 +783,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
               <h1 className="text-xl font-bold max-lg:sr-only lg:text-2xl">
                 Orden {orden.codigoOrden || `#${orden.numeroOrden}`}
               </h1>
-              <OrderStatusBadge status={orden.estado} showIcon />
+              <EstadoOrdenAnimado estado={orden.estado} />
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               {orden.cliente?.nombre && <span className="font-medium">{orden.cliente.nombre}</span>}

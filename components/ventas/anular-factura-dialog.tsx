@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState, type FormEvent, type MutableRefObject } from "react"
-import { AlertTriangle, Loader2 } from "lucide-react"
+import { AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { StatusBanner } from "@/components/ui/status-banner"
@@ -23,6 +23,7 @@ import {
   type ResultadoAnulacion,
 } from "@/lib/facturacion/anular-comprobante-client"
 import { diasDesdeFactura, excedePlazoNotaCredito } from "@/lib/facturacion/plazo-nota-credito"
+import { AroCarga } from "@/components/ui/spinner"
 
 /** Lo que el dialogo necesita saber de la factura (un subconjunto del listado de comprobantes). */
 export interface FacturaAAnular {
@@ -201,7 +202,7 @@ function FormularioAnulacion({ factura, enviandoRef, onResultado, onCerrar }: Fo
           <Button type="submit" variant="destructive" disabled={!puedeEnviar}>
             {enviando ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                <AroCarga className="mr-2 h-4 w-4" />
                 Anulando...
               </>
             ) : (

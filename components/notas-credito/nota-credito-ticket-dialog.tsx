@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { Loader2, Printer, Receipt, Usb } from "lucide-react"
+import { Printer, Receipt, Usb } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -13,6 +13,7 @@ import { ANCHOS_TERMICOS, anchoToPx, readAncho, saveAncho, type AnchoTermico } f
 import { ticketDesdeDocumento } from "@/lib/notas-credito/ticket"
 import type { NotaCreditoDocumento } from "@/lib/notas-credito/documento"
 import { buildNotaCreditoTicketHTML } from "./nota-credito-ticket-html"
+import { AroCarga } from "@/components/ui/spinner"
 
 export interface NotaCreditoTicketDialogProps {
   notaCreditoId: string
@@ -118,7 +119,7 @@ export function NotaCreditoTicketDialog({ notaCreditoId, open, onOpenChange, anc
           <p role="alert" className="text-sm text-destructive-text">{error}</p>
         ) : !datos ? (
           <div className="flex justify-center py-8">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            <AroCarga className="h-5 w-5 text-muted-foreground" />
           </div>
         ) : (
           <>
@@ -148,7 +149,7 @@ export function NotaCreditoTicketDialog({ notaCreditoId, open, onOpenChange, anc
               {isSupported ? (
                 <Button className="flex-1" onClick={imprimirUsb} disabled={connecting || imprimiendo}>
                   {connecting || imprimiendo ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <AroCarga className="mr-2 h-4 w-4" />
                   ) : connected ? (
                     <Receipt className="mr-2 h-4 w-4" />
                   ) : (

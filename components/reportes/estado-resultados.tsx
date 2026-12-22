@@ -9,7 +9,6 @@ import {
   TrendingDown,
   DollarSign,
   Wallet,
-  Loader2,
   AlertTriangle,
   Info,
   Download,
@@ -20,6 +19,8 @@ import { useCurrency } from "@/contexts/currency-context"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { useModal } from "@/contexts/modal-context"
 import { FINANZAS_CONCEPTS } from "@/lib/finanzas-theme"
+import { AroCarga } from "@/components/ui/spinner"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
@@ -221,7 +222,7 @@ export function EstadoResultados({ desde, hasta }: EstadoResultadosProps) {
           disabled={exporting || !data}
         >
           {exporting ? (
-            <Loader2 className="h-4 w-4 animate-spin mr-1" />
+            <AroCarga className="h-4 w-4 mr-1" />
           ) : (
             <Download className="h-4 w-4 mr-1" />
           )}
@@ -231,7 +232,7 @@ export function EstadoResultados({ desde, hasta }: EstadoResultadosProps) {
 
       {isLoading && (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          <STAppSpinner />
         </div>
       )}
 

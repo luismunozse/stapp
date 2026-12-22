@@ -12,7 +12,6 @@ import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
-  Loader2,
   Search,
   ScanLine,
   CheckCircle2,
@@ -24,6 +23,7 @@ import {
 import { BarcodeScanner } from "@/components/inventario/barcode-scanner"
 import { useCurrency } from "@/contexts/currency-context"
 import { toast } from "sonner"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Conteo {
   id: string
@@ -209,7 +209,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
   if (loadingConteo) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        <AroCarga className="h-6 w-6 text-muted-foreground" />
       </div>
     )
   }
@@ -333,7 +333,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
 
       {loadingItems ? (
         <div className="flex items-center justify-center py-8">
-          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          <AroCarga className="h-5 w-5 text-muted-foreground" />
         </div>
       ) : items.length === 0 ? (
         <Card>
@@ -417,7 +417,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
                       )}
                     </div>
                     <div className="w-5 shrink-0">
-                      {saving[it.id] && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
+                      {saving[it.id] && <AroCarga className="h-3 w-3 text-muted-foreground" />}
                     </div>
                   </div>
                 )

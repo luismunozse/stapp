@@ -1,7 +1,8 @@
 "use client"
 
-import { Loader2, ArrowDown } from "lucide-react"
+import { ArrowDown } from "lucide-react"
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface PullToRefreshProps {
   /** Refresco a ejecutar (ej: mutate() de SWR). Si devuelve Promise, el spinner espera. */
@@ -33,7 +34,7 @@ export function PullToRefresh({ onRefresh, disabled, children }: PullToRefreshPr
       >
         <div className="flex h-9 w-9 items-center justify-center rounded-full border bg-card shadow-md">
           {refreshing ? (
-            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            <AroCarga className="h-5 w-5 text-primary" />
           ) : (
             <ArrowDown
               className="h-5 w-5 text-muted-foreground transition-transform duration-150"

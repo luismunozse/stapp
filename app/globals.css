@@ -610,3 +610,134 @@ a,
   --cat-ink: #221c14;
   --cat-muted: #95877a;
 }
+
+/* Espera corta antes de mostrar el spinner de pantalla: si abre rápido, no parpadea. */
+@keyframes aparecer-con-demora {
+  from { opacity: 0; }
+}
+.aparecer-con-demora {
+  animation: aparecer-con-demora 150ms ease-out 200ms backwards;
+}
+
+/* Confirmaciones: el tilde que se dibuja (components/ui/tilde-animado.tsx) y el
+   cambio de estado de la orden (components/ordenes/estado-orden-animado.tsx).
+   Menos de medio segundo y sin bloquear clics. */
+@keyframes tilde-dibujo {
+  from { stroke-dashoffset: 1; }
+}
+.tilde-dibujo {
+  stroke-dasharray: 1;
+  animation: tilde-dibujo 300ms ease-out 120ms backwards;
+}
+@keyframes estado-cambio {
+  from { opacity: 0; transform: scale(0.85); }
+  60% { opacity: 1; transform: scale(1.06); }
+}
+.estado-cambio {
+  animation: estado-cambio 320ms ease-out;
+}
+@keyframes festejo-entrega {
+  from { opacity: 1; transform: translate(-50%, -50%); }
+  55% { opacity: 1; }
+  to { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(140deg); }
+}
+.festejo-entrega {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+.festejo-entrega > span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  opacity: 0;
+  animation: festejo-entrega 480ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tilde-dibujo,
+  .estado-cambio {
+    animation: none;
+  }
+  .festejo-entrega {
+    display: none;
+  }
+}
+
+/* Adornos de Navidad (components/shared/navidad.tsx). Solo se animan opacity y
+   transform. Con movimiento reducido quedan quietos y sin nieve. */
+@keyframes navidad-aparecer {
+  from { opacity: 0; }
+}
+@keyframes navidad-titilar {
+  50% { opacity: 0.35; }
+}
+@keyframes navidad-balanceo {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(-7deg); }
+  40% { transform: rotate(5deg); }
+  60% { transform: rotate(-3deg); }
+  80% { transform: rotate(2deg); }
+}
+@keyframes navidad-caer {
+  0% { transform: translate3d(0, -4%, 0); }
+  25% { transform: translate3d(10px, 22%, 0); }
+  50% { transform: translate3d(0, 48%, 0); }
+  75% { transform: translate3d(-10px, 74%, 0); }
+  100% { transform: translate3d(0, 100%, 0); }
+}
+.navidad-gorro {
+  transform-origin: 24px 20px;
+  animation: navidad-aparecer 300ms ease-out, navidad-balanceo 2.5s ease-in-out 300ms 2;
+}
+.navidad-luces circle {
+  animation: navidad-titilar 2.8s ease-in-out infinite;
+}
+.navidad-luces circle:nth-child(even) {
+  animation-delay: -1.4s;
+}
+/* Cable + luces pares e impares en dos capas, para que titilen alternadas. */
+.navidad-guirnalda {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='14'%3E%3Cpath d='M0 1Q16 9 32 1' fill='none' stroke='%2364748b' stroke-opacity='.6'/%3E%3Cpath d='M32 1Q48 9 64 1' fill='none' stroke='%2364748b' stroke-opacity='.6'/%3E%3C/svg%3E") repeat-x;
+  animation: navidad-aparecer 400ms ease-out;
+}
+.navidad-guirnalda::before,
+.navidad-guirnalda::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  animation: navidad-titilar 3s ease-in-out infinite;
+}
+.navidad-guirnalda::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='14'%3E%3Cellipse cx='8' cy='7.5' rx='2' ry='2.8' fill='%23ef4444'/%3E%3Cellipse cx='40' cy='7.5' rx='2' ry='2.8' fill='%2322c55e'/%3E%3C/svg%3E") repeat-x;
+}
+.navidad-guirnalda::after {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='14'%3E%3Cellipse cx='24' cy='7.5' rx='2' ry='2.8' fill='%23facc15'/%3E%3Cellipse cx='56' cy='7.5' rx='2' ry='2.8' fill='%233b82f6'/%3E%3C/svg%3E") repeat-x;
+  animation-delay: -1.5s;
+}
+/* Saludo al abrir la app instalada: entra, se queda y se desvanece. */
+@keyframes navidad-apertura {
+  0% { opacity: 0; }
+  8%, 82% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes navidad-apertura-logo {
+  from { transform: scale(0.7); opacity: 0; }
+}
+.navidad-apertura {
+  animation: navidad-apertura 2.4s ease-in-out both;
+}
+.navidad-apertura-logo {
+  animation: navidad-apertura-logo 600ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.navidad-nieve > span {
+  animation: navidad-caer 15s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .navidad-nieve {
+    display: none;
+  }
+}

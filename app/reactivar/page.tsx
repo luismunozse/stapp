@@ -2,9 +2,10 @@
 
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
-import { Loader2, CheckCircle2, AlertTriangle, CreditCard } from "lucide-react"
+import { CheckCircle2, AlertTriangle, CreditCard } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 export default function ReactivarPage() {
   const router = useRouter()
@@ -46,7 +47,7 @@ export default function ReactivarPage() {
         <CardContent className="pt-8 pb-8 text-center space-y-4">
           {state === "loading" && (
             <>
-              <Loader2 className="h-12 w-12 animate-spin text-primary mx-auto" />
+              <STAppSpinner className="mx-auto" />
               <h2 className="text-xl font-bold">Reactivando tu cuenta...</h2>
               <p className="text-muted-foreground">Esto toma solo un momento</p>
             </>

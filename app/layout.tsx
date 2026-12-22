@@ -7,6 +7,8 @@ import { PWAInstaller } from "@/components/pwa/pwa-installer"
 import { PWARecovery } from "@/components/pwa/pwa-recovery"
 import { PWAUpdater } from "@/components/pwa/pwa-updater"
 import { Providers } from "@/components/providers"
+import { AperturaNavidad } from "@/components/shared/apertura-navidad"
+import { FaviconNavidad } from "@/components/shared/favicon-navidad"
 import { CookieConsent } from "@/components/cookie-consent"
 import {
   OrganizationJsonLd,
@@ -243,6 +245,8 @@ export default async function RootLayout({
           {isTenant && <PWAInstaller />}
           {isTenant && <PWARecovery />}
           <CookieConsent />
+          <FaviconNavidad />
+          <AperturaNavidad />
         </Providers>
       </body>
     </html>

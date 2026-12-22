@@ -25,7 +25,8 @@ import {
 } from "lucide-react"
 import { DraftRestoredNotice } from "@/components/ui/draft-restored-notice"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
-import { useTerminologia } from "@/contexts/currency-context"
+import { useTerminologia, useCurrency } from "@/contexts/currency-context"
+import { SelectorIvaProducto } from "@/components/inventario/selector-iva-producto"
 import { useFormDraft } from "@/hooks/use-form-draft"
 import { ignoreSelectEcho } from "@/lib/radix-select-echo"
 
@@ -174,6 +175,8 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
   const [tipoDispositivo, setTipoDispositivo] = useState("")
   const [categoria, setCategoria] = useState("")
   const [proveedorId, setProveedorId] = useState<string>("")
+  const { ivaPorProductoVisible } = useCurrency()
+  const [ivaTasa, setIvaTasa] = useState<number | null>(null)
   const [defaultPrecioCompra, setDefaultPrecioCompra] = useState("")
   const [defaultPrecioVenta, setDefaultPrecioVenta] = useState("")
   const [defaultStock, setDefaultStock] = useState("0")
@@ -471,6 +474,7 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
       precioVenta: number
       proveedorId: string | null
       barcode: string | null
+      ivaTasa?: number | null
     }[] = []
 
     for (const r of nonEmpty) {
@@ -496,6 +500,8 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
         precioVenta: pv,
         proveedorId: proveedorId || null,
         barcode: r.barcode.trim() || null,
+        // Solo con el select a la vista: oculto, el producto nace con la tasa del negocio.
+        ...(ivaPorProductoVisible ? { ivaTasa } : {}),
       })
     }
 
@@ -697,6 +703,12 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
                 </SelectContent>
               </Select>
             </div>
+            {ivaPorProductoVisible && (
+              <div>
+                <Label htmlFor="bulk-iva-tasa" className="text-xs">IVA</Label>
+                <SelectorIvaProducto id="bulk-iva-tasa" value={ivaTasa} onChange={setIvaTasa} />
+              </div>
+            )}
             <div>
               {/* htmlFor/id: estos tres tenian el label solo al lado del input,
                   sin asociacion, asi que un lector de pantalla los anunciaba

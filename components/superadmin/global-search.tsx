@@ -8,8 +8,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Search, Building2, Users, Headset, Loader2 } from "lucide-react"
+import { Search, Building2, Users, Headset } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Organization {
   id: string
@@ -151,7 +152,7 @@ export function GlobalSearch() {
               className="h-12 border-0 focus-visible:ring-0 focus-visible:ring-offset-0"
             />
             {loading && (
-              <Loader2 className="h-4 w-4 shrink-0 text-muted-foreground animate-spin" />
+              <AroCarga className="h-4 w-4 shrink-0 text-muted-foreground" />
             )}
           </div>
 

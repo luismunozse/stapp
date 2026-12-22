@@ -1,4 +1,5 @@
 import { escapeHtml } from "@/lib/escape-html"
+import type { IvaPorTasa } from "@/lib/ventas/totales"
 
 /**
  * HTML del ticket que se imprime con el diálogo del navegador cuando no hay
@@ -28,6 +29,8 @@ export interface TicketHtmlVenta {
   ivaRegimen?: string | null
   ivaTasa?: number | null
   ivaMonto?: number | null
+  /** IVA por tasa; con más de un grupo se imprime una línea por tasa. */
+  ivaPorTasa?: IvaPorTasa[] | null
   redondeoMonto?: number | null
   /** Lo que queda a pagar (venta fiada o pago parcial). */
   saldoPendiente?: number | null
@@ -78,10 +81,27 @@ export function buildTicketHTML(venta: TicketHtmlVenta, opts: TicketHtmlOptions)
   // "Subtotal $1.000 / TOTAL $1.210" y no cuadraba.
   const tasa = venta.ivaTasa != null ? Number(venta.ivaTasa) : null
   const ivaMonto = Number(venta.ivaMonto || 0)
-  const tasaTxt = tasa ? ` (${escapeHtml(String(tasa))}%)` : ""
+  // Con un solo grupo, el rótulo sale de la tasa del grupo (la que va a ARCA):
+  // un producto al 10,5% en un negocio al 21% no puede decir "IVA (21%)".
+  const tasaUnica = venta.ivaPorTasa?.length === 1 ? venta.ivaPorTasa[0].tasa : null
+  const tasaTxt =
+    tasaUnica != null
+      ? tasaUnica
+        ? ` (${escapeHtml(String(tasaUnica).replace(".", ","))}%)`
+        : ""
+      : tasa
+        ? ` (${escapeHtml(String(tasa))}%)`
+        : ""
+  const gruposIva = (venta.ivaPorTasa?.length ?? 0) > 1 ? venta.ivaPorTasa!.filter((g) => g.iva !== 0) : null
   let fiscalHTML = ""
   if (venta.ivaRegimen === "ADITIVO" && ivaMonto > 0) {
-    fiscalHTML += `<div class="row"><span>IVA${tasaTxt}:</span><span>${escapeHtml(fmt(ivaMonto))}</span></div>`
+    if (gruposIva) {
+      for (const g of gruposIva) {
+        fiscalHTML += `<div class="row"><span>IVA (${escapeHtml(String(g.tasa).replace(".", ","))}%):</span><span>${escapeHtml(fmt(g.iva))}</span></div>`
+      }
+    } else {
+      fiscalHTML += `<div class="row"><span>IVA${tasaTxt}:</span><span>${escapeHtml(fmt(ivaMonto))}</span></div>`
+    }
   }
   const redondeo = Number(venta.redondeoMonto || 0)
   if (redondeo !== 0) {
@@ -90,7 +110,14 @@ export function buildTicketHTML(venta: TicketHtmlVenta, opts: TicketHtmlOptions)
   }
   const ivaIncluidoHTML =
     venta.ivaRegimen === "INCLUIDO" && ivaMonto > 0
-      ? `<div class="center small">IVA incluido${tasaTxt}: ${escapeHtml(fmt(ivaMonto))}</div>`
+      ? gruposIva
+        ? gruposIva
+            .map(
+              (g) =>
+                `<div class="center small">IVA incluido (${escapeHtml(String(g.tasa).replace(".", ","))}%): ${escapeHtml(fmt(g.iva))}</div>`
+            )
+            .join("")
+        : `<div class="center small">IVA incluido${tasaTxt}: ${escapeHtml(fmt(ivaMonto))}</div>`
       : ""
 
   return `<!DOCTYPE html>

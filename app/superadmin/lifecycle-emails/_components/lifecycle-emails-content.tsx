@@ -9,7 +9,6 @@ import {
   Mail,
   Eye,
   RefreshCw,
-  Loader2,
   AlertTriangle,
   Pencil,
   ShieldCheck,
@@ -18,6 +17,7 @@ import {
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { cn } from "@/lib/utils"
 import { TemplateEditorDialog } from "./template-editor-dialog"
+import { AroCarga } from "@/components/ui/spinner"
 
 export interface TemplateRow {
   id: string
@@ -129,7 +129,7 @@ export function LifecycleEmailsContent() {
       description="Editá y publicá los emails antes de que el sistema los envíe automáticamente."
       actions={
         <Button variant="outline" size="sm" onClick={loadTemplates} disabled={loading}>
-          {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+          {loading ? <AroCarga className="h-4 w-4 mr-2" /> : <RefreshCw className="h-4 w-4 mr-2" />}
           Actualizar
         </Button>
       }
@@ -248,7 +248,7 @@ export function LifecycleEmailsContent() {
                           onClick={() => handlePreview(t.type)}
                         >
                           {previewing === t.type ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
+                            <AroCarga className="h-4 w-4" />
                           ) : (
                             <Eye className="h-4 w-4 sm:mr-1" />
                           )}

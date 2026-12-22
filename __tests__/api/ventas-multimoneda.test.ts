@@ -222,6 +222,7 @@ describe("POST /api/ventas sin líneas en divisa", () => {
       descuento: 0,
       tipoDescuento: "MONTO",
       porcentajeDescuento: 0,
+      ivaTasa: 21,
       costo: 200,
     })
     expect(resolverTipoCambio).not.toHaveBeenCalled()

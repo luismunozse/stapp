@@ -1,10 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { Pencil, X, Check, Loader2, type LucideIcon } from "lucide-react"
+import { Pencil, X, Check, type LucideIcon } from "lucide-react"
 import { Button } from "./button"
 import { FieldSectionLabel } from "./field-section-label"
 import { cn } from "@/lib/utils"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface EditableTextFieldProps {
   icon?: LucideIcon
@@ -133,7 +134,7 @@ export function EditableTextField({
               disabled={saving || (requireValue && !draft.trim())}
             >
               {saving ? (
-                <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                <AroCarga className="mr-1 h-3 w-3" />
               ) : (
                 <Check className="mr-1 h-3 w-3" />
               )}

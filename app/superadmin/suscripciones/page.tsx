@@ -39,7 +39,6 @@ import {
   Zap,
   History,
   CheckCircle,
-  Loader2,
   AlertTriangle,
   Activity,
   Settings2,
@@ -51,6 +50,7 @@ import { LastUpdated } from "@/components/superadmin/last-updated"
 import type { SubscriptionListItem } from "@/types/superadmin"
 import { getEffectivePlanLabel, isEffectivelyPremium, isTrialExpired, isActiveExpired } from "@/lib/subscription-status"
 import { toast } from "sonner"
+import { AroCarga } from "@/components/ui/spinner"
 
 const PAGE_SIZE = 20
 
@@ -625,7 +625,7 @@ export default function SuscripcionesPage() {
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => setCancelModal({ open: false, orgId: "", orgName: "" })} disabled={mutating}>Volver</Button>
               <Button variant="destructive" onClick={handleCancel} disabled={mutating}>
-                {mutating ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <XCircle className="h-4 w-4 mr-2" />}
+                {mutating ? <AroCarga className="h-4 w-4 mr-2" /> : <XCircle className="h-4 w-4 mr-2" />}
                 Cancelar suscripción
               </Button>
             </div>
@@ -652,7 +652,7 @@ export default function SuscripcionesPage() {
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => setExtendModal({ open: false, orgId: "", orgName: "" })} disabled={mutating}>Cancelar</Button>
               <Button onClick={handleExtendTrial} disabled={mutating}>
-                {mutating ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Clock className="h-4 w-4 mr-2" />}
+                {mutating ? <AroCarga className="h-4 w-4 mr-2" /> : <Clock className="h-4 w-4 mr-2" />}
                 Extender {extendDias} días
               </Button>
             </div>
@@ -701,7 +701,7 @@ export default function SuscripcionesPage() {
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => { setRenewModal({ open: false, orgId: "", orgName: "", idempotencyKey: "" }); setRenewCustomDate(""); setRenewDays("") }} disabled={mutating}>Cancelar</Button>
               <Button onClick={handleRenew} disabled={mutating}>
-                {mutating ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+                {mutating ? <AroCarga className="h-4 w-4 mr-2" /> : <RefreshCw className="h-4 w-4 mr-2" />}
                 Activar
               </Button>
             </div>
@@ -773,7 +773,7 @@ export default function SuscripcionesPage() {
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => setLimitsModal({ open: false, orgId: "", orgName: "" })} disabled={mutating}>Cancelar</Button>
               <Button onClick={handleSaveLimits} disabled={mutating}>
-                {mutating ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle className="h-4 w-4 mr-2" />}
+                {mutating ? <AroCarga className="h-4 w-4 mr-2" /> : <CheckCircle className="h-4 w-4 mr-2" />}
                 Guardar límites
               </Button>
             </div>
@@ -823,7 +823,7 @@ export default function SuscripcionesPage() {
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => setBulkModal({ open: false, action: "" })} disabled={mutating}>Cancelar</Button>
               <Button onClick={handleBulkAction} disabled={mutating} variant={bulkModal.action === "cancel" ? "destructive" : "default"}>
-                {mutating ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+                {mutating ? <AroCarga className="h-4 w-4 mr-2" /> : null}
                 Ejecutar ({selectedIds.size})
               </Button>
             </div>
