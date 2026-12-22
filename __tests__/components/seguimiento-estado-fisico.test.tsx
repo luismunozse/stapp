@@ -15,6 +15,14 @@ describe("EstadoFisico (seguimiento público)", () => {
     expect(screen.getAllByText("Detectado por el técnico")).toHaveLength(1)
   })
 
+  it("dice que el cliente firmó solo cuando hay firma", () => {
+    const data = { danos: [pin(1, "recepcion")], sinDanos: false, diagrama: "celular" }
+    const { rerender } = render(<EstadoFisico data={{ ...data, firmado: false }} />)
+    expect(screen.queryByText("Firmado por el cliente")).toBeNull()
+    rerender(<EstadoFisico data={{ ...data, firmado: true }} />)
+    expect(screen.getByText("Firmado por el cliente")).toBeTruthy()
+  })
+
   it("sin pins y sin 'sin daños' no se renderiza", () => {
     const { container } = render(<EstadoFisico data={{ danos: [], sinDanos: false, diagrama: "celular" }} />)
     expect(container.innerHTML).toBe("")

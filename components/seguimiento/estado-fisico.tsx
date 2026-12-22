@@ -11,6 +11,7 @@ export interface EstadoFisicoData {
   danos: PinVista[]
   sinDanos: boolean
   diagrama: string
+  firmado?: boolean
 }
 
 /** Estado físico del equipo al recibirlo, solo lectura. Sin pins y sin "sin daños" no se muestra. */
@@ -38,6 +39,7 @@ export function EstadoFisico({ data }: { data: EstadoFisicoData }) {
             />
             <ListaDanos
               pins={data.danos}
+              firmado={data.firmado === true}
               etiquetaDiagnostico="Detectado por el técnico"
               resaltado={resaltado}
               onSeleccionar={setResaltado}

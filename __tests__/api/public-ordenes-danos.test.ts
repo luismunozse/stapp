@@ -35,11 +35,14 @@ describe("GET /api/public/ordenes/[token]/danos", () => {
       ],
       sinDanos: false,
       diagrama: "celular",
+      firmado: true,
     } as any)
     const res = await GET(req(), params("t".repeat(32)))
     expect(res.status).toBe(200)
     expect(listarDanosOrden).toHaveBeenCalledWith("o1", "org1", { incluirAutor: false })
-    const texto = JSON.stringify(await res.json())
+    const cuerpo = await res.json()
+    expect(cuerpo.firmado).toBe(true)
+    const texto = JSON.stringify(cuerpo)
     expect(texto).not.toContain("createdByNombre")
     expect(texto).not.toContain("created_by")
     expect(texto).not.toContain("Empleado Interno")
