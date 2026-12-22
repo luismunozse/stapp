@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { Search, Filter, X, Wrench, Calendar } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { cn } from "@/lib/utils"
+import { ListaAnimada } from "@/components/ui/lista-animada"
 
 const fetcher = (url: string) => fetch(url).then(res => res.json())
 
@@ -323,7 +324,7 @@ export function CobrosReparacionesList() {
           />
         ) : (
           <>
-            <div className="space-y-2">
+            <ListaAnimada ids={cobros.map((x) => x.id)} className="space-y-2">
               {cobros.map((cobro) => (
                 <Card
                   key={cobro.id}
@@ -361,7 +362,7 @@ export function CobrosReparacionesList() {
                   </CardContent>
                 </Card>
               ))}
-            </div>
+            </ListaAnimada>
             {total > pageSize && (
               <div className="mt-4">
                 <DataTablePagination

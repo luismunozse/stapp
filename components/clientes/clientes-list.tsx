@@ -33,6 +33,7 @@ import { getPersonalIdLabel } from "@/lib/countries"
 import { useHasFeature } from "@/hooks/use-subscription"
 import { telHref } from "@/lib/tel-href"
 import { hasActiveFilters } from "@/lib/clientes-list-state"
+import { ListaAnimada } from "@/components/ui/lista-animada"
 
 const fetcher = (url: string) => fetch(url).then(res => res.json())
 
@@ -725,7 +726,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
           )
         ) : (
           <>
-            <div className="space-y-2">
+            <ListaAnimada ids={clientes.map((x) => x.id)} className="space-y-2">
               {clientes.map((cliente) => (
                 <ClienteMobileCard
                   key={cliente.id}
@@ -738,7 +739,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
                   deleting={deleting === cliente.id}
                 />
               ))}
-            </div>
+            </ListaAnimada>
             {total > pageSize && (
               <div className="mt-4">
                 <DataTablePagination

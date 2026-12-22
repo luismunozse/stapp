@@ -103,6 +103,7 @@ import { EquivalenteLocal } from "@/components/moneda/equivalente-local"
 import type { Inventario, TipoDispositivo, TipoDispositivoCustom } from "@/types"
 import { useModal } from "@/contexts/modal-context"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
+import { ListaAnimada } from "@/components/ui/lista-animada"
 
 const fetcher = (url: string) => fetch(url, { cache: "no-store" }).then(res => res.json())
 
@@ -1595,7 +1596,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
             />
           ) : (
             <>
-              <div className="grid gap-2 sm:gap-3 md:grid-cols-2 lg:grid-cols-3">
+              <ListaAnimada ids={items.map((x) => x.id)} className="grid gap-2 sm:gap-3 md:grid-cols-2 lg:grid-cols-3">
                 {items.map((item) => {
                   const itemThreshold = item.stockMinimo ?? umbralStockBajo
                   const esStockBajo = item.stock <= itemThreshold
@@ -1784,7 +1785,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                     </Card>
                   )
                 })}
-              </div>
+              </ListaAnimada>
               {total > pageSize && (
                 <div className="mt-3 sm:mt-4">
                   <DataTablePagination

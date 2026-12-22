@@ -11,6 +11,7 @@ import { Trash2, TrendingUp, TrendingDown, Paperclip, Repeat } from "lucide-reac
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ListaAnimada } from "@/components/ui/lista-animada"
 
 const METODO_LABELS: Record<string, string> = {
   EFECTIVO: "Efectivo",
@@ -101,7 +102,7 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="space-y-2">
+          <ListaAnimada ids={movimientos.map((x: any) => x.id)} className="space-y-2">
             {movimientos.map((m: any) => (
               <div
                 key={m.id}
@@ -214,7 +215,7 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
                 </div>
               </div>
             ))}
-          </div>
+          </ListaAnimada>
         </CardContent>
       </Card>
 
