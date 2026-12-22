@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useLayoutEffect, useRef } from "react"
 import { Wrench, X, Info, AlertTriangle } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -48,27 +48,48 @@ export function MaintenanceBanner({ message, severity = "WARNING" }: Maintenance
     setMounted(true)
   }, [dismissKey, severity])
 
+  // El aviso es fijo y su alto depende del mensaje: se publica en
+  // `--aviso-alto` para que el layout le reserve ese lugar y no tape lo de
+  // abajo (0 si el usuario lo cerró).
+  const contenedorRef = useRef<HTMLDivElement>(null)
+  const visible = mounted && !isDismissed
+  useLayoutEffect(() => {
+    if (!mounted) return
+    const raiz = document.documentElement
+    const el = contenedorRef.current
+    const publicar = () => raiz.style.setProperty("--aviso-alto", `${el?.offsetHeight ?? 0}px`)
+    publicar()
+    if (!el || typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(publicar)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [mounted, visible, message])
+  useEffect(() => () => void document.documentElement.style.removeProperty("--aviso-alto"), [])
+
   const handleDismiss = () => {
     localStorage.setItem(dismissKey, "1")
     setIsDismissed(true)
   }
 
-  if (!mounted || isDismissed) return null
+  if (!visible) return null
 
   const Icon = severityIcons[severity]
   const isCritical = severity === "CRITICAL"
 
   return (
-    <div className="lg:ml-64 fixed top-14 lg:top-2 left-0 right-0 z-40 flex justify-center px-4 pointer-events-none">
+    <div
+      ref={contenedorRef}
+      className="lg:ml-64 fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:top-2 left-0 right-0 z-40 flex justify-center px-4 pt-3 lg:pt-0 pointer-events-none"
+    >
       <div
         className={cn(
-          "px-4 py-2 text-sm font-medium rounded-full shadow-lg flex items-center gap-2 pointer-events-auto border max-w-full",
+          "px-4 py-2 text-sm font-medium rounded-2xl lg:rounded-full shadow-lg flex items-center gap-2 pointer-events-auto border max-w-full",
           severityStyles[severity]
         )}
         role="status"
       >
         <Icon className="h-4 w-4 shrink-0" />
-        <span className="truncate">{message}</span>
+        <span className="min-w-0 break-words lg:truncate">{message}</span>
         {!isCritical && (
           <button
             onClick={handleDismiss}

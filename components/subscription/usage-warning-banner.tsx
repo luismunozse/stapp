@@ -126,7 +126,7 @@ export function UsageWarningBanner() {
       )}
     >
       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-      <div className="flex-1 min-w-0 truncate">
+      <div className="flex-1 min-w-0 sm:truncate">
         <span className="font-medium">
           {isCritical ? "Límite alcanzado: " : "Aviso: "}
         </span>
