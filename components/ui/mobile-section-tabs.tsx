@@ -84,7 +84,7 @@ export function MobileSectionTabs<K extends string>({
             aria-selected={active}
             onClick={() => select(s.key)}
             className={cn(
-              "relative flex items-center justify-center rounded-md text-xs font-medium transition-colors",
+              "relative flex items-center justify-center rounded-md text-xs font-medium transition-[color,background-color,transform] active:scale-[0.97] active:duration-0",
               Icon ? "flex-col gap-0.5 py-1.5" : "py-2",
               active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
             )}

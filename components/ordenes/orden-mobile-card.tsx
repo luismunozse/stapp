@@ -39,7 +39,7 @@ export function OrdenMobileCard({ orden, onDelete, onPrint, deleting, onClick, h
   const porVencer = diasParaVencerOrden !== null && diasParaVencerOrden >= 0
 
   return (
-    <Card className="cursor-pointer active:bg-muted/50 transition-colors" onClick={onClick}>
+    <Card className="cursor-pointer active:bg-muted/50 active:scale-[0.99] active:duration-0 transition-[background-color,transform]" onClick={onClick}>
       <CardContent className="p-3">
         {/* Row 1: code · client  |  status */}
         <div className="flex items-start justify-between gap-2">
