@@ -619,6 +619,54 @@ a,
   animation: aparecer-con-demora 150ms ease-out 200ms backwards;
 }
 
+/* Confirmaciones: el tilde que se dibuja (components/ui/tilde-animado.tsx) y el
+   cambio de estado de la orden (components/ordenes/estado-orden-animado.tsx).
+   Menos de medio segundo y sin bloquear clics. */
+@keyframes tilde-dibujo {
+  from { stroke-dashoffset: 1; }
+}
+.tilde-dibujo {
+  stroke-dasharray: 1;
+  animation: tilde-dibujo 300ms ease-out 120ms backwards;
+}
+@keyframes estado-cambio {
+  from { opacity: 0; transform: scale(0.85); }
+  60% { opacity: 1; transform: scale(1.06); }
+}
+.estado-cambio {
+  animation: estado-cambio 320ms ease-out;
+}
+@keyframes festejo-entrega {
+  from { opacity: 1; transform: translate(-50%, -50%); }
+  55% { opacity: 1; }
+  to { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(140deg); }
+}
+.festejo-entrega {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+.festejo-entrega > span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  opacity: 0;
+  animation: festejo-entrega 480ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tilde-dibujo,
+  .estado-cambio {
+    animation: none;
+  }
+  .festejo-entrega {
+    display: none;
+  }
+}
+
 /* Adornos de Navidad (components/shared/navidad.tsx). Solo se animan opacity y
    transform. Con movimiento reducido quedan quietos y sin nieve. */
 @keyframes navidad-aparecer {

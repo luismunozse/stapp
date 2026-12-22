@@ -16,6 +16,7 @@ import { useOffline } from "@/contexts/offline-context"
 import { STORES } from "@/lib/offline/constants"
 import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/pagos/multi-pago-input"
 import { useModal } from "@/contexts/modal-context"
+import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
 
 interface OrdenPendiente {
@@ -139,6 +140,7 @@ export function CobrarMultipleDialog({
     try {
       // Distribuir pagos proporcionalmente entre las órdenes
       let montoRestante = totalPagos
+      let cobradas = 0
 
       for (const orden of ordenesACobrar) {
         if (montoRestante <= 0) break
@@ -186,8 +188,12 @@ export function CobrarMultipleDialog({
           await showError(`Error en orden #${orden.numeroOrden}: ${error.error}`)
           break
         }
+        cobradas++
       }
 
+      if (cobradas > 0) {
+        toast.success(cobradas === 1 ? "Cobro registrado" : `Cobro registrado en ${cobradas} órdenes`)
+      }
       onSuccess()
       onOpenChange(false)
     } catch (err) {
