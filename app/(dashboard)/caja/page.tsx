@@ -8,9 +8,9 @@ import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
+  AlertCircle,
   ChevronLeft,
   ChevronRight,
-  Loader2,
 } from "lucide-react"
 import { CajaSessionBanner } from "@/components/caja/caja-session-banner"
 import { AperturaDialog } from "@/components/caja/apertura-dialog"
@@ -264,7 +264,7 @@ export default function CajaPage() {
       ) : (
         <div className="flex flex-col items-center justify-center py-12 px-4">
           <div className="flex items-center justify-center w-16 h-16 mb-4 rounded-full bg-muted">
-            <Loader2 className="h-8 w-8 text-muted-foreground" />
+            <AlertCircle className="h-8 w-8 text-muted-foreground" />
           </div>
           <h3 className="text-lg font-semibold mb-2">Error al cargar datos</h3>
           <p className="text-sm text-muted-foreground text-center max-w-sm mb-4">

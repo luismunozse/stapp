@@ -7,10 +7,11 @@ import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Loader2, Search, BarChart3, Flame, TrendingUp, TrendingDown, Skull, Sparkles, Download } from "lucide-react"
+import { Search, BarChart3, Flame, TrendingUp, TrendingDown, Skull, Sparkles, Download } from "lucide-react"
 import { PageShell } from "@/components/ui/page-shell"
 import { useCurrency } from "@/contexts/currency-context"
 import { AvisoExcluidos, prefijoAprox } from "@/components/inventario/aviso-valuacion"
+import { AroCarga } from "@/components/ui/spinner"
 
 type AbcClass = "A" | "B" | "C" | "SIN_VENTAS"
 type RotClass = "ALTA" | "MEDIA" | "BAJA" | "MUERTA" | "NUEVA"
@@ -276,7 +277,7 @@ export default function AnalisisAbcPage() {
 
       {isLoading ? (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
       ) : filtered.length === 0 ? (
         <Card>

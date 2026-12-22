@@ -23,7 +23,6 @@ import {
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import {
-  Loader2,
   Package,
   Plus,
   Hammer,
@@ -34,6 +33,7 @@ import {
 import { PageShell } from "@/components/ui/page-shell"
 import { useCurrency } from "@/contexts/currency-context"
 import { KitDialog } from "@/components/inventario/kit-dialog"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface KitRow {
   id: string
@@ -131,7 +131,7 @@ export default function KitsPage() {
 
       {isLoading ? (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
       ) : !data || data.data.length === 0 ? (
         <Card>
@@ -423,7 +423,7 @@ function NuevoKitDialog({
             Cancelar
           </Button>
           <Button onClick={handleCreate} disabled={submitting}>
-            {submitting && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+            {submitting && <AroCarga className="h-4 w-4 mr-1" />}
             Crear kit
           </Button>
         </DialogFooter>

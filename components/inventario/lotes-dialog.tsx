@@ -21,7 +21,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Loader2,
   Layers,
   Plus,
   AlertTriangle,
@@ -29,6 +28,7 @@ import {
   Star,
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Lote {
   id: string
@@ -297,7 +297,7 @@ export function LotesDialog({
             </div>
             {loading ? (
               <div className="flex items-center justify-center py-6">
-                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                <AroCarga className="h-4 w-4 text-muted-foreground" />
               </div>
             ) : lotes.length === 0 ? (
               <p className="text-xs text-muted-foreground py-4 text-center">Sin lotes registrados</p>

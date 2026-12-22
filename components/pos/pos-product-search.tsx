@@ -10,13 +10,14 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { Search, Package, Layers, Loader2, Plus, Barcode, PenLine, X, ScanLine, MapPin } from "lucide-react"
+import { Search, Package, Layers, Plus, Barcode, PenLine, X, ScanLine, MapPin } from "lucide-react"
 import type { InventarioResult } from "./pos-types"
 import { EmptyState } from "@/components/ui/empty-state"
 import { agruparResultados } from "@/lib/pos-agrupar"
 import { PosVariantesSheet, type GrupoAbierto } from "./pos-variantes-sheet"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import { cn } from "@/lib/utils"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface ManualProduct {
   nombre: string
@@ -134,7 +135,7 @@ function StockOtrasSucursales({ inventarioId, productName }: StockOtrasSucursale
           <p className="text-xs text-muted-foreground">Stock por sucursal / depósito</p>
           {loading ? (
             <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <AroCarga className="h-3.5 w-3.5" />
               Cargando...
             </div>
           ) : !rows || rows.length === 0 ? (
@@ -426,7 +427,7 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
                 autoFocus
               />
               {loading && (
-                <Loader2 className="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 animate-spin text-muted-foreground" />
+                <AroCarga className="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
               )}
               {!loading && query && (
                 <Barcode className="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground/40" />

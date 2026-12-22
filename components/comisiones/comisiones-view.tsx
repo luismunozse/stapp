@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Percent, CheckCircle2, DollarSign, Users, Loader2 } from "lucide-react"
+import { Percent, CheckCircle2, DollarSign, Users } from "lucide-react"
 import { toast } from "sonner"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
@@ -24,6 +24,7 @@ import { AnularPagoDialog } from "@/components/comisiones/anular-pago-dialog"
 import { commissionKindLabel, type CommissionBaseKind, type CommissionKind, type CommissionRole } from "@/lib/commissions/types"
 import { orderBaseBreakdown, type BreakdownLine } from "@/lib/commissions/breakdown"
 import { round2 } from "@/lib/precios"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Item {
   clave: string
@@ -374,7 +375,7 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
           </div>
           <Button onClick={handlePagar} disabled={paying || mixedPeople}>
             {paying ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              <AroCarga className="h-4 w-4 mr-2" />
             ) : (
               <DollarSign className="h-4 w-4 mr-2" />
             )}

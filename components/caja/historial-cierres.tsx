@@ -13,8 +13,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { EmptyState } from "@/components/ui/empty-state"
-import { Loader2, TrendingUp, TrendingDown, Minus, ChevronDown, ChevronUp, Archive } from "lucide-react"
+import { TrendingUp, TrendingDown, Minus, ChevronDown, ChevronUp, Archive } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
@@ -39,7 +40,7 @@ export function HistorialCierres() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-8">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        <AroCarga className="h-6 w-6 text-muted-foreground" />
       </div>
     )
   }
@@ -251,7 +252,7 @@ function SesionDetailDialog({
         </DialogHeader>
         {isLoading ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin" />
+            <AroCarga className="h-6 w-6" />
           </div>
         ) : sesion ? (
           <div className="space-y-4">

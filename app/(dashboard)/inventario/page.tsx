@@ -6,9 +6,10 @@ import { useRouter } from "next/navigation"
 import { InventarioList } from "@/components/inventario/inventario-list"
 import { InventarioAnalytics } from "@/components/inventario/inventario-analytics"
 import { Button } from "@/components/ui/button"
-import { BarChart3, AlertTriangle, RefreshCw, LogOut, Loader2 } from "lucide-react"
+import { BarChart3, AlertTriangle, RefreshCw, LogOut } from "lucide-react"
 import { PageShell } from "@/components/ui/page-shell"
 import { useIsMobileViewport } from "@/hooks/use-is-mobile-viewport"
+import { AroCarga } from "@/components/ui/spinner"
 
 /**
  * Cuánto se espera al chequeo antes de darlo por no contestado.
@@ -209,7 +210,7 @@ export default function InventarioPage() {
         description="Gestioná el stock de repuestos, accesorios y productos"
       >
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
+          <AroCarga className="h-4 w-4" />
           Verificando tu acceso al inventario…
         </div>
       </PageShell>

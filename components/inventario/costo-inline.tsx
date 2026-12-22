@@ -1,11 +1,12 @@
 "use client"
 
 import { useState } from "react"
-import { Check, Loader2, Pencil } from "lucide-react"
+import { Check, Pencil } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import { useModal } from "@/contexts/modal-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface CostoInlineProps {
   itemId: string
@@ -91,7 +92,7 @@ export function CostoInline({ itemId, costo, moneda, onGuardado }: CostoInlinePr
         disabled={guardando}
       />
       <Button type="submit" size="icon" variant="ghost" className="h-7 w-7" disabled={guardando} aria-label="Guardar costo">
-        {guardando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+        {guardando ? <AroCarga className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
       </Button>
     </form>
   )

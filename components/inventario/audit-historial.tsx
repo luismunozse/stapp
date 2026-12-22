@@ -3,8 +3,9 @@
 import { useState, useEffect } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
-import { Loader2, Plus, Pencil, Trash2, User, Clock } from "lucide-react"
+import { Plus, Pencil, Trash2, User, Clock } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface AuditLog {
   id: string
@@ -83,7 +84,7 @@ export function AuditHistorial({ open, onOpenChange, inventarioId, inventarioNom
 
         {loading ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            <AroCarga className="h-5 w-5 text-muted-foreground" />
           </div>
         ) : logs.length === 0 ? (
           <div className="text-sm text-muted-foreground text-center py-8">

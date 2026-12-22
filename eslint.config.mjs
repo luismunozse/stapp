@@ -110,6 +110,14 @@ const eslintConfig = [
     rules: {
       "stapp/texto-minimo-12px": "error",
       "stapp/palabras-prohibidas": "error",
+      // Un solo indicador de carga en todo el sistema.
+      "no-restricted-imports": ["error", {
+        paths: [{
+          name: "lucide-react",
+          importNames: ["Loader2", "LoaderCircle", "Loader2Icon", "LoaderCircleIcon"],
+          message: "Usá Spinner o AroCarga (components/ui/spinner), o STAppSpinner para esperas grandes.",
+        }],
+      }],
     },
   },
   {

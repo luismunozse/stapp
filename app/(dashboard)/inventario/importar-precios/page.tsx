@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { FileSpreadsheet, Upload, Loader2, Check, X, AlertTriangle } from "lucide-react"
+import { FileSpreadsheet, Upload, Check, X, AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -25,6 +25,7 @@ import { useMoneda } from "@/hooks/use-moneda"
 import { useCurrency } from "@/contexts/currency-context"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import type { MonedaCatalogo } from "@/lib/currency/catalogo"
+import { AroCarga } from "@/components/ui/spinner"
 
 type Cell = string | number | null
 
@@ -656,7 +657,7 @@ export default function ImportarPreciosPage() {
             </div>
             {loading && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <AroCarga className="h-4 w-4" />
                 Procesando archivo...
               </div>
             )}
@@ -947,7 +948,7 @@ export default function ImportarPreciosPage() {
                 Atrás
               </Button>
               <Button type="button" onClick={runPreview} disabled={loading}>
-                {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                {loading ? <AroCarga className="h-4 w-4 mr-2" /> : null}
                 Ver cambios
               </Button>
             </div>
@@ -1232,7 +1233,7 @@ export default function ImportarPreciosPage() {
                   onClick={applyChanges}
                   disabled={loading || cambiosCount === 0 || resultadoErrores !== null}
                 >
-                  {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Check className="h-4 w-4 mr-2" />}
+                  {loading ? <AroCarga className="h-4 w-4 mr-2" /> : <Check className="h-4 w-4 mr-2" />}
                   Aplicar {cambiosCount} cambio{cambiosCount === 1 ? "" : "s"}
                 </Button>
               </div>

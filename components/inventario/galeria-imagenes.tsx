@@ -4,9 +4,10 @@ import { useState, useEffect, useRef, useCallback } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { ImagePlus, Loader2, Star, Trash2, Package, ArrowUp, ArrowDown } from "lucide-react"
+import { ImagePlus, Star, Trash2, Package, ArrowUp, ArrowDown } from "lucide-react"
 import { compressImage } from "@/lib/image-compression"
 import { useModal } from "@/contexts/modal-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Imagen {
   id: string
@@ -193,7 +194,7 @@ export function GaleriaImagenes({ open, onOpenChange, inventarioId, inventarioNo
 
         {loading ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            <AroCarga className="h-5 w-5 text-muted-foreground" />
           </div>
         ) : sorted.length === 0 ? (
           <div className="border-2 border-dashed rounded-lg py-12 text-center text-sm text-muted-foreground">
@@ -223,7 +224,7 @@ export function GaleriaImagenes({ open, onOpenChange, inventarioId, inventarioNo
                     )}
                     {busy && (
                       <div className="absolute inset-0 bg-background/60 flex items-center justify-center">
-                        <Loader2 className="h-5 w-5 animate-spin" />
+                        <AroCarga className="h-5 w-5" />
                       </div>
                     )}
                     <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-1.5 flex items-center justify-between gap-1">

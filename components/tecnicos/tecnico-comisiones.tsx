@@ -13,7 +13,6 @@ import {
   Percent,
   CheckCircle2,
   DollarSign,
-  Loader2,
   Download,
   TrendingUp,
   Wallet,
@@ -38,6 +37,7 @@ import {
 } from "@/lib/commissions/types"
 import { round2 } from "@/lib/precios"
 import { orderBaseBreakdown } from "@/lib/commissions/breakdown"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Item {
   clave: string
@@ -414,7 +414,7 @@ export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault,
             </Button>
             <Button size="sm" onClick={handlePagar} disabled={paying}>
               {paying ? (
-                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                <AroCarga className="h-4 w-4 mr-1.5" />
               ) : (
                 <DollarSign className="h-4 w-4 mr-1.5" />
               )}
@@ -429,7 +429,7 @@ export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault,
         <CardContent className="p-0">
           {isLoading ? (
             <div className="py-12 text-center text-muted-foreground flex items-center justify-center gap-2">
-              <Loader2 className="h-4 w-4 animate-spin" /> Cargando comisiones…
+              <AroCarga className="h-4 w-4" /> Cargando comisiones…
             </div>
           ) : error ? (
             <div role="alert" className="py-12 text-center text-sm text-destructive-text">

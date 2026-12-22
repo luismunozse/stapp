@@ -14,7 +14,6 @@ import {
 import {
   Webhook,
   RefreshCw,
-  Loader2,
   AlertTriangle,
   ChevronDown,
   ChevronRight,
@@ -24,6 +23,7 @@ import {
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
 import { formatDateTime } from "@/lib/utils"
 import { toast } from "sonner"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface WebhookEvent {
   id: string
@@ -285,7 +285,7 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
                 title="Reintentar reconciliación"
               >
                 {retryingId === e.provider_event_id ? (
-                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <AroCarga className="h-3 w-3" />
                 ) : (
                   <RotateCw className="h-3 w-3" />
                 )}
@@ -365,7 +365,7 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
             </Button>
             <Button aria-label="Actualizar eventos" size="sm" variant="ghost" onClick={load} disabled={loading}>
               {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <AroCarga className="h-4 w-4" />
               ) : (
                 <RefreshCw className="h-4 w-4" />
               )}
@@ -493,7 +493,7 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
                           title="Reintentar reconciliación"
                         >
                           {retryingId === item.paymentId ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
+                            <AroCarga className="h-3 w-3" />
                           ) : (
                             <RotateCw className="h-3 w-3" />
                           )}

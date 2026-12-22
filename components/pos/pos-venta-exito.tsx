@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronDown,
   FileText,
-  Loader2,
   Printer,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -18,6 +17,7 @@ import { METODO_LABELS } from "./metodo-pago-labels"
 import type { CobroMostrador } from "./pos-types"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
 import type { IvaPorTasa } from "@/lib/ventas/totales"
+import { AroCarga } from "@/components/ui/spinner"
 
 /** Cuántos ítems se ven antes de colapsar el resto detrás de "y N más". */
 const ITEMS_VISIBLES = 3
@@ -387,7 +387,7 @@ function EstadoItem({
   tono: "ok" | "pendiente" | "error"
   children: React.ReactNode
 }) {
-  const Icono = tono === "ok" ? CheckCircle2 : tono === "error" ? AlertCircle : Loader2
+  const Icono: React.ComponentType<{ className?: string; "aria-hidden"?: "true" }> = tono === "ok" ? CheckCircle2 : tono === "error" ? AlertCircle : AroCarga
   return (
     <li
       className={cn(
@@ -400,7 +400,7 @@ function EstadoItem({
         className={cn(
           "mt-0.5 h-4 w-4 shrink-0",
           tono === "ok" && "text-success-text",
-          tono === "pendiente" && "animate-spin text-muted-foreground"
+          tono === "pendiente" && "text-muted-foreground"
         )}
       />
       <span className="min-w-0">{children}</span>
