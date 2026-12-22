@@ -216,7 +216,7 @@ export function DataTable<T>({
                   }}
                   className={cn(
                     "rounded-lg border bg-card p-4 transition-transform",
-                    onRowClick && "cursor-pointer active:scale-[0.99] active:bg-muted/40",
+                    onRowClick && "cursor-pointer active:scale-[0.99] active:duration-0 active:bg-muted/40",
                     selectedKeys.includes(key) && "ring-1 ring-primary/40 bg-primary/5",
                     rowClassName?.(item)
                   )}

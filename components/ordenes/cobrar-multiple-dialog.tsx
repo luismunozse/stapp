@@ -17,6 +17,7 @@ import { STORES } from "@/lib/offline/constants"
 import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/pagos/multi-pago-input"
 import { useModal } from "@/contexts/modal-context"
 import { toast } from "sonner"
+import { vibrarConfirmacion } from "@/lib/vibrar"
 import { AroCarga } from "@/components/ui/spinner"
 
 interface OrdenPendiente {
@@ -193,6 +194,7 @@ export function CobrarMultipleDialog({
 
       if (cobradas > 0) {
         toast.success(cobradas === 1 ? "Cobro registrado" : `Cobro registrado en ${cobradas} órdenes`)
+        vibrarConfirmacion()
       }
       onSuccess()
       onOpenChange(false)

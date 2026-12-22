@@ -18,6 +18,7 @@ import { lineasIva } from "@/lib/ventas/lineas-iva"
 import type { IvaPorTasa } from "@/lib/ventas/totales"
 import { AroCarga } from "@/components/ui/spinner"
 import { TildeAnimado } from "@/components/ui/tilde-animado"
+import { vibrarConfirmacion } from "@/lib/vibrar"
 
 /** Cuántos ítems se ven antes de colapsar el resto detrás de "y N más". */
 const ITEMS_VISIBLES = 3
@@ -136,6 +137,7 @@ export function PosVentaExito({
   // llegara repetido, activaría "Nueva venta" sin querer).
   useEffect(() => {
     dialogRef.current?.focus()
+    vibrarConfirmacion()
   }, [])
 
   // Enter no cierra durante los primeros instantes: el segundo Enter de un

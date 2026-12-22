@@ -17,6 +17,7 @@ import { DollarSign, ChevronDown, ChevronUp } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { toast } from "sonner"
+import { vibrarConfirmacion } from "@/lib/vibrar"
 import { useOffline } from "@/contexts/offline-context"
 import { STORES } from "@/lib/offline/constants"
 import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/pagos/multi-pago-input"
@@ -221,6 +222,7 @@ export function CobrarOrdenDialog({
       }
 
       toast.success("Cobro registrado")
+      vibrarConfirmacion()
       onSuccess()
       onOpenChange(false)
     } catch (err) {

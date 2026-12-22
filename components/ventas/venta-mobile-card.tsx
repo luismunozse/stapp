@@ -51,7 +51,7 @@ export function VentaMobileCard({ venta, onClick, busqueda }: VentaMobileCardPro
   const coinciden = busqueda ? productosQueCoinciden(venta.items, busqueda) : []
 
   return (
-    <Card className="cursor-pointer active:bg-muted/50 transition-colors" onClick={onClick}>
+    <Card className="cursor-pointer active:bg-muted/50 active:scale-[0.99] active:duration-0 transition-[background-color,transform]" onClick={onClick}>
       <CardContent className="p-3">
         {/* Row 1: number · client  |  total */}
         <div className="flex items-center justify-between gap-2">

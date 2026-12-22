@@ -13,6 +13,7 @@ import { STORES } from "@/lib/offline/constants"
 import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/pagos/multi-pago-input"
 import { useModal } from "@/contexts/modal-context"
 import { toast } from "sonner"
+import { vibrarConfirmacion } from "@/lib/vibrar"
 
 interface PagoFormProps {
   facturaId: string
@@ -122,6 +123,7 @@ export function PagoForm({
       // Reset key so that a subsequent different payment gets a fresh idempotency key
       idempotencyKeyRef.current = crypto.randomUUID()
       toast.success("Pago registrado")
+      vibrarConfirmacion()
       onSuccess()
     } catch (error) {
       console.error("Error:", error)

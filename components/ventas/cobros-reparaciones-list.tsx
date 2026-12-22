@@ -328,7 +328,7 @@ export function CobrosReparacionesList() {
               {cobros.map((cobro) => (
                 <Card
                   key={cobro.id}
-                  className="cursor-pointer active:bg-muted/50 transition-colors"
+                  className="cursor-pointer active:bg-muted/50 active:scale-[0.99] active:duration-0 transition-[background-color,transform]"
                   onClick={() => irALaOrden(cobro)}
                 >
                   <CardContent className="p-3">
