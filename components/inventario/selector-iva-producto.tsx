@@ -16,13 +16,13 @@ interface SelectorIvaProductoProps {
 }
 
 /**
- * Select de la tasa de IVA de un producto: "Usa la del negocio (21%)" más las tasas del país.
+ * Select de la tasa de IVA de un producto: "Usa la del negocio (21%)" más las tasas que usa el negocio.
  * Quien lo usa decide si mostrarlo (`ivaPorProductoVisible` del contexto de configuración).
  */
 export function SelectorIvaProducto({ value, onChange, id }: SelectorIvaProductoProps) {
-  const { pais, ivaTasaNegocio } = useCurrency()
-  const opciones = getCountryConfig(pais).ivaOptions
-  // Una tasa guardada que el país ya no ofrece sigue visible en vez de dejar el select en blanco.
+  const { pais, ivaTasaNegocio, ivaTasasNegocio } = useCurrency()
+  const opciones = ivaTasasNegocio ?? getCountryConfig(pais).ivaOptions
+  // Una tasa guardada que el negocio ya no usa sigue visible en vez de dejar el select en blanco.
   const tasas = value !== null && !opciones.includes(value) ? [...opciones, value] : opciones
   return (
     <Select

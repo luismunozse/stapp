@@ -25,6 +25,7 @@ import { CONFIG_TABS, CONFIG_TAB_SHORT, FORM_TABS, parseConfigTab, type ConfigTa
 import { CURRENCY_OPTIONS } from "@/lib/currency"
 import { TIMEZONE_OPTIONS } from "@/lib/timezone"
 import { COUNTRY_OPTIONS, getCountryConfig, getIvaGeneral } from "@/lib/countries"
+import { ignoreSelectEcho } from "@/lib/radix-select-echo"
 import { ORDEN_PAPEL_OPCIONES, normalizeOrdenPapel, type OrdenPapel } from "@/lib/orden-papel"
 import { useCurrency } from "@/contexts/currency-context"
 
@@ -74,7 +75,7 @@ export function ConfiguracionForm({
   const { confirm } = useModal()
   // El proveedor lee /api/configuracion/operativa una sola vez: sin esto, lo guardado acá (la hoja
   // de las órdenes) no llega a las pantallas que ya están montadas hasta recargar.
-  const { refreshConfig } = useCurrency()
+  const { refreshConfig, ivaTasasNegocio, ivaPorProductoVisible } = useCurrency()
   const [tab, setTab] = useState<ConfigTab>(() => parseConfigTab(initialTab))
   const [config, setConfig] = useState<Config | null>(null)
   const [loading, setLoading] = useState(true)
@@ -120,7 +121,26 @@ export function ConfiguracionForm({
   const [posAgrupaVariantes, setPosAgrupaVariantes] = useState(true)
   const [ivaRegimen, setIvaRegimen] = useState<"EXENTO" | "INCLUIDO" | "ADITIVO">("EXENTO")
   const [ivaTasa, setIvaTasa] = useState("")
+  // Tasas de IVA que usa el negocio (452). null = sin tocar: se muestran las
+  // guardadas (contexto) y no se mandan.
+  const [ivaTasasElegidas, setIvaTasasElegidas] = useState<number[] | null>(null)
   const [redondeoEfectivo, setRedondeoEfectivo] = useState("0")
+  const ivaTasasDelPais = getCountryConfig(pais).ivaOptions
+  const ivaTasasMarcadas = (() => {
+    const marcadas = (ivaTasasElegidas ?? ivaTasasNegocio ?? ivaTasasDelPais).filter((t) => ivaTasasDelPais.includes(t))
+    return marcadas.length > 0 ? marcadas : ivaTasasDelPais
+  })()
+  const alternarTasaIva = (tasa: number) => {
+    const siguiente = ivaTasasMarcadas.includes(tasa)
+      ? ivaTasasMarcadas.filter((t) => t !== tasa)
+      : ivaTasasDelPais.filter((t) => t === tasa || ivaTasasMarcadas.includes(t))
+    if (siguiente.length === 0) return
+    setIvaTasasElegidas(siguiente)
+    // Si la tasa por defecto se desmarca queda sin elegir: pasarla sola a otra
+    // (la primera es 0%) cambiaría sin aviso el IVA de todos los productos que
+    // usan la del negocio. El servidor no guarda hasta que se elija una.
+    if (!siguiente.includes(Number(ivaTasa))) setIvaTasa("")
+  }
   // Datos fiscales y de cobro (migración 295) — alimentan el remito.
   const [cuit, setCuit] = useState("")
   const [condicionIva, setCondicionIva] = useState("")
@@ -468,7 +488,7 @@ export function ConfiguracionForm({
       const res = await fetch("/api/configuracion", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ logoData, logoMime, nombreEmpresa, telefono, direccion, ciudad, provincia, codigoPostal, moneda, zonaHoraria, ivaPorcentaje, cotizacionValidezDias, cotizacionTerminos, recepcionTerminos, comprobanteTerminos, garantiaDiasDefault, politicaAbandonoDiasDefault, anticipoPorcentajeDefault, pais, moduloAgenda, posAgrupaVariantes, ordenFormatoPapel, ivaRegimen, ivaTasa, redondeoEfectivo, cuit, condicionIva, domicilioFiscal, ingresosBrutos, inicioActividades, cbuAlias, mediosPagoTexto, plazoPagoDias }),
+        body: JSON.stringify({ logoData, logoMime, nombreEmpresa, telefono, direccion, ciudad, provincia, codigoPostal, moneda, zonaHoraria, ivaPorcentaje, cotizacionValidezDias, cotizacionTerminos, recepcionTerminos, comprobanteTerminos, garantiaDiasDefault, politicaAbandonoDiasDefault, anticipoPorcentajeDefault, pais, moduloAgenda, posAgrupaVariantes, ordenFormatoPapel, ivaRegimen, ivaTasa, ...(ivaTasasElegidas !== null ? { ivaTasas: ivaTasasMarcadas } : {}), redondeoEfectivo, cuit, condicionIva, domicilioFiscal, ingresosBrutos, inicioActividades, cbuAlias, mediosPagoTexto, plazoPagoDias }),
       })
 
       if (res.ok) {
@@ -891,24 +911,55 @@ export function ConfiguracionForm({
                   IVA incluido = el precio ya tiene IVA, se discrimina en el ticket. IVA se suma = se agrega al total.
                 </p>
               </div>
-              {ivaRegimen !== "EXENTO" && (
-                <div>
-                  <Label htmlFor="ivaTasa" className="text-sm">Tasa de IVA (%)</Label>
-                  <Input
-                    id="ivaTasa"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    value={ivaTasa}
-                    onChange={(e) => setIvaTasa(e.target.value)}
-                    placeholder={String(getIvaGeneral(pais))}
-                    disabled={!allowEdit}
-                  />
-                  <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-                    Es la tasa del negocio. Cada producto puede tener la suya desde Inventario.
-                  </p>
-                </div>
+              {(ivaRegimen !== "EXENTO" || ivaPorProductoVisible) && (
+                <>
+                  <fieldset>
+                    <legend className="text-sm font-medium">Tasas que usás</legend>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {ivaTasasDelPais.map((t) => {
+                        const marcada = ivaTasasMarcadas.includes(t)
+                        const nombre = t === 0 ? "0% (Sin IVA)" : `${String(t).replace(".", ",")}%`
+                        return (
+                          <label
+                            key={t}
+                            className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={marcada}
+                              onChange={() => alternarTasaIva(t)}
+                              disabled={!allowEdit || (marcada && ivaTasasMarcadas.length === 1)}
+                              className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                            />
+                            {nombre}
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </fieldset>
+                  <div>
+                    <Label htmlFor="ivaTasa" className="text-sm">Tasa por defecto</Label>
+                    <Select
+                      value={ivaTasa !== "" && ivaTasasMarcadas.includes(Number(ivaTasa)) ? String(Number(ivaTasa)) : ""}
+                      onValueChange={ignoreSelectEcho(setIvaTasa)}
+                      disabled={!allowEdit}
+                    >
+                      <SelectTrigger id="ivaTasa">
+                        <SelectValue placeholder="Elegí la tasa por defecto" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ivaTasasMarcadas.map((t) => (
+                          <SelectItem key={t} value={String(t)}>
+                            {t === 0 ? "0% (Sin IVA)" : `${String(t).replace(".", ",")}%`}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+                      Los productos usan la tasa por defecto salvo que tengan otra en Inventario.
+                    </p>
+                  </div>
+                </>
               )}
               <div>
                 <Label htmlFor="redondeoEfectivo" className="text-sm">Redondeo de efectivo</Label>
