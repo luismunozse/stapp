@@ -611,6 +611,14 @@ a,
   --cat-muted: #95877a;
 }
 
+/* Espera corta antes de mostrar el spinner de pantalla: si abre rápido, no parpadea. */
+@keyframes aparecer-con-demora {
+  from { opacity: 0; }
+}
+.aparecer-con-demora {
+  animation: aparecer-con-demora 150ms ease-out 200ms backwards;
+}
+
 /* Adornos de Navidad (components/shared/navidad.tsx). Solo se animan opacity y
    transform. Con movimiento reducido quedan quietos y sin nieve. */
 @keyframes navidad-aparecer {
