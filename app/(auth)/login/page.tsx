@@ -586,7 +586,11 @@ function LoginForm() {
               </div>
             ) : (
               <div>
-                <Link href="/" className="text-muted-foreground hover:text-primary hover:underline">
+                {/* En el subdominio, "/" sin sesión redirige a este mismo login: la portada está en el dominio raíz. */}
+                <Link
+                  href={tenantSlug ? `https://${process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"}/` : "/"}
+                  className="text-muted-foreground hover:text-primary hover:underline"
+                >
                   Volver al inicio
                 </Link>
               </div>
