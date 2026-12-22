@@ -516,7 +516,7 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
         ) : (
           <div className="border-t p-3 text-center">
             <p className="text-sm text-muted-foreground">
-              Ticket cerrado. Cambia el estado para reactivar la conversacion.
+              Ticket cerrado. Cambiá el estado para reactivar la conversación.
             </p>
           </div>
         )}

@@ -17,7 +17,7 @@ export default async function TiposDispositivoPage() {
   return (
     <PageShell
       title="Tipos de dispositivo"
-      description="Tipos de dispositivo para ordenes e inventario"
+      description="Tipos de dispositivo para órdenes e inventario"
       backHref="/configuracion"
       backLabel="Volver a configuración"
     >

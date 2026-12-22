@@ -15,10 +15,10 @@ const MENSAJE_NO_REPARADOS = "Todos los equipos del lote deben estar reparados p
 const MENSAJE_LOTE_YA_ENTREGADO = "Este lote ya fue entregado"
 
 const WARNING_STOCK = (numero: string) =>
-  `Se entrego la orden ${numero}, pero no se pudo descontar el stock de sus repuestos. Revisa el inventario.`
+  `Se entregó la orden ${numero}, pero no se pudo descontar el stock de sus repuestos. Revisá el inventario.`
 
 const WARNING_STOCK_PARCIAL = (numero: string, detalle: string) =>
-  `Se entrego la orden ${numero}, pero no se pudo descontar el stock de: ${detalle}. El resto de sus repuestos se desconto. Revisa el inventario.`
+  `Se entregó la orden ${numero}, pero no se pudo descontar el stock de: ${detalle}. El resto de sus repuestos se descontó. Revisá el inventario.`
 
 const MAX_ORDENES_LOTE = 200
 const MAX_COSTO_FINAL = 99999999.99
@@ -65,7 +65,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!hasFeature) {
       return NextResponse.json(
         {
-          error: "La recepcion de varios equipos esta disponible en el plan Profesional",
+          error: "La recepción de varios equipos está disponible en el plan Profesional",
           code: "FEATURE_REQUIRED",
           feature: FEATURE_KEY,
         },
@@ -86,7 +86,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const parsed = entregarLoteSchema.safeParse(await request.json())
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message ?? "Datos invalidos" },
+        { error: parsed.error.issues[0]?.message ?? "Datos inválidos" },
         { status: 400 },
       )
     }
@@ -101,12 +101,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     if (recepcionError) {
       if (recepcionError.code === "PGRST116") {
-        return NextResponse.json({ error: "Recepcion no encontrada" }, { status: 404 })
+        return NextResponse.json({ error: "Recepción no encontrada" }, { status: 404 })
       }
       throw recepcionError
     }
     if (!recepcion) {
-      return NextResponse.json({ error: "Recepcion no encontrada" }, { status: 404 })
+      return NextResponse.json({ error: "Recepción no encontrada" }, { status: 404 })
     }
 
     // Se leen TODOS los miembros del lote, no solo los del payload: el total
@@ -195,13 +195,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         )
       }
       if (msg.includes("LOTE_ERROR:COSTO_FINAL_INVALIDO") || msg.includes("LOTE_ERROR:MONTO_COBRO_INVALIDO")) {
-        return NextResponse.json({ error: "Datos de cobro invalidos para el lote" }, { status: 400 })
+        return NextResponse.json({ error: "Datos de cobro inválidos para el lote" }, { status: 400 })
       }
       if (msg.includes("LOTE_ERROR:RECEPCION_NOT_FOUND")) {
-        return NextResponse.json({ error: "Recepcion no encontrada" }, { status: 404 })
+        return NextResponse.json({ error: "Recepción no encontrada" }, { status: 404 })
       }
       if (msg.includes("LOTE_ERROR:ORDEN_FUERA_DE_LOTE")) {
-        return NextResponse.json({ error: "Una de las ordenes no pertenece a este lote" }, { status: 404 })
+        return NextResponse.json({ error: "Una de las órdenes no pertenece a este lote" }, { status: 404 })
       }
       throw rpcError
     }

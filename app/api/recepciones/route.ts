@@ -42,7 +42,7 @@ const equipoSchema = z.object({
 
 const recepcionSchema = z.object({
   clienteId: z.string().min(1, "El cliente es requerido"),
-  equipos: z.array(equipoSchema).min(2, "La recepcion multiple requiere al menos 2 equipos"),
+  equipos: z.array(equipoSchema).min(2, "La recepción múltiple requiere al menos 2 equipos"),
   firmaCliente: z.string().optional(),
   firmaMime: z.string().optional(),
   terminosAceptados: z.boolean(),
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
     )
   } catch (error) {
     console.error("Error creating recepcion:", error)
-    return NextResponse.json({ error: "Error al crear la recepcion" }, { status: 500 })
+    return NextResponse.json({ error: "Error al crear la recepción" }, { status: 500 })
   }
 }
 
@@ -99,7 +99,7 @@ async function crearRecepcion(
     if (!hasFeature) {
       return NextResponse.json(
         {
-          error: "La recepcion de varios equipos esta disponible en el plan Profesional",
+          error: "La recepción de varios equipos está disponible en el plan Profesional",
           code: "FEATURE_REQUIRED",
           feature: FEATURE_KEY,
         },
@@ -120,7 +120,7 @@ async function crearRecepcion(
         const validaImei = await tipoValidaImei(organizationId!, equipo.tipoDispositivo)
         if (validaImei && !isValidImei(equipo.imei)) {
           return NextResponse.json(
-            { error: `El IMEI de ${equipo.dispositivo} debe tener exactamente 15 digitos` },
+            { error: `El IMEI de ${equipo.dispositivo} debe tener exactamente 15 dígitos` },
             { status: 400 },
           )
         }
@@ -222,7 +222,7 @@ async function crearRecepcion(
         const { status, error: mensaje } = mensajeErrorDanos(rpcError)
         return NextResponse.json({ error: mensaje }, { status })
       }
-      return NextResponse.json({ error: "Error al crear la recepcion" }, { status: 500 })
+      return NextResponse.json({ error: "Error al crear la recepción" }, { status: 500 })
     }
 
     // The first real order replaces the onboarding practice. A failure never
@@ -293,7 +293,7 @@ async function crearRecepcion(
             organization_id: organizationId!,
             tipo: "CAMBIO_ESTADO",
             estado_nuevo: "RECIBIDO",
-            descripcion: `Orden creada en la recepcion ${recepcion.codigo}`,
+            descripcion: `Orden creada en la recepción ${recepcion.codigo}`,
             created_by: userId,
           })),
         )
@@ -332,6 +332,6 @@ async function crearRecepcion(
       return NextResponse.json({ error: error.issues[0].message }, { status: 400 })
     }
     console.error("Error creating recepcion:", error)
-    return NextResponse.json({ error: "Error al crear la recepcion" }, { status: 500 })
+    return NextResponse.json({ error: "Error al crear la recepción" }, { status: 500 })
   }
 }

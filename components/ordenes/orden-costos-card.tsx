@@ -214,7 +214,7 @@ export function OrdenCostosCard({
                 variant={estadoCobro === "COBRADO" ? "outline" : "default"}
               >
                 <DollarSign className="h-4 w-4 mr-2" />
-                {estadoCobro === "COBRADO" ? "Ver Cobros" : "Cobrar"}
+                {estadoCobro === "COBRADO" ? "Ver cobros" : "Cobrar"}
               </Button>
             )}
           </div>

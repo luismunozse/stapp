@@ -26,6 +26,17 @@ const PALABRAS_PROHIBIDAS = [
   { re: /\bIntente\b/, en_su_lugar: "Intentá / Probá" },
   { re: /\bVerifique\b/, en_su_lugar: "Verificá / Revisá" },
   { re: /\bContacte\b/, en_su_lugar: "Contactá / Escribinos" },
+  { re: /\b[Tt]ienes\b/, en_su_lugar: "tenés (la app habla de vos)" },
+  { re: /\b[Pp]uedes\b/, en_su_lugar: "podés (la app habla de vos)" },
+  { re: /\bDesea\b/, en_su_lugar: "Querés" },
+  { re: /\bIntenta\b/, en_su_lugar: "Intentá / Probá" },
+  { re: /\bElige\b/, en_su_lugar: "Elegí" },
+  { re: /\bSelecciona\b/, en_su_lugar: "Seleccioná / Elegí" },
+  { re: /\bCodigo\b/, en_su_lugar: "Código" },
+  { re: /\bRecepcion\b/, en_su_lugar: "Recepción" },
+  { re: /\bDiagnostico\b/, en_su_lugar: "Diagnóstico" },
+  { re: /\bNotificacion\b/, en_su_lugar: "Notificación" },
+  { re: /\bContrasena\b/, en_su_lugar: "Contraseña" },
 ]
 
 const stappPlugin = {

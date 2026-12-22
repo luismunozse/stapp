@@ -173,7 +173,7 @@ export default function AnalisisAbcPage() {
               <div className="text-xl font-bold">{data.totales.items}</div>
             </CardContent></Card>
             <Card><CardContent className="p-3">
-              <div className="text-xs uppercase text-muted-foreground">Revenue {data.periodo.dias}d</div>
+              <div className="text-xs uppercase text-muted-foreground">Ingresos ({data.periodo.dias} días)</div>
               <div className="text-lg font-bold">{formatPrice(data.totales.revenue)}</div>
             </CardContent></Card>
             <Card><CardContent className="p-3">
@@ -299,7 +299,7 @@ export default function AnalisisAbcPage() {
                   <th className="p-2 text-right">Ingresos</th>
                   <th className="p-2 text-right">Margen</th>
                   <th className="p-2 text-right">Capital</th>
-                  <th className="p-2 text-right">Rot/año</th>
+                  <th className="p-2 text-right">Rotación por año</th>
                   <th className="p-2 text-right">Días sin venta</th>
                 </tr>
               </thead>

@@ -205,7 +205,7 @@ export function UpgradeModal({
               <div className="p-1.5 rounded-lg bg-primary/10">
                 <Crown className="h-5 w-5 text-primary" />
               </div>
-              <DialogTitle className="text-xl">Activar Plan {planName}</DialogTitle>
+              <DialogTitle className="text-xl">Activar plan {planName}</DialogTitle>
             </div>
             <DialogDescription className="text-sm">
               Desbloqueá todo el potencial de STApp

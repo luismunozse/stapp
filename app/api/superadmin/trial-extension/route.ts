@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
 
     if (subError || !sub) {
       return NextResponse.json(
-        { error: "No se encontro suscripcion para esta organizacion" },
+        { error: "No se encontró la suscripción de esta organización" },
         { status: 404 }
       )
     }
