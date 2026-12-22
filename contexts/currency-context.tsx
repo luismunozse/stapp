@@ -35,6 +35,8 @@ interface CurrencyContextType {
   ivaPorProductoVisible: boolean
   /** Tasa de IVA efectiva del negocio (null si el servidor no la informa). */
   ivaTasaNegocio: number | null
+  /** Tasas de IVA que usa el negocio, para el selector de cada producto (null si el servidor no las informa). */
+  ivaTasasNegocio: number[] | null
   formatPrice: (amount: number | string | null | undefined) => string
   formatDate: (date: Date | string | null | undefined) => string
   formatDateTime: (date: Date | string | null | undefined) => string
@@ -54,6 +56,7 @@ const CurrencyContext = createContext<CurrencyContextType>({
   danosRecepcionObligatorio: false,
   ivaPorProductoVisible: false,
   ivaTasaNegocio: null,
+  ivaTasasNegocio: null,
   formatPrice: (amount) => formatCurrencyValue(amount, DEFAULT_CURRENCY),
   formatDate: (date) => formatDateValue(date, DEFAULT_TIMEZONE),
   formatDateTime: (date) => formatDateTimeValue(date, DEFAULT_TIMEZONE),
@@ -73,6 +76,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   const [danosRecepcionObligatorio, setDanosRecepcionObligatorio] = useState(false)
   const [ivaPorProductoVisible, setIvaPorProductoVisible] = useState(false)
   const [ivaTasaNegocio, setIvaTasaNegocio] = useState<number | null>(null)
+  const [ivaTasasNegocio, setIvaTasasNegocio] = useState<number[] | null>(null)
   const [configVersion, setConfigVersion] = useState(0)
   const refreshConfig = useCallback(() => setConfigVersion((v) => v + 1), [])
 
@@ -111,6 +115,11 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
         setDanosRecepcionObligatorio(data.danosRecepcionObligatorio === true)
         setIvaPorProductoVisible(data.ivaPorProductoVisible === true)
         setIvaTasaNegocio(typeof data.ivaTasaNegocio === "number" ? data.ivaTasaNegocio : null)
+        setIvaTasasNegocio(
+          Array.isArray(data.ivaTasasNegocio) && data.ivaTasasNegocio.every((t: unknown) => typeof t === "number")
+            ? data.ivaTasasNegocio
+            : null
+        )
       } catch (error) {
         if (controller.signal.aborted) return
         if (error instanceof SyntaxError) return
@@ -146,7 +155,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   )
 
   return (
-    <CurrencyContext.Provider value={{ currency, timezone, pais, organizationName, terminologia, rubro, moduloAgenda, ordenFormatoPapel, danosRecepcionObligatorio, ivaPorProductoVisible, ivaTasaNegocio, formatPrice, formatDate, formatDateTime, refreshConfig }}>
+    <CurrencyContext.Provider value={{ currency, timezone, pais, organizationName, terminologia, rubro, moduloAgenda, ordenFormatoPapel, danosRecepcionObligatorio, ivaPorProductoVisible, ivaTasaNegocio, ivaTasasNegocio, formatPrice, formatDate, formatDateTime, refreshConfig }}>
       {children}
     </CurrencyContext.Provider>
   )
