@@ -41,6 +41,7 @@ import { useModal } from "@/contexts/modal-context"
 import { useCurrency } from "@/contexts/currency-context"
 import { cn } from "@/lib/utils"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
+import { ListaAnimada } from "@/components/ui/lista-animada"
 
 interface Tecnico {
   id: string
@@ -424,7 +425,7 @@ export function TecnicosList() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+        <ListaAnimada ids={visibles.map((x) => x.id)} className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {visibles.map((tecnico) => {
             const k = kpiById.get(tecnico.id)
             const slaBajo = k?.tasaSla != null && k.tasaSla < 0.8
@@ -634,7 +635,7 @@ export function TecnicosList() {
               </Link>
             )
           })}
-        </div>
+        </ListaAnimada>
       )}
 
       <TecnicoForm

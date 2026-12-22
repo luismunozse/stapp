@@ -54,6 +54,7 @@ import {
 } from "@/lib/ordenes/filtros-url"
 
 import { ordenVencida, ordenVenceHoy } from "@/lib/ordenes/vencimiento"
+import { ListaAnimada } from "@/components/ui/lista-animada"
 
 // Fetcher para SWR
 const fetcher = (url: string) => fetch(url).then(res => res.json())
@@ -1269,7 +1270,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
           </Card>
         ) : (
           <>
-            <div className="space-y-2">
+            <ListaAnimada ids={ordenes.map((x) => x.id)} className="space-y-2">
               {ordenes.map((orden) => (
                 <OrdenMobileCard
                   key={orden.id}
@@ -1283,7 +1284,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                   borrandoPractica={borrandoPractica}
                 />
               ))}
-            </div>
+            </ListaAnimada>
             {total > pageSize && (
               <div className="mt-4">
                 <DataTablePagination

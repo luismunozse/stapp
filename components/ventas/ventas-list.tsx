@@ -36,6 +36,7 @@ import { useSession } from "next-auth/react"
 import { CobrarVentaDialog, type VentaACobrar } from "./cobrar-venta-dialog"
 import { productosQueCoinciden } from "@/lib/ventas/productos-que-coinciden"
 import { RANGOS_RAPIDOS, hoyLocal, rangoRapido, rangoRapidoActivo } from "@/lib/ventas/rangos-rapidos"
+import { ListaAnimada } from "@/components/ui/lista-animada"
 
 const fetcher = (url: string) => fetch(url).then(res => res.json())
 
@@ -717,7 +718,7 @@ export function VentasList() {
           <EmptyState icon={ShoppingCart} title="Sin ventas" description="No hay ventas registradas todavía" variant="search" />
         ) : (
           <>
-            <div className="space-y-2">
+            <ListaAnimada ids={ventas.map((x) => x.id)} className="space-y-2">
               {ventas.map((venta) => (
                 <VentaMobileCard
                   key={venta.id}
@@ -726,7 +727,7 @@ export function VentasList() {
                   onClick={() => router.push(`/ventas/${venta.id}`)}
                 />
               ))}
-            </div>
+            </ListaAnimada>
             {total > pageSize && (
               <div className="mt-4">
                 <DataTablePagination

@@ -32,6 +32,7 @@ import { PagoForm } from "./pago-form"
 import { PagosHistorial } from "./pagos-historial"
 import { GenerarFacturaModal } from "./generar-factura-modal"
 import { toast } from "sonner"
+import { ListaAnimada } from "@/components/ui/lista-animada"
 
 type EstadoPagoType = "PENDIENTE" | "PAGADO_PARCIAL" | "PAGADO" | "ANULADA" | ""
 
@@ -378,7 +379,7 @@ export function FacturacionList() {
         </Card>
       ) : (
         /* ========== VISTA DETALLE (cards) ========== */
-        <div className="space-y-4">
+        <ListaAnimada ids={facturas.map((x) => x.id)} className="space-y-4">
           {facturas.map((factura) => {
             const pendiente = factura.total - (factura.montoAbonado || 0)
             const isExpanded = expandedFactura === factura.id
@@ -526,7 +527,7 @@ export function FacturacionList() {
               </Card>
             )
           })}
-        </div>
+        </ListaAnimada>
       )}
 
       {/* Dialog de confirmación para eliminar */}

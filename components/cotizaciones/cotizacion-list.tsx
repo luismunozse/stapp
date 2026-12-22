@@ -35,6 +35,7 @@ import { CotizacionApprovalDialog } from "./cotizacion-approval-dialog"
 import { SignatureDisplay } from "@/components/firma/signature-display"
 import { useModal } from "@/contexts/modal-context"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ListaAnimada } from "@/components/ui/lista-animada"
 
 interface Cotizacion {
   id: string
@@ -495,7 +496,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
           variant="search"
         />
       ) : (
-        <div className="space-y-2 sm:space-y-3">
+        <ListaAnimada ids={cotizaciones.map((x) => x.id)} className="space-y-2 sm:space-y-3">
           {cotizaciones.map((cotizacion) => {
             const config = estadoConfig[cotizacion.estado] || estadoConfig.BORRADOR
             // Espeja la regla del servidor (app/api/cotizaciones/[id]/route.ts):
@@ -745,7 +746,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
               </span>
             </div>
           )}
-        </div>
+        </ListaAnimada>
       )}
 
       {/* Approval Dialog */}

@@ -35,6 +35,7 @@ import { ContactRow } from "./contact-row"
 import { ProveedorForm } from "./proveedor-form"
 import { useCurrency } from "@/contexts/currency-context"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ListaAnimada } from "@/components/ui/lista-animada"
 
 interface Proveedor {
   id: string
@@ -269,7 +270,7 @@ export function ProveedoresList() {
           />
         )
       ) : (
-        <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+        <ListaAnimada ids={filtered.map((x) => x.id)} className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((proveedor) => {
             const s = statsMap[proveedor.id]
             return (
@@ -452,7 +453,7 @@ export function ProveedoresList() {
               </Card>
             )
           })}
-        </div>
+        </ListaAnimada>
       )}
     </div>
   )

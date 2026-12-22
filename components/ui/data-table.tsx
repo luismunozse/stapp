@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { DatePicker } from "./date-picker"
 import { SkeletonTable } from "./skeleton"
 import { EmptyState } from "./empty-state"
+import { useListaAnimada } from "@/hooks/use-lista-animada"
 
 // Controles que, al tocarse, tienen su propia acción: el click NO es "abrir la
 // fila". Antes cada lista lo resolvía por su cuenta con stopPropagation botón
@@ -141,6 +142,12 @@ export function DataTable<T>({
     return () => { el.removeEventListener("scroll", check); ro.disconnect() }
   }, [data, columns])
 
+  const filasRef = React.useRef<HTMLTableSectionElement>(null)
+  const tarjetasRef = React.useRef<HTMLDivElement>(null)
+  const idsVisibles = loading ? EMPTY_KEYS : data.map(keyExtractor)
+  useListaAnimada(filasRef, idsVisibles)
+  useListaAnimada(tarjetasRef, idsVisibles)
+
   const handleSort = (key: string) => {
     if (onSort) {
       onSort(key)
@@ -180,7 +187,7 @@ export function DataTable<T>({
     <div className="space-y-4">
       {/* Móvil: pila de tarjetas (evita scroll horizontal de la tabla) */}
       {renderMobileCard && (
-        <div className="sm:hidden space-y-2">
+        <div ref={tarjetasRef} className="sm:hidden space-y-2">
           {loading ? (
             Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="rounded-lg border bg-card p-4 animate-pulse space-y-2">
@@ -269,7 +276,7 @@ export function DataTable<T>({
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={filasRef}>
               {loading ? (
                 <tr>
                   <td colSpan={columns.length + (selectable ? 1 : 0)} className="p-0">
@@ -335,7 +342,7 @@ export function DataTable<T>({
                         ))}
                       </tr>
                       {expandedContent && (
-                        <tr className="border-b last:border-0">
+                        <tr data-fila-extra="" className="border-b last:border-0">
                           <td colSpan={totalCols} className="px-4 py-3 bg-muted/30">
                             {expandedContent}
                           </td>

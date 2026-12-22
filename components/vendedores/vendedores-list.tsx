@@ -24,6 +24,7 @@ import {
 import { VendedorForm } from "./vendedor-form"
 import { useModal } from "@/contexts/modal-context"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
+import { ListaAnimada } from "@/components/ui/lista-animada"
 
 interface Vendedor {
   id: string
@@ -213,7 +214,7 @@ export function VendedoresList() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+        <ListaAnimada ids={vendedores.map((x) => x.id)} className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {vendedores.map((vendedor) => (
             <Link key={vendedor.id} href={`/vendedores/${vendedor.id}`}>
               <Card className={`hover:shadow-md transition-shadow cursor-pointer h-full ${!vendedor.activo ? "opacity-60" : ""}`}>
@@ -298,7 +299,7 @@ export function VendedoresList() {
               </Card>
             </Link>
           ))}
-        </div>
+        </ListaAnimada>
       )}
 
       {!isInitialLoading && total > 0 && (
