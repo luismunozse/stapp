@@ -21,22 +21,15 @@ import {
 import { FileText, Pencil, Trash2, ExternalLink, Bell, AlertCircle } from "lucide-react"
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
-import type { EstadoTurno, TipoTurno, TurnoConRelaciones } from "@/types"
+import type { EstadoTurno, TurnoConRelaciones } from "@/types"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { FieldSectionLabel } from "@/components/ui/field-section-label"
 import { ESTADO_LABELS } from "@/lib/turno-colors"
 import { TurnoEstadoBadge } from "@/components/agenda/turno-estado-badge"
 import { useModal } from "@/contexts/modal-context"
 import { useTelefonoClienteOculto } from "@/hooks/use-telefono-cliente-oculto"
+import { TIPO_TURNO_LABELS } from "@/lib/turnos/tipos"
 import { AroCarga } from "@/components/ui/spinner"
-
-const TIPO_LABELS: Record<TipoTurno, string> = {
-  visita_diagnostico: "Visita de diagnóstico",
-  reparacion_onsite: "Reparación en sitio",
-  retiro: "Retiro de equipo",
-  entrega: "Entrega de equipo",
-  mantenimiento: "Mantenimiento",
-}
 
 const ESTADOS_EDITABLES: EstadoTurno[] = [
   "agendado", "confirmado", "en_camino", "realizado", "cancelado", "no_show",
@@ -152,7 +145,7 @@ export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit, solo
             <TurnoEstadoBadge estado={turno.estado} />
           </div>
           <DialogDescription>
-            {TIPO_LABELS[turno.tipo]}
+            {TIPO_TURNO_LABELS[turno.tipo]}
           </DialogDescription>
         </DialogHeader>
 
