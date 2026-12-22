@@ -74,9 +74,12 @@ describe("PosCheckoutDialog — cobro de mostrador hacia onComplete", () => {
         cliente={{ id: "c1", nombre: "Ana", telefono: "" } as any} onComplete={onComplete}
       />
     )
-    fireEvent.click(await screen.findByRole("button", { name: /fiar \/ cuenta corriente/i }))
+    // El cajero tipea lo recibido y recién después decide dejarlo pendiente.
     const input = await screen.findByPlaceholderText(/monto recibido/i)
     fireEvent.change(input, { target: { value: "2000" } })
+    fireEvent.click(await screen.findByRole("radio", { name: /dejar pendiente/i }))
+    // Sin cobro no hay vuelto que calcular
+    expect(screen.queryByPlaceholderText(/monto recibido/i)).not.toBeInTheDocument()
     fireEvent.click(await botonConfirmarListo())
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1))

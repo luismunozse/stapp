@@ -85,6 +85,8 @@ interface PosVentaExitoProps {
   plantillaCorta?: string
   countryCode?: string | null
   buildManualWhatsAppUrl: (phone: string, venta: any) => string
+  /** Solo ADMIN genera remitos (POST /api/facturacion/generar responde 403 al resto). */
+  puedeGenerarRemito?: boolean
 }
 
 // Enter cierra el overlay, salvo que el foco esté en algo que ya usa Enter.
@@ -100,10 +102,50 @@ export function PosVentaExito({
   plantillaCorta,
   countryCode,
   buildManualWhatsAppUrl,
+  puedeGenerarRemito = false,
 }: PosVentaExitoProps) {
   const { formatPrice } = useCurrency()
   const dialogRef = useRef<HTMLDivElement>(null)
   const [expandido, setExpandido] = useState(false)
+  const [remito, setRemito] = useState<{ id: string | null; generando: boolean; error: string | null }>({
+    id: null,
+    generando: false,
+    error: null,
+  })
+
+  // Una venta con saldo pendiente se entrega con remito (muestra lo abonado y
+  // el saldo). Antes había que salir del POS e ir a Ventas a generarlo.
+  const imprimirRemito = async () => {
+    if (remito.generando) return
+    if (remito.id) {
+      window.open(`/api/facturacion/${remito.id}/pdf`, "_blank")
+      return
+    }
+    // La pestaña se abre ya, dentro del click: abierta después del fetch, el
+    // navegador la toma como popup y la bloquea.
+    const pestana = window.open("", "_blank")
+    setRemito({ id: null, generando: true, error: null })
+    try {
+      const res = await fetch("/api/facturacion/generar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ventaId: venta.id }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data?.id) {
+        pestana?.close()
+        setRemito({ id: null, generando: false, error: data?.error || "No se pudo generar el remito" })
+        return
+      }
+      const url = `/api/facturacion/${data.id}/pdf`
+      if (pestana) pestana.location.href = url
+      else window.open(url, "_blank")
+      setRemito({ id: data.id, generando: false, error: null })
+    } catch {
+      pestana?.close()
+      setRemito({ id: null, generando: false, error: "No se pudo generar el remito" })
+    }
+  }
 
   const items = venta.items ?? []
   const ocultos = Math.max(0, items.length - ITEMS_VISIBLES)
@@ -159,8 +201,14 @@ export function PosVentaExito({
     return () => document.removeEventListener("keydown", onKeyDown)
   }, [onClose])
 
+  const ofrecerRemito = saldoPendiente > 0
   const hayEstados =
-    cantGarantias > 0 || printer.connected || !!comprobante || !!facturacion.error
+    cantGarantias > 0 ||
+    printer.connected ||
+    !!comprobante ||
+    !!facturacion.error ||
+    !!remito.error ||
+    (ofrecerRemito && !puedeGenerarRemito)
 
   return (
     <div
@@ -336,6 +384,12 @@ export function PosVentaExito({
                   </EstadoItem>
                 )}
                 {facturacion.error && <EstadoItem tono="error">{facturacion.error}</EstadoItem>}
+                {remito.error && <EstadoItem tono="error">{remito.error}</EstadoItem>}
+                {ofrecerRemito && !puedeGenerarRemito && (
+                  <EstadoItem tono="ok">
+                    El ticket muestra el saldo pendiente. El remito lo genera un administrador desde Ventas.
+                  </EstadoItem>
+                )}
               </ul>
 
               <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2">
@@ -343,6 +397,17 @@ export function PosVentaExito({
                   <Printer className="mr-2 h-4 w-4" />
                   {printer.connected ? "Reimprimir" : "Imprimir"}
                 </Button>
+                {ofrecerRemito && puedeGenerarRemito && (
+                  <Button
+                    variant="outline"
+                    className="h-11"
+                    onClick={imprimirRemito}
+                    loading={remito.generando}
+                  >
+                    <FileText className="mr-2 h-4 w-4" />
+                    Remito
+                  </Button>
+                )}
                 {facturacion.disponible && (
                   <Button
                     variant="outline"
