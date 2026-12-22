@@ -56,14 +56,13 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Marcar email como verificado
+    // Marcar email como verificado. El token se conserva: el enlace suele abrirse
+    // más de una vez (doble clic, otro navegador, antivirus del correo) y sin él la
+    // segunda visita daba "Token inválido" con la cuenta ya activa. Una vez
+    // verificada la cuenta, el token solo sirve para responder "ya verificado".
     const { error: updateError } = await supabaseAdmin
       .from("users")
-      .update({
-        email_verified: true,
-        email_verification_token: null,
-        email_verification_expires: null,
-      })
+      .update({ email_verified: true })
       .eq("id", user.id)
 
     if (updateError) {
