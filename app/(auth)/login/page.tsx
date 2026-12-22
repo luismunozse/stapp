@@ -20,36 +20,12 @@ import { useIsNativePlatform } from "@/hooks/use-is-native-platform"
 import { useNativeGoogleSignInAvailable } from "@/hooks/use-native-google-sign-in"
 import { TwoFactorVerify } from "@/components/auth/two-factor-verify"
 import { tenantLookupOutcome } from "@/lib/tenant-lookup"
+import { currentSubdomain } from "@/lib/current-subdomain"
+import { useInicioHref } from "@/hooks/use-inicio-href"
 
 interface TenantInfo {
   nombre: string
   logoUrl: string | null
-}
-
-// Extraer subdominio del hostname
-function extractSubdomain(): string | null {
-  if (typeof window === "undefined") return null
-
-  const host = window.location.hostname
-  const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
-  const rootParts = rootDomain.split(".").length
-
-  // Soporte para desarrollo local con .local
-  if (host.endsWith(".local")) {
-    const parts = host.split(".")
-    if (parts.length >= 2 && parts[0] !== "stapp" && parts[0] !== "www") {
-      return parts[0]
-    }
-    return null
-  }
-
-  const parts = host.split(".")
-  if (parts.length <= rootParts) return null
-
-  const subdomain = parts[0]
-  if (subdomain === "www") return null
-
-  return subdomain
 }
 
 /**
@@ -64,6 +40,7 @@ function entrarAlPanel(destino: string) {
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const inicioHref = useInicioHref()
   // Google sign-in cannot work inside the native WebView shell
   const isNative = useIsNativePlatform()
   const nativeGoogle = useNativeGoogleSignInAvailable()
@@ -93,7 +70,7 @@ function LoginForm() {
 
   // Detectar subdominio y cargar info del tenant
   useEffect(() => {
-    const slug = extractSubdomain()
+    const slug = currentSubdomain()
     setTenantSlug(slug)
 
     if (slug) {
@@ -586,7 +563,7 @@ function LoginForm() {
               </div>
             ) : (
               <div>
-                <Link href="/" className="text-muted-foreground hover:text-primary hover:underline">
+                <Link href={inicioHref} className="text-muted-foreground hover:text-primary hover:underline">
                   Volver al inicio
                 </Link>
               </div>

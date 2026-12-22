@@ -20,6 +20,7 @@ import { BusinessLogo } from "@/components/shared/business-logo"
 import { trackAdsConversion, trackEvent } from "@/lib/gtag"
 import { getStoredUtmParams } from "@/lib/utm"
 import { useIsNativePlatform } from "@/hooks/use-is-native-platform"
+import { useInicioHref } from "@/hooks/use-inicio-href"
 import { useNativeGoogleSignInAvailable } from "@/hooks/use-native-google-sign-in"
 import { AroCarga } from "@/components/ui/spinner"
 
@@ -46,6 +47,7 @@ function sanitizeSlug(input: string): string {
 }
 
 function RegistroForm() {
+  const inicioHref = useInicioHref()
   // Google sign-in cannot work inside the native WebView shell
   const isNative = useIsNativePlatform()
   const nativeGoogle = useNativeGoogleSignInAvailable()
@@ -535,7 +537,7 @@ function RegistroForm() {
             </Link>
           </p>
           <p>
-            <Link href="/" className="hover:text-primary hover:underline">
+            <Link href={inicioHref} className="hover:text-primary hover:underline">
               Volver al inicio
             </Link>
           </p>
