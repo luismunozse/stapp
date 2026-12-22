@@ -78,12 +78,13 @@ describe("ConfiguracionForm: tasas de IVA que usa el negocio", () => {
     expect(putBody()).toMatchObject({ ivaTasas: [10.5, 21], ivaTasa: "21" })
   })
 
-  it("al desmarcar la tasa por defecto pasa a la primera marcada", async () => {
-    ctx.ivaTasasNegocio = [10.5, 21]
+  it("al desmarcar la tasa por defecto queda sin elegir, nunca pasa sola a 0%", async () => {
+    ctx.ivaTasasNegocio = [0, 10.5, 21]
     await renderForm()
     fireEvent.click(await casilla("21%"))
+    expect(screen.getByText("Elegí la tasa por defecto")).toBeInTheDocument()
     await guardar()
-    expect(putBody()).toMatchObject({ ivaTasas: [10.5], ivaTasa: "10.5" })
+    expect(putBody()).toMatchObject({ ivaTasas: [0, 10.5], ivaTasa: "" })
   })
 
   it("la última tasa marcada no se puede desmarcar", async () => {

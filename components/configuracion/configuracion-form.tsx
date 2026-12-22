@@ -136,7 +136,10 @@ export function ConfiguracionForm({
       : ivaTasasDelPais.filter((t) => t === tasa || ivaTasasMarcadas.includes(t))
     if (siguiente.length === 0) return
     setIvaTasasElegidas(siguiente)
-    if (!siguiente.includes(Number(ivaTasa))) setIvaTasa(String(siguiente[0]))
+    // Si la tasa por defecto se desmarca queda sin elegir: pasarla sola a otra
+    // (la primera es 0%) cambiaría sin aviso el IVA de todos los productos que
+    // usan la del negocio. El servidor no guarda hasta que se elija una.
+    if (!siguiente.includes(Number(ivaTasa))) setIvaTasa("")
   }
   // Datos fiscales y de cobro (migración 295) — alimentan el remito.
   const [cuit, setCuit] = useState("")
@@ -937,7 +940,7 @@ export function ConfiguracionForm({
                   <div>
                     <Label htmlFor="ivaTasa" className="text-sm">Tasa por defecto</Label>
                     <Select
-                      value={ivaTasasMarcadas.includes(Number(ivaTasa)) ? String(Number(ivaTasa)) : undefined}
+                      value={ivaTasa !== "" && ivaTasasMarcadas.includes(Number(ivaTasa)) ? String(Number(ivaTasa)) : ""}
                       onValueChange={ignoreSelectEcho(setIvaTasa)}
                       disabled={!allowEdit}
                     >

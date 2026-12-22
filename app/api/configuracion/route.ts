@@ -635,7 +635,8 @@ export async function PUT(request: Request) {
 
     // Solo actualizar si hay cambios
     // Tasas de IVA que usa el negocio (migración 452): update aparte, antes del
-    // resto, para que un error de validación no deje guardado lo demás a medias.
+    // resto, para que un error de validación (400/409) corte el guardado sin
+    // haber escrito nada de lo demás.
     const errorTasas = await guardarTasasNegocio(
       organizationId!,
       ivaTasas,
