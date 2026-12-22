@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { refDiagrama, resolverDiagrama, diagramaPorRef } from "../diagramas"
 
-const TIPOS = ["CELULAR", "TABLET", "COMPUTADORA", "CONSOLA", "SMARTWATCH", "IMPRESORA"]
+const TIPOS = ["CELULAR", "TABLET", "COMPUTADORA", "CONSOLA", "SMARTWATCH", "IMPRESORA", "AUTO", "CAMIONETA", "UTILITARIO"]
 
 describe("catálogo de diagramas", () => {
   it.each(TIPOS)("resuelve %s a su diagrama", (codigo) => {
@@ -43,5 +43,15 @@ describe("catálogo de diagramas", () => {
         }
       }
     }
+  })
+
+  it.each(["AUTO", "CAMIONETA", "UTILITARIO"])("%s tiene los cuatro lados y el derecho espeja al izquierdo", (codigo) => {
+    const vistas = resolverDiagrama(codigo).vistas
+    expect(vistas.map((v) => v.label)).toEqual(["Frente", "Atrás", "Izquierdo", "Derecho"])
+    expect(vistas.map((v) => v.id)).toEqual(["frente", "dorso", "izquierdo", "derecho"])
+    const inicioX = (p: string) => Number(p.match(/^M(-?[\d.]+)/)![1])
+    const [izq, der] = [vistas[2].paths, vistas[3].paths]
+    expect(der).toHaveLength(izq.length)
+    expect(inicioX(der[0])).toBeCloseTo(200 - inicioX(izq[0]))
   })
 })
