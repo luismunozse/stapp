@@ -736,8 +736,20 @@ a,
 .navidad-nieve > span {
   animation: navidad-caer 15s linear infinite;
 }
+/* Nevada del panel: se apaga antes de llegar al borde de abajo de la franja. */
+@keyframes navidad-caer-panel {
+  0% { transform: translate3d(0, -8%, 0); opacity: 1; }
+  25% { transform: translate3d(12px, 19%, 0); }
+  50% { transform: translate3d(0, 46%, 0); opacity: 1; }
+  75% { transform: translate3d(-12px, 73%, 0); }
+  100% { transform: translate3d(0, 100%, 0); opacity: 0; }
+}
+.navidad-nieve-panel > span {
+  animation: navidad-caer-panel 11s linear infinite;
+}
 @media (prefers-reduced-motion: reduce) {
-  .navidad-nieve {
+  .navidad-nieve,
+  .navidad-nieve-panel {
     display: none;
   }
 }
