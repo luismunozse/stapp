@@ -18,6 +18,7 @@ import {
   Mail,
   Wallet,
   Truck,
+  Car,
   Percent,
   BookMarked,
   CalendarDays,
@@ -35,6 +36,8 @@ import {
 
 export type OrgFeatures = {
   moduloAgenda: boolean
+  /** Vehículos con ficha propia: solo talleres del rubro automotor. */
+  moduloVehiculos: boolean
   vendedoresAdministranInventario: boolean
   tecnicosOperanPos: boolean
   vendedoresManejanCaja: boolean
@@ -42,6 +45,7 @@ export type OrgFeatures = {
 
 export const ORG_FEATURES_APAGADAS: OrgFeatures = {
   moduloAgenda: false,
+  moduloVehiculos: false,
   vendedoresAdministranInventario: false,
   tecnicosOperanPos: false,
   vendedoresManejanCaja: false,
@@ -54,7 +58,7 @@ export type NavItem = {
   /** undefined = visible para todos los roles. */
   roles?: string[]
   /** Módulo de la org: si está apagado, el ítem no aparece para nadie. */
-  featureFlag?: "moduloAgenda"
+  featureFlag?: "moduloAgenda" | "moduloVehiculos"
   /** Le saca el ítem al VENDEDOR salvo que la org lo habilite. */
   vendedorFeatureFlag?: "vendedoresAdministranInventario" | "vendedoresManejanCaja"
   /** Le agrega el ítem al TECNICO (que no está en `roles`) si la org lo habilita. */
@@ -75,6 +79,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/ordenes", label: "Órdenes", icon: ClipboardList, keywords: ["reparaciones", "equipos"] },
       { href: "/agenda", label: "Agenda", icon: CalendarDays, featureFlag: "moduloAgenda", keywords: ["turnos"] },
       { href: "/clientes", label: "Clientes", icon: Users, roles: ["ADMIN", "VENDEDOR", "TECNICO"] },
+      { href: "/vehiculos", label: "Vehículos", icon: Car, featureFlag: "moduloVehiculos", keywords: ["autos", "patente", "camionetas"] },
       { href: "/garantias", label: "Garantías", icon: ShieldCheck, roles: ["ADMIN", "VENDEDOR", "TECNICO"] },
       { href: "/inventario", label: "Inventario", icon: Package, roles: ["ADMIN", "VENDEDOR"], vendedorFeatureFlag: "vendedoresAdministranInventario", keywords: ["stock", "repuestos", "productos"] },
       { href: "/servicios", label: "Servicios", icon: Hammer, roles: ["ADMIN"] },

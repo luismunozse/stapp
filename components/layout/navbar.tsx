@@ -95,6 +95,7 @@ export function Navbar() {
           if (cancelled || !d) return
           setOrgFeatures({
             moduloAgenda: !!d.moduloAgenda,
+            moduloVehiculos: !!d.moduloVehiculos,
             vendedoresAdministranInventario: !!d.vendedoresAdministranInventario,
             tecnicosOperanPos: !!d.tecnicosOperanPos,
             vendedoresManejanCaja: !!d.vendedoresManejanCaja,

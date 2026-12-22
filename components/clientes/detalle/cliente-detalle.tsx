@@ -18,6 +18,7 @@ import { ClienteOrdenesPendientes } from "./cliente-ordenes-pendientes"
 import { ClienteOrdenesHistorial } from "./cliente-ordenes-historial"
 import { ClienteCotizaciones } from "./cliente-cotizaciones"
 import { ClienteSectores } from "./cliente-sectores"
+import { ClienteVehiculos } from "@/components/vehiculos/cliente-vehiculos"
 import { ClienteNotasCreditoLink } from "./cliente-notas-credito-link"
 import { resumenDeudaCliente } from "@/lib/cliente-deuda-resumen"
 import type { Cliente } from "@/types"
@@ -148,6 +149,9 @@ export function ClienteDetalle({ clienteId, canReparacionesExpress = false }: Cl
       <div className="flex flex-col gap-4 pt-3 lg:gap-6 lg:pt-6 [&>*:empty]:hidden">
         <div className={mobileSectionClass(seccion, "datos")}>
           <ClienteDetalleDatos cliente={cliente} />
+        </div>
+        <div className={mobileSectionClass(seccion, "datos")}>
+          <ClienteVehiculos clienteId={clienteId} />
         </div>
         {!deudaOculta && <Card className={mobileSectionClass(seccion, "cuenta")}>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 p-4 sm:p-6">

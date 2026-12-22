@@ -24,12 +24,17 @@ interface Props {
 }
 
 export function ClienteOrdenesHistorial({ clienteId }: Props) {
+  return <OrdenesHistorial filtro={`clienteId=${clienteId}`} />
+}
+
+/** Historial paginado de órdenes. `filtro` es el parámetro que lo acota (cliente o vehículo). */
+export function OrdenesHistorial({ filtro }: { filtro: string }) {
   const router = useRouter()
   const { formatDate, formatPrice } = useCurrency()
   const [page, setPage] = useState(1)
   const pageSize = 10
 
-  const apiUrl = `/api/ordenes?clienteId=${clienteId}&page=${page}&limit=${pageSize}&sortBy=fecha_ingreso&sortOrder=desc`
+  const apiUrl = `/api/ordenes?${filtro}&page=${page}&limit=${pageSize}&sortBy=fecha_ingreso&sortOrder=desc`
   const { data, isLoading } = useSWR<{ data: OrdenRow[]; total: number }>(
     apiUrl,
     fetcher,
