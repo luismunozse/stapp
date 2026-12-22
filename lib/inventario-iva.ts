@@ -87,3 +87,56 @@ export async function ivaPorProductoVisible(organizationId: string, ivaRegimen: 
 export function ivaTasaDelNegocio(org: { iva_tasa?: unknown; pais?: string | null }): number {
   return Number(org.iva_tasa ?? getIvaGeneral(org.pais))
 }
+
+const pct = (t: number) => `${String(t).replace(".", ",")}%`
+
+/**
+ * Valida y guarda las tasas que usa el negocio (Configuración). Sin elección
+ * (`tasas` undefined) no hace nada. No deja quitar una tasa que use un producto
+ * activo del negocio. `paisNuevo` y `porDefectoNueva` son lo que trae el mismo
+ * guardado; sin ellos valen los del negocio.
+ */
+export async function guardarTasasNegocio(
+  organizationId: string,
+  tasas: unknown,
+  paisNuevo: string | undefined,
+  porDefectoNueva: number | undefined
+): Promise<{ error: string; status: number } | null> {
+  if (tasas === undefined) return null
+  if (!Array.isArray(tasas) || tasas.some((t) => typeof t !== "number" || !Number.isFinite(t))) {
+    return { error: IVA_NO_ADMITIDO, status: 400 }
+  }
+  const { data: org } = await supabaseAdmin
+    .from("organizations")
+    .select("pais, iva_tasa, iva_tasas")
+    .eq("id", organizationId)
+    .single()
+  const pais = paisNuevo ?? org?.pais
+  const porDefecto = porDefectoNueva ?? ivaTasaDelNegocio({ iva_tasa: org?.iva_tasa, pais })
+  const elegidas = [...new Set(tasas as number[])]
+  const invalida = validarTasasNegocio(pais, elegidas, porDefecto)
+  if (invalida) return { error: invalida, status: 400 }
+
+  const quitadas = tasasIvaDelNegocio(org).filter((t) => !elegidas.includes(t))
+  const enUso: string[] = []
+  for (const t of quitadas) {
+    const { count } = await supabaseAdmin
+      .from("inventario")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", organizationId)
+      .eq("iva_tasa", t)
+      .is("deleted_at", null)
+    if (count) enUso.push(`${count} ${count === 1 ? "producto usa" : "productos usan"} ${pct(t)}`)
+  }
+  if (enUso.length > 0) {
+    return { error: `${enUso.join(" y ")}. Cambiales la tasa antes de quitarla.`, status: 409 }
+  }
+
+  const ordenadas = getCountryConfig(pais).ivaOptions.filter((t) => elegidas.includes(t))
+  const { error } = await supabaseAdmin
+    .from("organizations")
+    .update({ iva_tasas: ordenadas })
+    .eq("id", organizationId)
+  if (error) return { error: "No se pudieron guardar las tasas de IVA", status: 500 }
+  return null
+}
