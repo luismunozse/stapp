@@ -6,6 +6,7 @@ import { TrialCountdownBanner } from "@/components/billing/trial-countdown-banne
 import { UsageWarningBanner } from "@/components/subscription/usage-warning-banner"
 import { PolicyChangeModal } from "@/components/subscription/policy-change-modal"
 import { SkipLinks } from "@/components/shared/skip-links"
+import { NievePanelNavidad } from "@/components/shared/nieve-panel-navidad"
 import { ApkDownloadBanner } from "@/components/shared/apk-download-banner"
 import { MaintenanceBanner } from "@/components/shared/maintenance-banner"
 import { ImpersonationBanner } from "@/components/superadmin/impersonation-banner"
@@ -114,7 +115,7 @@ export default async function DashboardLayout({
         {/* Asistente IA: botón en la barra superior + panel lateral (bloqueado si el plan no lo incluye) */}
         <AsistenteProvider enabled={asistenteEnabled}>
         <div
-          className="min-h-dvh bg-background"
+          className="min-h-dvh"
           style={
             {
               // Where sticky in-page bars (MobileSectionTabs) stop on phones:
@@ -128,6 +129,7 @@ export default async function DashboardLayout({
           }
         >
           <SkipLinks />
+          <NievePanelNavidad />
           {session.user.isImpersonating && (
             <ImpersonationBanner viewingAs={session.user.name || session.user.email || "tenant"} />
           )}
