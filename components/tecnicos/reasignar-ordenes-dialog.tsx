@@ -19,8 +19,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Loader2, ArrowRightLeft } from "lucide-react"
+import { ArrowRightLeft } from "lucide-react"
 import { toast } from "sonner"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface TecnicoOpt {
   id: string
@@ -116,7 +117,7 @@ export function ReasignarOrdenesDialog({
             <Label>Técnico destino</Label>
             {isLoading ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
-                <Loader2 className="h-4 w-4 animate-spin" /> Cargando técnicos…
+                <AroCarga className="h-4 w-4" /> Cargando técnicos…
               </div>
             ) : opciones.length === 0 ? (
               <p className="text-sm text-muted-foreground">
@@ -157,7 +158,7 @@ export function ReasignarOrdenesDialog({
             disabled={!destinoId || submitting || opciones.length === 0}
           >
             {submitting ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              <AroCarga className="h-4 w-4 mr-2" />
             ) : (
               <ArrowRightLeft className="h-4 w-4 mr-2" />
             )}

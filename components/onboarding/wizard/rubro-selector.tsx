@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -17,6 +16,7 @@ import { DEFAULT_RUBRO_ID } from "@/lib/rubros"
 import { validarSeleccionRubro } from "@/lib/rubros/seleccion"
 import { etiquetaRubro } from "./wizard-state"
 import type { RubroVigente } from "./types"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface RubroSelectorProps {
   rubro: string
@@ -194,7 +194,7 @@ export function RubroSelector({
               Cancelar
             </Button>
             <Button type="button" onClick={() => void guardar()} disabled={guardando || rechazado}>
-              {guardando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+              {guardando && <AroCarga className="mr-2 h-4 w-4" />}
               {guardando ? "Guardando…" : "Guardar rubro"}
             </Button>
           </DialogFooter>

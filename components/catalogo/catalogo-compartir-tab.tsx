@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import {
-  Loader2, Save, CheckCircle2, AlertCircle, ImagePlus, Trash2,
+  Save, CheckCircle2, AlertCircle, ImagePlus, Trash2,
   Plus, X, Truck, Shield, Undo2, CreditCard, Clock, Star, Phone, MapPin, type LucideIcon,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -44,6 +44,7 @@ const TRUST_ICON_OPTIONS: Array<{ value: TrustBadgeIcon; label: string }> = [
 
 const MAX_TRUST_BADGES = 6
 import { CatalogoStatsCard } from "./catalogo-stats-card"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface CatalogoCompartirTabProps {
   /** Avisa al contenedor cada vez que se guarda algo, para refrescar el encabezado. */
@@ -293,7 +294,7 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
                 )}
                 {uploadingBanner && (
                   <div className="absolute inset-0 flex items-center justify-center gap-2 bg-background/70 text-sm" role="status">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Guardando…
+                    <AroCarga className="h-4 w-4" /> Guardando…
                   </div>
                 )}
               </div>
@@ -460,7 +461,7 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
 
           <div className="flex justify-end pt-2">
             <Button onClick={handleSave} disabled={saving} className="gap-1.5">
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {saving ? <AroCarga className="h-4 w-4" /> : <Save className="h-4 w-4" />}
               Guardar
             </Button>
           </div>

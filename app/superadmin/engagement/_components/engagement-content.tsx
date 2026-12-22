@@ -34,7 +34,6 @@ import {
   Heart,
   Mail,
   RefreshCw,
-  Loader2,
   Search,
   ArrowUpDown,
   Megaphone,
@@ -65,6 +64,7 @@ import { CHART_STATUS_COLORS, chartSeriesColor } from "@/lib/chart-colors"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { toast } from "sonner"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
+import { AroCarga } from "@/components/ui/spinner"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -390,7 +390,7 @@ export function EngagementContent() {
         }
         actions={
           <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
-            {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+            {loading ? <AroCarga className="h-4 w-4 mr-2" /> : <RefreshCw className="h-4 w-4 mr-2" />}
             {loading ? "Cargando..." : "Actualizar"}
           </Button>
         }
@@ -1101,7 +1101,7 @@ export function EngagementContent() {
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowBroadcast(false)}>Cancelar</Button>
               <Button variant="destructive" onClick={handleBroadcastToRisk} disabled={mutating || !broadcastMsg.title || !broadcastMsg.message}>
-                {mutating ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Megaphone className="h-4 w-4 mr-2" />}
+                {mutating ? <AroCarga className="h-4 w-4 mr-2" /> : <Megaphone className="h-4 w-4 mr-2" />}
                 Enviar a {highRisk} orgs
               </Button>
             </DialogFooter>
@@ -1142,7 +1142,7 @@ export function EngagementContent() {
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowTrialExt(null)}>Cancelar</Button>
               <Button onClick={handleExtendTrial} disabled={mutating || (parseInt(trialForm.dias, 10) || 0) < 1}>
-                {mutating ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+                {mutating ? <AroCarga className="h-4 w-4 mr-2" /> : null}
                 Extender {trialForm.dias} días
               </Button>
             </DialogFooter>

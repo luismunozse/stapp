@@ -8,9 +8,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { Loader2 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import type { Lead } from "@/types/database"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface LeadDetailDialogProps {
   lead: Lead
@@ -141,7 +141,7 @@ export function LeadDetailDialog({ lead, isOpen, onClose, onUpdate }: LeadDetail
             <h3 className="text-sm font-medium mb-3">Conversación con Santi</h3>
             {loading ? (
               <div className="flex items-center justify-center py-8">
-                <Loader2 className="w-6 h-6 animate-spin" />
+                <AroCarga className="w-6 h-6" />
               </div>
             ) : conversacion ? (
               <div className="border rounded-lg p-4 space-y-3 max-h-96 overflow-y-auto bg-muted/50">

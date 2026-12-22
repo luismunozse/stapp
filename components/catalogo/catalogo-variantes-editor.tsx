@@ -7,10 +7,11 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { Loader2, Plus, Trash2, Pencil, Layers, X, ImageOff } from "lucide-react"
+import { Plus, Trash2, Pencil, Layers, X, ImageOff } from "lucide-react"
 import { toast } from "sonner"
 import { subirImagenCatalogo } from "@/lib/catalogo/upload-imagen"
 import { FotoPicker } from "./foto-picker"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Variante {
   id: string
@@ -102,7 +103,7 @@ export function CatalogoVariantesEditor({ itemId }: Props) {
 
       {loading ? (
         <div className="flex items-center justify-center py-4 text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
+          <AroCarga className="h-4 w-4" />
         </div>
       ) : variantes.length === 0 ? (
         <p className="text-xs text-muted-foreground p-3 border rounded-md bg-muted/30">
@@ -331,7 +332,7 @@ function VarianteForm({
           Cancelar
         </Button>
         <Button type="button" size="sm" onClick={handleSave} disabled={saving || uploading} className="gap-1.5">
-          {saving && <Loader2 className="h-3 w-3 animate-spin" />}
+          {saving && <AroCarga className="h-3 w-3" />}
           Guardar
         </Button>
       </div>

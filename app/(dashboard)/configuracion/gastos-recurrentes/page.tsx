@@ -13,11 +13,12 @@ import { Badge } from "@/components/ui/badge"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import {
-  Plus, Pencil, Trash2, Loader2, Repeat, PlayCircle,
+  Plus, Pencil, Trash2, Repeat, PlayCircle,
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { todayInTimeZone } from "@/lib/timezone"
 import { toast } from "sonner"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Categoria {
   id: string
@@ -248,7 +249,7 @@ export default function GastosRecurrentesPage() {
             disabled={materializing || !hayVencidos}
           >
             {materializing ? (
-              <Loader2 className="h-4 w-4 animate-spin mr-1" />
+              <AroCarga className="h-4 w-4 mr-1" />
             ) : (
               <PlayCircle className="h-4 w-4 mr-1" />
             )}
@@ -267,7 +268,7 @@ export default function GastosRecurrentesPage() {
 
       {loading ? (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
       ) : gastos.length === 0 ? (
         <Card>
@@ -455,7 +456,7 @@ export default function GastosRecurrentesPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
             <Button onClick={handleSave} disabled={saving}>
-              {saving && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              {saving && <AroCarga className="h-4 w-4 mr-1" />}
               Guardar
             </Button>
           </DialogFooter>

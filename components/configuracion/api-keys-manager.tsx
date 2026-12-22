@@ -16,7 +16,6 @@ import {
 } from "@/components/ui/dialog"
 import {
   Plus,
-  Loader2,
   Copy,
   Check,
   AlertTriangle,
@@ -25,6 +24,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { useCurrency } from "@/contexts/currency-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface ApiKey {
   id: string
@@ -141,7 +141,7 @@ export function ApiKeysManager() {
 
       {loading ? (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
       ) : keys.length === 0 ? (
         <Card>
@@ -237,7 +237,7 @@ export function ApiKeysManager() {
               Cancelar
             </Button>
             <Button onClick={handleCreate} disabled={saving}>
-              {saving && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              {saving && <AroCarga className="h-4 w-4 mr-1" />}
               Crear
             </Button>
           </DialogFooter>

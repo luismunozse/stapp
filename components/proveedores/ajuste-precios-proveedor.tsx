@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import useSWR from "swr"
 import { toast } from "sonner"
-import { Loader2, Calculator, Check, X, Package } from "lucide-react"
+import { Calculator, Check, X, Package } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -24,6 +24,7 @@ import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import type { MonedaCatalogo } from "@/lib/currency/catalogo"
 import { PageShell } from "@/components/ui/page-shell"
 import { EmptyState } from "@/components/ui/empty-state"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Proveedor {
   id: string
@@ -395,7 +396,7 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
             </Link>
           </Button>
           <Button onClick={applyAll} disabled={applying || cambiosCount === 0}>
-            {applying ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Check className="h-4 w-4 mr-2" />}
+            {applying ? <AroCarga className="h-4 w-4 mr-2" /> : <Check className="h-4 w-4 mr-2" />}
             Aplicar {cambiosCount} cambio{cambiosCount === 1 ? "" : "s"}
           </Button>
         </div>

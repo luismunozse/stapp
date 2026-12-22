@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import useSWR from "swr"
 import { toast } from "sonner"
-import { Loader2, ShieldCheck, Store, Users, Wrench } from "lucide-react"
+import { ShieldCheck, Store, Users, Wrench } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -17,6 +17,7 @@ import {
   ResponsiveDialogDescription,
 } from "@/components/ui/responsive-dialog"
 import { EmptyState } from "@/components/ui/empty-state"
+import { AroCarga } from "@/components/ui/spinner"
 
 type Rol = "ADMIN" | "TECNICO" | "VENDEDOR"
 
@@ -187,7 +188,7 @@ function Equipo({
       <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
         {cargando ? (
           <div className="flex items-center justify-center py-10 text-muted-foreground">
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            <AroCarga className="mr-2 h-4 w-4" />
             <span className="text-sm">Cargando el equipo…</span>
           </div>
         ) : !equipo?.length ? (

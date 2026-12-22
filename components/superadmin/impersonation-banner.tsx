@@ -1,7 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { Eye, LogOut, Loader2 } from "lucide-react"
+import { Eye, LogOut } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface ImpersonationBannerProps {
   /** Display name of the user/tenant being impersonated. */
@@ -48,7 +49,7 @@ export function ImpersonationBanner({ viewingAs }: ImpersonationBannerProps) {
         className="ml-2 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 transition-colors hover:bg-white/25 disabled:opacity-60"
       >
         {loading ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <AroCarga className="h-3.5 w-3.5" />
         ) : (
           <LogOut className="h-3.5 w-3.5" />
         )}

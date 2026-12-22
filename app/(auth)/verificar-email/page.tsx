@@ -5,8 +5,9 @@ import { useSearchParams, useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { AuthSplitLayout } from "@/components/auth/auth-split-layout"
 import { AuthHeader } from "@/components/auth/auth-header"
-import { CheckCircle, XCircle, Loader2, Mail } from "lucide-react"
+import { CheckCircle, XCircle, Mail } from "lucide-react"
 import { Input } from "@/components/ui/input"
+import { AroCarga } from "@/components/ui/spinner"
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams()
@@ -92,7 +93,7 @@ function VerifyEmailContent() {
         <AuthHeader
           icon={
             status === "loading" ? (
-              <Loader2 className="animate-spin" />
+              <AroCarga className="" />
             ) : ok ? (
               <CheckCircle />
             ) : (

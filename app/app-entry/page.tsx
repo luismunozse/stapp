@@ -9,8 +9,9 @@ import { STAppLogo } from "@/components/shared/stapp-logo"
 import { AuthSplitLayout } from "@/components/auth/auth-split-layout"
 import { AuthHeader } from "@/components/auth/auth-header"
 import { isValidTenantSlug } from "@/lib/account-deletion/urls"
-import { ArrowRight, Building2, Trash2, Loader2, UserPlus } from "lucide-react"
+import { ArrowRight, Building2, Trash2, UserPlus } from "lucide-react"
 import { RECENT_TENANTS_KEY, TENANT_STORAGE_KEY, rememberTenant } from "@/lib/app-entry-tenants"
+import { AroCarga } from "@/components/ui/spinner"
 
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
 const PROTOCOL = "https"
@@ -90,7 +91,7 @@ export default function AppEntryPage() {
             </p>
             <p className="text-sm text-muted-foreground">Gestión de servicio técnico</p>
           </div>
-          <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" aria-hidden="true" />
+          <AroCarga className="h-6 w-6 mx-auto text-primary" />
           <p className="text-xs text-muted-foreground">
             {navigating ? "Conectando con tu negocio..." : "Cargando..."}
           </p>

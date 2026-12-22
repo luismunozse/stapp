@@ -16,7 +16,6 @@ import {
   AlertTriangle,
   RefreshCw,
   Clock,
-  Loader2,
 } from "lucide-react"
 import { formatDate } from "@/lib/utils"
 import { formatMontosPorMoneda, type MontoPorMoneda } from "@/lib/superadmin-montos"
@@ -24,6 +23,7 @@ import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
 import { DashboardCharts } from "./dashboard-charts"
 import { CronPanel } from "./cron-panel"
 import { AnomaliesWidget } from "./anomalies-widget"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface RecentOrganization {
   id: string
@@ -198,7 +198,7 @@ export function DashboardContent() {
             disabled={loading}
           >
             {loading ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              <AroCarga className="h-4 w-4 mr-2" />
             ) : (
               <RefreshCw className="h-4 w-4 mr-2" />
             )}

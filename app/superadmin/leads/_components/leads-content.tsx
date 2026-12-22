@@ -14,7 +14,6 @@ import {
   RefreshCw,
   Users,
   UserCheck,
-  Loader2,
   Flame,
   TrendingUp,
   Sparkles,
@@ -34,6 +33,7 @@ import {
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
 import { cn } from "@/lib/utils"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Lead {
   id: string
@@ -276,7 +276,7 @@ export function LeadsContent() {
         <CardContent>
           {loading && !data ? (
             <div className="flex items-center justify-center py-12">
-              <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+              <AroCarga className="w-6 h-6 text-muted-foreground" />
             </div>
           ) : leads.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">

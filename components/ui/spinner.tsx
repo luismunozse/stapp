@@ -2,9 +2,9 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 /** Aro que gira. `grosor` está en unidades del viewBox (24). */
-export function AroCarga({ className, grosor = 2.5 }: { className?: string; grosor?: number }) {
+export function AroCarga({ className, grosor = 2.5, ...props }: React.ComponentPropsWithoutRef<"svg"> & { grosor?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={grosor} aria-hidden="true" className={cn("animate-spin", className)}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={grosor} aria-hidden="true" className={cn("animate-spin", className)} {...props}>
       <circle cx="12" cy="12" r="10" opacity="0.2" />
       <path d="M12 2a10 10 0 0 1 10 10" strokeLinecap="round" />
     </svg>

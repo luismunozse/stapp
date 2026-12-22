@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { toast } from "sonner"
 import Link from "next/link"
-import { Clipboard, FlaskConical, Inbox, Loader2, MessageCircle, RefreshCw, X } from "lucide-react"
+import { Clipboard, FlaskConical, Inbox, MessageCircle, RefreshCw, X } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
@@ -26,6 +26,7 @@ import {
   type BetaEstado,
 } from "@/lib/android-beta"
 import { cn, formatDateTime } from "@/lib/utils"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Tester {
   id: string
@@ -195,7 +196,7 @@ export function BetaAndroidContent() {
                   onClick={() => marcar("AGREGADO", `${seleccion.length} marcados como agregados`)}
                   disabled={guardando}
                 >
-                  {guardando && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
+                  {guardando && <AroCarga className="h-4 w-4 mr-1.5" />}
                   Marcar como agregados
                 </Button>
                 <Button
@@ -241,7 +242,7 @@ export function BetaAndroidContent() {
                     <tr>
                       <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
                         <div className="flex items-center justify-center gap-2">
-                          <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                          <AroCarga className="h-4 w-4 text-primary" />
                           Cargando...
                         </div>
                       </td>
@@ -343,7 +344,7 @@ export function BetaAndroidContent() {
               Cancelar
             </Button>
             <Button onClick={enviarMensaje} disabled={enviando || mensaje.trim().length === 0}>
-              {enviando && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
+              {enviando && <AroCarga className="h-4 w-4 mr-1.5" />}
               Enviar mensaje
             </Button>
           </DialogFooter>

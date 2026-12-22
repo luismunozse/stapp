@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
 import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
-import { Smartphone, Trash2, Download, Search, Mail, X, Loader2, Inbox } from "lucide-react"
+import { Smartphone, Trash2, Download, Search, Mail, X, Inbox } from "lucide-react"
 import { formatDateTime } from "@/lib/utils"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface WaitlistEntry {
   id: string
@@ -164,7 +165,7 @@ export default function WaitlistPage() {
                   disabled={bulkDeleting}
                 >
                   {bulkDeleting ? (
-                    <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                    <AroCarga className="h-4 w-4 mr-1.5" />
                   ) : (
                     <Trash2 className="h-4 w-4 mr-1.5" />
                   )}
@@ -214,7 +215,7 @@ export default function WaitlistPage() {
                         className="px-4 py-8 text-center text-muted-foreground"
                       >
                         <div className="flex items-center justify-center gap-2">
-                          <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                          <AroCarga className="h-4 w-4 text-primary" />
                           Cargando...
                         </div>
                       </td>

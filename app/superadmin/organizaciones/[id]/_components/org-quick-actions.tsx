@@ -8,7 +8,6 @@ import {
   PowerOff,
   Power,
   Trash2,
-  Loader2,
   Eye,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -37,6 +36,7 @@ import {
   useSuperadminFetch,
 } from "@/hooks/use-superadmin-fetch"
 import type { OrganizationDetail, SubscriptionWithPlan, PlanWithUsage } from "@/types/superadmin"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface OrgQuickActionsProps {
   organization: OrganizationDetail
@@ -360,7 +360,7 @@ export function OrgQuickActions({
             >
               {loading ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <AroCarga className="h-4 w-4 mr-2" />
                   Procesando...
                 </>
               ) : (
@@ -387,7 +387,7 @@ export function OrgQuickActions({
               <Label>Plan</Label>
               {plansFetch.loading ? (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <AroCarga className="h-4 w-4" />
                   Cargando planes…
                 </div>
               ) : (
@@ -445,7 +445,7 @@ export function OrgQuickActions({
             >
               {loading ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <AroCarga className="h-4 w-4 mr-2" />
                   Procesando...
                 </>
               ) : (
@@ -583,7 +583,7 @@ export function OrgQuickActions({
               >
                 {loading ? (
                   <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    <AroCarga className="h-4 w-4 mr-2" />
                     Suspendiendo...
                   </>
                 ) : (
@@ -663,7 +663,7 @@ export function OrgQuickActions({
             >
               {loading ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <AroCarga className="h-4 w-4 mr-2" />
                   Archivando...
                 </>
               ) : (

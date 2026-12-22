@@ -18,7 +18,6 @@ import {
   ArrowLeft,
   HelpCircle,
   Send,
-  Loader2,
   Image as ImageIcon,
   Clock,
   User,
@@ -35,6 +34,7 @@ import { toast } from "sonner"
 import type { SupportTicketMessage, SupportTicketAttachment } from "@/types"
 import { TICKET_ESTADO, TICKET_PRIORIDAD, TICKET_TIPO } from "@/components/soporte/ticket-config"
 import { TextoConEnlaces } from "@/components/soporte/texto-con-enlaces"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface TicketData {
   id: string
@@ -244,7 +244,7 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
   if (loading) {
     return (
       <div className="flex justify-center py-12">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        <AroCarga className="h-6 w-6 text-muted-foreground" />
       </div>
     )
   }

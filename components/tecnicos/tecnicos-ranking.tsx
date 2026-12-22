@@ -22,10 +22,10 @@ import {
   ExternalLink,
   Medal,
   Trophy,
-  Loader2,
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { cn } from "@/lib/utils"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Tecnico {
   id: string
@@ -302,7 +302,7 @@ export function TecnicosRanking() {
         <CardContent className="p-0">
           {loading ? (
             <div className="py-12 text-center text-muted-foreground flex items-center justify-center gap-2 text-sm">
-              <Loader2 className="h-4 w-4 animate-spin" /> Cargando ranking…
+              <AroCarga className="h-4 w-4" /> Cargando ranking…
             </div>
           ) : sorted.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground text-sm">

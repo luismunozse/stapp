@@ -4,10 +4,11 @@ import { useEffect, useState } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Copy, ExternalLink, Loader2, QrCode, Rocket } from "lucide-react"
+import { Copy, ExternalLink, QrCode, Rocket } from "lucide-react"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { toast } from "sonner"
 import QRCode from "qrcode"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface CatalogoEstadoCardProps {
   url: string
@@ -69,7 +70,7 @@ export function CatalogoEstadoCard({
             </div>
           </div>
           <Button onClick={onPublicar} disabled={publicando} className="gap-1.5 shrink-0">
-            {publicando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4" />}
+            {publicando ? <AroCarga className="h-4 w-4" /> : <Rocket className="h-4 w-4" />}
             Publicar catálogo
           </Button>
         </CardContent>
@@ -139,7 +140,7 @@ export function CatalogoEstadoCard({
               </>
             ) : (
               <div className="flex h-64 w-64 items-center justify-center text-sm text-muted-foreground">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Generando…
+                <AroCarga className="mr-2 h-4 w-4" /> Generando…
               </div>
             )}
           </div>

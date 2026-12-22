@@ -11,7 +11,6 @@ import { Textarea } from "@/components/ui/textarea"
 import {
   Mail,
   Send,
-  Loader2,
   Users,
   Eye,
   ChevronDown,
@@ -27,6 +26,7 @@ import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmi
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface SegmentOrg {
   id: string
@@ -321,7 +321,7 @@ export default function EmailCampaignsPage() {
             <CardContent>
               {loading && !data ? (
                 <div className="flex items-center justify-center py-8">
-                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                  <AroCarga className="h-6 w-6 text-muted-foreground" />
                 </div>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -498,7 +498,7 @@ export default function EmailCampaignsPage() {
                   >
                     {sending ? (
                       <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        <AroCarga className="mr-2 h-4 w-4" />
                         Enviando...
                       </>
                     ) : lastResult ? (

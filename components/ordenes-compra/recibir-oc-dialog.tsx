@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { PackageCheck, Link2, X } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
 import { BuscadorInventario, type ArticuloInventario } from "./buscador-inventario"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Props {
   open: boolean
@@ -155,7 +156,7 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
 
         {loading ? (
           <div className="flex justify-center py-8">
-            <div className="animate-spin h-6 w-6 border-2 border-primary border-t-transparent rounded-full" />
+            <AroCarga className="h-6 w-6 text-primary" />
           </div>
         ) : (
           <div className="space-y-4">

@@ -4,6 +4,7 @@ import { useSession, signOut, signIn } from "next-auth/react"
 import { useEffect, useCallback, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { isPublicPath } from "@/lib/public-paths"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 // Intervalo de verificación de sesión (cada 5 minutos)
 const SESSION_CHECK_INTERVAL = 5 * 60 * 1000
@@ -381,7 +382,7 @@ export function SessionRefresher({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-dvh flex items-center justify-center bg-background">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+          <STAppSpinner className="mx-auto mb-4" />
           <p className="text-muted-foreground">Restaurando sesión...</p>
         </div>
       </div>

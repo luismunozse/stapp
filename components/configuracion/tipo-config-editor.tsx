@@ -10,7 +10,6 @@ import { Badge } from "@/components/ui/badge"
 import { TagsInput } from "@/components/catalogo/tags-input"
 import {
   Save,
-  Loader2,
   Plus,
   X,
   Eye,
@@ -20,6 +19,7 @@ import {
   ChevronUp,
 } from "lucide-react"
 import type { TipoDispositivoConfig, CampoExtra, AccesorioConfig } from "@/types"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface TipoConfigEditorProps {
   tipoId: string
@@ -163,7 +163,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
               Cancelar
             </Button>
             <Button size="sm" onClick={handleSave} disabled={saving}>
-              {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              {saving ? <AroCarga className="mr-2 h-4 w-4" /> : <Save className="mr-2 h-4 w-4" />}
               Guardar
             </Button>
           </div>

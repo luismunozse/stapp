@@ -24,6 +24,7 @@ import {
   CONTACT_PHONE_E164,
   whatsAppUrl,
 } from "@/lib/contact"
+import { AroCarga } from "@/components/ui/spinner"
 
 export default function ContactoPage() {
   const [formData, setFormData] = useState({
@@ -260,7 +261,7 @@ export default function ContactoPage() {
                     <Button type="submit" size="lg" className="w-full gap-2" disabled={loading}>
                       {loading ? (
                         <>
-                          <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          <AroCarga className="h-4 w-4 text-white" />
                           Enviando...
                         </>
                       ) : (

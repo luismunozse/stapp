@@ -9,7 +9,9 @@ import { AuthHeader } from "@/components/auth/auth-header"
 import { isNativePlatform } from "@/lib/capacitor"
 import { isValidTenantSlug } from "@/lib/account-deletion/urls"
 import { rememberTenant } from "@/lib/app-entry-tenants"
-import { Mail, Loader2, CheckCircle2, AlertCircle, ArrowRight } from "lucide-react"
+import { Mail, CheckCircle2, AlertCircle, ArrowRight } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 function VerificarContent() {
   const searchParams = useSearchParams()
@@ -148,7 +150,7 @@ function VerificarContent() {
           >
             {resendLoading ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <AroCarga className="mr-2 h-4 w-4" />
                 Reenviando...
               </>
             ) : (
@@ -174,7 +176,7 @@ export default function VerificarPage() {
   return (
     <Suspense fallback={
       <div className="min-h-dvh flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <STAppSpinner />
       </div>
     }>
       <VerificarContent />

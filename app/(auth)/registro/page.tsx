@@ -12,7 +12,6 @@ import { cn } from "@/lib/utils"
 import {
   Eye,
   EyeOff,
-  Loader2,
   AlertCircle,
   CheckCircle2,
   Mail,
@@ -22,6 +21,7 @@ import { trackAdsConversion, trackEvent } from "@/lib/gtag"
 import { getStoredUtmParams } from "@/lib/utm"
 import { useIsNativePlatform } from "@/hooks/use-is-native-platform"
 import { useNativeGoogleSignInAvailable } from "@/hooks/use-native-google-sign-in"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface FormData {
   orgNombre: string
@@ -383,7 +383,7 @@ function RegistroForm() {
               <p id="orgSlug-estado" className="flex min-h-4 items-center gap-1.5 text-xs" aria-live="polite">
                 {slugStatus === "checking" && (
                   <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-hidden="true" />
+                    <AroCarga className="h-3.5 w-3.5 text-muted-foreground" />
                     <span className="text-muted-foreground">Verificando disponibilidad…</span>
                   </>
                 )}
@@ -511,7 +511,7 @@ function RegistroForm() {
             <Button type="submit" className="w-full h-11" disabled={loading}>
               {loading ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <AroCarga className="mr-2 h-4 w-4" />
                   Creando cuenta...
                 </>
               ) : (

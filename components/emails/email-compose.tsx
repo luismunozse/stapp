@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Send, Loader2, Search, User, X } from "lucide-react"
+import { Send, Search, User, X } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Destinatario {
   id: string
@@ -213,7 +214,7 @@ export function EmailCompose() {
                   className="pl-9"
                 />
                 {buscando && (
-                  <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+                  <AroCarga className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 )}
               </div>
 
@@ -337,7 +338,7 @@ export function EmailCompose() {
             className="gap-2"
           >
             {enviando ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <AroCarga className="h-4 w-4" />
             ) : (
               <Send className="h-4 w-4" />
             )}

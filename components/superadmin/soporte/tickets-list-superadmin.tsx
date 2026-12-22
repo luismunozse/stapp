@@ -17,7 +17,6 @@ import {
   HelpCircle,
   MessageSquare,
   Search,
-  Loader2,
   Headset,
   Building2,
   ChevronLeft,
@@ -25,6 +24,7 @@ import {
   CircleDot,
 } from "lucide-react"
 import { TICKET_ESTADO, TICKET_PRIORIDAD, TICKET_TIPO } from "@/components/soporte/ticket-config"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface TicketItem {
   id: string
@@ -255,7 +255,7 @@ export function TicketsListSuperadmin() {
         <CardContent>
           {loading ? (
             <div className="flex justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <AroCarga className="h-6 w-6 text-muted-foreground" />
             </div>
           ) : tickets.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">

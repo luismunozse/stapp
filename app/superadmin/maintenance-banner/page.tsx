@@ -14,11 +14,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Wrench, Save, Loader2, AlertTriangle, Info } from "lucide-react"
+import { Wrench, Save, AlertTriangle, Info } from "lucide-react"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { formatDateTime } from "@/lib/utils"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { AroCarga } from "@/components/ui/spinner"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 interface MaintenanceBannerData {
   id: string
@@ -88,7 +90,7 @@ export default function MaintenanceBannerPage() {
   if (loading && !initialized) {
     return (
       <div className="flex items-center justify-center py-24">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <STAppSpinner />
       </div>
     )
   }
@@ -192,7 +194,7 @@ export default function MaintenanceBannerPage() {
             <Button onClick={handleSave} disabled={saving}>
               {saving ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <AroCarga className="h-4 w-4 mr-2" />
                   Guardando...
                 </>
               ) : (

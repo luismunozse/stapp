@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Download, Loader2, ChevronDown } from "lucide-react"
+import { Download, ChevronDown } from "lucide-react"
 import { triggerDownload } from "@/lib/csv-export"
 import {
   DropdownMenu,
@@ -10,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { AroCarga } from "@/components/ui/spinner"
 
 export type ExportEntity =
   | "ordenes"
@@ -117,7 +118,7 @@ export function ExportButton({
             className={className}
           >
             {loading ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              <AroCarga className="h-4 w-4 mr-2" />
             ) : (
               <Download className="h-4 w-4 mr-2" />
             )}

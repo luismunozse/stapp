@@ -17,7 +17,6 @@ import {
 import {
   Megaphone,
   Send,
-  Loader2,
   Users,
   Building2,
   History,
@@ -29,6 +28,7 @@ import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmi
 import { formatDateTime } from "@/lib/utils"
 import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Organization {
   id: string
@@ -327,7 +327,7 @@ export default function BroadcastPage() {
                 >
                   {sending ? (
                     <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      <AroCarga className="mr-2 h-4 w-4" />
                       Enviando...
                     </>
                   ) : sent ? (

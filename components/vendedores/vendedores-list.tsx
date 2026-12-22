@@ -23,6 +23,7 @@ import {
 } from "lucide-react"
 import { VendedorForm } from "./vendedor-form"
 import { useModal } from "@/contexts/modal-context"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 interface Vendedor {
   id: string
@@ -193,7 +194,7 @@ export function VendedoresList() {
 
       {isInitialLoading ? (
         <div className="flex items-center justify-center py-12">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+          <STAppSpinner />
         </div>
       ) : vendedores.length === 0 ? (
         <Card>

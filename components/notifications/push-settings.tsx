@@ -1,12 +1,13 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Bell, BellOff, AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
+import { Bell, BellOff, AlertCircle, CheckCircle2 } from "lucide-react"
 import { useWebPush } from "@/hooks/use-web-push"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { toast } from "sonner"
 import { isNativePlatform } from "@/lib/capacitor"
+import { AroCarga } from "@/components/ui/spinner"
 
 /**
  * Notification settings card — enable/disable browser Web Push, send a test.
@@ -99,7 +100,7 @@ export function PushSettings() {
             variant={subscribed ? "outline" : "default"}
           >
             {loading ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              <AroCarga className="h-4 w-4 mr-2" />
             ) : subscribed ? (
               <BellOff className="h-4 w-4 mr-2" />
             ) : (
@@ -110,7 +111,7 @@ export function PushSettings() {
 
           {subscribed && (
             <Button onClick={handleTest} variant="secondary" disabled={testing}>
-              {testing && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              {testing && <AroCarga className="h-4 w-4 mr-2" />}
               Probar
             </Button>
           )}

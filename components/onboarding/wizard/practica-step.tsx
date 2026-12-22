@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { CheckCircle2, Loader2, Mail, RotateCcw } from "lucide-react"
+import { CheckCircle2, Mail, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -20,6 +20,7 @@ import { PracticaRecibir } from "./practica-recibir"
 import { practicaApi, type ResultadoPractica } from "./practica-api"
 import { subPasoPractica } from "./wizard-state"
 import type { SubPasoPractica, TipoPractica } from "./types"
+import { AroCarga } from "@/components/ui/spinner"
 
 const TEXTOS: Record<SubPasoPractica, { titulo: string; descripcion: string }> = {
   recibir: {
@@ -306,7 +307,7 @@ function PracticaReparar({
         disabled={!valido || enviando}
         aria-describedby={valido ? undefined : "practica-reparar-ayuda"}
       >
-        {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+        {enviando && <AroCarga className="mr-2 h-4 w-4" />}
         {enviando ? "Guardando…" : "Marcar como reparada"}
       </Button>
     </form>
@@ -331,7 +332,7 @@ function PracticaEntregar({
       )}
       <p className="text-sm">En la práctica no se cobra nada. En una orden real, acá registrás el pago.</p>
       <Button className="w-full sm:w-auto" onClick={onEntregar} disabled={enviando}>
-        {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+        {enviando && <AroCarga className="mr-2 h-4 w-4" />}
         {enviando ? "Entregando…" : "Entregar"}
       </Button>
     </div>

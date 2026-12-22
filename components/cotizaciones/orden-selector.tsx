@@ -5,7 +5,8 @@ import { useTerminologia } from "@/contexts/currency-context"
 import { useState, useEffect, useRef, useCallback } from "react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Search, Wrench, Loader2 } from "lucide-react"
+import { Search, Wrench } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface OrdenLite {
   id: string
@@ -143,7 +144,7 @@ export function OrdenSelector({
         <div className="absolute z-50 w-full mt-1 bg-popover border rounded-lg shadow-lg max-h-72 overflow-y-auto">
           {loading ? (
             <div className="flex items-center justify-center py-4">
-              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              <AroCarga className="h-4 w-4 text-muted-foreground" />
             </div>
           ) : results.length === 0 ? (
             <div className="py-3 px-4">

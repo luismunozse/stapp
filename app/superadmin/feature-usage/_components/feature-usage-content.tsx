@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input"
 import {
   Puzzle,
   RefreshCw,
-  Loader2,
   Search,
   ArrowUpDown,
   CheckCircle2,
@@ -23,6 +22,7 @@ import {
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
 import { cn } from "@/lib/utils"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface FeatureAdoption {
   feature: string
@@ -109,7 +109,7 @@ export function FeatureUsageContent() {
       description="Adopción de funcionalidades por organización"
       actions={
         <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
-          {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+          {loading ? <AroCarga className="h-4 w-4 mr-2" /> : <RefreshCw className="h-4 w-4 mr-2" />}
           Actualizar
         </Button>
       }

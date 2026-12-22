@@ -5,7 +5,7 @@
  * Se muestra solo si la orden tiene líneas en divisa.
  */
 import { useEffect, useState } from "react"
-import { ArrowLeftRight, Loader2 } from "lucide-react"
+import { ArrowLeftRight } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -24,6 +24,7 @@ import { etiquetaFuente } from "@/lib/currency/catalogo"
 import type { FuenteTipoCambio } from "@/lib/currency/config-moneda"
 import { formatDivisa } from "@/lib/currency/formato-divisa"
 import { normalizarNumeroAR } from "@/lib/currency/numero-ar"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface VistaPrevia {
   moneda: "USD" | "EUR"
@@ -213,7 +214,7 @@ function CambiarCotizacionDialog({ ordenId, onClose, onCambiada }: { ordenId: st
 
           {cargando && (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" /> Calculando…
+              <AroCarga className="h-4 w-4" /> Calculando…
             </p>
           )}
 
@@ -264,7 +265,7 @@ function CambiarCotizacionDialog({ ordenId, onClose, onCambiada }: { ordenId: st
             Cancelar
           </Button>
           <Button onClick={confirmar} disabled={!vista || cargando || guardando || (modo === "MANUAL" && !motivo.trim())}>
-            {guardando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {guardando && <AroCarga className="mr-2 h-4 w-4" />}
             Aplicar
           </Button>
         </ResponsiveDialogFooter>

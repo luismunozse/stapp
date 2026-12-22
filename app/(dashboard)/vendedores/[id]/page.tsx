@@ -24,6 +24,7 @@ import { VendedorForm } from "@/components/vendedores/vendedor-form"
 import { LiquidarComisionesDialog } from "@/components/vendedores/liquidar-comisiones-dialog"
 import { useModal } from "@/contexts/modal-context"
 import { useCurrency } from "@/contexts/currency-context"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 interface Venta {
   id: string
@@ -145,7 +146,7 @@ export default function VendedorDetallePage({ params }: { params: Promise<{ id: 
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+        <STAppSpinner />
       </div>
     )
   }

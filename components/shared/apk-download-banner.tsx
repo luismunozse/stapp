@@ -1,12 +1,13 @@
 "use client"
 
 import { useState, useEffect, type FormEvent } from "react"
-import { Smartphone, X, Loader2, ExternalLink } from "lucide-react"
+import { Smartphone, X, ExternalLink } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { isNativePlatform } from "@/lib/capacitor"
 import { inscripcionSchema, type Inscripcion } from "@/lib/android-beta"
 import { useCapaPrioritaria } from "@/hooks/use-capa-prioritaria"
+import { AroCarga } from "@/components/ui/spinner"
 
 // Clave nueva a propósito: quien cerró el viejo aviso de "Descargar APK" tiene
 // que ver este, que dice otra cosa.
@@ -183,7 +184,7 @@ export function ApkDownloadBanner({ variant }: ApkDownloadBannerProps) {
         </p>
         <div className="flex items-center gap-2">
           <Button type="submit" size="sm" className="h-7 text-xs" disabled={enviando}>
-            {enviando && <Loader2 className="h-3 w-3 mr-1 animate-spin" />}
+            {enviando && <AroCarga className="h-3 w-3 mr-1" />}
             Sumarme
           </Button>
           {editando && (

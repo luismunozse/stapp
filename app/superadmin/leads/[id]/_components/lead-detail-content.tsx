@@ -10,7 +10,6 @@ import {
   Clock,
   Globe,
   MessageCircle,
-  Loader2,
   Save,
   ExternalLink,
   Flame,
@@ -34,6 +33,7 @@ import {
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { cn } from "@/lib/utils"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Mensaje {
   id: string
@@ -131,7 +131,7 @@ export function LeadDetailContent({ leadId }: { leadId: string }) {
   if (loading && !data) {
     return (
       <div className="flex items-center justify-center py-20">
-        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        <AroCarga className="w-6 h-6 text-muted-foreground" />
       </div>
     )
   }
@@ -288,7 +288,7 @@ export function LeadDetailContent({ leadId }: { leadId: string }) {
                 />
               </div>
               <Button onClick={handleSave} disabled={saving} className="w-full" size="sm">
-                {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+                {saving ? <AroCarga className="w-4 h-4 mr-2" /> : <Save className="w-4 h-4 mr-2" />}
                 Guardar cambios
               </Button>
             </CardContent>

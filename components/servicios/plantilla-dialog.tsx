@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { formatearDuracion } from "@/lib/servicios/codigo-y-duracion"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Sugerido {
   nombre: string
@@ -153,7 +154,7 @@ function ContenidoPlantilla({ creando, setCreando, onCerrar, onCreados }: Conten
 
       {sugeridos === null ? (
         <div className="flex justify-center py-8">
-          <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
+          <AroCarga className="h-6 w-6 text-primary" />
         </div>
       ) : (
         <>

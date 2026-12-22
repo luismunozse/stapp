@@ -27,6 +27,7 @@ import { TIMEZONE_OPTIONS } from "@/lib/timezone"
 import { COUNTRY_OPTIONS, getCountryConfig, getIvaGeneral } from "@/lib/countries"
 import { ORDEN_PAPEL_OPCIONES, normalizeOrdenPapel, type OrdenPapel } from "@/lib/orden-papel"
 import { useCurrency } from "@/contexts/currency-context"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 // Condición frente al IVA del emisor: texto libre (organizations.condicion_iva
 // es TEXT, sin enum en DB) impreso tal cual en el remito — a diferencia de
@@ -529,7 +530,7 @@ export function ConfiguracionForm({
 
   const spinner = (
     <div className="flex items-center justify-center p-8">
-      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      <STAppSpinner />
     </div>
   )
 

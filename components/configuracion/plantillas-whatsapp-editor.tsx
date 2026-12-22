@@ -11,7 +11,6 @@ import {
   Save,
   RotateCcw,
   Undo2,
-  Loader2,
   Search,
   X,
   Check,
@@ -40,6 +39,7 @@ import { StatusBanner } from "@/components/ui/status-banner"
 import { cn } from "@/lib/utils"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 type PlantillasMap = Record<string, string>
 
@@ -656,7 +656,7 @@ export function PlantillasWhatsappEditor() {
   if (loading) {
     return (
       <div className="border rounded-lg p-12 text-center text-muted-foreground">
-        <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2" />
+        <AroCarga className="h-6 w-6 mx-auto mb-2" />
         <p className="text-sm">Cargando plantillas...</p>
       </div>
     )
@@ -920,7 +920,7 @@ export function PlantillasWhatsappEditor() {
               )}
               <Button onClick={handleSave} disabled={saving || !hasChanges} size="sm">
                 {saving ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <AroCarga className="mr-2 h-4 w-4" />
                 ) : (
                   <Save className="mr-2 h-4 w-4" />
                 )}

@@ -2,15 +2,16 @@
 
 import { useState } from "react"
 import dynamic from "next/dynamic"
-import { Bot, Loader2 } from "lucide-react"
+import { Bot } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 // Lazy load del panel - solo se carga cuando el usuario abre el chat
 const ChatbotPanel = dynamic(() => import("./chatbot-panel").then(mod => mod.ChatbotPanel), {
   ssr: false,
   loading: () => (
     <div className="fixed bottom-6 right-6 z-50 w-[90vw] max-w-md h-[600px] max-h-[80vh] bg-card border shadow-2xl rounded-2xl flex items-center justify-center">
-      <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      <STAppSpinner />
     </div>
   ),
 })

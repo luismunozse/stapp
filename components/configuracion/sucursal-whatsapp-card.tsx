@@ -3,8 +3,9 @@
 import { useState, useEffect, useCallback, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Loader2, RefreshCw } from "lucide-react"
+import { RefreshCw } from "lucide-react"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
+import { AroCarga } from "@/components/ui/spinner"
 
 type State = "open" | "connecting" | "close" | "qr" | "unknown"
 
@@ -124,11 +125,11 @@ export function SucursalWhatsAppCard({ sucursalId }: { sucursalId: string }) {
       <div className="flex gap-2">
         {connected ? (
           <Button variant="outline" size="sm" onClick={logout} disabled={loading}>
-            {loading && <Loader2 className="h-4 w-4 animate-spin mr-1" />} Desconectar
+            {loading && <AroCarga className="h-4 w-4 mr-1" />} Desconectar
           </Button>
         ) : (
           <Button size="sm" onClick={connect} disabled={loading}>
-            {loading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <WhatsAppIcon className="mr-1" />} Conectar WhatsApp
+            {loading ? <AroCarga className="h-4 w-4 mr-1" /> : <WhatsAppIcon className="mr-1" />} Conectar WhatsApp
           </Button>
         )}
       </div>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { ChevronLeft, ChevronRight, Loader2, Upload } from "lucide-react"
+import { ChevronLeft, ChevronRight, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label"
 import { compressImageToDataUrl } from "@/lib/images/compress-image"
 import { RubroSelector } from "./rubro-selector"
 import type { RubroVigente } from "./types"
+import { AroCarga } from "@/components/ui/spinner"
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024
 
@@ -176,7 +177,7 @@ export function NegocioStep({
         )}
         <div className="flex flex-col gap-2 pt-4 sm:flex-row-reverse sm:justify-between">
           <Button onClick={() => void handleSiguiente()} disabled={guardando || actualizando}>
-            {(guardando || actualizando) && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+            {(guardando || actualizando) && <AroCarga className="mr-2 h-4 w-4" />}
             {actualizando ? "Actualizando…" : guardando ? "Guardando…" : "Siguiente"}
             {!actualizando && !guardando && <ChevronRight className="ml-2 h-4 w-4" aria-hidden="true" />}
           </Button>

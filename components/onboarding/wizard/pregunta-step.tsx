@@ -1,10 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { ChevronLeft, Loader2 } from "lucide-react"
+import { ChevronLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { articuloIndefinido, minusculaInicial, t, type Terminologia } from "@/lib/terminologia"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface PreguntaStepProps {
   terminologia: Terminologia
@@ -44,7 +45,7 @@ export function PreguntaStep({ terminologia, completando, ordenesRealesCount, on
           }}
           disabled={completando}
         >
-          {completando && eligioSi && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+          {completando && eligioSi && <AroCarga className="mr-2 h-4 w-4" />}
           {si}
         </Button>
         {puedePracticar ? (

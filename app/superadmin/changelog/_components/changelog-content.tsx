@@ -33,11 +33,11 @@ import {
   Zap,
   Wrench,
   RefreshCw,
-  Loader2,
   Star,
 } from "lucide-react"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface ChangelogEntry {
   id: string
@@ -108,7 +108,7 @@ export function ChangelogContent() {
       actions={
         <>
           <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
-            {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+            {loading ? <AroCarga className="h-4 w-4 mr-2" /> : <RefreshCw className="h-4 w-4 mr-2" />}
             Actualizar
           </Button>
           <Button size="sm" onClick={() => setShowForm(true)}>
@@ -271,7 +271,7 @@ export function ChangelogContent() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowForm(false)}>Cancelar</Button>
             <Button onClick={handleCreate} disabled={mutating || !form.titulo || !form.descripcion}>
-              {mutating ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+              {mutating ? <AroCarga className="h-4 w-4 mr-2" /> : null}
               Crear entrada
             </Button>
           </DialogFooter>

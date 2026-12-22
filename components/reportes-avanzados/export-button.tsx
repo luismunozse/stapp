@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect } from "react"
 import { Button } from "@/components/ui/button"
-import { Download, FileText, Table, Loader2 } from "lucide-react"
+import { Download, FileText, Table } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface ExportButtonProps {
   reportType: string
@@ -60,7 +61,7 @@ export function ExportButton({ reportType }: ExportButtonProps) {
         onClick={() => setOpen(!open)}
       >
         {exporting ? (
-          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          <AroCarga className="mr-2 h-4 w-4" />
         ) : (
           <Download className="mr-2 h-4 w-4" />
         )}

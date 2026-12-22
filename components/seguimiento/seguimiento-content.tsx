@@ -34,7 +34,6 @@ import {
   Phone,
   MapPin,
   Wrench,
-  Loader2,
   AlertCircle,
   XCircle,
   Calendar,
@@ -67,6 +66,7 @@ import {
   ESTADO_FLOW,
 } from "@/lib/seguimiento-state"
 import { ShieldCheck, ThumbsDown } from "lucide-react"
+import { AroCarga } from "@/components/ui/spinner"
 
 // Lazy load enhanced components
 const VisualTimeline = dynamic(
@@ -110,7 +110,7 @@ const NOT_FOUND_STATUSES = new Set([400, 404, 410])
 function TimelineSkeleton() {
   return (
     <div className="py-4 text-center text-muted-foreground">
-      <Loader2 className="h-6 w-6 animate-spin mx-auto" />
+      <AroCarga className="h-6 w-6 mx-auto" />
     </div>
   )
 }
@@ -351,10 +351,7 @@ export function SeguimientoContent({ token }: { token: string }) {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4">
-        <div className="relative">
-          <div className="h-16 w-16 rounded-full border-4 border-muted" />
-          <Loader2 className="h-16 w-16 animate-spin text-primary absolute inset-0" />
-        </div>
+        <AroCarga grosor={1.5} className="h-16 w-16 text-primary" />
         <p className="text-muted-foreground font-medium">Cargando tu orden...</p>
       </div>
     )

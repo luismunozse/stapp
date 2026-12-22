@@ -11,8 +11,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { FeaturesEditor } from "./features-editor"
-import { Loader2, Save } from "lucide-react"
+import { Save } from "lucide-react"
 import type { PlanType, CreatePlanInput, UpdatePlanInput } from "@/types/superadmin"
+import { AroCarga } from "@/components/ui/spinner"
 
 // Todas las feature flags disponibles en el sistema
 const ALL_FEATURE_FLAGS = [
@@ -474,7 +475,7 @@ export function PlanForm({ mode, planId, initialData }: PlanFormProps) {
         <Button type="submit" disabled={loading} className="gap-2">
           {loading ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <AroCarga className="h-4 w-4" />
               Guardando...
             </>
           ) : (

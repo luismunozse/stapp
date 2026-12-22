@@ -4,7 +4,7 @@ import { useRef, useState } from "react"
 import useSWR from "swr"
 import { toast } from "sonner"
 import {
-  FileText, FileSpreadsheet, FileImage, File as FileIcon, Trash2, Upload, Download, Loader2,
+  FileText, FileSpreadsheet, FileImage, File as FileIcon, Trash2, Upload, Download,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { FieldSectionLabel } from "@/components/ui/field-section-label"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Adjunto {
   id: string
@@ -156,7 +157,7 @@ export function ProveedorAdjuntosTab({ proveedorId }: { proveedorId: string }) {
             />
             <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
               {uploading ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                <AroCarga className="h-4 w-4 mr-2" />
               ) : (
                 <Upload className="h-4 w-4 mr-2" />
               )}
