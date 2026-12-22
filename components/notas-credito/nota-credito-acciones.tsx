@@ -1,12 +1,13 @@
 "use client"
 
 import { useState } from "react"
-import { FileDown, Loader2, MessageCircle, Receipt } from "lucide-react"
+import { FileDown, MessageCircle, Receipt } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { mensajeNotaCredito, compartirNotaCredito, descargarPdfNotaCredito } from "@/lib/notas-credito/whatsapp"
 import type { NotaCreditoDocumento } from "@/lib/notas-credito/documento"
 import { NotaCreditoTicketDialog } from "./nota-credito-ticket-dialog"
+import { AroCarga } from "@/components/ui/spinner"
 
 export interface NotaCreditoAccionesProps {
   /** id de la NC: el mismo en v_notas_credito y en la tabla de su motor. */
@@ -74,7 +75,7 @@ export function NotaCreditoAcciones({ id, compacto = false, anulada = false }: N
       </Button>
       {anulada ? null : (
         <Button variant="outline" size="sm" onClick={compartir} disabled={compartiendo} aria-label="WhatsApp" title="Enviar por WhatsApp">
-          {compartiendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />}
+          {compartiendo ? <AroCarga className="h-4 w-4" /> : <MessageCircle className="h-4 w-4" />}
           {compacto ? null : <span className="ml-1">WhatsApp</span>}
         </Button>
       )}

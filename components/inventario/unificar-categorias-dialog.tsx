@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { Loader2 } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -13,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useModal } from "@/contexts/modal-context"
 import type { GrupoCategoria } from "@/lib/inventario/calidad-datos"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface UnificarCategoriasDialogProps {
   open: boolean
@@ -105,7 +105,7 @@ function FilaGrupo({ grupo, onUnificado }: { grupo: GrupoCategoria; onUnificado:
           ))}
         </datalist>
         <Button size="sm" onClick={unificar} disabled={guardando} className="shrink-0">
-          {guardando && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
+          {guardando && <AroCarga className="mr-1 h-3.5 w-3.5" />}
           Unificar {grupo.total} {grupo.total === 1 ? "ítem" : "ítems"}
         </Button>
       </div>

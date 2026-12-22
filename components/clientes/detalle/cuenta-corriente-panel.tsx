@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import {
   PiggyBank, Plus, ArrowDownCircle, ArrowUpCircle, Banknote,
-  ArrowRightLeft, CreditCard, Wallet, MoreHorizontal, Loader2, Printer, FileText, Undo2,
+  ArrowRightLeft, CreditCard, Wallet, MoreHorizontal, Printer, FileText, Undo2,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { EmptyState } from "@/components/ui/empty-state"
@@ -21,6 +21,7 @@ import { todayInTimeZone } from "@/lib/timezone"
 import { useModal } from "@/contexts/modal-context"
 import { RevertirCargoDialog } from "./revertir-cargo-dialog"
 import type { Cliente } from "@/types"
+import { AroCarga } from "@/components/ui/spinner"
 
 const METODOS_DEPOSITO = [
   { value: "EFECTIVO", label: "Efectivo", icon: Banknote },
@@ -275,7 +276,7 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
         )}
         {loading ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            <AroCarga className="h-6 w-6 text-muted-foreground" />
           </div>
         ) : movimientos.length === 0 ? (
           <EmptyState icon={ArrowRightLeft} title="Sin movimientos" variant="default" />

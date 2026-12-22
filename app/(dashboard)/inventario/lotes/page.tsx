@@ -14,7 +14,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Loader2,
   Layers,
   CalendarClock,
   AlertTriangle,
@@ -23,6 +22,7 @@ import {
 } from "lucide-react"
 import { PageShell } from "@/components/ui/page-shell"
 import { useCurrency } from "@/contexts/currency-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface LoteVencer {
   lote_id: string
@@ -110,7 +110,7 @@ export default function LotesPage() {
             disabled={marking || stats.vencidos === 0}
           >
             {marking ? (
-              <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+              <AroCarga className="h-4 w-4 mr-1" />
             ) : (
               <Trash2 className="h-4 w-4 mr-1" />
             )}
@@ -156,7 +156,7 @@ export default function LotesPage() {
         <CardContent className="p-0">
           {isLoading ? (
             <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <AroCarga className="h-6 w-6 text-muted-foreground" />
             </div>
           ) : lotes.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">

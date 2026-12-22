@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useRef, useCallback, useEffect } from "react"
-import { Search, Loader2, RotateCcw, AlertTriangle } from "lucide-react"
+import { Search, RotateCcw, AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { EmptyState } from "@/components/ui/empty-state"
@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/responsive-dialog"
 import { cn } from "@/lib/utils"
 import { useCurrency } from "@/contexts/currency-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 // Shape that DevolucionForm expects
 export interface VentaForDevolucion {
@@ -226,7 +227,7 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
             />
           </div>
           <Button onClick={handleSearch} disabled={loading || !numero.trim()}>
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Buscar"}
+            {loading ? <AroCarga className="h-4 w-4" /> : "Buscar"}
           </Button>
         </div>
 
@@ -234,7 +235,7 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
         <div className="mt-2 min-h-[80px]">
           {loading && (
             <div className="flex items-center justify-center py-8 text-muted-foreground text-sm gap-2">
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <AroCarga className="h-4 w-4" />
               Buscando...
             </div>
           )}

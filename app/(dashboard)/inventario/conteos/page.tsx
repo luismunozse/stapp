@@ -16,7 +16,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import {
   Plus,
   ClipboardCheck,
-  Loader2,
   CheckCircle2,
   XCircle,
   Clock,
@@ -24,6 +23,7 @@ import {
 } from "lucide-react"
 import { PageShell } from "@/components/ui/page-shell"
 import { useCurrency } from "@/contexts/currency-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Conteo {
   id: string
@@ -155,7 +155,7 @@ export default function ConteosPage() {
     >
       {isLoading ? (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
       ) : conteos.length === 0 ? (
         <Card>
@@ -315,7 +315,7 @@ export default function ConteosPage() {
               Cancelar
             </Button>
             <Button onClick={handleCreate} disabled={creating}>
-              {creating && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              {creating && <AroCarga className="h-4 w-4 mr-1" />}
               Iniciar conteo
             </Button>
           </DialogFooter>

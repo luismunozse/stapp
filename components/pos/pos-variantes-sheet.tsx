@@ -1,13 +1,13 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Loader2 } from "lucide-react"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { PosVarianteMiniatura } from "./pos-variante-miniatura"
 import type { InventarioResult } from "./pos-types"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
+import { AroCarga } from "@/components/ui/spinner"
 
 export interface GrupoAbierto {
   grupoId: string
@@ -116,7 +116,7 @@ export function PosVariantesSheet({ grupo, onClose, onAdd, devolverFoco, noVendi
             </div>
           ) : filas === null ? (
             <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <AroCarga className="h-4 w-4" />
               Cargando variantes...
             </div>
           ) : filas.length === 0 ? (

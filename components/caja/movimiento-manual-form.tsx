@@ -7,8 +7,9 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Loader2, Plus, Paperclip, X, FileText } from "lucide-react"
+import { Plus, Paperclip, X, FileText } from "lucide-react"
 import { MoneyInput } from "@/components/ui/money-input"
+import { AroCarga } from "@/components/ui/spinner"
 
 const CONCEPTOS_INGRESO = [
   "Ingreso manual",
@@ -331,7 +332,7 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
               ) : (
                 <div className="mt-1 flex items-center gap-2 p-2 border rounded-md bg-muted/30">
                   {uploadingComprobante ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <AroCarga className="h-4 w-4" />
                   ) : (
                     <FileText className="h-4 w-4" />
                   )}

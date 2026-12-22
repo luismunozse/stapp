@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ScanLine, Search, AlertCircle, Bug } from "lucide-react"
 import { isNativePlatform } from "@/lib/capacitor"
+import { AroCarga } from "@/components/ui/spinner"
 
 // TODO(PR-9): Install @capacitor-mlkit/barcode-scanning for native barcode scan.
 // Falls back to web HID-wedge / manual input for now. When the plugin is added,
@@ -234,7 +235,7 @@ export function BarcodeScanner({ open, onOpenChange, onResult, scopeVenta = fals
 
           {loading && (
             <div className="flex justify-center py-2">
-              <div className="animate-spin h-5 w-5 border-2 border-primary border-t-transparent rounded-full" />
+              <AroCarga className="h-5 w-5 text-primary" />
             </div>
           )}
 

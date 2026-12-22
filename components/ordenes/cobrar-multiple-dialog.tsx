@@ -10,12 +10,13 @@ import {
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { DollarSign, Loader2 } from "lucide-react"
+import { DollarSign } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { useOffline } from "@/contexts/offline-context"
 import { STORES } from "@/lib/offline/constants"
 import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/pagos/multi-pago-input"
 import { useModal } from "@/contexts/modal-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface OrdenPendiente {
   id: string
@@ -209,7 +210,7 @@ export function CobrarMultipleDialog({
 
         {loading ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            <AroCarga className="h-6 w-6 text-muted-foreground" />
           </div>
         ) : ordenes.length === 0 ? (
           <div className="text-center py-8 text-sm text-muted-foreground">

@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Loader2 } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { InventarioForm, type ItemGuardado } from "@/components/inventario/inventario-form"
 import type { CatalogoItem } from "@/types/database"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface Props {
   /** The catalog product to pass; null = closed. */
@@ -98,7 +98,7 @@ export function CatalogoPasarAInventarioDialog({ item, onClose, onDone }: Props)
 
         {estado.paso === "revisando" && (
           <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <AroCarga className="h-4 w-4" />
             Revisando el producto...
           </div>
         )}
@@ -149,7 +149,7 @@ export function CatalogoPasarAInventarioDialog({ item, onClose, onDone }: Props)
                 Cerrar
               </Button>
               <Button onClick={() => vincular(estado.guardado)} disabled={vinculando}>
-                {vinculando && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                {vinculando && <AroCarga className="h-4 w-4 mr-2" />}
                 Reintentar
               </Button>
             </div>

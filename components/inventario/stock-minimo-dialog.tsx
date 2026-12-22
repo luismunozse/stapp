@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react"
 import useSWR from "swr"
-import { Loader2 } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -22,6 +21,7 @@ import {
   contarBajoStock,
   type SugerenciaMinimo,
 } from "@/lib/inventario/stock-minimo"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface StockMinimoDialogProps {
   open: boolean
@@ -146,7 +146,7 @@ function Contenido({ onCerrar, onAplicado }: { onCerrar: () => void; onAplicado:
           <p className="text-sm text-destructive">{error.message}</p>
         ) : isLoading && !data ? (
           <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Calculando…
+            <AroCarga className="h-4 w-4" /> Calculando…
           </div>
         ) : (
           <>
@@ -203,7 +203,7 @@ function Contenido({ onCerrar, onAplicado }: { onCerrar: () => void; onAplicado:
       <DialogFooter>
         <Button variant="outline" onClick={onCerrar} disabled={aplicando}>Cancelar</Button>
         <Button onClick={aplicar} disabled={aplicando || cambios.length === 0 || !data}>
-          {aplicando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {aplicando && <AroCarga className="mr-2 h-4 w-4" />}
           {cambios.length === 0 ? "Nada para cambiar" : `Aplicar a ${cambios.length} ${cambios.length === 1 ? "ítem" : "ítems"}`}
         </Button>
       </DialogFooter>

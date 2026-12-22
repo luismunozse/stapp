@@ -2,9 +2,10 @@
 
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { LockOpen, Lock, Loader2 } from "lucide-react"
+import { LockOpen, Lock } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { formatTimeValue } from "@/lib/timezone"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface SesionInfo {
   id: string
@@ -26,7 +27,7 @@ export function CajaSessionBanner({ sesion, loading, onAbrir, onCerrar }: CajaSe
   if (loading) {
     return (
       <div className="flex items-center justify-center p-3 rounded-lg bg-muted">
-        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+        <AroCarga className="h-4 w-4 mr-2" />
         <span className="text-sm">Cargando estado de caja...</span>
       </div>
     )

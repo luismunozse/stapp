@@ -8,13 +8,13 @@ import { serieEstado } from "@/components/inventario/serie-estado"
 import { Input } from "@/components/ui/input"
 import {
   Hash,
-  Loader2,
   Search,
   ShieldCheck,
   ScanLine,
 } from "lucide-react"
 import { PageShell } from "@/components/ui/page-shell"
 import { useCurrency } from "@/contexts/currency-context"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface SerieRow {
   id: string
@@ -89,7 +89,7 @@ export default function SeriesGlobalPage() {
               className="pl-9 font-mono"
             />
             {loading && (
-              <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+              <AroCarga className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             )}
           </div>
           <p className="text-xs text-muted-foreground flex items-center gap-1">
@@ -111,7 +111,7 @@ export default function SeriesGlobalPage() {
             </div>
           ) : loading ? (
             <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              <AroCarga className="h-5 w-5 text-muted-foreground" />
             </div>
           ) : results.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">

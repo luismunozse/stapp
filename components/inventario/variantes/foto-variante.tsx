@@ -1,10 +1,11 @@
 "use client"
 
 import { useRef, useState, type ChangeEvent } from "react"
-import { ImagePlus, Loader2 } from "lucide-react"
+import { ImagePlus } from "lucide-react"
 import { etiquetaDeFila, type Fila, type VariantesState } from "@/lib/variantes-filas"
 import { respaldoDeFila } from "./vista"
 import type { FotosVariantes, ResultadoDeElegir, VistaFoto } from "./use-fotos-variantes"
+import { AroCarga } from "@/components/ui/spinner"
 
 /*
  * The photo slot of one combination. Presentational: it shows what the photo hook knows (`vista`) and
@@ -111,7 +112,7 @@ export function FotoVariante({
         {pendiente?.estado === "pendiente" && <span className="text-xs text-muted-foreground">Sin guardar</span>}
         {subiendo && (
           <p role="status" className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            <AroCarga className="h-3 w-3 motion-reduce:animate-none" />
             Subiendo foto…
           </p>
         )}

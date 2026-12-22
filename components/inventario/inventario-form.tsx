@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { FormActionBar } from "@/components/ui/form-action-bar"
 import { DraftRestoredNotice, RecordChangedNotice } from "@/components/ui/draft-restored-notice"
-import { X, ChevronDown, ChevronUp, Plus, Check, Loader2, ImagePlus, Trash2, Package, AlertTriangle, PlusCircle, Pencil, MapPin } from "lucide-react"
+import { X, ChevronDown, ChevronUp, Plus, Check, ImagePlus, Trash2, Package, AlertTriangle, PlusCircle, Pencil, MapPin } from "lucide-react"
 import type { Inventario } from "@/types"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
 import { compressImage } from "@/lib/image-compression"
@@ -40,6 +40,7 @@ import { convertirPrecioCatalogo, cotizacionDe, type MonedaCatalogo } from "@/li
 import { unidadRedondeo } from "@/lib/currency/convert"
 import { useCurrency } from "@/contexts/currency-context"
 import { SelectorIvaProducto } from "@/components/inventario/selector-iva-producto"
+import { AroCarga } from "@/components/ui/spinner"
 
 interface ProveedorLite {
   id: string
@@ -1512,7 +1513,7 @@ export function InventarioForm({
                           disabled={consolidating !== null}
                         >
                           {consolidating === match.id ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <AroCarga className="h-3.5 w-3.5" />
                           ) : (
                             <PlusCircle className="h-3.5 w-3.5" />
                           )}
