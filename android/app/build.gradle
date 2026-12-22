@@ -89,3 +89,12 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+
+// Una release sin google-services.json compila bien, pero la app se cierra al
+// registrar las notificaciones (le pasó a la 4 de Play). Mejor que no compile.
+gradle.taskGraph.whenReady { graph ->
+    def esRelease = graph.allTasks.any { it.project == project && it.name in ['bundleRelease', 'assembleRelease'] }
+    if (esRelease && !file('google-services.json').exists()) {
+        throw new GradleException("Falta android/app/google-services.json: sin ese archivo la app se cierra al abrir con la sesion iniciada. Se descarga de Firebase Console (ar.com.stapp.app).")
+    }
+}
