@@ -2,6 +2,8 @@
 
 import { useId } from "react"
 import { cn } from "@/lib/utils"
+import { useNavidad } from "@/hooks/use-navidad"
+import { GorroNavidad, LucesNavidad } from "./navidad"
 
 interface STAppLogoProps {
   className?: string
@@ -29,6 +31,7 @@ export function STAppLogo({
   // primero está oculto (display:none), url(#id) apunta al oculto y el cuerpo
   // del teléfono no se pinta.
   const gradientId = `stapp-device-gradient-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
+  const navidad = useNavidad()
   const displayText = variant === "full" && showText
 
   return (
@@ -48,6 +51,9 @@ export function STAppLogo({
             <stop offset="100%" className="[stop-color:hsl(var(--primary)/0.7)]" />
           </linearGradient>
         </defs>
+        {/* En Navidad el teléfono se achica dentro del mismo cuadro para dejarle
+            lugar al gorro: el logo ocupa lo mismo y nada se corre. */}
+        <g transform={navidad ? "translate(4.8 8.6) scale(0.8)" : undefined}>
         {/* Phone body */}
         <rect
           x="10"
@@ -82,6 +88,9 @@ export function STAppLogo({
         <rect x="20" y="6" width="8" height="2" rx="1" className="fill-background/50" />
         {/* Home bar */}
         <rect x="18" y="40" width="12" height="2" rx="1" className="fill-white/30" />
+        {navidad && <LucesNavidad />}
+        </g>
+        {navidad && <GorroNavidad />}
       </svg>
       {displayText && (
         <span className={cn("font-bold tracking-tight", text)}>
