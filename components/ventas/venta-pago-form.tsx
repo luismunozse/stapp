@@ -12,6 +12,7 @@ import { useOffline } from "@/contexts/offline-context"
 import { STORES } from "@/lib/offline/constants"
 import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/pagos/multi-pago-input"
 import { useModal } from "@/contexts/modal-context"
+import { toast } from "sonner"
 
 interface VentaPagoFormProps {
   ventaId: string
@@ -122,6 +123,7 @@ export function VentaPagoForm({
         return
       }
 
+      toast.success("Pago registrado")
       onSuccess()
     } catch (error) {
       console.error("Error:", error)

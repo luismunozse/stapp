@@ -10,6 +10,7 @@ import { CurrencyProvider } from "@/contexts/currency-context"
 import { PushNotificationRegistrar } from "@/components/push-notification-registrar"
 import { syncStatusBarToTheme, hideSplashScreen } from "@/lib/capacitor"
 import { Toaster } from "sonner"
+import { TildeAnimado } from "@/components/ui/tilde-animado"
 import { MotionConfig } from "framer-motion"
 
 /**
@@ -60,7 +61,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
                 <CapacitorThemeSync />
                 {children}
                 <PushNotificationRegistrar />
-                <Toaster position="top-right" richColors closeButton />
+                <Toaster position="top-right" richColors closeButton icons={{ success: <TildeAnimado conCirculo /> }} />
               </ModalProvider>
             </ConfirmProvider>
           </CurrencyProvider>

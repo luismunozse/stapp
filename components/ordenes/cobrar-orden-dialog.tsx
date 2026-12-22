@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge"
 import { DollarSign, ChevronDown, ChevronUp } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
+import { toast } from "sonner"
 import { useOffline } from "@/contexts/offline-context"
 import { STORES } from "@/lib/offline/constants"
 import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/pagos/multi-pago-input"
@@ -219,6 +220,7 @@ export function CobrarOrdenDialog({
         return
       }
 
+      toast.success("Cobro registrado")
       onSuccess()
       onOpenChange(false)
     } catch (err) {

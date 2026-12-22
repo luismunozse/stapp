@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react"
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
   ChevronDown,
   FileText,
@@ -18,6 +17,7 @@ import type { CobroMostrador } from "./pos-types"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
 import type { IvaPorTasa } from "@/lib/ventas/totales"
 import { AroCarga } from "@/components/ui/spinner"
+import { TildeAnimado } from "@/components/ui/tilde-animado"
 
 /** Cuántos ítems se ven antes de colapsar el resto detrás de "y N más". */
 const ITEMS_VISIBLES = 3
@@ -175,7 +175,7 @@ export function PosVentaExito({
         <div className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 duration-200 ease-snappy">
           <header className="flex items-center gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-success/10 motion-safe:animate-in motion-safe:zoom-in-90 duration-200 ease-snappy">
-              <Check className="h-6 w-6 text-success-text" aria-hidden="true" />
+              <TildeAnimado className="h-6 w-6 text-success-text" />
             </div>
             <div className="min-w-0">
               <h2 id="venta-exito-titulo" className="text-xl font-bold leading-tight text-foreground md:text-2xl">
