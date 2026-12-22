@@ -6,7 +6,7 @@ const COLUMNAS_DANO = "id, numero, diagrama, vista, x, y, tipo, nota, momento, c
 
 /**
  * Daños de una orden ordenados por número, el flag "sin daños" y la referencia del diagrama:
- * la del primer pin de recepción si existe (el dibujo con el que se marcó) y, si no, la que
+ * la del primer pin (de recepción si hay; el dibujo con el que se marcó) y, si no, la que
  * corresponde al tipo de equipo actual.
  */
 export async function listarDanosOrden(
@@ -45,9 +45,11 @@ export async function listarDanosOrden(
     createdByNombre: opts.incluirAutor ? (f.users?.nombre ?? null) : null,
   }))
 
-  const primeraRecepcion = danos.find((d) => d.momento === "recepcion")
-  const diagrama = primeraRecepcion
-    ? primeraRecepcion.diagrama
+  // Sin pins de recepción manda el primero de diagnóstico: una orden marcada sobre
+  // el genérico no pasa a otro dibujo cuando su tipo de equipo gana uno propio.
+  const primerPin = danos.find((d) => d.momento === "recepcion") ?? danos[0]
+  const diagrama = primerPin
+    ? primerPin.diagrama
     : refDiagrama(resolverDiagrama(orden?.tipo_dispositivo ?? null))
 
   return { danos, sinDanos: orden?.recepcion_sin_danos === true, diagrama }

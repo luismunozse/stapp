@@ -13,6 +13,16 @@ const base: EstadoFisicoPDF = {
   ],
 }
 
+const auto: EstadoFisicoPDF = {
+  diagrama: "auto@1",
+  sinDanos: false,
+  danos: [
+    { numero: 1, vista: "izquierdo", x: 0.4, y: 0.5, tipo: "golpe", nota: "puerta", momento: "recepcion" },
+    { numero: 2, vista: "dorso", x: 0.5, y: 0.5, tipo: "rayon", nota: null, momento: "recepcion" },
+    { numero: 3, vista: "derecho", x: 0.7, y: 0.4, tipo: "rotura", nota: null, momento: "recepcion" },
+  ],
+}
+
 async function dibujar(e: EstadoFisicoPDF) {
   const doc = await PDFDocument.create()
   const page = doc.addPage([595, 842])
@@ -25,6 +35,13 @@ describe("lineasEstadoFisico", () => {
   it("lista solo los pins del momento pedido con el formato exacto", () => {
     expect(lineasEstadoFisico(base, "recepcion")).toEqual(["1. Golpe (frente) – pantalla", "2. Rayón (dorso)"])
     expect(lineasEstadoFisico(base, "diagnostico")).toEqual(["3. Rotura (frente) – marco"])
+  })
+  it("nombra los lados del vehículo con la etiqueta del dibujo", () => {
+    expect(lineasEstadoFisico(auto, "recepcion")).toEqual([
+      "1. Golpe (izquierdo) – puerta",
+      "2. Rayón (atrás)",
+      "3. Rotura (derecho)",
+    ])
   })
   it("con sin daños devuelve una sola línea", () => {
     expect(lineasEstadoFisico({ diagrama: "celular@1", sinDanos: true, danos: [] }, "recepcion")).toEqual([
@@ -47,6 +64,9 @@ describe("dibujarEstadoFisico", () => {
     const h = await dibujar(e)
     expect(h).toBeGreaterThan(0)
     expect(h).toBeLessThan(400)
+  })
+  it("los cuatro lados de un vehículo entran en el alto de un equipo de dos vistas", async () => {
+    expect(await dibujar(auto)).toBeLessThanOrEqual(130)
   })
   it("un diagrama desconocido usa el genérico", async () => {
     const h = await dibujar({ ...base, diagrama: "xx@9" })
