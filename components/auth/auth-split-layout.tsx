@@ -3,6 +3,7 @@ import { AuthPhotoRotator } from "@/components/auth/auth-photo-rotator"
 import { ClipboardList, Package, MessageCircle } from "lucide-react"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
 import { STAppLogo } from "@/components/shared/stapp-logo"
+import { GuirnaldaNavidad, NieveNavidad } from "@/components/shared/navidad"
 
 const BENEFICIOS = [
   { icon: ClipboardList, texto: "Órdenes de reparación con seguimiento de punta a punta" },
@@ -29,13 +30,14 @@ export function AuthSplitLayout({
   width?: "sm" | "md"
 }) {
   return (
-    <div className="min-h-dvh grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] bg-background">
+    <div className="relative min-h-dvh grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] bg-background">
       <aside className="relative hidden lg:block lg:sticky lg:top-0 lg:h-dvh overflow-hidden bg-slate-950">
         <AuthPhotoRotator />
         {/* Degradado para que el texto se lea sobre cualquiera de las fotos */}
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/40 to-transparent" />
         {/* …y para el logo de arriba, que en fotos claras queda sin contraste */}
         <div className="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-slate-950/60 to-transparent" />
+        <NieveNavidad className="text-white/50 dark:text-white/50" />
 
         <div className="relative z-10 flex h-full flex-col justify-between p-10 xl:p-14 text-white">
           <div className="flex items-center gap-2">
@@ -62,11 +64,13 @@ export function AuthSplitLayout({
       </aside>
 
       <main className="relative flex items-center justify-center px-4 py-12 sm:px-8 bg-muted/30 dark:bg-background lg:bg-background">
+        <NieveNavidad />
         <div className="absolute top-4 right-4">
           <ThemeToggle variant="icon" />
         </div>
-        <div className={width === "md" ? "w-full max-w-md" : "w-full max-w-sm"}>{children}</div>
+        <div className={width === "md" ? "relative w-full max-w-md" : "relative w-full max-w-sm"}>{children}</div>
       </main>
+      <GuirnaldaNavidad className="z-20" />
     </div>
   )
 }

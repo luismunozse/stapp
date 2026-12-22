@@ -7,6 +7,7 @@ import { captureUtmParams } from "@/lib/utm"
 import { track } from "@/lib/analytics/track"
 import { Button } from "@/components/ui/button"
 import { ArrowRight, Check, CheckCircle2, MessageCircle } from "lucide-react"
+import { NieveNavidad } from "@/components/shared/navidad"
 import type { PlanPrices } from "@/lib/pricing"
 import { LazyMotion, domAnimation, m, useReducedMotion } from "framer-motion"
 
@@ -104,6 +105,7 @@ export function Hero({ prices }: { prices: PlanPrices }) {
           aria-hidden="true"
           className="absolute inset-0 bg-gradient-to-b from-primary/[0.05] via-background to-background"
         />
+        <NieveNavidad />
 
         <div className="container relative mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-10">

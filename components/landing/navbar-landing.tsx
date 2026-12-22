@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { STAppLogo } from "@/components/shared/stapp-logo"
+import { GuirnaldaNavidad } from "@/components/shared/navidad"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
 import { Menu, X, LayoutDashboard } from "lucide-react"
 import { useFocusTrap } from "@/hooks/use-focus-trap"
@@ -39,6 +40,7 @@ export function NavbarLanding() {
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-md border-b w-full max-w-[100vw]">
+      <GuirnaldaNavidad className="top-full" />
       <nav className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-full">
         <div className="flex items-center justify-between h-16 gap-4">
           {/* Logo */}
