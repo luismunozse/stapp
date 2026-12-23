@@ -149,7 +149,8 @@ export async function DELETE(
       )
     }
 
-    await supabaseAdmin.from("checklist_templates").delete().eq("id", id)
+    const { error: deleteError } = await supabaseAdmin.from("checklist_templates").delete().eq("id", id)
+    if (deleteError) throw deleteError
 
     return NextResponse.json({ message: "Template eliminado" })
   } catch (error) {

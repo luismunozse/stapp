@@ -173,11 +173,12 @@ export async function PUT(
       // Cada ítem se filtra por la plantilla ya validada: un id de otra
       // plantilla (u otra organización) no matchea y no se toca.
       for (const { id, orden } of data.items) {
-        await supabaseAdmin
+        const { error: ordenError } = await supabaseAdmin
           .from("checklist_template_items")
           .update({ orden })
           .eq("id", id)
           .eq("template_id", templateId)
+        if (ordenError) throw ordenError
       }
 
       const { data: items } = await supabaseAdmin
@@ -268,7 +269,8 @@ export async function DELETE(
       return NextResponse.json({ error: "Item no encontrado" }, { status: 404 })
     }
 
-    await supabaseAdmin.from("checklist_template_items").delete().eq("id", itemId)
+    const { error: deleteError } = await supabaseAdmin.from("checklist_template_items").delete().eq("id", itemId)
+    if (deleteError) throw deleteError
 
     return NextResponse.json({ message: "Item eliminado" })
   } catch (error) {

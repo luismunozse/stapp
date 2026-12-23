@@ -34,6 +34,8 @@ import { PageShell } from "@/components/ui/page-shell"
 import { useCurrency } from "@/contexts/currency-context"
 import { KitDialog } from "@/components/inventario/kit-dialog"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface KitRow {
   id: string
@@ -65,8 +67,6 @@ interface KitsResp {
   monedaExtranjera?: string | null
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 export default function KitsPage() {
   const { formatPrice } = useCurrency()
   const [search, setSearch] = useState("")
@@ -83,7 +83,7 @@ export default function KitsPage() {
   if (tipoKit !== "todos") qs.set("tipoKit", tipoKit)
   const url = `/api/inventario/kits${qs.toString() ? `?${qs.toString()}` : ""}`
 
-  const { data, isLoading, mutate } = useSWR<KitsResp>(url, fetcher)
+  const { data, error, isLoading, mutate } = useSWR<KitsResp>(url, leerApi)
 
   const [openKitId, setOpenKitId] = useState<string | null>(null)
   const [openKitNombre, setOpenKitNombre] = useState<string>("")
@@ -133,6 +133,8 @@ export default function KitsPage() {
         <div className="flex items-center justify-center py-12">
           <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
+      ) : error && !data ? (
+        <ErrorDeCarga que="los kits" error={error} onReintentar={() => mutate()} />
       ) : !data || data.data.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-muted-foreground space-y-2">

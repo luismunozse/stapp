@@ -1,6 +1,8 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { toast } from "sonner"
+import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
 import { PageShell } from "@/components/ui/page-shell"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -216,20 +218,30 @@ export default function WebhooksPage() {
     if (!deleteId) return
     setSaving(true)
     try {
-      await fetch(`/api/webhooks/${deleteId}`, { method: "DELETE" })
+      await pedirApi(`/api/webhooks/${deleteId}`, { method: "DELETE" }, "No se pudo eliminar el webhook.")
       setDeleteId(null)
       fetchWebhooks()
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo eliminar el webhook."))
     } finally {
       setSaving(false)
     }
   }
 
   const handleToggleActivo = async (w: Webhook) => {
-    await fetch(`/api/webhooks/${w.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ activo: !w.activo }),
-    })
+    try {
+      await pedirApi(
+        `/api/webhooks/${w.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ activo: !w.activo }),
+        },
+        "No se pudo cambiar el webhook."
+      )
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo cambiar el webhook."))
+    }
     fetchWebhooks()
   }
 
@@ -272,9 +284,11 @@ export default function WebhooksPage() {
   const handleRetry = async (deliveryId: string) => {
     setRetryingId(deliveryId)
     try {
-      await fetch(`/api/webhooks/deliveries/${deliveryId}/retry`, {
-        method: "POST",
-      })
+      await pedirApi(
+        `/api/webhooks/deliveries/${deliveryId}/retry`,
+        { method: "POST" },
+        "No se pudo reintentar el envío."
+      )
       // Re-fetch lista para reflejar nuevo estado
       if (deliveriesFor) {
         const res = await fetch(`/api/webhooks/${deliveriesFor.id}/deliveries?limit=50`)
@@ -282,6 +296,8 @@ export default function WebhooksPage() {
         setDeliveries(json.data || [])
       }
       fetchWebhooks()
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo reintentar el envío."))
     } finally {
       setRetryingId(null)
     }

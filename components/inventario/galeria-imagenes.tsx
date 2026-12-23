@@ -8,6 +8,7 @@ import { ImagePlus, Star, Trash2, Package, ArrowUp, ArrowDown } from "lucide-rea
 import { compressImage } from "@/lib/image-compression"
 import { useModal } from "@/contexts/modal-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface Imagen {
   id: string
@@ -84,17 +85,22 @@ export function GaleriaImagenes({ open, onOpenChange, inventarioId, inventarioNo
 
   const setPrincipal = async (img: Imagen) => {
     if (img.esPrincipal) return
+    setError("")
     setBusyId(img.id)
     try {
-      const res = await fetch(`/api/inventario/${inventarioId}/imagenes/${img.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ esPrincipal: true }),
-      })
-      if (res.ok) {
-        await refetch()
-        onChange?.()
-      }
+      await pedirApi(
+        `/api/inventario/${inventarioId}/imagenes/${img.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ esPrincipal: true }),
+        },
+        "No se pudo cambiar la imagen principal."
+      )
+      await refetch()
+      onChange?.()
+    } catch (err) {
+      setError(mensajeDeError(err, "No se pudo cambiar la imagen principal."))
     } finally {
       setBusyId(null)
     }
@@ -106,21 +112,25 @@ export function GaleriaImagenes({ open, onOpenChange, inventarioId, inventarioNo
     const newIdx = idx + delta
     if (newIdx < 0 || newIdx >= sorted.length) return
     const other = sorted[newIdx]
+    const guardarOrden = (imagenId: string, orden: number) =>
+      pedirApi(
+        `/api/inventario/${inventarioId}/imagenes/${imagenId}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orden }),
+        },
+        "No se pudo cambiar el orden de las imágenes."
+      )
+    setError("")
     setBusyId(img.id)
     try {
-      await Promise.all([
-        fetch(`/api/inventario/${inventarioId}/imagenes/${img.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ orden: other.orden }),
-        }),
-        fetch(`/api/inventario/${inventarioId}/imagenes/${other.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ orden: img.orden }),
-        }),
-      ])
+      await Promise.all([guardarOrden(img.id, other.orden), guardarOrden(other.id, img.orden)])
       await refetch()
+    } catch (err) {
+      // Puede haberse guardado una de las dos: se relee para mostrar cómo quedó.
+      await refetch().catch(() => {})
+      setError(mensajeDeError(err, "No se pudo cambiar el orden de las imágenes."))
     } finally {
       setBusyId(null)
     }
@@ -134,15 +144,18 @@ export function GaleriaImagenes({ open, onOpenChange, inventarioId, inventarioNo
       variant: "danger",
     })
     if (!ok) return
+    setError("")
     setBusyId(img.id)
     try {
-      const res = await fetch(`/api/inventario/${inventarioId}/imagenes/${img.id}`, {
-        method: "DELETE",
-      })
-      if (res.ok) {
-        await refetch()
-        onChange?.()
-      }
+      await pedirApi(
+        `/api/inventario/${inventarioId}/imagenes/${img.id}`,
+        { method: "DELETE" },
+        "No se pudo eliminar la imagen."
+      )
+      await refetch()
+      onChange?.()
+    } catch (err) {
+      setError(mensajeDeError(err, "No se pudo eliminar la imagen."))
     } finally {
       setBusyId(null)
     }

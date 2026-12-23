@@ -34,8 +34,8 @@ import { useHasFeature } from "@/hooks/use-subscription"
 import { telHref } from "@/lib/tel-href"
 import { hasActiveFilters } from "@/lib/clientes-list-state"
 import { ListaAnimada } from "@/components/ui/lista-animada"
-
-const fetcher = (url: string) => fetch(url).then(res => res.json())
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface ClientesListProps {
   allowImport?: boolean
@@ -126,14 +126,14 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
   }, [debouncedSearch, page, pageSize, sortKey, sortDirection, tipoCliente, conDeuda, aceptaWhatsapp, fechaDesde, fechaHasta])
 
   // SWR for fetching with cache
-  const { data, isLoading, mutate } = useSWR(apiUrl, fetcher, {
+  const { data, error, isLoading, mutate } = useSWR(apiUrl, leerApi, {
     revalidateOnFocus: false,
     dedupingInterval: 5000,
     keepPreviousData: true,
   })
 
   // Fetch org name for WhatsApp dialog
-  const { data: configData } = useSWR("/api/configuracion", fetcher, {
+  const { data: configData } = useSWR("/api/configuracion", leerApi, {
     revalidateOnFocus: false,
     dedupingInterval: 60000,
   })
@@ -668,96 +668,104 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
         </div>
       )}
 
-      {/* Desktop: Data Table */}
-      <div className="hidden sm:block">
-        <DataTable
-          data={clientes}
-          columns={columns}
-          keyExtractor={(cliente) => cliente.id}
-          loading={isLoading}
-          emptyMessage={filtrosActivos ? "Sin resultados" : "No hay clientes registrados"}
-          sortKey={sortKey}
-          sortDirection={sortDirection}
-          onSort={handleSort}
-          onRowClick={(cliente) => router.push(`/clientes/${cliente.id}`)}
-          pagination={{
-            page,
-            pageSize,
-            total,
-            onPageChange: setPage,
-            onPageSizeChange: (size) => {
-              setPageSize(size)
-              setPage(1)
-            },
-          }}
-        />
-      </div>
+      {error && !isLoading && (
+        <ErrorDeCarga que="los clientes" error={error} conDatos={!!data} onReintentar={() => mutate()} />
+      )}
 
-      {/* Mobile: Cards */}
-      <div className="sm:hidden">
-        {isLoading ? (
-          <div className="space-y-3">
-            {[...Array(3)].map((_, i) => (
-              <Card key={`skeleton-${i}`}>
-                <CardContent className="p-4">
-                  <div className="h-4 bg-muted animate-pulse rounded w-1/3 mb-3" />
-                  <div className="h-3 bg-muted animate-pulse rounded w-2/3 mb-2" />
-                  <div className="h-3 bg-muted animate-pulse rounded w-1/2" />
-                </CardContent>
-              </Card>
-            ))}
+      {!(error && !data && !isLoading) && (
+        <>
+          {/* Desktop: Data Table */}
+          <div className="hidden sm:block">
+            <DataTable
+              data={clientes}
+              columns={columns}
+              keyExtractor={(cliente) => cliente.id}
+              loading={isLoading}
+              emptyMessage={filtrosActivos ? "Sin resultados" : "No hay clientes registrados"}
+              sortKey={sortKey}
+              sortDirection={sortDirection}
+              onSort={handleSort}
+              onRowClick={(cliente) => router.push(`/clientes/${cliente.id}`)}
+              pagination={{
+                page,
+                pageSize,
+                total,
+                onPageChange: setPage,
+                onPageSizeChange: (size) => {
+                  setPageSize(size)
+                  setPage(1)
+                },
+              }}
+            />
           </div>
-        ) : clientes.length === 0 ? (
-          filtrosActivos ? (
-            <EmptyState
-              icon={Search}
-              title="Sin resultados"
-              description="Ningún cliente coincide con la búsqueda o los filtros."
-              variant="search"
-              action={{ label: "Limpiar filtros", onClick: clearAllFilters }}
-            />
-          ) : (
-            <EmptyState
-              icon={Users}
-              title="No hay clientes registrados"
-              variant="search"
-              action={{ label: "Nuevo cliente", onClick: () => setShowForm(true) }}
-            />
-          )
-        ) : (
-          <>
-            <ListaAnimada ids={clientes.map((x) => x.id)} className="space-y-2">
-              {clientes.map((cliente) => (
-                <ClienteMobileCard
-                  key={cliente.id}
-                  cliente={cliente}
-                  onEdit={handleEdit}
-                  onDelete={esAdmin ? handleDelete : undefined}
-                  onWhatsApp={telefonoOculto ? undefined : (e, c) => { e.stopPropagation(); setWhatsappCliente(c) }}
-                  onCuentaCorriente={deudaOculta ? undefined : (e, c) => { e.stopPropagation(); setCuentaCorrienteCliente(c) }}
-                  onCobrar={puedeCobrar ? (e, c) => { e.stopPropagation(); setCobrarCliente(c) } : undefined}
-                  deleting={deleting === cliente.id}
-                />
-              ))}
-            </ListaAnimada>
-            {total > pageSize && (
-              <div className="mt-4">
-                <DataTablePagination
-                  page={page}
-                  pageSize={pageSize}
-                  total={total}
-                  dataLength={clientes.length}
-                  onPageChange={setPage}
-                  onPageSizeChange={(size) => {
-                    setPageSize(size)
-                    setPage(1)
-                  }}
-                />
+
+          {/* Mobile: Cards */}
+          <div className="sm:hidden">
+            {isLoading ? (
+              <div className="space-y-3">
+                {[...Array(3)].map((_, i) => (
+                  <Card key={`skeleton-${i}`}>
+                    <CardContent className="p-4">
+                      <div className="h-4 bg-muted animate-pulse rounded w-1/3 mb-3" />
+                      <div className="h-3 bg-muted animate-pulse rounded w-2/3 mb-2" />
+                      <div className="h-3 bg-muted animate-pulse rounded w-1/2" />
+                    </CardContent>
+                  </Card>
+                ))}
               </div>
+            ) : clientes.length === 0 ? (
+              filtrosActivos ? (
+                <EmptyState
+                  icon={Search}
+                  title="Sin resultados"
+                  description="Ningún cliente coincide con la búsqueda o los filtros."
+                  variant="search"
+                  action={{ label: "Limpiar filtros", onClick: clearAllFilters }}
+                />
+              ) : (
+                <EmptyState
+                  icon={Users}
+                  title="No hay clientes registrados"
+                  variant="search"
+                  action={{ label: "Nuevo cliente", onClick: () => setShowForm(true) }}
+                />
+              )
+            ) : (
+              <>
+                <ListaAnimada ids={clientes.map((x) => x.id)} className="space-y-2">
+                  {clientes.map((cliente) => (
+                    <ClienteMobileCard
+                      key={cliente.id}
+                      cliente={cliente}
+                      onEdit={handleEdit}
+                      onDelete={esAdmin ? handleDelete : undefined}
+                      onWhatsApp={telefonoOculto ? undefined : (e, c) => { e.stopPropagation(); setWhatsappCliente(c) }}
+                      onCuentaCorriente={deudaOculta ? undefined : (e, c) => { e.stopPropagation(); setCuentaCorrienteCliente(c) }}
+                      onCobrar={puedeCobrar ? (e, c) => { e.stopPropagation(); setCobrarCliente(c) } : undefined}
+                      deleting={deleting === cliente.id}
+                    />
+                  ))}
+                </ListaAnimada>
+                {total > pageSize && (
+                  <div className="mt-4">
+                    <DataTablePagination
+                      page={page}
+                      pageSize={pageSize}
+                      total={total}
+                      dataLength={clientes.length}
+                      onPageChange={setPage}
+                      onPageSizeChange={(size) => {
+                        setPageSize(size)
+                        setPage(1)
+                      }}
+                    />
+                  </div>
+                )}
+              </>
             )}
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
     </div>
     </PullToRefresh>
   )

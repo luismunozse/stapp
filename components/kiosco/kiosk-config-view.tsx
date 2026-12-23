@@ -24,6 +24,7 @@ import { useModal } from "@/contexts/modal-context"
 import { ESTADO_ORDEN_UI } from "@/lib/estado-orden-ui"
 import { AroCarga } from "@/components/ui/spinner"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 const ESTADOS_DISPONIBLES = (
   ["RECIBIDO", "EN_DIAGNOSTICO", "PRESUPUESTADO", "APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO", "REPARADO"] as const
@@ -149,24 +150,28 @@ export function KioskConfigView() {
     if (!confirmed) return
 
     try {
-      await fetch(`/api/kiosco/${id}`, { method: "DELETE" })
+      await pedirApi(`/api/kiosco/${id}`, { method: "DELETE" }, "No se pudo eliminar la pantalla.")
       if (expandedId === id) setExpandedId(null)
       fetchTokens()
     } catch (err) {
-      console.error("Error deleting token:", err)
+      await showError(mensajeDeError(err, "No se pudo eliminar la pantalla."))
     }
   }
 
   const handleToggleActivo = async (t: KioskToken) => {
     try {
-      const res = await fetch(`/api/kiosco/${t.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ activo: !t.activo }),
-      })
-      if (res.ok) fetchTokens()
+      await pedirApi(
+        `/api/kiosco/${t.id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ activo: !t.activo }),
+        },
+        "No se pudo cambiar la pantalla."
+      )
+      fetchTokens()
     } catch (err) {
-      console.error("Error toggling kiosk:", err)
+      await showError(mensajeDeError(err, "No se pudo cambiar la pantalla."))
     }
   }
 

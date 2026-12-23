@@ -92,3 +92,36 @@ describe("CotizacionList: avisa a la orden que cambió el monto", () => {
     expect(onOrdenChanged).not.toHaveBeenCalled()
   })
 })
+
+describe("CotizacionList: compartir un borrador", () => {
+  beforeEach(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true })
+    vi.stubGlobal("open", vi.fn())
+  })
+
+  it("dice que se envió solo si quedó marcado como enviado", async () => {
+    const onOrdenChanged = montar()
+    fireEvent.click(screen.getByRole("button", { name: /Enviar y compartir/ }))
+    expect(await screen.findByText(/Presupuesto enviado\. Link copiado/)).toBeInTheDocument()
+    expect(onOrdenChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it("si no se pudo marcar, copia el link pero avisa que sigue en borrador", async () => {
+    guardadoOk = false
+    const onOrdenChanged = montar()
+    fireEvent.click(screen.getByRole("button", { name: /Enviar y compartir/ }))
+    expect(await screen.findByText("Link copiado al portapapeles")).toBeInTheDocument()
+    expect(screen.queryByText(/Presupuesto enviado/)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: /Aceptar|Entendido|OK/ }))
+    expect(await screen.findByText(/sigue en borrador/)).toBeInTheDocument()
+    expect(onOrdenChanged).not.toHaveBeenCalled()
+  })
+
+  it("por WhatsApp abre el mensaje y también avisa", async () => {
+    guardadoOk = false
+    montar()
+    fireEvent.click(screen.getByRole("button", { name: /WhatsApp/ }))
+    expect(await screen.findByText(/sigue en borrador/)).toBeInTheDocument()
+    expect(window.open).toHaveBeenCalled()
+  })
+})

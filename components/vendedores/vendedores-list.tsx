@@ -25,6 +25,8 @@ import { VendedorForm } from "./vendedor-form"
 import { useModal } from "@/contexts/modal-context"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
 import { ListaAnimada } from "@/components/ui/lista-animada"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface Vendedor {
   id: string
@@ -48,8 +50,6 @@ interface VendedoresResponse {
 }
 
 type ActivoFilter = "all" | "true" | "false"
-
-const fetcher = (url: string) => fetch(url).then((res) => res.json())
 
 export function VendedoresList() {
   const { data: session } = useSession()
@@ -88,9 +88,9 @@ export function VendedoresList() {
     return `/api/vendedores?${params.toString()}`
   }, [debouncedSearch, activoFilter, page, pageSize])
 
-  const { data, isLoading: loading, mutate } = useSWR<VendedoresResponse>(
+  const { data, error, isLoading: loading, mutate } = useSWR<VendedoresResponse>(
     apiUrl,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, dedupingInterval: 5000, keepPreviousData: true }
   )
 
@@ -197,6 +197,8 @@ export function VendedoresList() {
         <div className="flex items-center justify-center py-12">
           <STAppSpinner />
         </div>
+      ) : error && !data ? (
+        <ErrorDeCarga que="los vendedores" error={error} onReintentar={() => mutate()} />
       ) : vendedores.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">

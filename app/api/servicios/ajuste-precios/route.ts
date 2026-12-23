@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { fetchAllRowsIn } from "@/lib/fetch-all-rows"
 import { cargarConfigMoneda } from "@/lib/currency/tipo-cambio.server"
 import { decimalesDe } from "@/lib/currency/convert"
 import {
@@ -39,21 +40,14 @@ export async function POST(request: Request) {
     const parsed = ajusteSchema.parse(await request.json())
     const ids = [...new Set(parsed.ids)]
 
-    const { data: filas, error: dbError } = await supabaseAdmin
-      .from("servicios")
-      .select("id, precio, moneda, variantes")
-      .eq("organization_id", organizationId!)
-      .is("deleted_at", null)
-      .in("id", ids)
-
-    if (dbError) {
-      console.error("Error leyendo servicios para el ajuste:", dbError)
-      return NextResponse.json({ error: "Error al ajustar los precios" }, { status: 500 })
-    }
+    // De a tramos: con cientos de servicios elegidos los ids no entran en una sola consulta.
+    const filas = await fetchAllRowsIn("servicios", "id, precio, moneda, variantes", "id", ids, (q) =>
+      q.eq("organization_id", organizationId!).is("deleted_at", null)
+    )
 
     const { config } = await cargarConfigMoneda(organizationId!)
     const cambios = calcularAjuste(
-      (filas ?? []).map((f: any) => ({
+      filas.map((f: any) => ({
         id: f.id,
         precio: Number(f.precio),
         moneda: f.moneda ?? null,

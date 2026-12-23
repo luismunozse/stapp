@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useSession } from "next-auth/react"
+import { toast } from "sonner"
 import { Store, Check, ChevronsUpDown } from "lucide-react"
 import {
   DropdownMenu,
@@ -10,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { MENSAJE_SIN_CONEXION } from "@/lib/pedir-api"
 
 interface Sucursal {
   id: string
@@ -63,7 +65,9 @@ export function SucursalSwitcher({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sucursalId: id }),
       })
-      if (res.ok) {
+      if (!res.ok) {
+        toast.error("No se pudo cambiar de sucursal", { description: "Seguís trabajando en la misma de antes." })
+      } else {
         setActiva(id)
         if (typeof window !== "undefined") {
           window.localStorage.setItem("sucursal-activa-ui", id)
@@ -82,6 +86,8 @@ export function SucursalSwitcher({
           window.location.reload()
         }
       }
+    } catch {
+      toast.error("No se pudo cambiar de sucursal", { description: MENSAJE_SIN_CONEXION })
     } finally {
       setSaving(false)
     }

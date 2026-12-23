@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label"
 import { CheckCircle2, Send } from "lucide-react"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { AroCarga } from "@/components/ui/spinner"
+import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 type Status = "loading" | "disconnected" | "pairing" | "connected"
 
@@ -142,11 +143,13 @@ export function WhatsAppSetup() {
   const handleDisconnect = async () => {
     setError(null)
     try {
-      await fetch("/api/whatsapp/evolution/logout", { method: "POST" })
-    } finally {
+      await pedirApi("/api/whatsapp/evolution/logout", { method: "POST" }, "No se pudo desconectar WhatsApp.")
       setQr(null)
       setPairingCode(null)
       setStatus("disconnected")
+    } catch (err) {
+      // Sigue vinculado: mostrarlo desconectado haría creer que los avisos ya no salen.
+      setError(mensajeDeError(err, "No se pudo desconectar WhatsApp."))
     }
   }
 

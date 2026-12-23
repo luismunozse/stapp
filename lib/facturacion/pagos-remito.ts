@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "@/lib/supabase"
+import { fetchAllRowsIn } from "@/lib/fetch-all-rows"
 
 /**
  * Historial de pagos del remito de una orden.
@@ -87,19 +87,28 @@ export function pagosDeRemitoOrden(pagosParciales: any[] | null | undefined, cob
 export const porFechaDesc = (a: PagoRemito, b: PagoRemito) =>
   new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
 
-/** Cobros no anulados de varias órdenes, agrupados por orden (una sola consulta). */
+/** Cobros no anulados de varias órdenes, agrupados por orden. */
 export async function cobrosDeOrdenes(ordenIds: string[]): Promise<Map<string, any[]>> {
   const porOrden = new Map<string, any[]>()
   const ids = Array.from(new Set(ordenIds.filter(Boolean)))
   if (ids.length === 0) return porOrden
-  const { data, error } = await supabaseAdmin
-    .from("cobros_orden")
-    .select("id, orden_id, monto, metodo_pago, numero_referencia, observaciones, cuotas, recargo_porcentaje, monto_original, created_at, anulado")
-    .in("orden_id", ids)
-    .eq("anulado", false)
-  // Sin los cobros el historial cae a los pagos del remito, como antes.
-  if (error || !data) return porOrden
-  for (const c of data as any[]) {
+  let cobros: any[]
+  try {
+    // De a tramos: el listado trae todos los remitos y, con cientos, los ids no entraban en
+    // una consulta. Fallaba sin aviso y los remitos se veían sin sus cobros.
+    cobros = await fetchAllRowsIn(
+      "cobros_orden",
+      "id, orden_id, monto, metodo_pago, numero_referencia, observaciones, cuotas, recargo_porcentaje, monto_original, created_at, anulado",
+      "orden_id",
+      ids,
+      (q) => q.eq("anulado", false)
+    )
+  } catch (error) {
+    // Sin los cobros el historial cae a los pagos del remito, como antes.
+    console.error("[remitos] no se pudieron leer los cobros de las órdenes:", error)
+    return porOrden
+  }
+  for (const c of cobros) {
     const lista = porOrden.get(c.orden_id) ?? []
     lista.push(c)
     porOrden.set(c.orden_id, lista)

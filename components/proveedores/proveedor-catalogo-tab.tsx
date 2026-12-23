@@ -14,6 +14,8 @@ import { Badge } from "@/components/ui/badge"
 import { useCurrency } from "@/contexts/currency-context"
 import { EmptyState } from "@/components/ui/empty-state"
 import { useModal } from "@/contexts/modal-context"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface CatalogoItem {
   id: string
@@ -52,8 +54,6 @@ const empty: Draft = {
   nombre: "", codigoProveedor: "", descripcion: "", precioReferencia: "", unidad: "", notas: "", inventarioId: "",
 }
 
-const fetcher = (url: string) => fetch(url).then(r => r.json())
-
 function fmtDate(iso: string | null, timezone: string) {
   if (!iso) return "—"
   return new Date(iso).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: timezone })
@@ -69,9 +69,9 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
   const { confirm } = useModal()
   const { formatPrice, timezone } = useCurrency()
   const [search, setSearch] = useState("")
-  const { data, mutate } = useSWR<CatalogoResponse>(
+  const { data, error, mutate } = useSWR<CatalogoResponse>(
     `/api/proveedores/${proveedorId}/catalogo`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
   // Memoizado para que el `?? []` no devuelva un array nuevo en cada render:
@@ -169,10 +169,16 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
       variant: "danger",
     })
     if (!ok) return
-    const res = await fetch(`/api/proveedores/${proveedorId}/catalogo/${i.id}`, { method: "DELETE" })
-    if (res.ok) {
+    try {
+      await pedirApi(
+        `/api/proveedores/${proveedorId}/catalogo/${i.id}`,
+        { method: "DELETE" },
+        "No se pudo eliminar del catálogo."
+      )
       toast.success("Item eliminado")
       mutate()
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo eliminar del catálogo."))
     }
   }
 
@@ -273,7 +279,9 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
         </Card>
       )}
 
-      {items.length === 0 && !adding ? (
+      {error && !data && !adding ? (
+        <ErrorDeCarga que="el catálogo" error={error} onReintentar={() => mutate()} />
+      ) : items.length === 0 && !adding ? (
         <EmptyState
           icon={Link2}
           title="Sin items en catálogo"

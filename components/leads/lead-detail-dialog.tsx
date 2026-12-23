@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { toast } from "sonner"
 import {
   Dialog,
   DialogContent,
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import { useCurrency } from "@/contexts/currency-context"
 import type { Lead } from "@/types/database"
 import { AroCarga } from "@/components/ui/spinner"
+import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface LeadDetailDialogProps {
   lead: Lead
@@ -54,18 +56,19 @@ export function LeadDetailDialog({ lead, isOpen, onClose, onUpdate }: LeadDetail
 
   const handleUpdate = async () => {
     try {
-      const response = await fetch(`/api/leads?id=${lead.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estado, notas }),
-      })
-
-      if (response.ok) {
-        onUpdate()
-        onClose()
-      }
+      await pedirApi(
+        `/api/leads?id=${lead.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ estado, notas }),
+        },
+        "No se pudieron guardar los cambios."
+      )
+      onUpdate()
+      onClose()
     } catch (error) {
-      console.error("Error updating lead:", error)
+      toast.error(mensajeDeError(error, "No se pudieron guardar los cambios."))
     }
   }
 

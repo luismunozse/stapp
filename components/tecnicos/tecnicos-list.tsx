@@ -42,6 +42,8 @@ import { useCurrency } from "@/contexts/currency-context"
 import { cn } from "@/lib/utils"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
 import { ListaAnimada } from "@/components/ui/lista-animada"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface Tecnico {
   id: string
@@ -76,11 +78,11 @@ interface Summary {
 type EstadoFilter = "todos" | "activos" | "inactivos" | "con_alerta"
 type SortKey = "nombre" | "activas" | "completadas" | "ingresos" | "sla"
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 function formatPct(n: number) {
   return `${(n * 100).toFixed(0)}%`
 }
+
+const SIN_TECNICOS: Tecnico[] = []
 
 export function TecnicosList() {
   const { data: session } = useSession()
@@ -98,15 +100,15 @@ export function TecnicosList() {
   const [sortKey, setSortKey] = useState<SortKey>("nombre")
   const [dias, setDias] = useState<string>("30")
 
-  const { data: tecnicos = [], isLoading: loading, mutate } = useSWR<Tecnico[]>(
+  const { data: tecnicos = SIN_TECNICOS, error, isLoading: loading, mutate } = useSWR<Tecnico[]>(
     "/api/tecnicos",
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   )
 
   const { data: summary } = useSWR<Summary>(
     isAdmin ? `/api/tecnicos/summary?dias=${dias}` : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, dedupingInterval: 10000 }
   )
 
@@ -398,7 +400,9 @@ export function TecnicosList() {
         </div>
       </div>
 
-      {tecnicos.length === 0 ? (
+      {error && tecnicos === SIN_TECNICOS ? (
+        <ErrorDeCarga que="los técnicos" error={error} onReintentar={() => mutate()} />
+      ) : tecnicos.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
             No hay técnicos registrados

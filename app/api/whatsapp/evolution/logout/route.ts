@@ -20,15 +20,17 @@ export async function POST() {
       apiKey: platform.apiKey,
     })
 
-    await supabaseAdmin
+    const { error: configError } = await supabaseAdmin
       .from("whatsapp_config")
       .update({ evolution_connection_state: "close", is_verified: false })
       .eq("organization_id", organizationId!)
+    if (configError) throw configError
 
-    await supabaseAdmin
+    const { error: avisosError } = await supabaseAdmin
       .from("organizations")
       .update({ notificaciones_whatsapp: false })
       .eq("id", organizationId!)
+    if (avisosError) throw avisosError
 
     return NextResponse.json({ success: result.success, error: result.error || null })
   } catch (err) {

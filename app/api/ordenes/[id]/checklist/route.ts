@@ -218,10 +218,11 @@ export async function DELETE(
     const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id" })
     if ("error" in cargada) return cargada.error
 
-    await supabaseAdmin
+    const { error: deleteError } = await supabaseAdmin
       .from("checklist_recepcion")
       .delete()
       .eq("orden_id", ordenId)
+    if (deleteError) throw deleteError
 
     return NextResponse.json({ message: "Checklist eliminado" })
   } catch (error) {

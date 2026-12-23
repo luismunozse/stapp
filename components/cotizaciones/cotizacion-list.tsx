@@ -36,6 +36,7 @@ import { CambiarCotizacionPresupuesto, CotizacionPresupuesto } from "./cotizacio
 import { useMoneda } from "@/hooks/use-moneda"
 import type { MonedaExtranjera } from "@/lib/currency/convert"
 import { SignatureDisplay } from "@/components/firma/signature-display"
+import { AVISO_SIGUE_EN_BORRADOR } from "@/lib/cotizaciones-aviso-borrador"
 import { useModal } from "@/contexts/modal-context"
 import { EmptyState } from "@/components/ui/empty-state"
 import { ListaAnimada } from "@/components/ui/lista-animada"
@@ -269,6 +270,24 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
     }
   }
 
+  /** Pasa un borrador a ENVIADA. Compartir sigue aunque falle, pero quien comparte tiene que saberlo. */
+  const marcarEnviado = async (id: string): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/cotizaciones/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estado: "ENVIADA" }),
+      })
+      if (!res.ok) return false
+      mutate()
+      // El servidor transiciona la orden vinculada a PRESUPUESTADO.
+      onOrdenChanged?.()
+      return true
+    } catch {
+      return false
+    }
+  }
+
   const handleShare = async (cotizacion: Cotizacion) => {
     if (!cotizacion.publicToken) return
     const baseUrl = window.location.origin
@@ -276,32 +295,18 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
     const wasBorador = cotizacion.estado === "BORRADOR"
 
     // Si está en BORRADOR, cambiar a ENVIADA para que sea visible en seguimiento
-    if (wasBorador) {
-      try {
-        const res = await fetch(`/api/cotizaciones/${cotizacion.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ estado: "ENVIADA" }),
-        })
-        if (res.ok) {
-          mutate() // Refresh list
-          // El servidor transiciona la orden vinculada a PRESUPUESTADO.
-          onOrdenChanged?.()
-        }
-      } catch {
-        // Continue with share even if state change fails
-      }
-    }
+    const enviado = wasBorador && (await marcarEnviado(cotizacion.id))
 
     try {
       await navigator.clipboard.writeText(url)
-      await showSuccess(wasBorador
+      await showSuccess(enviado
         ? "Presupuesto enviado. Link copiado al portapapeles."
         : "Link copiado al portapapeles")
     } catch {
       // Sin permiso de portapapeles: mostramos el link para copiarlo a mano.
       await alert({ title: "Copiá este link", description: url, variant: "info" })
     }
+    if (wasBorador && !enviado) await showWarning(AVISO_SIGUE_EN_BORRADOR)
   }
 
   const handleShareWhatsApp = async (cotizacion: Cotizacion) => {
@@ -314,22 +319,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
       `Total: ${total}. ` +
       `Podés verla acá: ${url}`
 
-    if (cotizacion.estado === "BORRADOR") {
-      try {
-        const res = await fetch(`/api/cotizaciones/${cotizacion.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ estado: "ENVIADA" }),
-        })
-        if (res.ok) {
-          mutate()
-          // El servidor transiciona la orden vinculada a PRESUPUESTADO.
-          onOrdenChanged?.()
-        }
-      } catch {
-        // continuar igual
-      }
-    }
+    const sigueEnBorrador = cotizacion.estado === "BORRADOR" && !(await marcarEnviado(cotizacion.id))
 
     const telefono = (cotizacion.clienteTelefono || "").replace(/\D/g, "")
     let waUrl: string
@@ -339,6 +329,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
       waUrl = `https://wa.me/?text=${encodeURIComponent(mensaje)}`
     }
     window.open(waUrl, "_blank", "noopener,noreferrer")
+    if (sigueEnBorrador) await showWarning(AVISO_SIGUE_EN_BORRADOR)
   }
 
   const handleDownloadPDF = async (cotizacion: Cotizacion) => {

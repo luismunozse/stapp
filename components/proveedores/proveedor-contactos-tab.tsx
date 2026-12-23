@@ -18,6 +18,8 @@ import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
 import { EmptyState } from "@/components/ui/empty-state"
 import { useModal } from "@/contexts/modal-context"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface Contacto {
   id: string
@@ -44,13 +46,11 @@ const empty: Draft = {
   nombre: "", cargo: "", telefono: "", whatsapp: "", email: "", notas: "", principal: false,
 }
 
-const fetcher = (url: string) => fetch(url).then(r => r.json())
-
 export function ProveedorContactosTab({ proveedorId }: { proveedorId: string }) {
   const { confirm } = useModal()
-  const { data: contactos = [], mutate } = useSWR<Contacto[]>(
+  const { data: contactos = [], error, mutate } = useSWR<Contacto[]>(
     `/api/proveedores/${proveedorId}/contactos`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
@@ -122,19 +122,33 @@ export function ProveedorContactosTab({ proveedorId }: { proveedorId: string }) 
       variant: "danger",
     })
     if (!ok) return
-    const res = await fetch(`/api/proveedores/${proveedorId}/contactos/${id}`, { method: "DELETE" })
-    if (res.ok) {
+    try {
+      await pedirApi(
+        `/api/proveedores/${proveedorId}/contactos/${id}`,
+        { method: "DELETE" },
+        "No se pudo eliminar el contacto."
+      )
       toast.success("Contacto eliminado")
       mutate()
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo eliminar el contacto."))
     }
   }
 
   const togglePrincipal = async (c: Contacto) => {
-    await fetch(`/api/proveedores/${proveedorId}/contactos/${c.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ principal: !c.principal }),
-    })
+    try {
+      await pedirApi(
+        `/api/proveedores/${proveedorId}/contactos/${c.id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ principal: !c.principal }),
+        },
+        "No se pudo cambiar el contacto principal."
+      )
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo cambiar el contacto principal."))
+    }
     mutate()
   }
 
@@ -203,7 +217,10 @@ export function ProveedorContactosTab({ proveedorId }: { proveedorId: string }) 
         </Card>
       )}
 
-      {contactos.length === 0 && !adding && (
+      {contactos.length === 0 && !adding && error && (
+        <ErrorDeCarga que="los contactos" error={error} onReintentar={() => mutate()} />
+      )}
+      {contactos.length === 0 && !adding && !error && (
         <EmptyState
           icon={User}
           title="Sin contactos"

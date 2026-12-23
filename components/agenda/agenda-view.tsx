@@ -51,8 +51,9 @@ import type { TurnoConRelaciones } from "@/types"
 import { TURNO_ESTADO_STYLES } from "@/lib/turno-colors"
 import { cn } from "@/lib/utils"
 import { useIsMobileViewport } from "@/hooks/use-is-mobile-viewport"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
-const fetcher = (u: string) => fetch(u).then(r => r.json())
 
 const WEEKDAYS_SHORT = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 const HOUR_START = 7
@@ -134,22 +135,22 @@ export function AgendaView() {
   if (filterTecnico !== "_todos_") queryParts.push(`tecnicoId=${filterTecnico}`)
   if (filterEstado !== "_todos_") queryParts.push(`estado=${filterEstado}`)
 
-  const { data, isLoading, mutate } = useSWR<TurnosResp>(
+  const { data, error, isLoading, mutate } = useSWR<TurnosResp>(
     `/api/turnos?${queryParts.join("&")}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: true, refreshInterval: 60000 },
   )
 
   // Stats globales (semana actual visible)
   const { data: statsData } = useSWR<TurnosResp>(
     `/api/turnos?desde=${format(startOfWeek(new Date(), { weekStartsOn: 1 }), "yyyy-MM-dd")}&hasta=${format(endOfWeek(new Date(), { weekStartsOn: 1 }), "yyyy-MM-dd")}`,
-    fetcher,
+    leerApi,
     { refreshInterval: 120000 },
   )
 
   const { data: tecnicosData } = useSWR<any>(
     isAdmin ? "/api/tecnicos" : null,
-    fetcher,
+    leerApi,
   )
   const tecnicos: { id: string; nombre: string }[] = useMemo(() => {
     return Array.isArray(tecnicosData) ? tecnicosData : (tecnicosData?.tecnicos || [])
@@ -359,7 +360,11 @@ export function AgendaView() {
       </div>
 
       {/* Vista */}
-      {vista === "lista" ? (
+      {error && !isLoading && (
+        <ErrorDeCarga que="los turnos" error={error} conDatos={!!data} onReintentar={() => mutate()} />
+      )}
+      {/* Sin datos no se dibuja: la grilla vacía parece una agenda libre. */}
+      {error && !data && !isLoading ? null : vista === "lista" ? (
         <ListaView
           days={days}
           turnosPorDia={turnosPorDia}

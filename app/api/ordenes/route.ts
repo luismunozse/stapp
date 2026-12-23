@@ -812,7 +812,7 @@ async function crearOrden(
           )
 
           // Guardar referencia en la base de datos
-          await supabaseAdmin.from("fotos_orden").insert({
+          const { error: fotoDbError } = await supabaseAdmin.from("fotos_orden").insert({
             orden_id: orden.id,
             url,
             storage_path: path,
@@ -821,6 +821,7 @@ async function crearOrden(
             descripcion: foto.descripcion || null,
             tipo: foto.tipo || "INGRESO",
           })
+          if (fotoDbError) throw fotoDbError
         } catch (fotoError) {
           console.error("Error uploading photo:", fotoError)
           // Continuar con las demás fotos aunque falle una

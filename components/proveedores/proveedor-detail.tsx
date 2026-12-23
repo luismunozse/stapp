@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import useSWR from "swr"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -46,6 +47,8 @@ import { ProveedorForm } from "./proveedor-form"
 import { useModal } from "@/contexts/modal-context"
 import { useCurrency } from "@/contexts/currency-context"
 import { getTaxIdLabel } from "@/lib/countries"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { ErrorDeApi, leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface Proveedor {
   id: string
@@ -150,8 +153,6 @@ interface ComparativaItem {
   mineIsCheapest: boolean
 }
 
-const fetcher = (url: string) => fetch(url).then(r => r.json())
-
 
 function formatDate(iso: string | null | undefined, timezone: string) {
   if (!iso) return "—"
@@ -164,19 +165,19 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
   const { formatPrice, timezone, pais } = useCurrency()
   const [editing, setEditing] = useState(false)
 
-  const { data: proveedor, mutate: mutateProv, isLoading } = useSWR<Proveedor>(
+  const { data: proveedor, error: errorProv, mutate: mutateProv, isLoading } = useSWR<Proveedor>(
     `/api/proveedores/${proveedorId}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
-  const { data: stats } = useSWR<Stats>(
+  const { data: stats, mutate: mutateStats } = useSWR<Stats>(
     `/api/proveedores/${proveedorId}/stats`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
   const { data: inventarioResp } = useSWR<{ data: InventarioItem[] } | InventarioItem[]>(
     `/api/inventario?proveedorId=${proveedorId}&limit=100`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
   const inventario: InventarioItem[] = Array.isArray(inventarioResp)
@@ -185,19 +186,41 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
 
   const { data: ocResp } = useSWR<{ data: OrdenCompra[] }>(
     `/api/ordenes-compra?proveedorId=${proveedorId}&limit=20`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
   const ordenes: OrdenCompra[] = ocResp?.data || []
 
   const { data: comparativaResp } = useSWR<{ items: ComparativaItem[] }>(
     `/api/proveedores/${proveedorId}/comparativa`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
   const comparativa: ComparativaItem[] = comparativaResp?.items || []
   const cheaperCount = comparativa.filter((c) => c.mine != null && !c.mineIsCheapest && c.minPrecioCompra != null && c.mine.precioCompra != null).length
   const cheapestCount = comparativa.filter((c) => c.mineIsCheapest).length
+
+  const eliminar = async (forzar: boolean) => {
+    try {
+      await pedirApi(
+        `/api/proveedores/${proveedorId}${forzar ? "?force=1" : ""}`,
+        { method: "DELETE" },
+        "No se pudo eliminar el proveedor."
+      )
+      router.push("/proveedores")
+    } catch (err) {
+      // Los contadores de la pantalla estaban viejos o no habían cargado: se muestran los del
+      // servidor y, al reintentar, el aviso ya habla de lo que se va a desvincular.
+      if (err instanceof ErrorDeApi && err.status === 409) {
+        toast.error("No se eliminó: tiene productos u órdenes de compra asociados", {
+          description: `Productos: ${Number(err.datos.productos) || 0}. Órdenes de compra: ${Number(err.datos.ordenes) || 0}. Si querés eliminarlo igual, probá de nuevo.`,
+        })
+        mutateStats()
+        return
+      }
+      toast.error(mensajeDeError(err, "No se pudo eliminar el proveedor."))
+    }
+  }
 
   const handleDelete = async () => {
     if (!proveedor) return
@@ -210,8 +233,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
         variant: "danger",
       })
       if (!okForce) return
-      const res = await fetch(`/api/proveedores/${proveedorId}?force=1`, { method: "DELETE" })
-      if (res.ok) router.push("/proveedores")
+      await eliminar(true)
       return
     }
     const ok = await confirm({
@@ -221,17 +243,24 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
       variant: "danger",
     })
     if (!ok) return
-    const res = await fetch(`/api/proveedores/${proveedorId}`, { method: "DELETE" })
-    if (res.ok) router.push("/proveedores")
+    await eliminar(false)
   }
 
   const handleToggleActivo = async () => {
     if (!proveedor) return
-    await fetch(`/api/proveedores/${proveedorId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ activo: !proveedor.activo }),
-    })
+    try {
+      await pedirApi(
+        `/api/proveedores/${proveedorId}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ activo: !proveedor.activo }),
+        },
+        "No se pudo cambiar el estado del proveedor."
+      )
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo cambiar el estado del proveedor."))
+    }
     mutateProv()
   }
 
@@ -243,6 +272,10 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
         <Skeleton className="h-96 w-full" />
       </div>
     )
+  }
+
+  if (!proveedor && errorProv && errorProv.status !== 404) {
+    return <ErrorDeCarga que="el proveedor" error={errorProv} onReintentar={() => mutateProv()} />
   }
 
   if (!proveedor) {

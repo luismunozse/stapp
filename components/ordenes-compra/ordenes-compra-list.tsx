@@ -15,8 +15,11 @@ import { RecibirOCDialog } from "./recibir-oc-dialog"
 import { estadoBadge } from "./estado-badge"
 import { useModal } from "@/contexts/modal-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { pedirApi } from "@/lib/pedir-api"
 
-const fetcher = (url: string) => fetch(url, { cache: "no-store" }).then(res => res.json())
+const fetcher = (url: string) =>
+  pedirApi(url, { cache: "no-store" }, "No pudimos cargar los datos.").then((res) => res.json())
 
 interface OrdenCompra {
   id: string
@@ -72,7 +75,7 @@ export function OrdenesCompraList() {
   params.append("limit", "50")
   if (estadoFilter !== "all") params.append("estado", estadoFilter)
 
-  const { data, isLoading } = useSWR(
+  const { data, error, isLoading } = useSWR(
     `/api/ordenes-compra?${params.toString()}&_r=${refreshKey}`,
     fetcher
   )
@@ -221,6 +224,8 @@ export function OrdenesCompraList() {
         <div className="flex justify-center py-12">
           <AroCarga className="h-6 w-6 text-primary" />
         </div>
+      ) : error && !data ? (
+        <ErrorDeCarga que="las órdenes de compra" error={error} onReintentar={refresh} />
       ) : items.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">

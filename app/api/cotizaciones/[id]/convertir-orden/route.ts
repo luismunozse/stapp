@@ -252,12 +252,15 @@ export async function POST(
         .single()
 
       if (template) {
-        await supabaseAdmin.from("checklist_recepcion").insert({
+        const { error: checklistError } = await supabaseAdmin.from("checklist_recepcion").insert({
           orden_id: orden.id,
           template_id: checklist.templateId,
           valores: JSON.stringify(checklist.valores),
           notas: checklist.notas || null,
         })
+        if (checklistError) {
+          console.error("[convertir-orden] no se copió el checklist a la orden", orden.id, checklistError)
+        }
       }
     }
 

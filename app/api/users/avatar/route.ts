@@ -58,10 +58,11 @@ export async function POST(request: Request) {
     const { url } = await uploadAvatar(organizationId!, userId!, buffer, mime)
 
     // Guardar URL en la base de datos
-    await supabaseAdmin
+    const { error: updateError } = await supabaseAdmin
       .from("users")
       .update({ avatar_url: url })
       .eq("id", userId!)
+    if (updateError) throw updateError
 
     return NextResponse.json({ avatar_url: url })
   } catch (err) {
@@ -78,10 +79,11 @@ export async function DELETE() {
   try {
     await deleteAvatar(organizationId!, userId!)
 
-    await supabaseAdmin
+    const { error: updateError } = await supabaseAdmin
       .from("users")
       .update({ avatar_url: null })
       .eq("id", userId!)
+    if (updateError) throw updateError
 
     return NextResponse.json({ success: true })
   } catch (err) {

@@ -22,6 +22,7 @@ import { TipoConfigEditor } from "@/components/configuracion/tipo-config-editor"
 import type { TipoDispositivoCustom, TipoDispositivoConfig } from "@/types"
 import { AroCarga } from "@/components/ui/spinner"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 export function TiposDispositivoEditor() {
   const te = useTextosEquipo()
@@ -109,6 +110,7 @@ export function TiposDispositivoEditor() {
       )
     } catch (error) {
       console.error("Error:", error)
+      await showError("Error al actualizar tipo")
     }
   }
 
@@ -146,6 +148,7 @@ export function TiposDispositivoEditor() {
       }
     } catch (error) {
       console.error("Error:", error)
+      await showError("Error al eliminar tipo")
     }
   }
 
@@ -166,19 +169,22 @@ export function TiposDispositivoEditor() {
     setTipos(reordered)
 
     // Update in backend
+    const guardarOrden = (id: string, orden: number) =>
+      pedirApi(
+        `/api/tipos-dispositivo/${id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orden }),
+        },
+        "No se pudo guardar el orden."
+      )
     try {
-      await fetch(`/api/tipos-dispositivo/${tipoId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orden: newIndex }),
-      })
-      await fetch(`/api/tipos-dispositivo/${items[index].id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orden: index }),
-      })
+      await guardarOrden(tipoId, newIndex)
+      await guardarOrden(items[index].id, index)
     } catch (error) {
-      console.error("Error reordering:", error)
+      setTipos(tipos)
+      await showError(mensajeDeError(error, "No se pudo guardar el orden."))
     }
   }
 

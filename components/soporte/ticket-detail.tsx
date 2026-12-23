@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -24,6 +25,7 @@ import { useCurrency } from "@/contexts/currency-context"
 import { TICKET_ESTADO, TICKET_PRIORIDAD, TICKET_TIPO } from "@/components/soporte/ticket-config"
 import { TextoConEnlaces } from "@/components/soporte/texto-con-enlaces"
 import { AroCarga } from "@/components/ui/spinner"
+import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface TicketData {
   id: string
@@ -120,21 +122,23 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
     if ((!newMessage.trim() && selectedImages.length === 0) || sending) return
     setSending(true)
     try {
-      const res = await fetch(`/api/soporte/${ticketId}/mensajes`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contenido: newMessage || "(imagen adjunta)",
-          ...(selectedImages.length > 0 && { imagenes: selectedImages }),
-        }),
-      })
-      if (res.ok) {
-        setNewMessage("")
-        setSelectedImages([])
-        await fetchTicket()
-      }
+      await pedirApi(
+        `/api/soporte/${ticketId}/mensajes`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contenido: newMessage || "(imagen adjunta)",
+            ...(selectedImages.length > 0 && { imagenes: selectedImages }),
+          }),
+        },
+        "No se pudo enviar el mensaje."
+      )
+      setNewMessage("")
+      setSelectedImages([])
+      await fetchTicket()
     } catch (err) {
-      console.error("Error sending message:", err)
+      toast.error(mensajeDeError(err, "No se pudo enviar el mensaje."))
     } finally {
       setSending(false)
     }
