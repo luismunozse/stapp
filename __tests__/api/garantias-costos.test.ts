@@ -24,6 +24,7 @@ const cadenas = () => ({
   cobros_orden: createChainMock([{ id: "c1", monto: 700, created_at: "2026-12-05T12:00:00Z", orden_id: "o2", metodo_pago: "EFECTIVO" }]),
   ventas: createChainMock([{ id: "v1", total: 200, iva_neto: null, created_at: "2026-12-05T12:00:00Z", metodo_pago: "EFECTIVO", pagos_venta: [] }]),
   notas_credito: createChainMock([{ monto: 400 }]),
+  devoluciones_venta: createChainMock([]),
 })
 
 const pedir = async (qs = "") => parseResponse(await GET(new Request(`http://localhost/api/garantias/costos${qs}`)))

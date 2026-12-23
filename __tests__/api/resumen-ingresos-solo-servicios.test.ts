@@ -17,6 +17,7 @@ const TABLAS = {
     { id: "v1", total: 300, iva_neto: null, iva_monto: 0, metodo_pago: "EFECTIVO", created_at: "2026-10-07T12:00:00Z", pagos_venta: [] },
   ],
   notas_credito: [{ id: "n1", monto: 100, venta_id: "v1", orden_id: null }],
+  devoluciones_venta: [],
   ordenes_servicio: [
     {
       id: "o1", presupuesto: null, costo_final: 1000, descuento_cobro: 0, cotizaciones: [],

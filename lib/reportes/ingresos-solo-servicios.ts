@@ -127,9 +127,14 @@ export async function leerIngresosSoloServicios(
     contar(v.created_at, porVenta.get(v.id), Number(v.iva_neto ?? v.total ?? 0), 1)
   }
   for (const n of notasCredito) {
-    const comp = n.venta_id ? porVenta.get(n.venta_id) : n.orden_id ? porOrden.get(n.orden_id) : undefined
     const monto = Number(n.monto || 0)
-    sumarReparto(total, repartir(comp, monto, parte(monto, comp)), -1)
+    const comp = n.items?.length
+      ? componerVenta(n.items)
+      : n.venta_id ? porVenta.get(n.venta_id) : n.orden_id ? porOrden.get(n.orden_id) : undefined
+    const r = repartir(comp, monto, parte(monto, comp))
+    // De una devolución vuelve el costo de lo que reingresó al stock, no una parte pareja.
+    if (n.costoDevuelto !== undefined) r.costoRepuestos = n.costoDevuelto
+    sumarReparto(total, r, -1)
   }
 
   return { total, porMes, repuestosSinCosto: sinCosto.size }

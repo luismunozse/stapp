@@ -4,7 +4,7 @@
  * Lo central es el alcance: mismas reglas que la pantalla Órdenes (sucursal para ADMIN/VENDEDOR,
  * técnico solo lo suyo) y la deuda de clientes oculta para técnicos salvo el permiso de la org.
  */
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 import { montarSupabaseEnMemoria } from "../helpers/supabase-memoria"
 import { buscarOrdenes } from "@/lib/asistente/herramientas/buscar-ordenes"
 import { resumenCliente } from "@/lib/asistente/herramientas/resumen-cliente"
@@ -83,6 +83,29 @@ describe("buscar_ordenes", () => {
     const { datos } = await buscarOrdenes.ejecutar({ atrasadas: true }, admin)
     expect(codigos(datos)).toEqual([vencida.codigo_orden])
     expect((datos as any).ordenes[0]).toMatchObject({ atrasada: true, link: `/ordenes/${vencida.id}` })
+  })
+
+  it("la que vence hoy no está atrasada hasta que termina el día, igual que en Órdenes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    try {
+      const hoy = orden({ fecha_prometida: "2026-12-10T12:00:00.000Z", fecha_ingreso: "2026-12-01T12:00:00.000Z" })
+      const consultar = async (ahora: string) => {
+        vi.setSystemTime(new Date(ahora))
+        montar([hoy])
+        const [atrasadas, todas, cliente, resumen] = [
+          await buscarOrdenes.ejecutar({ atrasadas: true }, admin),
+          await buscarOrdenes.ejecutar({}, admin),
+          await resumenCliente.ejecutar({ busqueda: "Juan" }, admin),
+          await resumenOrdenes.ejecutar({}, admin),
+        ].map((r) => r.datos as any)
+        return [atrasadas.total, todas.ordenes[0].atrasada, cliente.clientes[0].ultimasOrdenes[0].atrasada, resumen.hoy.atrasadas]
+      }
+      // 18:00 en Buenos Aires del día prometido, y 00:30 del día siguiente.
+      expect(await consultar("2026-12-10T21:00:00Z")).toEqual([0, false, false, 0])
+      expect(await consultar("2026-12-11T03:30:00Z")).toEqual([1, true, true, 1])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("un vendedor solo ve su sucursal y el total respeta el alcance", async () => {

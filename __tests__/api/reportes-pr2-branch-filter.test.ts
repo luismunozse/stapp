@@ -156,6 +156,7 @@ describe("GET /api/reportes/comparativa-ingresos — branch filter on 3 sources"
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
 
     const response = await GET()
@@ -183,6 +184,7 @@ describe("GET /api/reportes/comparativa-ingresos — branch filter on 3 sources"
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
 
     await GET()
@@ -208,6 +210,7 @@ describe("GET /api/reportes/comparativa-ingresos — branch filter on 3 sources"
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
 
     await GET()
@@ -233,6 +236,7 @@ describe("GET /api/reportes/comparativa-ingresos — branch filter on 3 sources"
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
 
     await GET()
@@ -273,6 +277,7 @@ describe("GET /api/reportes/resumen-ingresos — branch filter on 3 sources", ()
       ventas: ventasChain,
       cobros_orden: cobrosChain,
       notas_credito: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
 
     const response = await GET(createGetRequest())
@@ -300,6 +305,7 @@ describe("GET /api/reportes/resumen-ingresos — branch filter on 3 sources", ()
       ventas: ventasChain,
       cobros_orden: cobrosChain,
       notas_credito: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
 
     await GET(createGetRequest())
@@ -325,6 +331,7 @@ describe("GET /api/reportes/resumen-ingresos — branch filter on 3 sources", ()
       ventas: ventasChain,
       cobros_orden: cobrosChain,
       notas_credito: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
 
     await GET(createGetRequest())
@@ -350,6 +357,7 @@ describe("GET /api/reportes/resumen-ingresos — branch filter on 3 sources", ()
       ventas: ventasChain,
       cobros_orden: cobrosChain,
       notas_credito: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
 
     await GET(createGetRequest())
@@ -390,6 +398,7 @@ describe("GET /api/reportes/ingresos-unificados — branch filter on 3 sources",
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
 
     const response = await GET(createGetRequest())
@@ -417,6 +426,7 @@ describe("GET /api/reportes/ingresos-unificados — branch filter on 3 sources",
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
 
     await GET(createGetRequest())
@@ -442,6 +452,7 @@ describe("GET /api/reportes/ingresos-unificados — branch filter on 3 sources",
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
 
     await GET(createGetRequest())
@@ -467,6 +478,7 @@ describe("GET /api/reportes/ingresos-unificados — branch filter on 3 sources",
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
 
     await GET(createGetRequest())

@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from "vitest"
-import { consultarDatosDashboard } from "@/lib/dashboard/datos"
+import { describe, it, expect, beforeEach, vi } from "vitest"
+import { consultarDatosDashboard, remitosSinCobro } from "@/lib/dashboard/datos"
 import { createChainMock, mockSupabaseFrom } from "../api/helpers"
 
 const S1 = "sucursal-1"
@@ -73,5 +73,41 @@ describe("consultarDatosDashboard order scope", () => {
     await consultarDatosDashboard("org-1", { tipo: "sucursal", sucursalId: S1 })
     const selectsSuc = chains.cobros_orden.select.mock.calls.map((c) => String(c[0]))
     expect(selectsSuc.every((s) => s.includes("ordenes_servicio!inner"))).toBe(true)
+  })
+})
+
+describe("consultarDatosDashboard: remitos cobrados en otro período", () => {
+  const remito = (orden_id: string, monto: number | null = null) => ({
+    total: 1000, fecha: new Date().toISOString(), orden_id, pagos_parciales: monto === null ? [] : [{ monto }],
+  })
+
+  it("una sola consulta de cobros para todos los períodos, y esos remitos no suman", async () => {
+    const chains = montar()
+    // o2: remito viejo pagado en su propio libro, con la seña cobrada en la orden.
+    chains.facturas = createChainMock([remito("o1"), remito("o2", 1000), remito("o3")])
+    chains.facturas.then = vi.fn(chains.facturas.then)
+    chains.cobros_orden = createChainMock([{ orden_id: "o1", monto: 1000 }, { orden_id: "o2", monto: 300 }])
+    mockSupabaseFrom(chains)
+    const datos = await consultarDatosDashboard("org-1", { tipo: "todas" })
+
+    expect(chains.cobros_orden.in).toHaveBeenCalledTimes(1)
+    expect(chains.cobros_orden.in).toHaveBeenCalledWith("orden_id", ["o1", "o2", "o3"])
+    // Cada consulta de remitos sale una sola vez aunque se espere dos veces.
+    expect(chains.facturas.select).toHaveBeenCalledTimes(4)
+    expect(chains.facturas.then).toHaveBeenCalledTimes(4)
+    expect(datos.ordenesCobradas).toEqual(["o1"])
+    expect(remitosSinCobro(datos.ingresosMensualesResult.data as any[], [], datos.ordenesCobradas).map((r) => r.orden_id)).toEqual(["o2", "o3"])
+  })
+
+  it("si falla esa consulta el dashboard abre igual y usa los cobros del período", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    const chains = montar()
+    chains.facturas = createChainMock([remito("o1"), remito("o2")])
+    chains.cobros_orden = createChainMock(null, { message: "boom" })
+    mockSupabaseFrom(chains)
+    const datos = await consultarDatosDashboard("org-1", { tipo: "todas" })
+    expect(datos.ordenesCobradas).toEqual([])
+    expect(remitosSinCobro([remito("o1"), remito("o2")], [{ orden_id: "o1" }], datos.ordenesCobradas).map((r) => r.orden_id)).toEqual(["o2"])
+    error.mockRestore()
   })
 })

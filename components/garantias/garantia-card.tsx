@@ -354,21 +354,7 @@ export function GarantiaCard({
                 <div>
                   <div className="text-xs text-muted-foreground">Vigencia</div>
                   <div className="font-medium">{textoVencimiento(detalle.diasRestantes)}</div>
-                  <div>
-                <div className="text-xs text-muted-foreground">Qué cubre</div>
-                <div className="font-medium">
-                  {esAlcanceCubierto(garantia.alcance) ? ALCANCE_GARANTIA_LABELS[garantia.alcance] : "Sin especificar"}
                 </div>
-              </div>
-              <div>
-                <div className="text-xs text-muted-foreground">No cubre</div>
-                <div className="font-medium">
-                  {exclusionesConocidas(garantia.exclusiones).length > 0
-                    ? exclusionesConocidas(garantia.exclusiones).map((e) => EXCLUSION_LABELS[e]).join(", ")
-                    : "Sin exclusiones"}
-                </div>
-              </div>
-            </div>
               ) : null}
               <div>
                 <div className="text-xs text-muted-foreground">Qué cubre</div>
