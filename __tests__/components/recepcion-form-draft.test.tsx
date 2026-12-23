@@ -161,7 +161,7 @@ describe("RecepcionForm — borrador local", () => {
 
     expect(screen.getByText(/se restauró un borrador no guardado/i)).toBeInTheDocument()
     expect(screen.getByPlaceholderText("Número alternativo")).toHaveValue("1122334455")
-    expect(screen.getAllByPlaceholderText("Ej: iPhone 13")[0]).toHaveValue("iPhone 13")
+    expect(screen.getAllByPlaceholderText(/iPhone 13|Modelo del equipo/)[0]).toHaveValue("iPhone 13")
   })
 
   it("conserva el borrador cuando la respuesta exitosa no se puede leer", async () => {
@@ -222,7 +222,7 @@ describe("RecepcionForm — borrador local", () => {
     )
 
     await renderForm()
-    expect(screen.getAllByPlaceholderText("Ej: iPhone 13")[0]).toHaveValue("iPhone 13")
+    expect(screen.getAllByPlaceholderText(/iPhone 13|Modelo del equipo/)[0]).toHaveValue("iPhone 13")
 
     fireEvent.click(screen.getByLabelText(/El cliente acepta los términos/i))
     fireEvent.click(screen.getByRole("button", { name: /Crear recepción/i }))
@@ -359,7 +359,7 @@ describe("RecepcionForm — borrador local", () => {
     )
 
     await screen.findByText(/se restauró un borrador no guardado/i)
-    expect(screen.getAllByPlaceholderText("Ej: iPhone 13")[0]).toHaveValue(
+    expect(screen.getAllByPlaceholderText(/iPhone 13|Modelo del equipo/)[0]).toHaveValue(
       "Escrito en la otra pestana",
     )
   })
@@ -380,7 +380,7 @@ describe("RecepcionForm — borrador local", () => {
 
     await renderForm()
 
-    expect(screen.getAllByPlaceholderText("Ej: iPhone 13")).toHaveLength(2)
+    expect(screen.getAllByPlaceholderText(/iPhone 13|Modelo del equipo/)).toHaveLength(2)
     expect(screen.queryByText(/se restauró un borrador no guardado/i)).not.toBeInTheDocument()
     expect(window.localStorage.getItem(DRAFT_KEY)).toBeNull()
   })
@@ -524,7 +524,7 @@ describe("RecepcionForm — borrador local", () => {
 
     await renderForm()
 
-    const dispositivos = () => screen.getAllByPlaceholderText("Ej: iPhone 13")
+    const dispositivos = () => screen.getAllByPlaceholderText(/iPhone 13|Modelo del equipo/)
     // El input de "otro accesorio" es el que refleja sideState directamente:
     // useFieldArray ya reindexa sus propios campos por si solo.
     const accesorios = () => screen.getAllByPlaceholderText("Otro accesorio...")
@@ -622,7 +622,7 @@ describe("RecepcionForm — descartar un borrador", () => {
     fireEvent.click(screen.getByRole("button", { name: "Elegir cliente" }))
     for (const i of [0, 1]) {
       fireEvent.click(screen.getAllByRole("button", { name: "Celular" })[i])
-      fireEvent.change(screen.getAllByPlaceholderText("Ej: iPhone 13")[i], {
+      fireEvent.change(screen.getAllByPlaceholderText(/iPhone 13|Modelo del equipo/)[i], {
         target: { value: `Equipo ${i + 1} del cliente Y` },
       })
       fireEvent.change(container.querySelector(`[name="equipos.${i}.problemaReportado"]`)!, {
@@ -725,7 +725,7 @@ describe("RecepcionForm — borrador local (datos sensibles)", () => {
       target: { value: "998877" },
     })
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
-    fireEvent.change(screen.getAllByPlaceholderText("Ej: iPhone 13")[0], {
+    fireEvent.change(screen.getAllByPlaceholderText(/iPhone 13|Modelo del equipo/)[0], {
       target: { value: "iPhone 13" },
     })
     await settle()
@@ -770,7 +770,7 @@ describe("RecepcionForm — borrador local (datos sensibles)", () => {
     await renderForm()
     await settle(100)
 
-    expect(screen.getAllByPlaceholderText("Ej: iPhone 13")[0]).toHaveValue("Equipo A")
+    expect(screen.getAllByPlaceholderText(/iPhone 13|Modelo del equipo/)[0]).toHaveValue("Equipo A")
     expect(screen.queryAllByLabelText(/Editar código de acceso/i)).toHaveLength(0)
   })
 

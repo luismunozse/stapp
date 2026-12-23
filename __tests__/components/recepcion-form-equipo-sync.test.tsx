@@ -85,7 +85,7 @@ describe("RecepcionForm — fields y sideState en el mismo indice al quitar un e
         </ModalProvider>,
       )
 
-      const dispositivoInputs = () => screen.getAllByPlaceholderText("Ej: iPhone 13")
+      const dispositivoInputs = () => screen.getAllByPlaceholderText(/iPhone 13|Modelo del equipo/)
       // El input de "otro accesorio" refleja sideState[index].otroAccesorio
       // directamente (prop `otro` de AccesoriosPicker) -- a diferencia de
       // dispositivo, que vive en react-hook-form. Verificar solo dispositivo

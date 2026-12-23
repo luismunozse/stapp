@@ -22,6 +22,7 @@ import { CollapsibleSection } from "@/components/ui/collapsible-section"
 import { Switch } from "@/components/ui/switch"
 import { etiquetaCasillaSinRevisar } from "@/lib/cotizacion-sin-revisar"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
+import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 import { getCountryConfig } from "@/lib/countries"
 import { useModal } from "@/contexts/modal-context"
 import { useMoneda } from "@/hooks/use-moneda"
@@ -181,7 +182,7 @@ export function CotizacionForm({
 }: CotizacionFormProps) {
   const isPresupuesto = tipo === "PRESUPUESTO"
   const [loading, setLoading] = useState(false)
-  const { formatPrice, pais, timezone } = useCurrency()
+  const { formatPrice, pais, timezone, rubro } = useCurrency()
   const t = useTerminologia()
   const { showError, showWarning } = useModal()
   const [lineas, setItems] = useState<CotizacionItem[]>(
@@ -765,7 +766,7 @@ export function CotizacionForm({
                     <Input
                       value={equipo.marca || ""}
                       onChange={(e) => setEquipo((p) => ({ ...p, marca: e.target.value || null }))}
-                      placeholder="Ej: Apple, Samsung, Dell"
+                      placeholder={ejemplosEquipo(equipo.tipoDispositivo, rubro).marca}
                       disabled={loading}
                       className="mt-1"
                     />
@@ -775,7 +776,7 @@ export function CotizacionForm({
                     <Input
                       value={equipo.modelo || ""}
                       onChange={(e) => setEquipo((p) => ({ ...p, modelo: e.target.value || null }))}
-                      placeholder="Ej: iPhone 13 Pro, Latitude 5520"
+                      placeholder={ejemplosEquipo(equipo.tipoDispositivo, rubro).modelo}
                       disabled={loading}
                       className="mt-1"
                     />
