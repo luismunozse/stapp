@@ -1,5 +1,6 @@
 import { createAuditLogger, diffObjects } from "@/lib/audit"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 
 // Audit log entries and outbound webhooks of an inventory item. The single-item routes
 // (create, update, archive) and the group save write the same events through these
@@ -46,9 +47,13 @@ export interface ContextoEventos {
 
 type Fila = Record<string, any>
 
-/** Starts a side effect: its failure is swallowed, and the caller may wait for it through ctx.esperar. */
+/**
+ * Starts a side effect: its failure is swallowed, it outlives the response (despuesDeResponder), and
+ * the caller may wait for it through ctx.esperar.
+ */
 function lanzar(ctx: ContextoEventos, efecto: Promise<unknown>): void {
   const seguro = efecto.catch(() => {})
+  despuesDeResponder(seguro)
   ctx.esperar?.push(seguro)
 }
 

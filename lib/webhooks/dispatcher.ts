@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from "crypto"
 import { supabaseAdmin } from "@/lib/supabase"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { validarDestinoWebhook } from "@/lib/webhooks/destino-seguro"
 
 // ============================================
@@ -146,9 +147,10 @@ export function generateWebhookSecret(): string {
 /**
  * Emite un evento a todos los webhooks activos suscriptos.
  *
- * Fire-and-forget: NO se await en el caller. Inserta deliveries PENDING
- * en una sola query y dispara cada POST en paralelo sin bloquear.
- * Cualquier error queda en webhook_deliveries.status='FAILED' para retry.
+ * No se await en el caller: se llama dentro de despuesDeResponder, que mantiene
+ * viva la función hasta que se registran las entregas. Resuelve con las
+ * deliveries PENDING insertadas y los POST ya en curso; no espera al sistema
+ * externo. Un error queda en webhook_deliveries.status='FAILED' para retry.
  */
 export async function emitWebhookEvent(
   organizationId: string,
@@ -191,15 +193,17 @@ export async function emitWebhookEvent(
       return
     }
 
-    // Dispatch en paralelo sin esperar — el caller no se bloquea.
-    // setTimeout(0) desacopla del request actual (Node lo dejará vivir).
-    for (const d of deliveries || []) {
-      setTimeout(() => {
-        dispatch(d.id).catch((err) =>
-          console.error("[webhooks] dispatch error:", d.id, err),
-        )
-      }, 0)
-    }
+    // Los POST salen ya, en paralelo. Con un setTimeout suelto la función se
+    // cortaba al responder y la entrega quedaba PENDING para siempre.
+    despuesDeResponder(
+      Promise.all(
+        (deliveries || []).map((d) =>
+          dispatch(d.id).catch((err) =>
+            console.error("[webhooks] dispatch error:", d.id, err),
+          ),
+        ),
+      ),
+    )
   } catch (err) {
     // Nunca propagar — webhook es side-effect, no debe tirar el caller.
     console.error("[webhooks] emitWebhookEvent fatal:", err)

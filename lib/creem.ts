@@ -71,9 +71,15 @@ export async function createCreemCheckout(
   return { checkoutId: data?.id, checkoutUrl }
 }
 
+/** Corre dentro de los webhooks de pago: sin tope, Creem colgado los deja sin responder. */
+const TIMEOUT_BAJA_MS = 10_000
+
 /**
  * Cancela la suscripción en Creem al final del período actual (mode scheduled),
  * igual criterio que MP/Rebill: el cliente conserva el acceso que ya pagó.
+ *
+ * Un 404 cuenta como cancelada: la key real no conoce los ids que quedaron del
+ * sandbox, y no hay nada que cortar. Es el único rechazo que se toma así.
  */
 export async function cancelCreemSubscription(subscriptionId: string): Promise<void> {
   const res = await fetch(`${getBaseUrl()}/subscriptions/${subscriptionId}/cancel`, {
@@ -83,7 +89,13 @@ export async function cancelCreemSubscription(subscriptionId: string): Promise<v
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ mode: "scheduled", onExecute: "cancel" }),
+    signal: AbortSignal.timeout(TIMEOUT_BAJA_MS),
   })
+
+  if (res.status === 404) {
+    console.warn(`[creem] La suscripción ${subscriptionId} no existe en Creem: se toma como cancelada`)
+    return
+  }
 
   if (!res.ok) {
     // Reintento tras fallo parcial (Creem canceló pero nuestra base no llegó a
@@ -99,6 +111,7 @@ async function isCreemSubscriptionEnding(subscriptionId: string): Promise<boolea
   try {
     const res = await fetch(`${getBaseUrl()}/subscriptions/${subscriptionId}`, {
       headers: { "x-api-key": getApiKey() },
+      signal: AbortSignal.timeout(TIMEOUT_BAJA_MS),
     })
     if (!res.ok) return false
     const sub = await res.json()

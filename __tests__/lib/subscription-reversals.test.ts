@@ -123,7 +123,7 @@ describe("revokeSubscriptionPayment", () => {
   it("la organización ya paga por otro proveedor: no se toca su suscripción", async () => {
     const usadas = colas({
       subscription_payments: [createChainMock([{ id: "sp-1" }])],
-      subscriptions: [createChainMock(sub({ payment_provider: "CREEM" }))],
+      subscriptions: [createChainMock(sub({ payment_provider: "CREEM", current_period_end: dias(28) }))],
     })
 
     const r = await revokeSubscriptionPayment(pago(), "REFUND", "MERCADOPAGO")

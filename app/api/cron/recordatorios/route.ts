@@ -59,6 +59,7 @@ export async function GET(request: Request) {
       .from("organizations")
       .select("id, nombre, nombre_mostrar, slug, dias_recordatorio, notificaciones_email, notificaciones_whatsapp, moneda, zona_horaria, terminologia")
       .eq("activo", true)
+      .is("deleted_at", null)
 
     if (!organizations) {
       return NextResponse.json({

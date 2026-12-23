@@ -266,6 +266,7 @@ export async function POST(request: Request) {
       organizationId: result.organizationId ?? organizationId,
       subscriptionPaymentId: result.subscriptionPaymentId ?? null,
       errorMessage: result.reason ?? null,
+      requiresManualReview: result.requiresManualReview,
     })
 
     // Auditar también en audit_logs para que aparezca en el historial

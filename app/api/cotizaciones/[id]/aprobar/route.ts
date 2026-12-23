@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { cotizacionEnAlcance, resolverAlcanceOrdenesPorId } from "@/lib/ordenes/alcance-lectura"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { aplicarAprobacionCotizacionAOrden } from "@/lib/cotizacion-aprobar-orden"
 // Compartido con la ruta pública de aprobación, que usa el mismo RPC atómico.
 import { isFunctionMissingError } from "@/lib/rpc-errors"
@@ -201,14 +202,14 @@ export async function POST(
 
       if (refetchError || !updatedCotizacion) throw refetchError ?? new Error("Re-fetch failed")
 
-      emitWebhookEvent(organizationId!, "cotizacion.aceptada", {
+      despuesDeResponder(emitWebhookEvent(organizationId!, "cotizacion.aceptada", {
         id: updatedCotizacion.id,
         numeroCotizacion: updatedCotizacion.numero_cotizacion ?? null,
         tipo: updatedCotizacion.tipo,
         total: updatedCotizacion.total,
         clienteId: (updatedCotizacion.clientes as any)?.id ?? null,
         ordenId: updatedCotizacion.orden_id ?? null,
-      }).catch(() => {})
+      }).catch(() => {}))
 
       await transicionarOrdenTrasFirma(updatedCotizacion, updatedCotizacion.total, userId)
 
@@ -304,14 +305,14 @@ export async function POST(
       }
     }
 
-    emitWebhookEvent(organizationId!, "cotizacion.aceptada", {
+    despuesDeResponder(emitWebhookEvent(organizationId!, "cotizacion.aceptada", {
       id: updatedCotizacion.id,
       numeroCotizacion: updatedCotizacion.numero_cotizacion ?? null,
       tipo: updatedCotizacion.tipo,
       total: updatedCotizacion.total,
       clienteId: (updatedCotizacion.clientes as any)?.id ?? null,
       ordenId: updatedCotizacion.orden_id ?? null,
-    }).catch(() => {})
+    }).catch(() => {}))
 
     await transicionarOrdenTrasFirma(updatedCotizacion, updatedCotizacion.total, userId)
 

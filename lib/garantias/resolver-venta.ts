@@ -8,6 +8,7 @@
 import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { computeDevolucionMonto, conIvaDeVenta, type RefundSaleItem } from "@/lib/devolucion-refund"
 import { ErrorReclamo } from "./errores"
 import type { FilaVistaGarantia } from "./listado"
@@ -320,7 +321,7 @@ export async function resolverConReintegro(
     monto_aplicado_deuda: r.montoAplicadoDeuda,
   })
   // El mismo evento que una devolución: para quien integra, es una.
-  emitWebhookEvent(p.organizationId, "venta.devolucion", {
+  despuesDeResponder(emitWebhookEvent(p.organizationId, "venta.devolucion", {
     id: r.id,
     ventaId: r.ventaId,
     numeroDevolucion: r.numero,
@@ -328,7 +329,7 @@ export async function resolverConReintegro(
     montoDevolucion: r.montoDevolucion,
     montoAplicadoDeuda: r.montoAplicadoDeuda,
     metodoReembolso: r.metodoReembolso,
-  }).catch(() => {})
+  }).catch(() => {}))
   return r
 }
 

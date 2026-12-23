@@ -53,4 +53,17 @@ describe("cancelCreemSubscription", () => {
 
     await expect(cancelCreemSubscription("sub_123")).rejects.toThrow(/Creem cancel error/)
   })
+  it("404 cuenta como cancelada: la key real no conoce los ids del sandbox", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    fetchMock.mockResolvedValue({ ok: false, status: 404, text: async () => "not found" })
+
+    await expect(cancelCreemSubscription("sub_sandbox")).resolves.toBeUndefined()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([400, 401, 403, 429, 500])("un %i no se toma como cancelada", async (status) => {
+    fetchMock.mockResolvedValue({ ok: false, status, text: async () => "boom" })
+
+    await expect(cancelCreemSubscription("sub_123")).rejects.toThrow(/Creem cancel error/)
+  })
 })

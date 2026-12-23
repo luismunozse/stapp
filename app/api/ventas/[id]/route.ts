@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { idsConLineasNuevas, rechazarItemsEnDivisa } from "@/lib/currency/bloqueo-divisa.server"
 import { createAuditLogger } from "@/lib/audit"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { formatVenta } from "@/lib/db-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { esBloqueoPorReclamos, MENSAJE_VENTA_CON_RECLAMOS } from "@/lib/garantias/errores"
@@ -198,11 +199,11 @@ export async function PUT(
       const audit = createAuditLogger(organizationId!, userId!, request)
       await audit.update("ventas", id, { estado: "ANULADA" }, { estado: venta.estado })
 
-      emitWebhookEvent(organizationId!, "venta.anulada", {
+      despuesDeResponder(emitWebhookEvent(organizationId!, "venta.anulada", {
         id,
         numeroVenta: venta.numero_venta ?? null,
         total: Number(venta.total) || 0,
-      }).catch(() => {})
+      }).catch(() => {}))
 
       // Obtener venta actualizada con relaciones para respuesta
       const { data: ventaActualizada } = await supabaseAdmin
@@ -524,13 +525,13 @@ export async function PUT(
         }
       }
 
-      emitWebhookEvent(organizationId!, "venta.editada", {
+      despuesDeResponder(emitWebhookEvent(organizationId!, "venta.editada", {
         id,
         numeroVenta: venta.numero_venta ?? null,
         totalAnterior: Number(venta.total) || 0,
         total,
         items: data.items.length,
-      }).catch(() => {})
+      }).catch(() => {}))
 
       // Registrar en auditoría
       const audit = createAuditLogger(organizationId!, userId!, request)

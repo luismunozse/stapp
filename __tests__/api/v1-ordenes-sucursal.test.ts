@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from "vitest"
 import { mockSupabaseFrom, createChainMock, parseResponse } from "./helpers"
+import { hashApiKey } from "@/lib/api-keys"
+import { ORDENES_SERVICIO_COLUMNS } from "./postgrest-fake"
+import { montarSupabaseEnMemoria } from "../helpers/supabase-memoria"
 import { GET } from "@/app/api/v1/ordenes/route"
 
 vi.mock("@/lib/subscriptions", () => ({
@@ -72,5 +75,31 @@ describe("GET /api/v1/ordenes — sucursal scoping", () => {
     expect(body.data).toBeUndefined()
     // ordenes query never ran with the foreign branch
     expect(ordenesChain.eq).not.toHaveBeenCalledWith("sucursal_id", "suc-foreign")
+  })
+})
+
+// Auditoría 2026-12-23: la ruta pedía created_at, que ordenes_servicio no tiene,
+// y respondía 500 siempre. createChainMock no mira columnas y no lo veía.
+describe("GET /api/v1/ordenes — columnas reales", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it("responde con created_at tomado de fecha_ingreso", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const columnas = Object.fromEntries([...ORDENES_SERVICIO_COLUMNS].map((c) => [c, null]))
+    montarSupabaseEnMemoria({
+      api_keys: [{ ...validKey, key_hash: hashApiKey("stapp_live_valid"), last_used_at: null }],
+      organizations: [{ id: "org-1", activo: true, deleted_at: null }],
+      ordenes_servicio: [{ ...columnas, id: "o1", organization_id: "org-1", fecha_ingreso: "2026-12-01T10:00:00Z" }],
+    })
+
+    const { status, body } = await parseResponse(await GET(reqWith("Bearer stapp_live_valid")))
+
+    expect(status).toBe(200)
+    expect(body.data).toHaveLength(1)
+    expect(body.data[0]).toMatchObject({
+      id: "o1",
+      fecha_ingreso: "2026-12-01T10:00:00Z",
+      created_at: "2026-12-01T10:00:00Z",
+    })
   })
 })

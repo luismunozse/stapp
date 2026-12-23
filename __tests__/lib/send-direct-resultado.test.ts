@@ -30,6 +30,7 @@ function wire(filas: Record<string, any>) {
     const chain: any = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
       insert: vi.fn((payload: any) => {
         inserts.push({ table, payload })
         return Promise.resolve({ data: null, error: null })

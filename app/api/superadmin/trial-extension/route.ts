@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
 import { safeParseBody } from "@/lib/api-utils"
 import {
+  bajoAFree,
   exceedsTrialCap,
   computeNewTrialEnd,
   trialAdjustmentStatus,
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest) {
     // Buscar suscripción actual
     const { data: sub, error: subError } = await supabaseAdmin
       .from("subscriptions")
-      .select("id, status, trial_end")
+      .select("id, status, trial_end, payment_provider, plans ( tipo )")
       .eq("organization_id", organizationId)
       .single()
 
@@ -79,9 +80,26 @@ export async function POST(request: NextRequest) {
       ? now
       : computeNewTrialEnd(sub.trial_end ? new Date(sub.trial_end) : null, deltaDias, now)
 
+    // Extender la prueba de quien ya bajó a Free: sin devolverle el estado y el
+    // plan, el taller recibía el aviso de "prueba extendida" y seguía en Free.
+    const reabrePrueba = deltaDias > 0 && bajoAFree(sub)
+    let planDePrueba: string | null = null
+    if (reabrePrueba) {
+      const { data: plan } = await supabaseAdmin
+        .from("plans")
+        .select("id")
+        .eq("slug", "profesional")
+        .eq("activo", true)
+        .maybeSingle()
+      if (!plan) {
+        return NextResponse.json({ error: "No se encontró el plan Profesional activo" }, { status: 404 })
+      }
+      planDePrueba = plan.id
+    }
+
     // Actualizar suscripción. NO degradamos a TRIALING una sub que paga
     // (ACTIVE) ni reactivamos una CANCELED por ajustar fechas de trial.
-    const nextStatus = trialAdjustmentStatus(sub.status)
+    const nextStatus = reabrePrueba ? "TRIALING" : trialAdjustmentStatus(sub.status)
 
     // Auditoría fail-closed ANTES de mover la fecha del trial.
     const intento = await createSuperadminAuditLogger(email, request).exigir({
@@ -103,17 +121,31 @@ export async function POST(request: NextRequest) {
     })
     if (!intento.ok) return intento.respuesta
 
-    const { error: updateError } = await supabaseAdmin
+    // La guarda repite lo leído: si en el medio entró un pago, no se pisa una
+    // suscripción paga con una prueba.
+    const update = supabaseAdmin
       .from("subscriptions")
       .update({
         status: nextStatus,
         trial_end: newTrialEnd.toISOString(),
+        ...(planDePrueba ? { plan_id: planDePrueba } : {}),
       })
       .eq("id", sub.id)
+      .eq("status", sub.status)
+    const { data: actualizadas, error: updateError } = await (
+      reabrePrueba ? update.is("payment_provider", null) : update
+    ).select("id")
 
     if (updateError) {
       await intento.completar({ error: updateError.message }, "fallido")
       throw updateError
+    }
+    if (!actualizadas || actualizadas.length === 0) {
+      await intento.completar({ error: "la suscripción cambió mientras se ajustaba" }, "fallido")
+      return NextResponse.json(
+        { error: "La suscripción cambió mientras se ajustaba la prueba. Recargá y revisá su estado." },
+        { status: 409 }
+      )
     }
 
     // Registrar el ajuste (dias_extendidos puede ser negativo o 0 al quitar)

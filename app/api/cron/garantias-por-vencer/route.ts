@@ -51,6 +51,7 @@ export async function GET(request: Request) {
       .from("organizations")
       .select("*")
       .eq("activo", true)
+      .is("deleted_at", null)
       .eq("garantia_aviso_vencimiento", true)
 
     if (error) {
