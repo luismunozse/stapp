@@ -535,10 +535,10 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
         {/* Categorias de inventario */}
         <div>
           <h4 className="text-sm font-medium mb-3">
-            Categorias de inventario <Badge variant="secondary" className="ml-1">{categoriasInventario.length}</Badge>
+            Categorías de inventario <Badge variant="secondary" className="ml-1">{categoriasInventario.length}</Badge>
           </h4>
           <p className="text-xs text-muted-foreground mb-2">
-            Subcategorias de repuestos/insumos para este tipo de {te.equipo}
+            Subcategorías de repuestos/insumos para este tipo de {te.equipo}
           </p>
           <div className="flex flex-wrap gap-1 mb-2">
             {categoriasInventario.map((c, i) => (

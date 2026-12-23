@@ -545,7 +545,7 @@ async function runAnularJsFallback(opts: {
       p_referencia_tipo: "ORDEN",
       p_referencia_id: ordenId,
       p_usuario_id: userId,
-      p_observaciones: "Anulacion de cobro con cuenta corriente",
+      p_observaciones: "Anulación de cobro con cuenta corriente",
       // Derived from the orden's own sucursal_id (parent record), not the
       // current operator's active cookie.
       p_sucursal_id: ordenCheck.sucursal_id ?? null,

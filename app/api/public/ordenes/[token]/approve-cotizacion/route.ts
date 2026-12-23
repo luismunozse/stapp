@@ -6,7 +6,7 @@ import { z } from "zod"
 import { getOrderByPublicToken } from "@/lib/public-token"
 
 const approveSchema = z.object({
-  cotizacionId: z.string().min(1, "ID de cotizacion requerido"),
+  cotizacionId: z.string().min(1, "ID de cotización requerido"),
   // Ruta sin sesión y la firma se guarda en la fila: con tope. Un trazo en
   // PNG pesa decenas de KB; 1 MB de base64 sobra.
   firmaAprobacion: z.string().min(1, "Firma requerida").max(1_400_000, "La firma es demasiado grande"),
@@ -34,7 +34,7 @@ export async function POST(
     // Only allow approval if order is in PRESUPUESTADO state
     if (orden.estado !== "PRESUPUESTADO") {
       return NextResponse.json(
-        { error: "La orden no esta en estado de presupuesto pendiente de aprobacion" },
+        { error: "La orden no está en estado de presupuesto pendiente de aprobación" },
         { status: 400 }
       )
     }
@@ -49,7 +49,7 @@ export async function POST(
 
     if (cotError || !cotizacion) {
       return NextResponse.json(
-        { error: "Cotizacion no encontrada para esta orden" },
+        { error: "Cotización no encontrada para esta orden" },
         { status: 404 }
       )
     }
@@ -120,13 +120,13 @@ export async function POST(
       orden: orden as any,
       cotizacionId: cotizacion.id,
       cotizacionTotal: cotizacion.total,
-      descripcionEvento: "Cotizacion aprobada por el cliente desde el portal de seguimiento",
+      descripcionEvento: "Cotización aprobada por el cliente desde el portal de seguimiento",
       metadataEvento: { aprobadoDesdePortal: true, cotizacionId: cotizacion.id },
       camposAdicionalesOrden: { presupuesto_firma_url: firmaUrl, presupuesto_firma_path: firmaPath },
     })
 
     return NextResponse.json({
-      message: "Cotizacion aprobada exitosamente",
+      message: "Cotización aprobada exitosamente",
       estado: "APROBADO",
     })
   } catch (error) {

@@ -24,7 +24,7 @@ export async function POST(
 
     if (!token || token.length !== 32) {
       return NextResponse.json(
-        { error: "Token invalido" },
+        { error: "Token inválido" },
         { status: 400 }
       )
     }
@@ -46,7 +46,7 @@ export async function POST(
 
     if (fetchError || !cotizacion) {
       return NextResponse.json(
-        { error: "Cotizacion no encontrada" },
+        { error: "Cotización no encontrada" },
         { status: 404 }
       )
     }
@@ -67,7 +67,7 @@ export async function POST(
       // Sin el conteo real, `itemsCount || 0` disfrazaria un error de DB de
       // "cero items" y el guard de abajo rechazaria una cotizacion normal.
       console.error("[public aprobar] Error counting items_cotizacion:", itemsCountError)
-      return NextResponse.json({ error: "Error al aprobar cotizacion" }, { status: 500 })
+      return NextResponse.json({ error: "Error al aprobar cotización" }, { status: 500 })
     }
 
     // Un informe tecnico se emite, no se aprueba. Hay tres caminos de
@@ -117,7 +117,7 @@ export async function POST(
         // Errores de negocio del plpgsql: la fila cambió bajo los pies del
         // cliente, o no hay stock. Ninguno es un 500.
         if (rpcMsg.includes("no encontrada")) {
-          return NextResponse.json({ error: "Cotizacion no encontrada" }, { status: 404 })
+          return NextResponse.json({ error: "Cotización no encontrada" }, { status: 404 })
         }
         if (rpcMsg.includes("enviadas")) {
           return NextResponse.json(
@@ -136,7 +136,7 @@ export async function POST(
           )
         }
         console.error("[public aprobar] Unexpected RPC error:", rpcError)
-        return NextResponse.json({ error: "Error al aprobar cotizacion" }, { status: 500 })
+        return NextResponse.json({ error: "Error al aprobar cotización" }, { status: 500 })
       }
 
       // --- Fallback pre-migración 246: el RPC todavía no existe ---
@@ -198,14 +198,14 @@ export async function POST(
           orden: orden as any,
           cotizacionId: cotizacion.id,
           cotizacionTotal: cotizacion.total,
-          descripcionEvento: "Cotizacion aprobada por el cliente desde el enlace de cotizacion",
+          descripcionEvento: "Cotización aprobada por el cliente desde el enlace de cotización",
           metadataEvento: { aprobadoDesdePortal: true, cotizacionId: cotizacion.id },
         })
       }
     }
 
     return NextResponse.json({
-      message: "Cotizacion aprobada exitosamente",
+      message: "Cotización aprobada exitosamente",
     })
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -216,7 +216,7 @@ export async function POST(
     }
     console.error("Error approving public cotizacion:", error)
     return NextResponse.json(
-      { error: "Error al aprobar cotizacion" },
+      { error: "Error al aprobar cotización" },
       { status: 500 }
     )
   }

@@ -188,7 +188,7 @@ export async function POST(
 
     if (fetchError || !cotizacion || !cotizacionEnAlcance(alcance, cotizacion)) {
       return NextResponse.json(
-        { error: "Cotizacion no encontrada" },
+        { error: "Cotización no encontrada" },
         { status: 404 }
       )
     }
@@ -261,7 +261,7 @@ export async function POST(
     for (const reqItem of data.items) {
       if (!itemMap.has(reqItem.cotizacionItemId)) {
         return NextResponse.json(
-          { error: `Item de cotizacion ${reqItem.cotizacionItemId} no encontrado` },
+          { error: `Ítem de cotización ${reqItem.cotizacionItemId} no encontrado` },
           { status: 400 }
         )
       }
@@ -539,7 +539,7 @@ export async function POST(
     }
     console.error("Error converting cotizacion to venta:", error)
     return NextResponse.json(
-      { error: "Error al convertir cotizacion a venta" },
+      { error: "Error al convertir cotización a venta" },
       { status: 500 }
     )
   }

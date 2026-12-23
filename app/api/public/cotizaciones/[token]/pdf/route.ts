@@ -12,7 +12,7 @@ export async function GET(
 
     if (!token || token.length !== 32) {
       return NextResponse.json(
-        { error: "Token invalido" },
+        { error: "Token inválido" },
         { status: 400 }
       )
     }
@@ -36,7 +36,7 @@ export async function GET(
 
     if (dbError || !cotizacion) {
       return NextResponse.json(
-        { error: "Cotizacion no encontrada" },
+        { error: "Cotización no encontrada" },
         { status: 404 }
       )
     }

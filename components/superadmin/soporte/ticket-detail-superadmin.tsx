@@ -338,7 +338,7 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
               <ImageIcon className="h-4 w-4" />
-              Imagenes adjuntas
+              Imágenes adjuntas
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -365,7 +365,7 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
       {/* Conversacion */}
       <Card className="flex flex-col" style={{ minHeight: "400px" }}>
         <CardHeader className="pb-2 border-b">
-          <CardTitle className="text-sm">Conversacion</CardTitle>
+          <CardTitle className="text-sm">Conversación</CardTitle>
         </CardHeader>
         <CardContent className="flex-1 overflow-y-auto p-4 space-y-4" style={{ maxHeight: "500px" }}>
           {/* Descripción original del ticket como primer mensaje */}

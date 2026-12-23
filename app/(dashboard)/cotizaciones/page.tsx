@@ -856,7 +856,7 @@ export default function CotizacionesPage() {
         <>
           {/* Result count */}
           <div className="text-sm text-muted-foreground max-sm:hidden">
-            {total} cotizacion{total !== 1 ? "es" : ""} encontrada{total !== 1 ? "s" : ""}
+            {total} presupuesto{total !== 1 ? "s" : ""} encontrado{total !== 1 ? "s" : ""}
           </div>
 
           {/* ========== MOBILE: compact cards ========== */}
@@ -1382,7 +1382,7 @@ export default function CotizacionesPage() {
                           </li>
                         ))}
                         {cotizacion.items.length > 3 && (
-                          <li>... y {cotizacion.items.length - 3} mas</li>
+                          <li>... y {cotizacion.items.length - 3} más</li>
                         )}
                       </ul>
                     </div>
@@ -1581,7 +1581,7 @@ export default function CotizacionesPage() {
           {totalPages > 1 && (
             <div className="flex items-center justify-between pt-4">
               <p className="text-sm text-muted-foreground">
-                Pagina {page} de {totalPages}
+                Página {page} de {totalPages}
               </p>
               <div className="flex gap-2">
                 <Button

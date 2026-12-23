@@ -47,7 +47,7 @@ export async function POST(
 
     if (fetchError || !source || !cotizacionEnAlcance(alcance, source)) {
       return NextResponse.json(
-        { error: "Cotizacion no encontrada" },
+        { error: "Cotización no encontrada" },
         { status: 404 }
       )
     }
@@ -164,7 +164,7 @@ export async function POST(
   } catch (error) {
     console.error("Error duplicating cotizacion:", error)
     return NextResponse.json(
-      { error: "Error al duplicar cotizacion" },
+      { error: "Error al duplicar cotización" },
       { status: 500 }
     )
   }
