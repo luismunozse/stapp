@@ -300,6 +300,15 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
     [categoria, grupoCategoria]
   )
 
+  // Si la categoría elegida deja de existir (se unificó con otro nombre), la lista
+  // se pide sin categoría: se suelta el filtro para que no parezca que sigue puesto.
+  const categoriaInexistente = categoria !== "" && !!categoriasData?.grupos && !grupoCategoria
+  useEffect(() => {
+    if (!categoriaInexistente) return
+    setCategoria("")
+    setPage(1)
+  }, [categoriaInexistente])
+
   // Opciones para "Cambiar categoría" en la acción masiva: las del inventario
   // primero, después las sugeridas del tipo que todavía no se usan.
   const categoriasDisponibles = (() => {

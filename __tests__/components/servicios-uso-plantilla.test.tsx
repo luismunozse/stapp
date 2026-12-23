@@ -119,4 +119,17 @@ describe("ServiciosClient: uso y plantilla", () => {
     ])
     await waitFor(() => expect(alertMock).toHaveBeenCalledWith(expect.objectContaining({ title: "Servicios creados" })))
   })
+
+  it("el punto de miles en el precio de la plantilla no lo achica mil veces", async () => {
+    respuestaLista = { servicios: [] }
+    render(<ServiciosClient />)
+    fireEvent.click(await screen.findByRole("button", { name: /Empezar con la plantilla de tu rubro/ }))
+    const dialogo = await screen.findByRole("dialog")
+    fireEvent.change(await within(dialogo).findByLabelText("Precio de Cambio de pila"), { target: { value: "12.000" } })
+    fireEvent.change(within(dialogo).getByLabelText("Precio de Cambio de malla"), { target: { value: "1.500,50" } })
+    fireEvent.click(within(dialogo).getByRole("button", { name: /^Crear/ }))
+
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0].body.items.map((i: { precio: number }) => i.precio)).toEqual([12000, 1500.5])
+  })
 })

@@ -113,12 +113,15 @@ async function llegarAlMapeo() {
 describe("ImportarPreciosPage — stock", () => {
   let fetchMock: ReturnType<typeof vi.fn>
   let executeResponse: Record<string, unknown>
+  /** Reemplaza la respuesta de execute para simular un corte. */
+  let executeCortado: (() => Promise<Response>) | null
 
   beforeEach(() => {
     window.localStorage.clear()
     pushMock.mockClear()
     Object.values(toastMock).forEach((f) => f.mockClear())
     executeResponse = { updated: 0, stockActualizados: 1, stockErrores: [], stockSaltados: [] }
+    executeCortado = null
     fetchMock = vi.fn((url: unknown) => {
       const href = String(url)
       if (href.includes("/precios/parse")) {
@@ -128,6 +131,7 @@ describe("ImportarPreciosPage — stock", () => {
         return Promise.resolve({ ok: true, json: async () => PREVIEW } as Response)
       }
       if (href.includes("/precios/execute")) {
+        if (executeCortado) return executeCortado()
         return Promise.resolve({ ok: true, json: async () => executeResponse } as Response)
       }
       return Promise.resolve({ ok: true, json: async () => ({}) } as unknown as Response)
@@ -135,7 +139,10 @@ describe("ImportarPreciosPage — stock", () => {
     vi.stubGlobal("fetch", fetchMock)
   })
 
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   function bodyOf(path: string) {
     const call = fetchMock.mock.calls.find((c) => String(c[0]).includes(path))
@@ -170,6 +177,41 @@ describe("ImportarPreciosPage — stock", () => {
       updates: [{ id: "inv-1", precioCompraNuevo: null, precioVentaNuevo: null, stockValor: 10 }],
       stockModo: "sumar",
     })
+  })
+
+  it.each<[string, () => Promise<Response>]>([
+    ["se corta la conexión", () => Promise.reject(new TypeError("Failed to fetch"))],
+    [
+      "la respuesta no es JSON (se agotó el tiempo)",
+      () => Promise.resolve({ ok: false, status: 504, json: async () => JSON.parse("<html>") } as unknown as Response),
+    ],
+  ])("al sumar stock, si %s no deja reintentar a ciegas", async (_caso, respuesta) => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    seedDraft({ stockModo: "sumar" })
+    await llegarAlMapeo()
+    fireEvent.click(screen.getByRole("button", { name: /ver cambios/i }))
+    const aplicar = await screen.findByRole("button", { name: /aplicar 1 cambio/i })
+    executeCortado = respuesta
+    fireEvent.click(aplicar)
+
+    expect(await screen.findByText(/no sabemos si el stock llegó a sumarse/i)).toBeInTheDocument()
+    // Otro clic lo sumaría dos veces.
+    expect(screen.getByRole("button", { name: /aplicar 1 cambio/i })).toBeDisabled()
+    expect(pushMock).not.toHaveBeenCalled()
+  })
+
+  it("al reemplazar stock, un corte deja reintentar: repetirlo da lo mismo", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    seedDraft({ stockModo: "reemplazar" })
+    await llegarAlMapeo()
+    fireEvent.click(screen.getByRole("button", { name: /ver cambios/i }))
+    const aplicar = await screen.findByRole("button", { name: /aplicar 1 cambio/i })
+    executeCortado = () => Promise.reject(new TypeError("Failed to fetch"))
+    fireEvent.click(aplicar)
+
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith("Error al aplicar cambios"))
+    expect(screen.queryByText(/no sabemos si el stock/i)).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /aplicar 1 cambio/i })).toBeEnabled()
   })
 
   it("se queda en la pantalla y lista los productos cuyo stock falló", async () => {
