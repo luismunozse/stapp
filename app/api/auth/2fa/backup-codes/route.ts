@@ -6,7 +6,7 @@ import { cuentaBloqueada, registrarIntento, respuestaCuentaBloqueada } from "@/l
 import { z } from "zod"
 
 const regenerateSchema = z.object({
-  code: z.string().length(6, "El codigo debe tener 6 digitos"),
+  code: z.string().length(6, "El código debe tener 6 dígitos"),
 })
 
 // POST /api/auth/2fa/backup-codes - Regenera backup codes (requiere TOTP)
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!user.totp_enabled || !user.totp_secret) {
-    return NextResponse.json({ error: "2FA no esta activado" }, { status: 400 })
+    return NextResponse.json({ error: "2FA no está activado" }, { status: 400 })
   }
 
   // Mismo bloqueo que el login: con la sesión abierta no se pueden probar los
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
 
   if (!isValid) {
     return NextResponse.json(
-      { error: "Codigo incorrecto" },
+      { error: "Código incorrecto" },
       { status: 400 }
     )
   }

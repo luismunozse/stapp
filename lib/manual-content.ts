@@ -101,9 +101,9 @@ export const manualSections: ManualSection[] = [
           "Andá a Perfil > pestaña Seguridad y tocá \"Activar 2FA\"",
           "Escaneá el código QR con Google Authenticator, Authy o una app similar",
           "Ingresá el código de 6 dígitos que muestra la app",
-          "Guardá los códigos de respaldo (podés copiarlos con \"Copiar codigos\")",
+          "Guardá los códigos de respaldo (podés copiarlos con \"Copiar códigos\")",
         ],
-        tip: "Si no tenés el celular a mano al iniciar sesión, tocá \"Usar codigo de respaldo\". Guardá esos códigos en un lugar seguro.",
+        tip: "Si no tenés el celular a mano al iniciar sesión, tocá \"Usar código de respaldo\". Guardá esos códigos en un lugar seguro.",
       },
     ],
   },
@@ -251,7 +251,7 @@ export const manualSections: ManualSection[] = [
       },
       {
         subtitle: "Cobrar una orden",
-        body: "En el detalle, la tarjeta de costos tiene el botón \"Cobrar\" (\"Ver Cobros\" si ya está cobrada). También se puede cobrar desde el listado de órdenes y desde Clientes. Podés repartir el pago entre varios métodos.",
+        body: "En el detalle, la tarjeta de costos tiene el botón \"Cobrar\" (\"Ver cobros\" si ya está cobrada). También se puede cobrar desde el listado de órdenes y desde Clientes. Podés repartir el pago entre varios métodos.",
         steps: [
           "Administrador: puede cobrar siempre y aplicar descuentos",
           "Vendedor: puede cobrar si el taller activó \"Abrir y cerrar la caja\" en Configuración > Secciones > Roles y permisos. Solo cobra órdenes de su sucursal y no puede aplicar descuentos",

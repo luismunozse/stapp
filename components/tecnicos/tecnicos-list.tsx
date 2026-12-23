@@ -205,7 +205,7 @@ export function TecnicosList() {
     }
 
     const confirmed = await confirm({
-      title: "Eliminar Técnico",
+      title: "Eliminar técnico",
       description: "¿Estás seguro de eliminar este técnico? Esta acción no se puede deshacer.",
       confirmText: "Eliminar",
       cancelText: "Cancelar",

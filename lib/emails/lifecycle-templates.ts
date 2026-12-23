@@ -204,7 +204,7 @@ export function getLifecycleEmail(type: LifecycleEmailType, data: LifecycleEmail
             </p>
 
             ${tipCard("💬", "Notificaciones por WhatsApp", "Tus clientes reciben actualizaciones automáticas del estado de su equipo. Activalas desde Configuración.")}
-            ${tipCard("📄", "Cotizaciones con firma digital", "Generá presupuestos profesionales que tu cliente puede aprobar con firma digital desde su celular.")}
+            ${tipCard("📄", "Presupuestos con firma digital", "Generá presupuestos profesionales que tu cliente puede aprobar con firma digital desde su celular.")}
             ${tipCard("📊", "Seguimiento público", "Cada orden tiene un link público que podés compartir para que tu cliente vea el estado en tiempo real.")}
 
             ${button(appUrl + "/configuracion", "Ir a Configuración")}
@@ -248,7 +248,7 @@ export function getLifecycleEmail(type: LifecycleEmailType, data: LifecycleEmail
               Hola <strong>${data.nombre}</strong>, ¿estás aprovechando al máximo tu período de prueba? Estas funcionalidades pueden hacer la diferencia en tu día a día:
             </p>
 
-            ${tipCard("💰", "Cotizaciones con aprobación online", "Enviá presupuestos profesionales que tu cliente aprueba o rechaza con firma digital desde su celular, sin crear cuenta.")}
+            ${tipCard("💰", "Presupuestos con aprobación online", "Enviá presupuestos profesionales que tu cliente aprueba o rechaza con firma digital desde su celular, sin crear cuenta.")}
             ${tipCard("📊", "17 reportes avanzados", "Analizá ingresos, rendimiento de técnicos, fallas comunes, rentabilidad y más. Exportá todo a Excel.")}
             ${tipCard("💬", "Notificaciones por WhatsApp", "Avisale a tu cliente automáticamente cuando su equipo está listo para retirar o cuando hay un presupuesto nuevo.")}
             ${tipCard("🖥️", "Modo Kiosco", "Mostrá en una pantalla del local el estado de las reparaciones para que tus clientes no pregunten.")}

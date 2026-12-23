@@ -51,7 +51,7 @@ export async function GET() {
   } catch (error) {
     console.error("Error fetching notification config:", error)
     return NextResponse.json(
-      { error: "Error al obtener configuracion" },
+      { error: "Error al obtener configuración" },
       { status: 500 }
     )
   }
@@ -109,7 +109,7 @@ export async function PUT(request: Request) {
     }
     console.error("Error updating notification config:", error)
     return NextResponse.json(
-      { error: "Error al actualizar configuracion" },
+      { error: "Error al actualizar configuración" },
       { status: 500 }
     )
   }

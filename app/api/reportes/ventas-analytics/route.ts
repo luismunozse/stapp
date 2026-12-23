@@ -14,21 +14,13 @@ import {
   getZonedParts,
   todayInTimeZone,
 } from "@/lib/timezone"
+import { totalNetoVenta } from "@/lib/ventas/resumen"
 import { ETIQUETAS_PERIODO, resolverPeriodo } from "@/lib/ventas/periodo-resumen"
 
 /** Día calendario "YYYY-MM-DD" desplazado `dias` desde `fecha`. */
 function sumarDias(fecha: string, dias: number): string {
   const [y, m, d] = fecha.split("-").map(Number)
   return new Date(Date.UTC(y, m - 1, d + dias)).toISOString().split("T")[0]
-}
-
-/** Lo que quedó vendido de cada venta: total menos lo devuelto. */
-function totalNeto(v: any): number {
-  const devuelto = ((v.devoluciones_venta || []) as any[]).reduce(
-    (s, d) => s + (Number(d.monto_devolucion) || 0),
-    0
-  )
-  return Math.max((Number(v.total) || 0) - devuelto, 0)
 }
 
 /** Unidades de un item que no se devolvieron. */
@@ -167,7 +159,7 @@ export async function GET(request?: Request) {
     const ventasMesCompletadas = ventasMes.filter(v => v.estado === "COMPLETADA")
     const resumen = (lista: any[]) => ({
       count: lista.length,
-      total: lista.reduce((s, v) => s + totalNeto(v), 0),
+      total: lista.reduce((s, v) => s + totalNetoVenta(v), 0),
     })
 
     // --- Ventas Hoy / Semana / Período ---
@@ -207,7 +199,7 @@ export async function GET(request?: Request) {
         vendedoresStats[vid] = { nombre: vendedoresMap[vid] || "Sin nombre", count: 0, total: 0 }
       }
       vendedoresStats[vid].count++
-      vendedoresStats[vid].total += totalNeto(v)
+      vendedoresStats[vid].total += totalNetoVenta(v)
     })
     const topVendedores = Object.values(vendedoresStats)
       .sort((a, b) => b.total - a.total)
@@ -219,7 +211,7 @@ export async function GET(request?: Request) {
       const m = v.metodo_pago || "OTRO"
       if (!metodosMap[m]) metodosMap[m] = { metodo: m, count: 0, total: 0 }
       metodosMap[m].count++
-      metodosMap[m].total += totalNeto(v)
+      metodosMap[m].total += totalNetoVenta(v)
     })
     const ventasPorMetodoPago = Object.values(metodosMap).sort((a, b) => b.total - a.total)
 
@@ -233,7 +225,7 @@ export async function GET(request?: Request) {
       const key = v.created_at ? diaDe(v.created_at) : null
       if (key && diasMap[key]) {
         diasMap[key].count++
-        diasMap[key].total += totalNeto(v)
+        diasMap[key].total += totalNetoVenta(v)
       }
     })
     const ventasPorDia = Object.values(diasMap)

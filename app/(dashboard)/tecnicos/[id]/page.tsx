@@ -143,7 +143,7 @@ export default function TecnicoDetallePage({ params }: { params: Promise<{ id: s
 
   const handleDelete = async () => {
     const confirmed = await confirm({
-      title: "Eliminar Técnico",
+      title: "Eliminar técnico",
       description: "¿Estás seguro de eliminar este técnico? Si tiene historial (órdenes, cobros o caja) quedará dado de baja: pierde el acceso y su historial se conserva. Si no tiene historial, se elimina.",
       confirmText: "Eliminar",
       cancelText: "Cancelar",

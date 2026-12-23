@@ -5,7 +5,7 @@ import { decryptSecret, verifyTOTP } from "@/lib/totp"
 import { z } from "zod"
 
 const verifySchema = z.object({
-  code: z.string().length(6, "El codigo debe tener 6 digitos"),
+  code: z.string().length(6, "El código debe tener 6 dígitos"),
 })
 
 // POST /api/auth/2fa/verify - Verifica codigo TOTP y activa 2FA
@@ -34,12 +34,12 @@ export async function POST(request: NextRequest) {
   }
 
   if (user.totp_enabled) {
-    return NextResponse.json({ error: "2FA ya esta activado" }, { status: 400 })
+    return NextResponse.json({ error: "2FA ya está activado" }, { status: 400 })
   }
 
   if (!user.totp_secret) {
     return NextResponse.json(
-      { error: "Primero debes configurar 2FA con /api/auth/2fa/setup" },
+      { error: "Primero tenés que configurar la verificación en dos pasos" },
       { status: 400 }
     )
   }
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
 
   if (!isValid) {
     return NextResponse.json(
-      { error: "Codigo incorrecto. Intenta de nuevo." },
+      { error: "Código incorrecto. Intentá de nuevo." },
       { status: 400 }
     )
   }

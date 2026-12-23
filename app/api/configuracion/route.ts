@@ -245,7 +245,7 @@ export async function GET() {
     }
 
     if (dbError || !organization) {
-      return NextResponse.json({ error: "OrganizaciÃ³n no encontrada" }, { status: 404 })
+      return NextResponse.json({ error: "Organización no encontrada" }, { status: 404 })
     }
 
     const facturacionElectronicaDisponible =
@@ -309,7 +309,7 @@ export async function GET() {
     })
   } catch (error) {
     console.error("Error fetching config:", error)
-    return NextResponse.json({ error: "Error al obtener configuraciÃ³n" }, { status: 500 })
+    return NextResponse.json({ error: "Error al obtener configuración" }, { status: 500 })
   }
 }
 
@@ -325,7 +325,7 @@ export async function PUT(request: Request) {
     } catch (parseError) {
       console.error("Error parsing request body:", parseError)
       return NextResponse.json(
-        { error: "El archivo es demasiado grande. Usa una imagen de menor tamaÃ±o (mÃ¡x 1MB)." },
+        { error: "El archivo es demasiado grande. Usá una imagen de menor tamaño (máx. 1 MB)." },
         { status: 413 }
       )
     }
@@ -356,7 +356,7 @@ export async function PUT(request: Request) {
       const base64Size = logoData.length * 0.75
       if (base64Size > 2 * 1024 * 1024) {
         return NextResponse.json(
-          { error: "La imagen es demasiado grande (mÃ¡x 2MB)" },
+          { error: "La imagen es demasiado grande (máx. 2 MB)" },
           { status: 400 }
         )
       }
@@ -1059,7 +1059,7 @@ export async function PUT(request: Request) {
   } catch (error: any) {
     console.error("Error updating config:", error)
     const message = error?.message || (typeof error === "object" ? JSON.stringify(error) : String(error))
-    return NextResponse.json({ error: `Error al actualizar configuraciÃ³n: ${message}` }, { status: 500 })
+    return NextResponse.json({ error: `Error al actualizar configuración: ${message}` }, { status: 500 })
   }
 }
 

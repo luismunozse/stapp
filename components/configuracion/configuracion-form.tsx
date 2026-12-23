@@ -425,7 +425,7 @@ export function ConfiguracionForm({
     if (!file) return
 
     if (!file.type.startsWith("image/")) {
-      setMessage({ type: "error", text: "Por favor selecciona una imagen válida" })
+      setMessage({ type: "error", text: "Elegí una imagen válida" })
       return
     }
 

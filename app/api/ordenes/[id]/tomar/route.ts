@@ -40,7 +40,7 @@ export async function POST(
       // empty body is fine
     }
     if ("tecnicoId" in body && body.tecnicoId !== userId) {
-      return NextResponse.json({ error: "Solo puedes tomar una orden para ti" }, { status: 403 })
+      return NextResponse.json({ error: "Solo podés tomar una orden para vos" }, { status: 403 })
     }
 
     if (!(await resolveTecnicosTomanOrdenes(organizationId!))) {

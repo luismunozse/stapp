@@ -530,7 +530,7 @@ describe("POST /api/recepciones/[id]/entregar — entrega y cobro de lote", () =
 
     expect(status).toBe(200)
     expect(body.warnings).toHaveLength(3)
-    expect(body.warnings[0]).toMatch(/^Se entrego la orden /)
+    expect(body.warnings[0]).toMatch(/^Se entregó la orden /)
     expect(body.warnings[0]).toMatch(/Pin de carga \(se usaron 1, hay 0 en stock\)/)
   })
 

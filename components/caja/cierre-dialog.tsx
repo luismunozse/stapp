@@ -15,6 +15,7 @@ import { TrendingUp, TrendingDown, Minus } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { MoneyInput } from "@/components/ui/money-input"
 import { round2 } from "@/lib/ventas/totales"
+import { efectivoEsperado } from "@/lib/caja/efectivo-esperado"
 
 interface CierreDialogProps {
   open: boolean
@@ -46,7 +47,7 @@ export function CierreDialog({
 
   // Redondeo a centavos: el ruido de float (0.1 + 0.2) no puede pintar
   // "Faltante $ 0,00" con la caja cuadrada. Mismo cálculo que el endpoint de cierre.
-  const esperado = round2(saldoInicial + totalIngresosEfectivo - totalEgresosEfectivo)
+  const esperado = efectivoEsperado(saldoInicial, { totalIngresosEfectivo, totalEgresosEfectivo })
   const conteo = conteoFisico ?? 0
   const diferencia = round2(conteo - esperado)
   const cuadrada = Math.abs(diferencia) < 0.005

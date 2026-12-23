@@ -48,7 +48,7 @@ export const CRON_JOBS: CronJobDefinition[] = [
   },
   {
     id: "feature-usage",
-    name: "Feature Usage",
+    name: "Uso de funciones",
     path: "/api/cron/feature-usage",
     schedule: "3:00 AM",
     description: "Calcula adopción de features por taller",

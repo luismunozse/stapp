@@ -117,7 +117,7 @@ describe("GET /api/recepciones/[id] branch scope", () => {
     mockAuthSuccess({ role: "VENDEDOR", userId: U1, sucursalId: S1 })
     const { status, body } = await parseResponse(await GET(createGetRequest(), ctx))
     expect(status).toBe(404)
-    expect(body.error).toBe("Recepcion no encontrada")
+    expect(body.error).toBe("Recepción no encontrada")
   })
 
   it("does not expose the scope columns in the response", async () => {

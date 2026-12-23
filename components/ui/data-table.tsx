@@ -201,7 +201,7 @@ export function DataTable<T>({
               <EmptyState
                 icon={FileX}
                 title={emptyMessage}
-                description="Intenta ajustar los filtros o crea un nuevo registro"
+                description="Probá ajustar los filtros o creá un nuevo registro"
               />
             </div>
           ) : (
@@ -289,7 +289,7 @@ export function DataTable<T>({
                     <EmptyState
                       icon={FileX}
                       title={emptyMessage}
-                      description="Intenta ajustar los filtros o crea un nuevo registro"
+                      description="Probá ajustar los filtros o creá un nuevo registro"
                     />
                   </td>
                 </tr>

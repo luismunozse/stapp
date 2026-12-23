@@ -46,6 +46,11 @@ interface Cotizacion {
   estado: string
   fechaVencimiento: string | null
   notas: string | null
+  terminos?: string | null
+  descuentoGlobalTipo?: string | null
+  descuentoGlobalValor?: number | null
+  ivaPorcentaje?: number | null
+  sectorId?: string | null
   subtotal: number
   iva: number
   total: number
@@ -495,6 +500,12 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
             items: editingCotizacion.items,
             notas: editingCotizacion.notas,
             fechaVencimiento: editingCotizacion.fechaVencimiento,
+            // El formulario manda siempre IVA y descuento: sin esto los guarda en 0.
+            terminos: editingCotizacion.terminos ?? undefined,
+            descuentoGlobalTipo: editingCotizacion.descuentoGlobalTipo ?? undefined,
+            descuentoGlobalValor: editingCotizacion.descuentoGlobalValor ?? undefined,
+            ivaPorcentaje: editingCotizacion.ivaPorcentaje ?? undefined,
+            sectorId: editingCotizacion.sectorId ?? undefined,
           }}
           aceptada={editingCotizacion.estado === "ACEPTADA"}
           onClose={() => setEditingCotizacion(null)}

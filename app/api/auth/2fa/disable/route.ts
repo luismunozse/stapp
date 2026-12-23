@@ -6,7 +6,7 @@ import { cuentaBloqueada, registrarIntento, respuestaCuentaBloqueada } from "@/l
 import { z } from "zod"
 
 const disableSchema = z.object({
-  code: z.string().min(6, "Codigo requerido"),
+  code: z.string().min(6, "Código requerido"),
 })
 
 // POST /api/auth/2fa/disable - Desactiva 2FA (requiere codigo TOTP)
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!user.totp_enabled || !user.totp_secret) {
-    return NextResponse.json({ error: "2FA no esta activado" }, { status: 400 })
+    return NextResponse.json({ error: "2FA no está activado" }, { status: 400 })
   }
 
   // Mismo bloqueo que el login: con la sesión abierta no se pueden probar los
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
 
   if (!isValid) {
     return NextResponse.json(
-      { error: "Codigo incorrecto" },
+      { error: "Código incorrecto" },
       { status: 400 }
     )
   }

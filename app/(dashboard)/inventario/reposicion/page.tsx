@@ -298,7 +298,7 @@ export default function ReposicionPage() {
                         {g.proveedorNombre || "Sin proveedor asignado"}
                       </CardTitle>
                       {g.leadTimeDias !== null && (
-                        <Badge variant="secondary" className="text-xs">Lead {g.leadTimeDias}d</Badge>
+                        <Badge variant="secondary" className="text-xs">Entrega en {g.leadTimeDias} {g.leadTimeDias === 1 ? "día" : "días"}</Badge>
                       )}
                       <Badge variant="outline" className="text-xs shrink-0 whitespace-nowrap">{g.items.length} items</Badge>
                     </div>

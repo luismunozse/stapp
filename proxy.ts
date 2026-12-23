@@ -525,7 +525,7 @@ export async function proxy(request: NextRequest) {
 
     if (!result.success) {
       return NextResponse.json(
-        { error: "Demasiadas solicitudes. Intenta de nuevo más tarde." },
+        { error: "Demasiadas solicitudes. Intentá de nuevo más tarde." },
         {
           status: 429,
           headers: {
