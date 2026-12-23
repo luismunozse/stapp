@@ -137,6 +137,7 @@ interface VentaDetail {
   tipoDescuento?: "MONTO" | "PORCENTAJE"
   porcentajeDescuento?: number
   ivaTasa?: number | null
+  ivaRegimen?: string | null
   total: number
   montoAbonado: number
   /** total − cobrado − lo que las devoluciones descontaron del saldo */
@@ -479,6 +480,8 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
             id: venta.id,
             numeroVenta: venta.numeroVenta,
             total: venta.total,
+            ivaRegimen: venta.ivaRegimen,
+            ivaTasa: venta.ivaTasa,
             clienteId: venta.clienteId,
             saldoPendiente,
             devoluciones: (venta.devoluciones || []).map((d) => ({
@@ -494,6 +497,7 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
               descuento: item.descuento,
               tipoDescuento: item.tipoDescuento,
               porcentajeDescuento: item.porcentajeDescuento,
+              ivaTasa: item.ivaTasa,
             })),
           }}
           onSuccess={() => fetchVenta()}

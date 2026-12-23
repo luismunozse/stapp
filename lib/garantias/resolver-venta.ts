@@ -8,7 +8,7 @@
 import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
-import { computeDevolucionMonto, type RefundSaleItem } from "@/lib/devolucion-refund"
+import { computeDevolucionMonto, conIvaDeVenta, type RefundSaleItem } from "@/lib/devolucion-refund"
 import { ErrorReclamo } from "./errores"
 import type { FilaVistaGarantia } from "./listado"
 import type { CausaReclamo } from "./cobertura"
@@ -125,13 +125,13 @@ export async function opcionesResolucion(
     numeroSerieReclamada(organizationId, reclamo),
     supabaseAdmin
       .from("ventas")
-      .select("id, total, monto_abonado, cliente_id, estado")
+      .select("id, total, monto_abonado, cliente_id, estado, iva_regimen, iva_tasa")
       .eq("id", linea.ventaId)
       .eq("organization_id", organizationId)
       .single(),
     supabaseAdmin
       .from("items_venta")
-      .select("id, cantidad, precio_unitario, descuento, tipo_descuento, porcentaje_descuento")
+      .select("id, cantidad, precio_unitario, descuento, tipo_descuento, porcentaje_descuento, iva_tasa")
       .eq("venta_id", linea.ventaId),
     supabaseAdmin.from("devoluciones_venta").select("id, monto_devolucion, monto_aplicado_deuda").eq("venta_id", linea.ventaId),
     linea.inventarioId
@@ -144,8 +144,11 @@ export async function opcionesResolucion(
       : Promise.resolve({ data: null, error: null }),
   ])
   for (const r of [ventaR, itemsR, devolucionesR, invR]) if (r.error) throw r.error
-  const venta = ventaR.data as { total: unknown; monto_abonado: unknown; cliente_id: string | null; estado: string }
-  const items = (itemsR.data ?? []) as RefundSaleItem[]
+  const venta = ventaR.data as {
+    total: unknown; monto_abonado: unknown; cliente_id: string | null; estado: string
+    iva_regimen?: string | null; iva_tasa?: number | string | null
+  }
+  const items = conIvaDeVenta((itemsR.data ?? []) as RefundSaleItem[], { regimen: venta.iva_regimen, tasa: venta.iva_tasa })
   const devoluciones = (devolucionesR.data ?? []) as { id: string; monto_devolucion: unknown; monto_aplicado_deuda: unknown }[]
   const inv = invR.data as { id: string; stock: number | null; stock_reservado: number | null; trackea_series: boolean | null; deleted_at: string | null } | null
 

@@ -19,7 +19,7 @@ import { useModal } from "@/contexts/modal-context"
 import { useCurrency } from "@/contexts/currency-context"
 import { RotateCcw, Package } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { computeDevolucionMonto, effectivePaidUnitPrice, saleNetTotal } from "@/lib/devolucion-refund"
+import { computeDevolucionMonto, conIvaDeVenta, effectivePaidUnitPrice, saleNetTotal } from "@/lib/devolucion-refund"
 
 // --- Types ---
 
@@ -31,6 +31,9 @@ interface DevolucionFormProps {
     numeroVenta: number
     /** Total efectivamente cobrado (con descuento global + IVA). */
     total: number
+    /** Con IVA aditivo, cada línea se reintegra con su propia tasa. */
+    ivaRegimen?: string | null
+    ivaTasa?: number | null
     /** Sin cliente no se puede devolver a cuenta corriente. */
     clienteId?: string | null
     /** Lo que el cliente todavía debe: la devolución lo descuenta primero. */
@@ -50,6 +53,7 @@ interface DevolucionFormProps {
       descuento?: number
       tipoDescuento?: "MONTO" | "PORCENTAJE"
       porcentajeDescuento?: number
+      ivaTasa?: number | null
     }>
   }
   onSuccess: () => void
@@ -150,15 +154,19 @@ export function DevolucionForm({
   // Items de la venta en el shape que espera la lógica de reembolso.
   const saleItems = useMemo(
     () =>
-      venta.items.map((it) => ({
-        id: it.id,
-        cantidad: it.cantidad,
-        precio_unitario: it.precioUnitario,
-        descuento: it.descuento ?? 0,
-        tipo_descuento: it.tipoDescuento ?? "MONTO",
-        porcentaje_descuento: it.porcentajeDescuento ?? 0,
-      })),
-    [venta.items]
+      conIvaDeVenta(
+        venta.items.map((it) => ({
+          id: it.id,
+          cantidad: it.cantidad,
+          precio_unitario: it.precioUnitario,
+          descuento: it.descuento ?? 0,
+          tipo_descuento: it.tipoDescuento ?? "MONTO",
+          porcentaje_descuento: it.porcentajeDescuento ?? 0,
+          iva_tasa: it.ivaTasa ?? null,
+        })),
+        { regimen: venta.ivaRegimen, tasa: venta.ivaTasa }
+      ),
+    [venta.items, venta.ivaRegimen, venta.ivaTasa]
   )
   const saleNet = useMemo(() => saleNetTotal(saleItems), [saleItems])
   const saleItemsById = useMemo(
