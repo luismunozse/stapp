@@ -50,15 +50,15 @@ describe("GET /api/clientes — filtros y resumen", () => {
     expect(chain.gt).toHaveBeenCalledWith("deuda_pendiente", 0)
   })
 
-  it("filtra por fechaDesde y fechaHasta sobre created_at", async () => {
+  it("filtra por fechaDesde y fechaHasta con los días del taller, no los de UTC", async () => {
     mockAuthSuccess()
     const chain = createChainMock(mockRows(), null, 1)
     mockSupabaseFrom({ v_clientes_resumen: chain })
 
     await GET(createGetRequest("http://localhost:3000/api/clientes?fechaDesde=2026-01-01&fechaHasta=2026-02-01"))
 
-    expect(chain.gte).toHaveBeenCalledWith("created_at", "2026-01-01T00:00:00")
-    expect(chain.lte).toHaveBeenCalledWith("created_at", "2026-02-01T23:59:59")
+    expect(chain.gte).toHaveBeenCalledWith("created_at", "2026-01-01T03:00:00.000Z")
+    expect(chain.lte).toHaveBeenCalledWith("created_at", "2026-02-02T02:59:59.999Z")
   })
 
   it("filtra por aceptaWhatsapp=false", async () => {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireSuperadmin } from "@/lib/superadmin-auth"
 import { supabaseAdmin } from "@/lib/supabase"
 import { parsePagination } from "@/lib/api-utils"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
 import type { SubscriptionListItem } from "@/types/superadmin"
 
 export async function GET(request: Request) {
@@ -139,35 +140,39 @@ export async function GET(request: Request) {
     let engagementMap: Record<string, boolean | null> = {}
     if (matureOrgIds.length > 0) {
       // Considerar actividad como cualquier orden, venta o cliente nuevo en 7 días.
-      // Limitar explícitamente para no chocar con el cap default de 1000 filas
-      // de PostgREST: orgs con tráfico alto podrían dejar fuera a otras orgs.
-      const [ordersRes, ventasRes, clientesRes] = await Promise.all([
-        supabaseAdmin
-          .from("ordenes_servicio")
-          .select("organization_id")
-          .in("organization_id", matureOrgIds)
-          .eq("es_practica", false)
-          .gte("created_at", sevenDaysAgo.toISOString())
-          .limit(50000),
-        supabaseAdmin
-          .from("ventas")
-          .select("organization_id")
-          .in("organization_id", matureOrgIds)
-          .gte("created_at", sevenDaysAgo.toISOString())
-          .limit(50000),
-        supabaseAdmin
-          .from("clientes")
-          .select("organization_id")
-          .in("organization_id", matureOrgIds)
-          .eq("es_practica", false)
-          .gte("created_at", sevenDaysAgo.toISOString())
-          .limit(50000),
+      // Paginado: PostgREST corta en 1000 filas aunque el limit() pida más, y las
+      // orgs con mucho movimiento dejaban afuera a otras.
+      const [ordenes, ventas, clientes] = await Promise.all([
+        traerTodasOFallar<{ organization_id: string }>(() =>
+          supabaseAdmin
+            .from("ordenes_servicio")
+            .select("organization_id")
+            .in("organization_id", matureOrgIds)
+            .eq("es_practica", false)
+            .gte("fecha_ingreso", sevenDaysAgo.toISOString())
+            .order("id")
+        ),
+        traerTodasOFallar<{ organization_id: string }>(() =>
+          supabaseAdmin
+            .from("ventas")
+            .select("organization_id")
+            .in("organization_id", matureOrgIds)
+            .gte("created_at", sevenDaysAgo.toISOString())
+            .order("id")
+        ),
+        traerTodasOFallar<{ organization_id: string }>(() =>
+          supabaseAdmin
+            .from("clientes")
+            .select("organization_id")
+            .in("organization_id", matureOrgIds)
+            .eq("es_practica", false)
+            .gte("created_at", sevenDaysAgo.toISOString())
+            .order("id")
+        ),
       ])
 
       const activeOrgSet = new Set<string>()
-      for (const o of ordersRes.data || []) activeOrgSet.add(o.organization_id)
-      for (const v of ventasRes.data || []) activeOrgSet.add(v.organization_id)
-      for (const c of clientesRes.data || []) activeOrgSet.add(c.organization_id)
+      for (const fila of [...ordenes, ...ventas, ...clientes]) activeOrgSet.add(fila.organization_id)
 
       for (const id of matureOrgIds) {
         engagementMap[id] = activeOrgSet.has(id)

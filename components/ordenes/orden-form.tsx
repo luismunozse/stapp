@@ -37,6 +37,7 @@ import {
 import { useTerminologia, useCurrency } from "@/contexts/currency-context"
 import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 import { getTaxIdLabel } from "@/lib/countries"
+import { todayInTimeZone } from "@/lib/timezone"
 import { SignaturePad } from "@/components/firma/signature-pad"
 import { useOffline } from "@/contexts/offline-context"
 import { useModal } from "@/contexts/modal-context"
@@ -251,7 +252,7 @@ interface OrdenCreadaData {
 export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, inSheet = false }: OrdenFormProps) {
   const term = useTerminologia()
   const te = useTextosEquipo()
-  const { pais, danosRecepcionObligatorio, rubro } = useCurrency()
+  const { pais, danosRecepcionObligatorio, rubro, timezone } = useCurrency()
   const { offlineFetch } = useOffline()
   const { showError, showInfo, confirm } = useModal()
   const { data: session } = useSession()
@@ -2182,7 +2183,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
               label="Fecha prometida (opcional)"
               value={watch("fechaPrometida")}
               onChange={(value) => setValue("fechaPrometida", value || "")}
-              min={new Date().toISOString().split("T")[0]}
+              min={todayInTimeZone(timezone)}
             />
           </div>
 

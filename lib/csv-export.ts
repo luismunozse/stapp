@@ -4,11 +4,13 @@
  */
 
 import ExcelJS from "exceljs"
+import { DEFAULT_TIMEZONE } from "@/lib/timezone"
 
 export interface CSVColumn<T> {
   key: keyof T | string
   header: string
-  transform?: (value: any, row: T) => string
+  /** `timeZone`: la zona del taller, para las columnas de fecha. */
+  transform?: (value: any, row: T, timeZone: string) => string
 }
 
 /**
@@ -16,7 +18,8 @@ export interface CSVColumn<T> {
  */
 export function arrayToCSV<T extends Record<string, any>>(
   data: T[],
-  columns: CSVColumn<T>[]
+  columns: CSVColumn<T>[],
+  timeZone: string = DEFAULT_TIMEZONE
 ): string {
   if (data.length === 0) {
     return columns.map((col) => col.header).join(",")
@@ -36,10 +39,10 @@ export function arrayToCSV<T extends Record<string, any>>(
         }
 
         if (col.transform) {
-          value = col.transform(value, row)
+          value = col.transform(value, row, timeZone)
         }
 
-        return escapeCSVField(formatValue(value))
+        return escapeCSVField(formatValue(value, timeZone))
       })
       .join(",")
   })
@@ -66,12 +69,12 @@ function escapeCSVField(field: string): string {
 /**
  * Formatea valores para CSV
  */
-function formatValue(value: any): string {
+function formatValue(value: any, timeZone: string): string {
   if (value === null || value === undefined) {
     return ""
   }
   if (value instanceof Date) {
-    return value.toISOString().split("T")[0]
+    return formatDateCSV(value, timeZone)
   }
   if (typeof value === "number") {
     return value.toString()
@@ -82,13 +85,24 @@ function formatValue(value: any): string {
   return String(value)
 }
 
+// Uno por zona: crearlo en cada celda hace lenta una exportación de miles de filas.
+const formateadoresDia = new Map<string, Intl.DateTimeFormat>()
+
 /**
- * Formatea fecha para CSV (YYYY-MM-DD)
+ * Formatea fecha para CSV (YYYY-MM-DD), como día del taller: en UTC, lo cargado
+ * después de las 21:00 de Argentina salía con la fecha del día siguiente.
+ * Una fecha sin hora se devuelve tal cual.
  */
-export function formatDateCSV(date: string | Date | null): string {
+export function formatDateCSV(date: string | Date | null, timeZone: string = DEFAULT_TIMEZONE): string {
   if (!date) return ""
-  const d = new Date(date)
-  return d.toISOString().split("T")[0]
+  if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) return date
+  let formateador = formateadoresDia.get(timeZone)
+  if (!formateador) {
+    // en-CA escribe la fecha como YYYY-MM-DD.
+    formateador = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone })
+    formateadoresDia.set(timeZone, formateador)
+  }
+  return formateador.format(new Date(date))
 }
 
 /**
@@ -115,17 +129,17 @@ export const ORDENES_COLUMNS: CSVColumn<any>[] = [
   {
     key: "fecha_ingreso",
     header: "Fecha Ingreso",
-    transform: (v) => formatDateCSV(v),
+    transform: (v, _row, tz) => formatDateCSV(v, tz),
   },
   {
     key: "fecha_prometida",
     header: "Fecha Prometida",
-    transform: (v) => formatDateCSV(v),
+    transform: (v, _row, tz) => formatDateCSV(v, tz),
   },
   {
     key: "fecha_completado",
     header: "Fecha Completado",
-    transform: (v) => formatDateCSV(v),
+    transform: (v, _row, tz) => formatDateCSV(v, tz),
   },
   {
     key: "presupuesto",
@@ -147,7 +161,7 @@ export const VENTAS_COLUMNS: CSVColumn<any>[] = [
   {
     key: "created_at",
     header: "Fecha",
-    transform: (v) => formatDateCSV(v),
+    transform: (v, _row, tz) => formatDateCSV(v, tz),
   },
   { key: "cliente_nombre", header: "Cliente" },
   { key: "cliente_telefono", header: "Teléfono" },
@@ -181,7 +195,7 @@ export const CLIENTES_COLUMNS: CSVColumn<any>[] = [
   {
     key: "created_at",
     header: "Fecha Registro",
-    transform: (v) => formatDateCSV(v),
+    transform: (v, _row, tz) => formatDateCSV(v, tz),
   },
 ]
 
@@ -320,7 +334,7 @@ export const MOVIMIENTOS_COLUMNS: CSVColumn<any>[] = [
   {
     key: "created_at",
     header: "Fecha",
-    transform: (v) => formatDateCSV(v),
+    transform: (v, _row, tz) => formatDateCSV(v, tz),
   },
   { key: "inventario.nombre", header: "Producto" },
   { key: "inventario.codigo", header: "Código" },
@@ -338,7 +352,7 @@ export const DEVOLUCIONES_COLUMNS: CSVColumn<any>[] = [
   {
     key: "created_at",
     header: "Fecha",
-    transform: (v) => formatDateCSV(v),
+    transform: (v, _row, tz) => formatDateCSV(v, tz),
   },
   { key: "tipo", header: "Tipo" },
   { key: "motivo", header: "Motivo" },
@@ -359,12 +373,12 @@ export const GARANTIAS_COLUMNS: CSVColumn<any>[] = [
   {
     key: "fecha_inicio",
     header: "Fecha Inicio",
-    transform: (v) => formatDateCSV(v),
+    transform: (v, _row, tz) => formatDateCSV(v, tz),
   },
   {
     key: "fecha_vencimiento",
     header: "Fecha Vencimiento",
-    transform: (v) => formatDateCSV(v),
+    transform: (v, _row, tz) => formatDateCSV(v, tz),
   },
   { key: "estado", header: "Estado" },
   { key: "notas", header: "Notas" },
@@ -377,7 +391,8 @@ export const GARANTIAS_COLUMNS: CSVColumn<any>[] = [
  */
 export async function arrayToXLSX<T extends Record<string, any>>(
   data: T[],
-  columns: CSVColumn<T>[]
+  columns: CSVColumn<T>[],
+  timeZone: string = DEFAULT_TIMEZONE
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet("Datos")
@@ -394,9 +409,9 @@ export async function arrayToXLSX<T extends Record<string, any>>(
           value = value?.[key]
         }
         if (col.transform) {
-          return formatValue(col.transform(value, row))
+          return formatValue(col.transform(value, row, timeZone), timeZone)
         }
-        return formatValue(value)
+        return formatValue(value, timeZone)
       })
     )
   }

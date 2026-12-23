@@ -38,7 +38,7 @@ interface OrdenSelectorProps {
   excludeEstados?: string[]
 }
 
-const DEFAULT_EXCLUDE = ["ENTREGADO", "ENTREGADO_SIN_REPARACION", "CANCELADO", "SIN_REPARACION"]
+const DEFAULT_EXCLUDE = ["ENTREGADO", "ENTREGADO_SIN_REPARACION", "ENTREGADO_SIN_COBRO", "CANCELADO", "SIN_REPARACION"]
 
 export function OrdenSelector({
   value,
