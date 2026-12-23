@@ -60,6 +60,37 @@ export interface VentaPayload {
   }[]
 }
 
+/**
+ * Identifica lo que se está cobrando, para reusar la clave de idempotencia solo
+ * mientras sea lo mismo. El `lineId` es único por línea agregada: dos ventas
+ * iguales seguidas dan firmas distintas. En divisa va el precio de origen, así
+ * una cotización nueva no cambia la clave.
+ */
+export function firmaVenta({
+  items,
+  cliente,
+  descuentoGlobal = null,
+  cotizacionId = null,
+}: Pick<BuildVentaPayloadInput, "items" | "cliente" | "descuentoGlobal" | "cotizacionId">): string {
+  return JSON.stringify([
+    cliente.id,
+    cliente.nombre,
+    cotizacionId,
+    descuentoGlobal && [descuentoGlobal.tipo, descuentoGlobal.valor],
+    items.map((i) => [
+      i.lineId,
+      i.nombre,
+      i.cantidad,
+      i.moneda ? [i.moneda, i.precioOrigen] : i.precioUnitario,
+      i.tipoDescuento ?? "MONTO",
+      i.descuento ?? 0,
+      i.porcentajeDescuento ?? 0,
+      i.diasGarantia,
+      i.serieIds,
+    ]),
+  ])
+}
+
 export function buildVentaPayload(input: BuildVentaPayloadInput): VentaPayload {
   const { items, cliente, pagosLines, pagoParcial, observaciones, idempotencyKey, descuentoGlobal = null, descuentoMotivo, vendedorId, tipoCambio, cotizacionId } = input
   const hayDivisa = items.some((i) => i.moneda)

@@ -95,6 +95,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
           moneda: null,
           precioListaDivisa: null,
           ivaTasa: null,
+          descuento: item.descuento,
         }
       }
       const propia = reservaPropia.get(inv.id) ?? 0
@@ -131,12 +132,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         precioListaDivisa: inv.moneda ? Number(inv.precio_venta) || 0 : null,
         // Tasa de IVA del producto: el servidor cobra con ella, el POS la usa para mostrar el mismo total.
         ivaTasa: inv.iva_tasa != null ? Number(inv.iva_tasa) : null,
+        descuento: item.descuento,
       }
     })
 
     return NextResponse.json({
       pedido: { id: pedido.id, numero: pedido.numero, estado: pedido.estado },
       cliente: pedido.cliente,
+      descuentoGlobal: pedido.descuentoGlobal,
+      cuponCodigo: pedido.cuponCodigo,
       lineas,
     })
   } catch (err) {

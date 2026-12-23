@@ -27,6 +27,15 @@ const props = {
   onFiltroTipoChange: vi.fn(),
 }
 
+describe("CajaResumen: tarjetas por método", () => {
+  it("la de cuenta corriente aclara que no suma al total; las otras no", () => {
+    render(<CajaResumen {...props} data={{ ...base, porMetodo: { EFECTIVO: 100, CUENTA_CORRIENTE: 50 }, sinCobrar: null }} />)
+
+    expect(screen.getByText("Cuenta corriente (no suma al total)")).toBeTruthy()
+    expect(screen.getAllByText(/no suma al total/)).toHaveLength(1)
+  })
+})
+
 describe("CajaResumen: ordenes sin cobrar", () => {
   it("avisa que no esta disponible cuando sinCobrar es null (no lo muestra como 0)", () => {
     render(<CajaResumen {...props} data={{ ...base, sinCobrar: null }} />)

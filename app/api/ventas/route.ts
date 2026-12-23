@@ -219,6 +219,12 @@ export async function POST(request: Request) {
           { status: 403 }
         )
       }
+      // Antes que nada el reintento: con la venta ya hecha el pedido figura cobrado y
+      // el cajero recibía un error en vez de su venta.
+      if (data.idempotencyKey) {
+        const existente = await ventaIdempotente(organizationId!, data.idempotencyKey, role)
+        if (existente) return existente
+      }
       const resultado = await cargarPedidoParaVenta(organizationId!, data.cotizacionId)
       if (!resultado.ok) return NextResponse.json({ error: resultado.error }, { status: resultado.status })
       pedido = resultado.pedido

@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase"
+import type { DescuentoConfig } from "@/lib/ventas/totales"
 
 /**
  * Un pedido del catálogo que se puede cobrar en el POS: de la org, con origen
@@ -17,8 +18,19 @@ export interface PedidoParaVenta {
     cantidad: number
     precioUnitario: number
     inventarioId: string | null
+    descuento: DescuentoConfig | null
   }>
+  descuentoGlobal: DescuentoConfig | null
+  /** Cupón que usó el cliente; su importe ya está en `descuentoGlobal`. */
+  cuponCodigo: string | null
   cliente: { id: string; nombre: string; telefono: string | null } | null
+}
+
+/** Descuento guardado en el presupuesto ('porcentaje' | 'fijo'). El tipo viene con valor 0 por defecto: eso no es un descuento. */
+function descuentoGuardado(tipo: unknown, valor: unknown): DescuentoConfig | null {
+  const v = Number(valor) || 0
+  if (v <= 0) return null
+  return { tipo: tipo === "porcentaje" ? "PORCENTAJE" : "MONTO", valor: v }
 }
 
 export type ResultadoPedido = { ok: true; pedido: PedidoParaVenta } | { ok: false; status: number; error: string }
@@ -27,7 +39,7 @@ export async function cargarPedidoParaVenta(organizationId: string, id: string):
   const { data: c, error } = await supabaseAdmin
     .from("cotizaciones")
     .select(
-      "id, numero_cotizacion, estado, origen, venta_id, cliente_id, deleted_at, reemplazada_por, clientes (id, nombre, telefono), items_cotizacion (id, descripcion, cantidad, precio_unitario, inventario_id, moneda_origen)",
+      "id, numero_cotizacion, estado, origen, venta_id, cliente_id, deleted_at, reemplazada_por, descuento_global_tipo, descuento_global_valor, cupon_codigo, clientes (id, nombre, telefono), items_cotizacion (id, descripcion, cantidad, precio_unitario, inventario_id, moneda_origen, descuento_tipo, descuento_valor)",
     )
     .eq("id", id)
     .eq("organization_id", organizationId)
@@ -78,7 +90,10 @@ export async function cargarPedidoParaVenta(organizationId: string, id: string):
         cantidad: Number(i.cantidad) || 0,
         precioUnitario: Number(i.precio_unitario) || 0,
         inventarioId: i.inventario_id ?? null,
+        descuento: descuentoGuardado(i.descuento_tipo, i.descuento_valor),
       })),
+      descuentoGlobal: descuentoGuardado(c.descuento_global_tipo, c.descuento_global_valor),
+      cuponCodigo: c.cupon_codigo ?? null,
     },
   }
 }

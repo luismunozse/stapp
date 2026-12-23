@@ -141,6 +141,7 @@ export function CajaResumen({
                       <Icon className="h-4 w-4 text-muted-foreground" />
                       <span className="text-xs text-muted-foreground">
                         {METODO_LABELS[metodo] || metodo}
+                        {metodo === "CUENTA_CORRIENTE" && " (no suma al total)"}
                       </span>
                     </div>
                     <div className={`text-base sm:text-lg font-bold tabular-nums ${total < 0 ? "text-destructive-text" : ""}`}>

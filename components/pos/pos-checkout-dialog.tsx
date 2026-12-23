@@ -44,7 +44,7 @@ import {
   pagosCobrados,
   round2,
 } from "@/lib/ventas/totales"
-import { buildVentaPayload } from "./pos-payload"
+import { buildVentaPayload, firmaVenta } from "./pos-payload"
 import { avisoLineasAhoraEnDivisa } from "./pos-divisa"
 import { TotalRow } from "@/components/pos/total-row"
 import type { ResultadoTipoCambio } from "@/lib/currency/tipo-cambio"
@@ -88,7 +88,9 @@ export function PosCheckoutDialog({
   const [observaciones, setObservaciones] = useState("")
   const [saldoCuenta, setSaldoCuenta] = useState(0)
   const [pagoParcial, setPagoParcial] = useState(false)
-  const [idempotencyKey, setIdempotencyKey] = useState<string>("")
+  // Clave por lo que se cobra (firmaVenta) y no por apertura: si la venta se registró pero se
+  // perdió la respuesta, cerrar y volver a cobrar el mismo carrito no la duplica.
+  const clavesRef = useRef(new Map<string, string>())
   const [recargosMetodo, setRecargosMetodo] = useState<Record<string, number>>({})
   // Si los recargos no cargan no se cobra: el servidor siempre aplica el
   // recargo del método, así que un total calculado sin él o lo rechaza ("no
@@ -147,7 +149,6 @@ export function PosCheckoutDialog({
     setRecargosEstado("cargando")
     setObservaciones("")
     setPagoParcial(false)
-    setIdempotencyKey(crypto.randomUUID())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
@@ -351,6 +352,10 @@ export function PosCheckoutDialog({
         }
       }
 
+      const firma = firmaVenta({ items, cliente, descuentoGlobal, cotizacionId })
+      const idempotencyKey = clavesRef.current.get(firma) ?? crypto.randomUUID()
+      clavesRef.current.set(firma, idempotencyKey)
+
       const payload = buildVentaPayload({
         items,
         cliente,
@@ -409,6 +414,7 @@ export function PosCheckoutDialog({
       }
 
       const ventaData = await res.json()
+      clavesRef.current.delete(firma)
       const cobro: CobroMostrador | undefined =
         // Solo si la venta quedó cobrada entera en efectivo: con pago parcial
         // (fiado) el vuelto se calcula contra el total y no es el real.
