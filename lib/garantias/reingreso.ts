@@ -23,6 +23,7 @@ import { notificarReingresoGarantia } from "./notificar"
 import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { numeroReferencia, type FilaVistaGarantia } from "./listado"
 import { ErrorReclamo } from "./errores"
+import { numeroSerieReclamada } from "./resolver-venta"
 
 export interface OrdenReingreso {
   id: string
@@ -66,7 +67,7 @@ export interface ParametrosReingreso {
   organizationId: string
   userId: string
   garantia: FilaVistaGarantia
-  reclamo: { id: string; descripcion: string }
+  reclamo: { id: string; descripcion: string; serie_id?: string | null; cantidad?: number | null }
   request?: Request
 }
 
@@ -93,6 +94,9 @@ export async function crearOrdenReingreso(p: ParametrosReingreso): Promise<Orden
       )
     }
     tipoDispositivo = await tipoDispositivoDeVenta(garantia.id)
+    // Qué unidad volvió (445), para quien la recibe en el taller.
+    const serie = await numeroSerieReclamada(organizationId, reclamo)
+    const unidad = serie ? `. Serie ${serie}` : (reclamo.cantidad ?? 1) > 1 ? `. ${reclamo.cantidad} unidades` : ""
     base = {
       cliente_id: garantia.cliente_id,
       dispositivo: garantia.descripcion?.trim() || "Producto vendido",
@@ -100,7 +104,7 @@ export async function crearOrdenReingreso(p: ParametrosReingreso): Promise<Orden
       metadata: {},
       observaciones: `Re-ingreso por garantía de la venta ${referencia}${
         garantia.numero_garantia ? ` (certificado ${garantia.numero_garantia})` : ""
-      }`,
+      }${unidad}`,
       orden_origen_id: null,
     }
   } else {

@@ -23,7 +23,15 @@ export interface EvidenciaReclamo {
   avisos: AvisoCobertura[]
   fotosReclamo: { id: string; url: string; createdAt: string }[]
   ordenOriginal: { id: string; numero: string | null } | null
-  venta: { id: string; numero: number | null; fecha: string | null; producto: string | null; serie: string | null } | null
+  venta: {
+    id: string
+    numero: number | null
+    fecha: string | null
+    producto: string | null
+    serie: string | null
+    /** La unidad que se reclama (445). */
+    unidad?: { numeroSerie: string | null; cantidad: number }
+  } | null
 }
 
 /** Valida lo mínimo para dibujar: una respuesta rara cuenta como "no cargó". */
@@ -205,6 +213,18 @@ export function EvidenciaOriginal({ evidencia }: { evidencia: EvidenciaReclamo }
           <dd>{venta.fecha ? new Date(venta.fecha).toLocaleDateString("es-AR") : "Sin fecha"}</dd>
           <dt className="text-muted-foreground">Serie o IMEI</dt>
           <dd>{venta.serie ?? "Sin serie registrada"}</dd>
+          {venta.unidad ? (
+            <>
+              <dt className="text-muted-foreground">Se reclama</dt>
+              <dd>
+                {venta.unidad.numeroSerie
+                  ? `La serie ${venta.unidad.numeroSerie}`
+                  : venta.unidad.cantidad === 1
+                    ? "1 unidad"
+                    : `${venta.unidad.cantidad} unidades`}
+              </dd>
+            </>
+          ) : null}
         </dl>
       </section>
     )

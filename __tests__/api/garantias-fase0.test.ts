@@ -98,6 +98,8 @@ describe("GET /api/garantias", () => {
         fase: "ACEPTADO",
         ordenReparacionId: "ord-r",
         ordenReingreso: { id: "ord-r", numero: null },
+        tipoResolucion: null,
+        unidad: null,
         resolucion: null,
         motivoRechazo: null,
         vigenciaForzadaMotivo: null,

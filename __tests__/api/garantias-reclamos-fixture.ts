@@ -31,6 +31,14 @@ export interface OpcionesFixture {
   reclamos?: Row[]
   /** La orden original sin sucursal (órdenes viejas): el re-ingreso va a la principal. */
   ordenSinSucursal?: boolean
+  /** Unidades de la línea vendida (1 por defecto) y ya devueltas. */
+  cantidadVendida?: number
+  devueltas?: number
+  /** Series de la base (445): por defecto la línea no lleva serie. */
+  series?: Row[]
+  /** Pisa datos de la venta y del producto. */
+  venta?: Row
+  producto?: Row
   /** El índice único rechaza el próximo reclamo (otro request lo insertó en paralelo). */
   carrera?: boolean
   /** El insert en reclamos_garantia_fotos falla (para probar la limpieza del archivo). */
@@ -100,10 +108,16 @@ export function montarTaller(o: OpcionesFixture = {}) {
         vendedor_id: "vend-1",
         sucursal_id: S1,
         estado: o.ventaAnulada ? "ANULADA" : "COMPLETADA",
+        total: 1000 * (o.cantidadVendida ?? 1),
+        monto_abonado: 1000 * (o.cantidadVendida ?? 1),
+        ...o.venta,
       },
     ],
-    items_venta: [{ id: "item-1", venta_id: "ven-1", descripcion: "Auriculares BT", inventario_id: "inv-1" }],
-    inventario: [{ id: "inv-1", organization_id: ORG, tipo_dispositivo: "AUDIO" }],
+    items_venta: [{ id: "item-1", venta_id: "ven-1", descripcion: "Auriculares BT", inventario_id: "inv-1", cantidad: o.cantidadVendida ?? 1, precio_unitario: 1000, descuento: 0, tipo_descuento: null, porcentaje_descuento: null }],
+    items_devolucion: o.devueltas ? [{ id: "idev-1", item_venta_id: "item-1", cantidad: o.devueltas }] : [],
+    devoluciones_venta: o.devueltas ? [{ id: "dev-1", venta_id: "ven-1", monto_devolucion: 1000 * o.devueltas, monto_aplicado_deuda: 0 }] : [],
+    inventario_series: (o.series ?? []).map((s) => ({ organization_id: ORG, inventario_id: "inv-1", ...s })),
+    inventario: [{ id: "inv-1", organization_id: ORG, tipo_dispositivo: "AUDIO", stock: 5, stock_reservado: 0, trackea_series: false, deleted_at: null, ...o.producto }],
     garantias_venta: [
       {
         id: "gv-1",

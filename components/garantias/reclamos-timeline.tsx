@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { CAUSA_RECLAMO_INFO } from "@/lib/garantias/cobertura"
+import { RESOLUCION_INFO } from "@/lib/garantias/resolucion"
 import { CheckCircle, Clock, MessageSquareWarning, Wrench, XCircle, type LucideIcon } from "lucide-react"
 import { Badge, type BadgeProps } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -61,6 +62,14 @@ export function ReclamosTimeline({ reclamos, formatDate, puedeDecidir = false, o
               <p className="mt-1 text-xs font-medium text-muted-foreground">{CAUSA_RECLAMO_INFO[r.causa].label}</p>
             ) : null}
             <p className="mt-1 text-sm">{r.descripcion}</p>
+            {r.unidad && (r.unidad.numeroSerie || r.unidad.cantidad > 1) ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {r.unidad.numeroSerie ? `Serie reclamada: ${r.unidad.numeroSerie}` : `Unidades reclamadas: ${r.unidad.cantidad}`}
+              </p>
+            ) : null}
+            {r.tipoResolucion && r.tipoResolucion !== "REINGRESO" ? (
+              <p className="mt-1 text-sm font-medium">{RESOLUCION_INFO[r.tipoResolucion].label}</p>
+            ) : null}
             {r.vigenciaForzadaMotivo ? (
               <p className="mt-1 text-xs text-muted-foreground">
                 Registrado fuera de garantía: {r.vigenciaForzadaMotivo}

@@ -8,6 +8,7 @@
  */
 import { faseReclamo, type FaseReclamo } from "./reclamo-estado"
 import { esCausaReclamo, type CausaReclamo } from "./cobertura"
+import { esTipoResolucion, type TipoResolucion } from "./resolucion"
 
 export interface ReclamoGarantiaApi {
   id: string
@@ -23,6 +24,10 @@ export interface ReclamoGarantiaApi {
   /** Id de la orden de re-ingreso (antes ordenReparacionId; se mantiene el nombre viejo). */
   ordenReparacionId: string | null
   ordenReingreso: { id: string; numero: string | null } | null
+  /** Cómo se resolvió (445). null si no se aceptó. */
+  tipoResolucion: TipoResolucion | null
+  /** La unidad reclamada, en un reclamo de venta: su serie o cuántas fallaron. */
+  unidad: { cantidad: number; numeroSerie: string | null } | null
   resolucion: string | null
   motivoRechazo: string | null
   vigenciaForzadaMotivo: string | null
@@ -42,6 +47,11 @@ export type ReclamoGarantiaRow = {
   estado: string
   orden_reparacion_id?: string | null
   orden_reingreso_id?: string | null
+  tipo_resolucion?: string | null
+  cantidad?: number | null
+  serie_id?: string | null
+  serie_reemplazo_id?: string | null
+  devolucion_id?: string | null
   resolucion?: string | null
   motivo_rechazo?: string | null
   vigencia_forzada_motivo?: string | null
@@ -57,6 +67,8 @@ export interface ExtrasReclamo {
   numerosOrden?: Map<string, string>
   /** Nombre de cada usuario, por id. */
   nombresUsuario?: Map<string, string>
+  /** Número de cada serie reclamada, por id. */
+  numerosSerie?: Map<string, string>
 }
 
 export function formatReclamo(r: ReclamoGarantiaRow, extras: ExtrasReclamo = {}): ReclamoGarantiaApi {
@@ -72,6 +84,10 @@ export function formatReclamo(r: ReclamoGarantiaRow, extras: ExtrasReclamo = {})
     fase: faseReclamo(r.estado),
     ordenReparacionId: ordenId,
     ordenReingreso: ordenId ? { id: ordenId, numero: extras.numerosOrden?.get(ordenId) ?? null } : null,
+    tipoResolucion: esTipoResolucion(r.tipo_resolucion) ? r.tipo_resolucion : null,
+    unidad: r.garantia_venta_id
+      ? { cantidad: r.cantidad ?? 1, numeroSerie: r.serie_id ? extras.numerosSerie?.get(r.serie_id) ?? null : null }
+      : null,
     resolucion: r.resolucion ?? null,
     motivoRechazo: r.motivo_rechazo ?? null,
     vigenciaForzadaMotivo: r.vigencia_forzada_motivo ?? null,

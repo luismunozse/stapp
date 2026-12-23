@@ -5,6 +5,7 @@ import { leerReclamoEnAlcance } from "@/lib/garantias/reclamos"
 import { esErrorReclamo } from "@/lib/garantias/errores"
 import { avisosCobertura, esAlcanceCubierto, esCausaReclamo, exclusionesConocidas } from "@/lib/garantias/cobertura"
 import { listarFotosReclamo } from "@/lib/garantias/fotos-reclamo"
+import { numeroSerieReclamada } from "@/lib/garantias/resolver-venta"
 
 /**
  * GET /api/garantias/reclamos/[id]/evidencia — lo que el ADMIN mira para
@@ -32,7 +33,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const { reclamo, garantia } = await leerReclamoEnAlcance(organizationId!, id, alcance)
     const causa = esCausaReclamo(reclamo.causa) ? reclamo.causa : null
     const alcanceGarantia = esAlcanceCubierto(garantia.alcance) ? garantia.alcance : null
-    const fotosReclamo = await listarFotosReclamo(organizationId!, id)
+    const [fotosReclamo, serieReclamada] = await Promise.all([
+      listarFotosReclamo(organizationId!, id),
+      numeroSerieReclamada(organizationId!, reclamo),
+    ])
 
     return NextResponse.json({
       reclamo: {
@@ -60,6 +64,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
             fecha: garantia.fecha_inicio,
             producto: garantia.descripcion,
             serie: garantia.serie ?? null,
+            // La unidad que se reclama (445).
+            unidad: { numeroSerie: serieReclamada, cantidad: reclamo.cantidad ?? 1 },
           }
         : null,
     })

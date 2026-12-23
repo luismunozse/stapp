@@ -2,7 +2,9 @@
  * Reclamos de garantía, de reparación y de venta (migración 401).
  *
  *   registrarReclamo   cualquier rol, sobre una garantía de su alcance.
- *   decidirReclamo     solo ADMIN: aceptar (crea el re-ingreso) o rechazar (con motivo).
+ *   decidirReclamo     solo ADMIN: aceptar o rechazar (con motivo). Aceptar crea
+ *                      el re-ingreso; uno de venta también se puede resolver en el
+ *                      acto con un cambio o un reintegro (445, resolver-venta.ts).
  *   aceptarReclamo     EL camino único al re-ingreso: lo usan aceptar un
  *                      reclamo y el atajo "Re-ingreso por garantía" del menú.
  *   reingresoDesdeOrden  el atajo del menú: registra el reclamo (o toma el
@@ -31,11 +33,19 @@ import { ESTADOS_RECLAMO_ABIERTO, ESTADOS_RECLAMO_POR_DECIDIR, faseReclamo, recl
 import { crearOrdenReingreso, type OrdenReingreso } from "./reingreso"
 import type { OrigenGarantia } from "./estado"
 import { esCausaReclamo, type CausaReclamo } from "./cobertura"
+import type { MetodoReintegro, TipoResolucion } from "./resolucion"
+import {
+  resolverConCambio,
+  resolverConReintegro,
+  resolverUnidadReclamada,
+  type ResultadoCambio,
+  type ResultadoReintegro,
+} from "./resolver-venta"
 
 export const COLUMNAS_RECLAMO =
   "id, garantia_id, garantia_venta_id, organization_id, descripcion, causa, estado, orden_reingreso_id, " +
   "orden_reparacion_id, resolucion, motivo_rechazo, vigencia_forzada_motivo, registrado_por, decidido_por, " +
-  "fecha_reclamo, fecha_decision, fecha_resolucion"
+  "fecha_reclamo, fecha_decision, fecha_resolucion, tipo_resolucion, cantidad, serie_id, serie_reemplazo_id, devolucion_id"
 
 export type FilaReclamo = ReclamoGarantiaRow & { organization_id: string }
 
@@ -80,6 +90,9 @@ export interface ParametrosRegistro {
   causa: CausaReclamo | null | undefined
   /** Solo ADMIN: registrar sobre una garantía vencida, con el motivo. */
   motivoFueraDeVigencia?: string | null
+  /** Venta: la unidad que falló (445). La serie es obligatoria si la línea la lleva. */
+  serieId?: string | null
+  cantidad?: number | null
   ahora?: Date
 }
 
@@ -125,6 +138,11 @@ export async function registrarReclamo(p: ParametrosRegistro): Promise<{ reclamo
     }
   }
 
+  const unidad =
+    p.origen === "VENTA"
+      ? await resolverUnidadReclamada(p.organizationId, garantia, { serieId: p.serieId, cantidad: p.cantidad })
+      : null
+
   const { data, error } = await supabaseAdmin
     .from("reclamos_garantia")
     .insert({
@@ -135,6 +153,7 @@ export async function registrarReclamo(p: ParametrosRegistro): Promise<{ reclamo
       estado: "PENDIENTE",
       registrado_por: p.actor.userId,
       vigencia_forzada_motivo: vencida ? motivo : null,
+      ...(unidad ?? {}),
     })
     .select(COLUMNAS_RECLAMO)
     .single()
@@ -238,7 +257,7 @@ export async function aceptarReclamo(p: ParametrosAceptar): Promise<{ reclamo: F
       organizationId: p.organizationId,
       userId: p.actor.userId,
       garantia: p.garantia,
-      reclamo: { id: p.reclamo.id, descripcion: p.reclamo.descripcion },
+      reclamo: { id: p.reclamo.id, descripcion: p.reclamo.descripcion, serie_id: p.reclamo.serie_id, cantidad: p.reclamo.cantidad },
       request: p.request,
     })
   } catch (err) {
@@ -271,13 +290,28 @@ export interface ParametrosDecision {
   motivo?: string | null
   /** El ADMIN corrige la causa al decidir (444). undefined = no se toca. */
   causa?: CausaReclamo | null
+  /** Cómo se resuelve al aceptar (445). Sin esto, re-ingreso. Cambio y reintegro, solo venta. */
+  resolucion?: {
+    tipo: TipoResolucion
+    serieFalladaId?: string | null
+    serieReemplazoId?: string | null
+    metodoReembolso?: MetodoReintegro | null
+    referencia?: string | null
+  }
   request?: Request
 }
 
-/** Aceptar (crea el re-ingreso) o rechazar (con motivo). Solo ADMIN. */
-export async function decidirReclamo(
-  p: ParametrosDecision
-): Promise<{ reclamo: FilaReclamo; orden: OrdenReingreso | null }> {
+export interface ResultadoDecisionReclamo {
+  reclamo: FilaReclamo
+  orden: OrdenReingreso | null
+  /** Solo si se resolvió en el acto. */
+  cambio?: ResultadoCambio
+  reintegro?: ResultadoReintegro
+  garantia?: FilaVistaGarantia
+}
+
+/** Aceptar (re-ingreso, cambio o reintegro) o rechazar (con motivo). Solo ADMIN. */
+export async function decidirReclamo(p: ParametrosDecision): Promise<ResultadoDecisionReclamo> {
   if (p.actor.role !== "ADMIN") {
     throw new ErrorReclamo(403, "SOLO_ADMIN", "Solo un administrador puede aceptar o rechazar reclamos.")
   }
@@ -315,6 +349,31 @@ export async function decidirReclamo(
     (reclamo.garantia_id ?? reclamo.garantia_venta_id) as string,
     { tipo: "todas" }
   )
+  const tipo = p.resolucion?.tipo ?? "REINGRESO"
+  if (tipo !== "REINGRESO") {
+    if (garantia.origen !== "VENTA") {
+      throw new ErrorReclamo(400, "RESOLUCION_INVALIDA", "Una reparación en garantía solo se resuelve con un re-ingreso.")
+    }
+    const base = {
+      organizationId: p.organizationId,
+      userId: p.actor.userId,
+      reclamoId: reclamo.id,
+      causa: p.causa,
+      serieFalladaId: p.resolucion?.serieFalladaId,
+      request: p.request,
+    }
+    const resultado =
+      tipo === "CAMBIO"
+        ? { cambio: await resolverConCambio({ ...base, serieReemplazoId: p.resolucion?.serieReemplazoId }) }
+        : {
+            reintegro: await resolverConReintegro({
+              ...base,
+              metodo: p.resolucion?.metodoReembolso,
+              referencia: p.resolucion?.referencia,
+            }),
+          }
+    return { reclamo: await leerReclamo(p.organizationId, reclamo.id), orden: null, garantia, ...resultado }
+  }
   return aceptarReclamo({
     organizationId: p.organizationId,
     actor: p.actor,
@@ -438,7 +497,8 @@ export async function garantiasConReclamos(p: {
 
   const ordenIds = [...new Set(reclamos.map((r) => r.orden_reingreso_id ?? r.orden_reparacion_id).filter((v): v is string => !!v))]
   const userIds = [...new Set(reclamos.flatMap((r) => [r.registrado_por, r.decidido_por]).filter((v): v is string => !!v))]
-  const [ordenesR, usersR] = await Promise.all([
+  const serieIds = [...new Set(reclamos.map((r) => r.serie_id).filter((v): v is string => !!v))]
+  const [ordenesR, usersR, seriesR] = await Promise.all([
     ordenIds.length
       ? supabaseAdmin
           .from("ordenes_servicio")
@@ -448,6 +508,13 @@ export async function garantiasConReclamos(p: {
       : Promise.resolve({ data: [] as unknown[] }),
     userIds.length
       ? supabaseAdmin.from("users").select("id, nombre").eq("organization_id", p.organizationId).in("id", userIds)
+      : Promise.resolve({ data: [] as unknown[] }),
+    serieIds.length
+      ? supabaseAdmin
+          .from("inventario_series")
+          .select("id, numero_serie")
+          .eq("organization_id", p.organizationId)
+          .in("id", serieIds)
       : Promise.resolve({ data: [] as unknown[] }),
   ])
   const numerosOrden = new Map(
@@ -460,6 +527,10 @@ export async function garantiasConReclamos(p: {
     ((usersR.data ?? []) as { id: string; nombre: string | null }[]).map((u) => [u.id, u.nombre ?? ""])
   )
 
+  const numerosSerie = new Map(
+    ((seriesR.data ?? []) as { id: string; numero_serie: string }[]).map((s) => [s.id, s.numero_serie])
+  )
+
   const org = await leerConfigOrg(p.organizationId)
   const hoy = diaCalendario(p.ahora ?? new Date(), org.zonaHoraria)
   const ctx = { hoy, ventana: 7, org, actor: p.actor, sucursales: new Map<string, string>() }
@@ -467,7 +538,7 @@ export async function garantiasConReclamos(p: {
     ...mapearFilaGarantia(f, ctx),
     reclamos: formatReclamos(
       reclamos.filter((r) => (r.garantia_id ?? r.garantia_venta_id) === f.id),
-      { numerosOrden, nombresUsuario }
+      { numerosOrden, nombresUsuario, numerosSerie }
     ),
   }))
 }

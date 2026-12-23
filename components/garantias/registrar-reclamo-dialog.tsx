@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Input } from "@/components/ui/input"
 import { compressImageToBase64 } from "@/lib/image-compression"
@@ -18,7 +18,9 @@ import {
 import type { OrigenGarantia } from "@/lib/garantias/estado"
 import type { CausaReclamo } from "@/lib/garantias/cobertura"
 import { FOTOS_RECLAMO_MAX } from "@/lib/garantias/fotos-reclamo-limites"
+import type { UnidadesGarantiaVenta } from "@/lib/garantias/resolucion"
 import { CausaReclamoSelector } from "./causa-reclamo-selector"
+import { SerieSelect } from "./serie-select"
 
 /** Sube las fotos al reclamo recién creado, una por una. Devuelve cuántas fallaron. */
 async function subirFotos(reclamoId: string, fotos: File[]): Promise<number> {
@@ -73,6 +75,26 @@ export function RegistrarReclamoDialog({
   const [pideMotivo, setPideMotivo] = useState(modo === "forzar")
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  // Venta: qué unidad de la línea falló (445). Si no carga, el servidor valida igual.
+  const [unidades, setUnidades] = useState<UnidadesGarantiaVenta | null>(null)
+  const [serieId, setSerieId] = useState("")
+  const [cantidad, setCantidad] = useState("1")
+
+  useEffect(() => {
+    if (!open || origen !== "VENTA") return
+    let vivo = true
+    fetch(`/api/garantias/venta/${encodeURIComponent(garantiaId)}/unidades`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((u: UnidadesGarantiaVenta | null) => {
+        if (!vivo || !u || !Array.isArray(u.series)) return
+        setUnidades(u)
+        if (u.series.length === 1) setSerieId(u.series[0].id)
+      })
+      .catch(() => {})
+    return () => {
+      vivo = false
+    }
+  }, [open, origen, garantiaId])
 
   const reiniciar = () => {
     setDescripcion("")
@@ -81,6 +103,8 @@ export function RegistrarReclamoDialog({
     setMotivo("")
     setPideMotivo(modo === "forzar")
     setError(null)
+    setSerieId("")
+    setCantidad("1")
   }
 
   const cerrar = (abierto: boolean) => {
@@ -89,7 +113,12 @@ export function RegistrarReclamoDialog({
     onOpenChange(abierto)
   }
 
-  const listo = causa !== null && descripcion.trim().length > 0 && (!pideMotivo || motivo.trim().length > 0)
+  const pideSerie = (unidades?.series.length ?? 0) > 0
+  const pideCantidad = !!unidades && !pideSerie && unidades.disponible > 1
+  const n = Number(cantidad)
+  const unidadLista = pideSerie ? serieId !== "" : !pideCantidad || (Number.isInteger(n) && n >= 1 && n <= unidades.disponible)
+  const listo =
+    causa !== null && descripcion.trim().length > 0 && (!pideMotivo || motivo.trim().length > 0) && unidadLista
 
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -106,6 +135,7 @@ export function RegistrarReclamoDialog({
           descripcion: descripcion.trim(),
           causa,
           ...(pideMotivo ? { motivoFueraDeVigencia: motivo.trim() } : {}),
+          ...(pideSerie ? { serieId } : pideCantidad ? { cantidad: n } : {}),
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -143,10 +173,43 @@ export function RegistrarReclamoDialog({
           <ResponsiveDialogHeader>
             <ResponsiveDialogTitle>Registrar reclamo de garantía</ResponsiveDialogTitle>
             <ResponsiveDialogDescription>
-              {detalle ? `${detalle}. ` : ""}Un administrador lo revisa y, si lo acepta, se abre una orden de re-ingreso
-              sin cargo.
+              {detalle ? `${detalle}. ` : ""}
+              {origen === "VENTA"
+                ? "Un administrador lo revisa y decide si se repara, se cambia por otro igual o se reintegra la plata."
+                : "Un administrador lo revisa y, si lo acepta, se abre una orden de re-ingreso sin cargo."}
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
+          {pideSerie && unidades ? (
+            <SerieSelect
+              id="reclamo-serie"
+              label="¿Qué unidad falló?"
+              series={unidades.series}
+              valor={serieId}
+              onChange={setSerieId}
+              disabled={enviando}
+            />
+          ) : null}
+          {pideCantidad && unidades ? (
+            <div className="space-y-2">
+              <Label htmlFor="reclamo-cantidad">¿Cuántas unidades fallaron?</Label>
+              <Input
+                id="reclamo-cantidad"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={unidades.disponible}
+                step={1}
+                value={cantidad}
+                onChange={(e) => setCantidad(e.target.value)}
+                className="min-h-11 w-32"
+                disabled={enviando}
+                aria-describedby="reclamo-cantidad-ayuda"
+              />
+              <p id="reclamo-cantidad-ayuda" className="text-xs text-muted-foreground">
+                El cliente tiene {unidades.disponible}.
+              </p>
+            </div>
+          ) : null}
           <CausaReclamoSelector idBase="reclamo-causa" valor={causa} onChange={setCausa} disabled={enviando} />
           <div className="space-y-2">
             <Label htmlFor="reclamo-descripcion">¿Qué problema tiene?</Label>

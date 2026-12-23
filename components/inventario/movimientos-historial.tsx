@@ -97,6 +97,11 @@ const tipoConfig: Record<
   },
 }
 
+/** Una salida por cambio en garantía no es una venta ni una salida cualquiera (445). */
+function etiquetaMovimiento(m: Pick<Movimiento, "tipo" | "referenciaTipo">, porDefecto: string): string {
+  return m.referenciaTipo === "CAMBIO_GARANTIA" ? "Cambio por garantía" : porDefecto
+}
+
 function getQuantityPrefix(tipo: TipoMovimiento, cantidad: number): string {
   const cfg = tipoConfig[tipo]
   if (cfg.prefix) return cfg.prefix
@@ -213,7 +218,7 @@ export function MovimientosHistorial({
                     {/* Content */}
                     <div className="flex-1 min-w-0 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <Badge className={cfg.color}>{cfg.label}</Badge>
+                        <Badge className={cfg.color}>{etiquetaMovimiento(mov, cfg.label)}</Badge>
                         <span className="font-semibold text-sm">
                           {prefix}{Math.abs(mov.cantidad)}
                         </span>
