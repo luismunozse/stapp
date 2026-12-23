@@ -23,6 +23,8 @@ export interface EvolutionSendResult {
   success: boolean
   messageId?: string
   error?: string
+  /** El número existe pero no tiene cuenta de WhatsApp: no dice nada de la sesión. */
+  numeroSinWhatsapp?: boolean
 }
 
 export interface EvolutionConnectionState {
@@ -324,6 +326,9 @@ export async function sendText(
     })
 
     if (!ok) {
+      if (esNumeroSinWhatsapp(data)) {
+        return { success: false, error: ERROR_SIN_WHATSAPP, numeroSinWhatsapp: true }
+      }
       return {
         success: false,
         error: extractError(data) || `HTTP ${status}: ${raw.slice(0, 200)}`,
@@ -339,15 +344,36 @@ export async function sendText(
   }
 }
 
+const ERROR_SIN_WHATSAPP =
+  "Ese número no tiene WhatsApp (puede ser un teléfono fijo). Revisalo en la ficha del cliente."
+
+/** Lo que Evolution manda en `response.message`, siempre como lista. */
+function mensajesDeRespuesta(data: unknown): unknown[] {
+  if (!data || typeof data !== "object") return []
+  const response = (data as { response?: unknown }).response
+  if (!response || typeof response !== "object") return []
+  const message = (response as { message?: unknown }).message
+  return Array.isArray(message) ? message : message === undefined ? [] : [message]
+}
+
+/**
+ * Evolution chequea que el número tenga WhatsApp antes de enviar. Si no tiene,
+ * contesta 400 "Bad Request" con `response.message: [{ exists: false, number }]`.
+ */
+function esNumeroSinWhatsapp(data: unknown): boolean {
+  return mensajesDeRespuesta(data).some(
+    (m) => !!m && typeof m === "object" && (m as { exists?: unknown }).exists === false
+  )
+}
+
 function extractError(data: unknown): string | undefined {
   if (!data || typeof data !== "object") return undefined
   const d = data as Record<string, unknown>
+  // El detalle va primero: `error` solo repite el nombre del código HTTP.
+  const detalle = mensajesDeRespuesta(data).filter((m): m is string => typeof m === "string")
+  if (detalle.length > 0) return detalle.join("; ")
   if (typeof d.message === "string") return d.message
   if (typeof d.error === "string") return d.error
   if (Array.isArray(d.message)) return d.message.join("; ")
-  if (d.response && typeof d.response === "object") {
-    const r = d.response as Record<string, unknown>
-    if (typeof r.message === "string") return r.message
-  }
   return undefined
 }
