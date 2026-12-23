@@ -51,6 +51,9 @@ interface OrdenRepuestosTabProps {
   /** Costo y margen son datos sensibles: solo se muestran cuando el
    *  llamador lo habilita explicitamente (rol ADMIN). */
   mostrarCostos?: boolean
+  /** Cambiar el precio de venta de un repuesto es solo de ADMIN (el servidor
+   *  responde 403 a los demás). Cargar uno manual con su precio sigue abierto. */
+  puedeCambiarPrecio?: boolean
   /** Estado de la orden. En una orden cerrada la reserva de stock ya se
    *  consumió (entregada) o se liberó (cancelada), así que la cantidad no se
    *  puede reajustar: el servidor rechaza el PATCH con 409. */
@@ -80,7 +83,7 @@ interface OrdenRepuestosTabProps {
 
 const ESTADOS_CERRADOS: string[] = [...ESTADOS_ENTREGA, "CANCELADO"]
 
-export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, ordenEstado, onRepuestosChanged, montos, cotizaciones = [], tipoCambioOrden = null, hayLineasDivisa = false }: OrdenRepuestosTabProps) {
+export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, puedeCambiarPrecio = false, ordenEstado, onRepuestosChanged, montos, cotizaciones = [], tipoCambioOrden = null, hayLineasDivisa = false }: OrdenRepuestosTabProps) {
   const { formatPrice, rubro } = useCurrency()
   const { confirm, alert } = useModal()
   const ordenCerrada = !!ordenEstado && ESTADOS_CERRADOS.includes(ordenEstado)
@@ -546,10 +549,11 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                       key={`${itemSeleccionado.id}-${formVersion}`}
                       id="repuesto-inventario-venta"
                       etiqueta={`Precio de venta${itemSeleccionado.moneda ? ` (${itemSeleccionado.moneda})` : ""}`}
-                      ayuda="Solo para esta orden: el inventario no cambia"
+                      ayuda={puedeCambiarPrecio ? "Solo para esta orden: el inventario no cambia" : "Solo un administrador puede cambiarlo"}
                       venta={precioVentaDraft}
                       onVentaChange={setPrecioVentaDraft}
                       costo={mostrarCostos ? itemSeleccionado.precioCompra : null}
+                      disabled={!puedeCambiarPrecio}
                     />
                   </div>
                 )}
@@ -773,7 +777,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                       ? "Sin precio"
                       : formatPrice(cantidadDe(repuesto) * precioVenta)}
                   </span>
-                  {!ordenCerrada && (
+                  {puedeCambiarPrecio && !ordenCerrada && (
                     <IconButton
                       label="Cambiar precio de venta"
                       variant="ghost"

@@ -39,7 +39,7 @@ describe("OrdenRepuestosTab: cambiar el precio de una línea", () => {
   const montar = (props = {}) =>
     render(
       <ModalProvider>
-        <OrdenRepuestosTab ordenId="o1" repuestos={[linea]} onRepuestosChanged={vi.fn()} mostrarCostos {...props} />
+        <OrdenRepuestosTab ordenId="o1" repuestos={[linea]} onRepuestosChanged={vi.fn()} mostrarCostos puedeCambiarPrecio {...props} />
       </ModalProvider>
     )
   beforeEach(() => {
@@ -60,11 +60,26 @@ describe("OrdenRepuestosTab: cambiar el precio de una línea", () => {
     )
   })
 
-  it("quien no ve costos puede cambiar el precio, sin ver la ganancia", () => {
-    montar({ mostrarCostos: false })
-    fireEvent.click(screen.getByRole("button", { name: "Cambiar precio de venta" }))
-    expect(screen.getByLabelText("Precio de venta por unidad")).toHaveValue(150)
-    expect(screen.queryByLabelText("Ganancia sobre el costo (%)")).not.toBeInTheDocument()
+  it("quien no es administrador no tiene el botón de cambiar el precio", () => {
+    montar({ mostrarCostos: false, puedeCambiarPrecio: false })
+    expect(screen.getByText("Filtro")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Cambiar precio de venta" })).not.toBeInTheDocument()
+  })
+
+  it("quien no es administrador ve el precio del inventario sin poder cambiarlo", async () => {
+    const inv = { id: "i1", codigo: "F1", nombre: "Bujía", stock: 5, stockReservado: 0, precioCompra: null, precioVenta: 130 }
+    global.fetch = vi.fn((url: string) =>
+      Promise.resolve({ ok: true, json: async () => (url.includes("/api/inventario") ? { data: [inv] } : {}) })
+    ) as any
+    montar({ repuestos: [], mostrarCostos: false, puedeCambiarPrecio: false })
+    fireEvent.click(screen.getByRole("button", { name: "Agregar" }))
+    fireEvent.focus(screen.getByRole("combobox"))
+    fireEvent.click(await screen.findByText("Bujía"))
+    expect(venta()).toHaveValue(130)
+    expect(venta()).toBeDisabled()
+    expect(screen.getByText("Solo un administrador puede cambiarlo")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Manual" }))
+    expect(venta()).toBeEnabled()
   })
 
   it("con la orden cerrada no se puede", () => {

@@ -182,7 +182,7 @@ export const manualSections: ManualSection[] = [
       },
       {
         subtitle: "Gestión de repuestos en la orden",
-        body: "Desde el detalle de una orden podés agregar repuestos del inventario. El sistema descuenta automáticamente el stock y registra el movimiento. El costo del repuesto se toma del precio de compra para calcular correctamente la ganancia.",
+        body: "Desde el detalle de una orden podés agregar repuestos del inventario. El sistema descuenta automáticamente el stock y registra el movimiento. El costo del repuesto se toma del precio de compra para calcular correctamente la ganancia. El precio de venta de un repuesto en la orden solo lo puede cambiar un administrador.",
         steps: [
           "Abrí el detalle de la orden",
           "En la sección \"Repuestos\", hacé clic en \"Agregar repuesto\"",

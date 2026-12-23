@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAuth } from "@/lib/auth-utils"
 import { actorDeSesion, cargarOrdenEnAlcance } from "@/lib/ordenes/alcance"
 import { bloqueoLineasOrdenCerrada } from "@/lib/ordenes/lineas-orden-cerrada"
+import { bloqueoPrecioRepuesto } from "@/lib/ordenes/precio-repuesto"
 import { supabaseAdmin } from "@/lib/supabase"
 import { convertirALocal, unidadRedondeo } from "@/lib/currency/convert"
 import { cargarConfigMoneda } from "@/lib/currency/tipo-cambio.server"
@@ -85,6 +86,10 @@ export async function POST(
     if (practica) return practica
 
     if (data.tipo === "inventario") {
+      // Antes de reservar stock: con otro precio, solo un administrador.
+      const precioBloqueado = data.precioVentaUnitario !== undefined ? bloqueoPrecioRepuesto(autenticado.role) : null
+      if (precioBloqueado) return precioBloqueado
+
       // Verificar que el item pertenece a la organización
       const { data: itemCheck } = await supabaseAdmin
         .from("inventario")
@@ -250,6 +255,9 @@ export async function PATCH(
     if ("error" in cargada) return cargada.error
     const cerrada = bloqueoLineasOrdenCerrada(cargada.orden.estado, autenticado.role)
     if (cerrada) return cerrada
+
+    const precioBloqueado = precio ? bloqueoPrecioRepuesto(autenticado.role) : null
+    if (precioBloqueado) return precioBloqueado
 
     // Verificar que el repuesto es de ESTA orden: sin esto, un repuestoId de
     // otra orden de la misma org pasaría el chequeo anterior.
