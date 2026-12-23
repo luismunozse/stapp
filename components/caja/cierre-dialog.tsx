@@ -26,6 +26,10 @@ interface Arqueo {
   totalEgresosEfectivo: number
   totalCostosFinancieros: number
   esperado: number
+  /** Ingresos menos egresos de todos los medios de pago, sin el saldo inicial. */
+  totalTurno: number
+  /** totalTurno menos el costo de las terminales. */
+  ingresoReal: number
 }
 
 interface CierreDialogProps {
@@ -159,12 +163,16 @@ export function CierreDialog({ open, onOpenChange, sesionId, onSuccess }: Cierre
             {arqueo.totalCostosFinancieros > 0 && (
               <div className="border-t pt-2 mt-2">
                 <div className="flex justify-between text-sm">
+                  <span>Total del turno (todos los medios)</span>
+                  <span className="font-medium">{formatPrice(arqueo.totalTurno)}</span>
+                </div>
+                <div className="flex justify-between text-sm mt-1">
                   <span className="text-destructive-text">Costo terminales (tarjetas)</span>
                   <span className="font-medium text-destructive-text">-{formatPrice(arqueo.totalCostosFinancieros)}</span>
                 </div>
                 <div className="flex justify-between text-sm mt-1">
                   <span className="font-medium">Ingreso real del turno</span>
-                  <span className="font-bold">{formatPrice(esperado - arqueo.totalCostosFinancieros)}</span>
+                  <span className="font-bold">{formatPrice(arqueo.ingresoReal)}</span>
                 </div>
               </div>
             )}

@@ -98,6 +98,9 @@ export async function GET(
       totalEgresosEfectivo: totales.totalEgresosEfectivo,
       totalCostosFinancieros: totales.totalCostosFinancieros,
       esperado,
+      // Todos los medios de pago y sin el saldo inicial, igual que el resumen del día.
+      totalTurno: totales.totalDia,
+      ingresoReal: totales.ingresoReal,
     })
   } catch (err) {
     console.error("Error calculando arqueo:", err)
