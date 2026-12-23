@@ -16,6 +16,7 @@ import { useCurrency } from "@/contexts/currency-context"
 import { EntregaLoteDialog } from "@/components/ordenes/entrega-lote-dialog"
 import { esEstadoExcluidoDeLote, liquidarEntregadosPrevios } from "@/lib/lote-estados"
 import { round2 } from "@/lib/lote-utils"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 type DescuentoTipo = "porcentaje" | "monto"
 
@@ -69,6 +70,7 @@ interface RecepcionDetailProps {
 export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetailProps) {
   const { data: session } = useSession()
   const { formatPrice, formatDate } = useCurrency()
+  const te = useTextosEquipo()
   const isAdmin = session?.user?.role === "ADMIN"
 
   const [data, setData] = useState<RecepcionDetalleResponse | null>(null)
@@ -150,8 +152,8 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
   const puedeEntregar = ordenesPendientes.length > 0 && pendientesSinReparar.length === 0
   const motivoDeshabilitado =
     ordenesPendientes.length === 0
-      ? "No quedan equipos pendientes de entrega en este lote."
-      : "Todos los equipos pendientes deben estar en estado Reparado para poder entregar el lote."
+      ? `No quedan ${te.equipos} pendientes de entrega en este lote.`
+      : `Para entregar el lote, ${te.los} pendientes tienen que estar en estado Reparado.`
 
   const montosParciales = data.montosParciales === true || totales.subtotal === null || totales.totalLote === null
   const descuentoAplicado =
@@ -200,7 +202,7 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Equipos del lote</CardTitle>
+          <CardTitle className="text-base">{te.Equipos} del lote</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
           {ordenes.map((orden) => (
@@ -232,7 +234,7 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
         <CardContent className="space-y-3">
           {montosParciales ? (
             <p className="text-sm text-muted-foreground">
-              Los montos del lote no están disponibles: incluye equipos de otras sucursales.
+              Los montos del lote no están disponibles: incluye {te.equipos} de otras sucursales.
             </p>
           ) : (
             <>

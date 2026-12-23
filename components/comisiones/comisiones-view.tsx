@@ -25,6 +25,7 @@ import { commissionKindLabel, type CommissionBaseKind, type CommissionKind, type
 import { orderBaseBreakdown, type BreakdownLine } from "@/lib/commissions/breakdown"
 import { round2 } from "@/lib/precios"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface Item {
   clave: string
@@ -113,6 +114,7 @@ interface ComisionesViewProps {
 export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesViewProps = {}) {
   const esRecepcion = rol === "RECEPCION"
   const { formatPrice, formatDate } = useCurrency()
+  const te = useTextosEquipo()
   const { confirm } = useModal()
 
   const [tecnicoId, setTecnicoId] = useState<string>(tecnicoIdFijo || "all")
@@ -423,7 +425,7 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
                   </th>
                   <th className="p-2 text-left">Orden</th>
                   <th className="p-2 text-left">{esRecepcion ? "Persona" : "Técnico"}</th>
-                  <th className="p-2 text-left">Dispositivo</th>
+                  <th className="p-2 text-left">{te.Equipo}</th>
                   <th className="p-2 text-right">Costo final</th>
                   <th className="p-2 text-right">Desc./NC</th>
                   <th className="p-2 text-right">Repuestos</th>

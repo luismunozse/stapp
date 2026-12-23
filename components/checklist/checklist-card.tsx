@@ -117,7 +117,7 @@ export function ChecklistCard({ ordenId, soloLectura = false }: ChecklistCardPro
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="py-4 text-center text-sm text-muted-foreground">No se completó el checklist al recibir el equipo.</p>
+          <p className="py-4 text-center text-sm text-muted-foreground">No se completó el checklist en la recepción.</p>
         </CardContent>
       </Card>
     )

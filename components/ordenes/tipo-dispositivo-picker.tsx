@@ -2,6 +2,7 @@
 
 import { Label } from "@/components/ui/label"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface TipoDispositivoPickerProps {
   tipos: Array<{ codigo: string; nombre: string }>
@@ -18,11 +19,12 @@ export function TipoDispositivoPicker({
   onChange,
   loading,
   error,
-  label = "Tipo de dispositivo *",
+  label,
 }: TipoDispositivoPickerProps) {
+  const te = useTextosEquipo()
   return (
     <div>
-      <Label>{label}</Label>
+      <Label>{label ?? `Tipo de ${te.equipo} *`}</Label>
       {loading ? (
         <div className="flex items-center justify-center py-4">
           <AroCarga className="h-5 w-5 text-muted-foreground" />

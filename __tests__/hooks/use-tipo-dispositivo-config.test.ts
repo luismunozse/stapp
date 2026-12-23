@@ -41,8 +41,28 @@ describe("useTipoDispositivoConfig", () => {
     expect(result.current.config).toEqual(FALLBACK_CONFIG)
   })
 
-  it("cae al FALLBACK_CONFIG cuando no hay tipo seleccionado", () => {
+  it("sin tipo elegido no pide nada que dependa del tipo", () => {
     const { result } = renderHook(() => useTipoDispositivoConfig(tipos as any, ""))
-    expect(result.current.config).toEqual(FALLBACK_CONFIG)
+    expect(result.current.showImei).toBe(false)
+    expect(result.current.showPassword).toBe(false)
+    expect(result.current.problemasComunes).toEqual([])
+    expect(result.current.accesoriosDisponibles).toEqual([])
+    expect(result.current.showColor).toBe(true)
+    expect(result.current.showMarca).toBe(true)
+  })
+
+  it("con el tipo elegido y la lista sin cargar usa la configuración de su rubro", () => {
+    const auto = renderHook(() => useTipoDispositivoConfig([], "AUTO")).result.current
+    expect(auto.config.campos?.imei?.label).toBe("Patente")
+    expect(auto.showPassword).toBe(false)
+
+    const celular = renderHook(() => useTipoDispositivoConfig([], "CELULAR")).result.current
+    expect(celular.showPassword).toBe(true)
+  })
+
+  it("un tipo propio sin configuración no pide código de acceso", () => {
+    const { result } = renderHook(() => useTipoDispositivoConfig(tipos as any, "SIN_CONFIG"))
+    expect(result.current.showPassword).toBe(false)
+    expect(result.current.showImei).toBe(true)
   })
 })

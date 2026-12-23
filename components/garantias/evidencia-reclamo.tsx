@@ -166,7 +166,7 @@ function FotosRecepcion({ ordenId }: { ordenId: string }) {
   }, [ordenId])
   if (error) return <p className="text-sm text-muted-foreground">No pudimos cargar las fotos de recepción.</p>
   if (!fotos) return <p className="text-sm text-muted-foreground">Cargando fotos…</p>
-  return <GrillaFotos fotos={fotos} vacio="No se cargaron fotos al recibir el equipo." />
+  return <GrillaFotos fotos={fotos} vacio="No se cargaron fotos en la recepción." />
 }
 
 /** Panel derecho: lo que se registró de la orden original, o los datos de la venta. */
@@ -211,7 +211,7 @@ export function EvidenciaOriginal({ evidencia }: { evidencia: EvidenciaReclamo }
           <dd>{venta.producto ?? "Sin descripción"}</dd>
           <dt className="text-muted-foreground">Fecha</dt>
           <dd>{venta.fecha ? new Date(venta.fecha).toLocaleDateString("es-AR") : "Sin fecha"}</dd>
-          <dt className="text-muted-foreground">Serie o IMEI</dt>
+          <dt className="text-muted-foreground">Número de serie</dt>
           <dd>{venta.serie ?? "Sin serie registrada"}</dd>
           {venta.unidad ? (
             <>

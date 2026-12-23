@@ -90,7 +90,7 @@ const depositosFetcher = async (url: string): Promise<DepositoLite[]> => {
 const inventarioSchema = z.object({
   nombre: z.string().min(1, "El nombre es requerido"),
   categoria: z.string().min(1, "La categoría es requerida"),
-  tipoDispositivo: z.string().min(1, "El tipo de dispositivo es requerido"),
+  tipoDispositivo: z.string().min(1, "Elegí el tipo"),
   stock: z.number().int().min(0),
   precioCompra: z.number().min(0),
   precioVenta: z.number().min(0),

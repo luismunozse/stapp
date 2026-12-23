@@ -17,6 +17,7 @@ import {
 } from "recharts"
 import { ChartTooltipContent } from "@/components/ui/chart-tooltip"
 import { CHART_STATUS_COLORS } from "@/lib/chart-colors"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface TiempoData {
   tipoDispositivo: string
@@ -26,6 +27,7 @@ interface TiempoData {
 }
 
 export function TiempoReparacionChart() {
+  const te = useTextosEquipo()
   const { resultado, reintentar } = useReporte<{ data?: TiempoData[] }>("/api/reportes/tiempo-reparacion")
 
   if (resultado.estado === "cargando") return <ReporteCargando />
@@ -68,7 +70,7 @@ export function TiempoReparacionChart() {
       <CardHeader>
         <CardTitle>Tiempo promedio de reparación</CardTitle>
         <CardDescription>
-          Tiempo promedio desde ingreso hasta completado, por tipo de dispositivo
+          Tiempo promedio desde ingreso hasta completado, por tipo de {te.equipo}
         </CardDescription>
       </CardHeader>
       <CardContent>

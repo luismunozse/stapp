@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
 
 vi.mock("@/contexts/currency-context", () => ({
+  useTerminologia: () => (k: string) =>
+    ({ equipo: "Equipo", equipoPlural: "Equipos", serie: "Número de serie" } as Record<string, string>)[k] ?? k,
   useCurrency: () => ({
     formatPrice: (n: number) => `$${n}`,
     formatDate: (d: string) => d,
@@ -188,8 +190,8 @@ describe("RentabilidadChart — costos nulos", () => {
 
     await waitFor(() => expect(screen.getByTestId("bar-Ingresos")).toBeInTheDocument())
 
-    expect(screen.queryByText("Rentabilidad por tipo de dispositivo")).not.toBeInTheDocument()
-    expect(screen.getByText("Ingresos por tipo de dispositivo")).toBeInTheDocument()
+    expect(screen.queryByText("Rentabilidad por tipo de equipo")).not.toBeInTheDocument()
+    expect(screen.getByText("Ingresos por tipo de equipo")).toBeInTheDocument()
   })
 
   it("muestra costos y margen cuando el rol puede verlos", async () => {
@@ -203,7 +205,7 @@ describe("RentabilidadChart — costos nulos", () => {
     expect(screen.getByTestId("bar-Margen")).toBeInTheDocument()
     expect(screen.getByText("Total de costos")).toBeInTheDocument()
     expect(screen.getByText("Margen total")).toBeInTheDocument()
-    expect(screen.getByText("Rentabilidad por tipo de dispositivo")).toBeInTheDocument()
+    expect(screen.getByText("Rentabilidad por tipo de equipo")).toBeInTheDocument()
   })
 })
 

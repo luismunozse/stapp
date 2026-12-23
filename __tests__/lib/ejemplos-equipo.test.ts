@@ -16,13 +16,13 @@ describe("ejemplosEquipo", () => {
   })
 
   it("sin tipo ni rubro conocidos usa un texto neutro", () => {
-    expect(ejemplosEquipo(undefined, null)).toEqual({ marca: "Marca del equipo", modelo: "Modelo del equipo" })
-    expect(ejemplosEquipo("EQUIPO", "generico").marca).toBe("Marca del equipo")
+    expect(ejemplosEquipo(undefined, null)).toEqual({ marca: "Marca", modelo: "Modelo o descripción" })
+    expect(ejemplosEquipo("EQUIPO", "generico").marca).toBe("Marca")
   })
 
   it("todo tipo de un rubro específico tiene ejemplo", () => {
     for (const r of RUBROS.filter((r) => r.id !== "generico")) {
-      for (const t of r.tipos) expect(ejemplosEquipo(t.codigo, r.id).marca, t.codigo).not.toBe("Marca del equipo")
+      for (const t of r.tipos) expect(ejemplosEquipo(t.codigo, r.id).marca, t.codigo).not.toBe("Marca")
     }
   })
 })

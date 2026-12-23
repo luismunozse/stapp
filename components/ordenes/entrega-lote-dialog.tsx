@@ -16,6 +16,7 @@ import { PackageCheck } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { toast } from "sonner"
 import { calcularTotalLote, round2, type DescuentoTipo } from "@/lib/lote-utils"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 // Copiado (no importado) de components/pagos/multi-pago-input.tsx: esa lista
 // vive inline en un componente, no en un módulo de lib, así que no hay nada
@@ -89,6 +90,7 @@ export function EntregaLoteDialog({
   yaCobrado = 0,
 }: EntregaLoteDialogProps) {
   const { formatPrice } = useCurrency()
+  const te = useTextosEquipo()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [costos, setCostos] = useState<Record<string, string>>({})
@@ -191,7 +193,7 @@ export function EntregaLoteDialog({
             Entregar lote
           </DialogTitle>
           <DialogDescription>
-            Confirmá el costo final de cada equipo y el cobro único del lote.
+            Confirmá el costo final de cada {te.equipo} y el cobro único del lote.
           </DialogDescription>
         </DialogHeader>
 
@@ -240,7 +242,7 @@ export function EntregaLoteDialog({
                   <span className="tabular-nums">{formatPrice(totalLote)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Ya cobrado (equipos entregados)</span>
+                  <span className="text-muted-foreground">Ya cobrado ({te.equipos} {te.g("entregados", "entregadas")})</span>
                   <span className="tabular-nums text-muted-foreground">-{formatPrice(yaCobrado)}</span>
                 </div>
               </>

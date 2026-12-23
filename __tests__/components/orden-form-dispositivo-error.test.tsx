@@ -29,17 +29,17 @@ describe("OrdenForm — el error de 'dispositivo' y 'problema reportado' se limp
 
     fireEvent.click(screen.getByRole("button", { name: "Agregar detalles" }))
 
-    expect(await screen.findByText("El dispositivo es requerido")).toBeInTheDocument()
+    expect(await screen.findByText("Ingresá el modelo o una descripción")).toBeInTheDocument()
     expect(await screen.findByText("El problema es requerido")).toBeInTheDocument()
 
     // Bug original: mode por defecto es "onSubmit" y el input de dispositivo
     // sólo usaba `register("dispositivo")` sin onChange — el error quedaba
     // visible aunque el usuario ya hubiera tipeado un valor.
-    fireEvent.change(screen.getByPlaceholderText("Modelo o descripción del equipo"), {
+    fireEvent.change(screen.getByLabelText(/^Modelo o descripción/), {
       target: { value: "iPhone 12" },
     })
     await waitFor(() =>
-      expect(screen.queryByText("El dispositivo es requerido")).not.toBeInTheDocument(),
+      expect(screen.queryByText("Ingresá el modelo o una descripción")).not.toBeInTheDocument(),
     )
     // El error del campo hermano (mismo paso, mismo bug potencial) sigue,
     // porque todavia no se tipeo ahi.

@@ -27,7 +27,7 @@ export function EstadoFisico({ data }: { data: EstadoFisicoData }) {
           Estado físico
         </div>
         {data.danos.length === 0 ? (
-          <p className="text-sm">El equipo se recibió sin daños visibles.</p>
+          <p className="text-sm">Se recibió sin daños visibles.</p>
         ) : (
           <>
             <DiagramaDanos

@@ -57,7 +57,7 @@ export const manualSections: ManualSection[] = [
       {
         subtitle: "Rubro de tu negocio",
         body: "El rubro que elegís al registrarte prepara tus tipos de equipo, el checklist de recepción y el vocabulario del sistema. Los rubros son: Electrónica y computación; Electrodomésticos y refrigeración; Taller mecánico / Automotor; Motos y bicicleterías; Relojería y joyería; y Otro servicio técnico (donde contás qué reparás).",
-        tip: "Podés cambiar el rubro desde el asistente de bienvenida (\"Tu rubro · Cambiar\") mientras no hayas cargado órdenes reales; si hiciste la práctica, se borra. Después podés ajustar todo a mano en Tipos de dispositivo, Checklist y Configuración > Vocabulario.",
+        tip: "Podés cambiar el rubro desde el asistente de bienvenida (\"Tu rubro · Cambiar\") mientras no hayas cargado órdenes reales; si hiciste la práctica, se borra. Después podés ajustar todo a mano en Tipos de equipo, Checklist y Configuración > Vocabulario.",
         roles: ["ADMIN"],
         seeAlso: ["configuracion"],
       },
@@ -151,7 +151,7 @@ export const manualSections: ManualSection[] = [
         body: "Las órdenes de servicio son el corazón de STApp. Para crear una nueva orden, andá a la sección \"Órdenes\" y hacé clic en \"Nueva\".",
         steps: [
           "Seleccioná o creá un cliente (podés buscarlo por nombre, teléfono o DNI)",
-          "Completá los datos del equipo: tipo de dispositivo, marca, modelo y número de serie",
+          "Completá los datos del equipo: tipo de equipo, marca, modelo y número de serie",
           "Describí el problema reportado por el cliente",
           "Asigná un técnico responsable (solo aparecen los técnicos de la sucursal de la orden)",
           "Opcionalmente: establecé una fecha estimada de entrega, definí un presupuesto y completá el checklist de recepción y la firma del cliente",
@@ -451,7 +451,7 @@ export const manualSections: ManualSection[] = [
     content: [
       {
         subtitle: "Control de stock",
-        body: "El módulo de inventario te permite gestionar todos tus repuestos y productos. Cada item tiene: código único, nombre, descripción, categoría, tipo de dispositivo compatible, precio de compra, precio de venta, stock actual y stock mínimo.",
+        body: "El módulo de inventario te permite gestionar todos tus repuestos y productos. Cada item tiene: código único, nombre, descripción, categoría, tipo de equipo compatible, precio de compra, precio de venta, stock actual y stock mínimo.",
       },
       {
         subtitle: "Agregar productos",
@@ -459,7 +459,7 @@ export const manualSections: ManualSection[] = [
         steps: [
           "Andá a \"Inventario\" y hacé clic en \"Nuevo Item\"",
           "Completá el código (único por organización), nombre y descripción",
-          "Seleccioná categoría y tipo de dispositivo",
+          "Seleccioná categoría y tipo de equipo",
           "Ingresá precio de compra y precio de venta a técnicos",
           "Definí el stock inicial y el stock mínimo para alertas",
           "Si tenés 2 o más depósitos activos, elegí el \"Depósito del stock inicial\" (se habilita cuando el stock es mayor a 0; por defecto se usa el principal)",
@@ -1064,17 +1064,17 @@ export const manualSections: ManualSection[] = [
       },
       {
         subtitle: "Checklist de recepción",
-        body: "Configurá plantillas de checklist personalizadas para la recepción de equipos. Podés definir los puntos a verificar según el tipo de dispositivo (celular, computadora, tablet, etc.).",
+        body: "Configurá plantillas de checklist personalizadas para la recepción de equipos. Podés definir los puntos a verificar según el tipo de equipo (celular, computadora, tablet, etc.).",
         steps: [
           "Andá a Configuración > Checklist",
           "Creá una nueva plantilla o editá una existente",
           "Agregá los items a verificar (pantalla, batería, botones, etc.)",
-          "Asigná la plantilla a un tipo de dispositivo",
+          "Asigná la plantilla a un tipo de equipo",
         ],
       },
       {
-        subtitle: "Tipos de dispositivo",
-        body: "Personalizá los tipos de equipo que manejás en tu taller. Los tipos iniciales dependen del rubro que elegiste al registrarte (por ejemplo Celular y Computadora en electrónica, o Auto y Camioneta en automotor). Podés agregar o editar los que quieras.",
+        subtitle: "Tipos de equipo",
+        body: "Personalizá los tipos de equipo que manejás en tu taller. El título de la pantalla usa tu vocabulario: en un taller mecánico dice \"Tipos de vehículo\". Si trabajás con un solo tipo, queda elegido solo al cargar una orden. Los tipos iniciales dependen del rubro que elegiste al registrarte (por ejemplo Celular y Computadora en electrónica, o Auto y Camioneta en automotor). Podés agregar o editar los que quieras.",
       },
       {
         subtitle: "Integración WhatsApp",

@@ -2,6 +2,9 @@ import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { TiposDispositivoEditor } from "@/components/configuracion/tipos-dispositivo-editor"
 import { PageShell } from "@/components/ui/page-shell"
+import { getTerminologia } from "@/lib/terminologia-server"
+import { t } from "@/lib/terminologia"
+import { textosEquipo } from "@/lib/textos-equipo"
 
 export default async function TiposDispositivoPage() {
   const session = await auth()
@@ -14,10 +17,13 @@ export default async function TiposDispositivoPage() {
     redirect("/dashboard")
   }
 
+  const term = await getTerminologia(session.user.organizationId)
+  const { equipo } = textosEquipo((k) => t(term, k))
+
   return (
     <PageShell
-      title="Tipos de dispositivo"
-      description="Tipos de dispositivo para órdenes e inventario"
+      title={`Tipos de ${equipo}`}
+      description="Se usan en las órdenes y en el inventario"
       backHref="/configuracion"
       backLabel="Volver a configuración"
     >

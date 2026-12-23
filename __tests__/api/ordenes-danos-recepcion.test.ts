@@ -122,7 +122,7 @@ describe("POST /api/ordenes — estado físico de recepción", () => {
     const res = await POST(createPostRequest(BODY, "http://localhost/api/ordenes"))
     const { status, body } = await parseResponse(res)
     expect(status).toBe(422)
-    expect(body.error).toBe("Marcá el estado físico del equipo o indicá «Sin daños visibles»")
+    expect(body.error).toBe("Marcá el estado físico o indicá «Sin daños visibles»")
     expect(ordenes.insert).not.toHaveBeenCalled()
   })
 

@@ -247,7 +247,7 @@ describe("OrdenForm — descartar un borrador", () => {
     await descartarBorrador()
     fireEvent.click(screen.getByRole("button", { name: "Elegir cliente" }))
     fireEvent.click(screen.getByRole("button", { name: "Celular" }))
-    fireEvent.change(screen.getByPlaceholderText("Modelo o descripción del equipo"), {
+    fireEvent.change(screen.getByLabelText(/^Modelo o descripción/), {
       target: { value: "Moto G del cliente Y" },
     })
     fireEvent.change(screen.getByPlaceholderText("Describí el problema del equipo..."), {
@@ -280,7 +280,7 @@ describe("OrdenForm — descartar un borrador", () => {
     await descartarBorrador()
     fireEvent.click(screen.getByRole("button", { name: "Elegir cliente" }))
     fireEvent.click(screen.getByRole("button", { name: "Celular" }))
-    fireEvent.change(screen.getByPlaceholderText("Modelo o descripción del equipo"), {
+    fireEvent.change(screen.getByLabelText(/^Modelo o descripción/), {
       target: { value: "Moto G del cliente Y" },
     })
     fireEvent.change(screen.getByPlaceholderText("Describí el problema del equipo..."), {

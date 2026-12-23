@@ -20,6 +20,7 @@ import {
 } from "lucide-react"
 import type { TipoDispositivoConfig, CampoExtra, AccesorioConfig } from "@/types"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface TipoConfigEditorProps {
   tipoId: string
@@ -37,6 +38,7 @@ const CAMPO_EXTRA_TIPOS = [
 ]
 
 export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }: TipoConfigEditorProps) {
+  const te = useTextosEquipo()
   const [saving, setSaving] = useState(false)
 
   // Campos visibility
@@ -177,8 +179,8 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
             {/* IMEI */}
             <div className="space-y-2 border rounded-lg p-3">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">IMEI/Serial</span>
-                <button aria-label="Mostrar IMEI/serial" aria-pressed={imeiVisible}
+                <span className="text-sm font-medium">Identificador</span>
+                <button aria-label="Mostrar identificador" aria-pressed={imeiVisible}
                   type="button"
                   onClick={() => setImeiVisible(!imeiVisible)}
                   className="text-muted-foreground hover:text-foreground"
@@ -365,7 +367,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                         onChange={(e) => updateCampoExtra(idx, { usarComoDispositivo: e.target.checked || undefined })}
                         className="h-3 w-3"
                       />
-                      Usar como nombre de dispositivo
+                      Usar como nombre {te.del}
                     </label>
                   </div>
                 </div>
@@ -389,7 +391,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                 <Input
                   value={infoTitle}
                   onChange={(e) => setInfoTitle(e.target.value)}
-                  placeholder="Información del equipo"
+                  placeholder={`Información ${te.del}`}
                   className="h-8 text-xs"
                 />
               </div>
@@ -536,7 +538,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
             Categorias de inventario <Badge variant="secondary" className="ml-1">{categoriasInventario.length}</Badge>
           </h4>
           <p className="text-xs text-muted-foreground mb-2">
-            Subcategorias de repuestos/insumos para este tipo de dispositivo (ej: Cartuchos, Toner, Fusor)
+            Subcategorias de repuestos/insumos para este tipo de {te.equipo}
           </p>
           <div className="flex flex-wrap gap-1 mb-2">
             {categoriasInventario.map((c, i) => (

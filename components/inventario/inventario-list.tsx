@@ -159,7 +159,7 @@ const HERRAMIENTAS = [
   { href: "/inventario/reposicion", icon: Sparkles, label: "Reposición", detalle: "Qué comprar según stock y consumo" },
   { href: "/inventario/analisis-abc", icon: BarChart3, label: "Análisis ABC", detalle: "Qué productos mueven más plata" },
   { href: "/inventario/lotes", icon: Calendar, label: "Lotes", detalle: "Vencimientos por lote" },
-  { href: "/inventario/series", icon: Hash, label: "Series", detalle: "Números de serie e IMEI" },
+  { href: "/inventario/series", icon: Hash, label: "Series", detalle: "Unidades con número de serie" },
   { href: "/inventario/kits", icon: Boxes, label: "Kits", detalle: "Productos armados con otros" },
 ] as const
 

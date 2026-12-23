@@ -40,6 +40,7 @@ import { RegistrarReclamoDialog } from "./registrar-reclamo-dialog"
 import { DecidirReclamoDialog, type AccionReclamo, type DecidirReclamoDialogProps } from "./decidir-reclamo-dialog"
 import { FaseReclamoBadge } from "./reclamos-timeline"
 import { GarantiasCostos } from "./garantias-costos"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 export interface RespuestaGarantias {
   data: GarantiaListada[]
@@ -203,6 +204,7 @@ function ReclamoResumen({ g }: { g: GarantiaListada }) {
  * y el botón de Ventas abran la vista exacta.
  */
 export function GarantiasList() {
+  const te = useTextosEquipo()
   const telefonoOculto = useTelefonoClienteOculto()
   const router = useRouter()
   const pathname = usePathname()
@@ -315,7 +317,7 @@ export function GarantiasList() {
     },
     {
       key: "descripcion",
-      header: "Equipo o producto",
+      header: `${te.Equipo} o producto`,
       render: (g) => (
         <div className="min-w-0">
           <div className="line-clamp-2">{g.descripcion}</div>
@@ -478,7 +480,7 @@ export function GarantiasList() {
           <Input
             type="search"
             aria-label="Buscar garantías"
-            placeholder={telefonoOculto ? "Buscar por cliente, orden, venta, certificado, IMEI o serie" : "Buscar por cliente, teléfono, orden, venta, certificado, IMEI o serie"}
+            placeholder={telefonoOculto ? "Buscar por cliente, orden, venta, certificado o número de serie" : "Buscar por cliente, teléfono, orden, venta, certificado o número de serie"}
             value={busqueda}
             onChange={(e) => onBuscar(e.target.value)}
             className="pl-9"

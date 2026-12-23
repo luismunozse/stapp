@@ -8,6 +8,7 @@ import { SelectorTipoDano } from "@/components/ordenes/danos/selector-tipo-dano"
 import type { PinVista } from "@/components/ordenes/danos/pin-vista"
 import { TIPO_DANO_META, type DanoInput, type TipoDano } from "@/lib/ordenes/danos"
 import { cn } from "@/lib/utils"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 export type { PinVista }
 
@@ -24,6 +25,7 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const redondear = (v: number) => Math.round(clamp01(v) * 10000) / 10000
 
 export function DiagramaDanos({ diagrama, pins, editable, onAgregar, resaltado, onSeleccionar }: Props) {
+  const te = useTextosEquipo()
   const def = useMemo(() => diagramaPorRef(diagrama), [diagrama])
   const [vistaId, setVistaId] = useState<VistaId>(def.vistas[0].id)
   const [pendiente, setPendiente] = useState<{ vista: VistaId; x: number; y: number } | null>(null)
@@ -76,7 +78,7 @@ export function DiagramaDanos({ diagrama, pins, editable, onAgregar, resaltado, 
           ref={svgRef}
           viewBox={vista.viewBox}
           role="img"
-          aria-label={`Dibujo del equipo, vista ${vista.label.toLowerCase()}`}
+          aria-label={`Dibujo ${te.del}, vista ${vista.label.toLowerCase()}`}
           data-testid="diagrama-svg"
           onClick={onClickDibujo}
           className={cn("h-full w-full", editable && "cursor-crosshair")}

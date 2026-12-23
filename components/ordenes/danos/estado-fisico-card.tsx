@@ -10,6 +10,7 @@ import { DiagramaDanos, type PinVista } from "@/components/ordenes/danos/diagram
 import { ListaDanos } from "@/components/ordenes/danos/lista-danos"
 import type { EstadoFisicoPDF } from "@/lib/ordenes/estado-fisico-lineas"
 import { VENTANA_BORRADO_DIAGNOSTICO_MS, type DanoInput, type DanoOrden } from "@/lib/ordenes/danos"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface Props {
   ordenId: string
@@ -39,6 +40,7 @@ async function mensajeDeError(res: Response, porDefecto: string) {
 }
 
 export function EstadoFisicoCard({ ordenId, estado, onCargado, soloLectura = false }: Props) {
+  const te = useTextosEquipo()
   const [datos, setDatos] = useState<RespuestaDanos | null>(null)
   const [error, setError] = useState(false)
   const [malformado, setMalformado] = useState(false)
@@ -141,7 +143,7 @@ export function EstadoFisicoCard({ ordenId, estado, onCargado, soloLectura = fal
 
         {datos.sinDanos && <p className="text-sm text-muted-foreground">Sin daños visibles al ingreso</p>}
         {sinRegistro && (
-          <p className="text-sm text-muted-foreground">No se registró el estado físico al recibir el equipo</p>
+          <p className="text-sm text-muted-foreground">No se registró el estado físico al recibir {te.el}</p>
         )}
 
         {(pins.length > 0 || agregando) && (

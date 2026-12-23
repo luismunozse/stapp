@@ -59,8 +59,8 @@ interface TecnicoOpt {
 const TIPO_LABELS: Record<TipoTurno, string> = {
   visita_diagnostico: "Visita de diagnóstico",
   reparacion_onsite: "Reparación en sitio",
-  retiro: "Retiro de equipo",
-  entrega: "Entrega de equipo",
+  retiro: "Retiro",
+  entrega: "Entrega",
   mantenimiento: "Mantenimiento",
 }
 

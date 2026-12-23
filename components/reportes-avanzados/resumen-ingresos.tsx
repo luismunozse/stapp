@@ -30,6 +30,7 @@ import { ChartTooltipContent } from "@/components/ui/chart-tooltip"
 import { chartSeriesColor } from "@/lib/chart-colors"
 import { formatCompactCurrency } from "@/lib/utils"
 import { SoloServiciosTarjetas, type SoloServiciosData } from "./solo-servicios-tarjetas"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface ResumenData {
   resumen: {
@@ -90,6 +91,7 @@ interface ResumenIngresosProps {
 
 export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
   const { formatPrice, currency } = useCurrency()
+  const te = useTextosEquipo()
   const [data, setData] = useState<ResumenData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -205,7 +207,7 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
           tone="success"
         />
         <StatCard
-          title="Dispositivos"
+          title={te.Equipos}
           value={String(data.porDispositivo.length)}
           description="Tipos atendidos"
           icon={Smartphone}
@@ -428,9 +430,9 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
         {data.porDispositivo.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-base sm:text-lg">Por tipo de dispositivo</CardTitle>
+              <CardTitle className="text-base sm:text-lg">Por tipo de {te.equipo}</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
-                Ingresos por reparación según tipo de equipo{solo ? ", con los repuestos incluidos" : ""}
+                Ingresos por reparación según el tipo{solo ? ", con los repuestos incluidos" : ""}
               </CardDescription>
             </CardHeader>
             <CardContent>

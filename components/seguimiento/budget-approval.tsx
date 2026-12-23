@@ -12,6 +12,8 @@ interface BudgetApprovalProps {
   presupuesto: number
   moneda?: string
   dispositivo: string
+  /** Cómo llama el taller a lo que repara. */
+  equipo?: string
   diagnostico?: string
   onApproved?: () => void
 }
@@ -21,6 +23,7 @@ export function BudgetApproval({
   presupuesto,
   moneda = "ARS",
   dispositivo,
+  equipo = "Equipo",
   diagnostico,
   onApproved,
 }: BudgetApprovalProps) {
@@ -194,7 +197,7 @@ export function BudgetApproval({
         )}
 
         <div className="bg-amber-50 dark:bg-amber-950/50 rounded-lg p-4">
-          <p className="text-sm text-muted-foreground">Equipo</p>
+          <p className="text-sm text-muted-foreground">{equipo}</p>
           <p className="font-medium">{dispositivo}</p>
           <p className="text-2xl font-bold mt-2 text-amber-700 dark:text-amber-300">
             {formatPrice(presupuesto)}

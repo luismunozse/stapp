@@ -60,11 +60,13 @@ import {
 } from "./danos/estado-fisico-recepcion"
 import type { EstadoFisicoPDF } from "@/lib/ordenes/estado-fisico-lineas"
 import { esPcDeEscritorio } from "@/lib/ordenes/checklist-obligatorio"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { tipoUnico } from "@/lib/tipo-unico"
 
 const ordenSchema = z.object({
   clienteId: z.string().min(1, "El cliente es requerido"),
-  dispositivo: z.string().min(1, "El dispositivo es requerido"),
-  tipoDispositivo: z.string().min(1, "El tipo de dispositivo es requerido"),
+  dispositivo: z.string().min(1, "Ingresá el modelo o una descripción"),
+  tipoDispositivo: z.string().min(1, "Elegí el tipo"),
   marca: z.string().optional(),
   color: z.string().optional(),
   imei: z.string().optional().or(z.literal("")),
@@ -94,7 +96,7 @@ function checklistItemFaltante(tipo: string, value: boolean | string | null | un
 
 const CHECKLIST_ITEM_REQUERIDO_MSG = "Completá este ítem obligatorio"
 
-const ESTADO_FISICO_REQUERIDO_MSG = "Marcá el estado físico del equipo o indicá «Sin daños visibles»"
+const ESTADO_FISICO_REQUERIDO_MSG = "Marcá el estado físico o indicá «Sin daños visibles»"
 
 /** Valores base del formulario. Vive afuera del componente (sin dependencias
  *  de hooks) para que useForm(defaultValues) y el discard del borrador usen
@@ -248,6 +250,7 @@ interface OrdenCreadaData {
 
 export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, inSheet = false }: OrdenFormProps) {
   const term = useTerminologia()
+  const te = useTextosEquipo()
   const { pais, danosRecepcionObligatorio, rubro } = useCurrency()
   const { offlineFetch } = useOffline()
   const { showError, showInfo, confirm } = useModal()
@@ -798,8 +801,8 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     showColor,
     showMarca,
   } = useTipoDispositivoConfig(tiposDispositivo, tipoDispositivo)
-  const imeiLabel = config.campos?.imei?.label || "Número de serie"
-  const imeiPlaceholder = config.campos?.imei?.placeholder || "S/N del equipo"
+  const imeiLabel = config.campos?.imei?.label || term("serie")
+  const imeiPlaceholder = config.campos?.imei?.placeholder || ""
   const imeiMaxLength = config.campos?.imei?.maxLength
   const imeiEsImei = config.campos?.imei?.validacion === "imei"
 
@@ -824,6 +827,15 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     }
   }
 
+  // Con un solo tipo en el negocio no hay nada que elegir. Se mira el valor
+  // vigente y no el del render: un borrador o un turno pueden haberlo puesto
+  // en este mismo commit.
+  useEffect(() => {
+    const unico = tiposLoading ? null : tipoUnico(tiposDispositivo)
+    if (!draftReady || !unico || getValues("tipoDispositivo")) return
+    setValue("tipoDispositivo", unico.codigo)
+  }, [draftReady, tiposLoading, tiposDispositivo, tipoDispositivo, appliedDraft, getValues, setValue])
+
   // Clear fields when device type changes
   const handleTipoChange = async (nuevoTipo: string) => {
     // Los pins estan marcados sobre el dibujo del tipo actual: con otro tipo
@@ -831,8 +843,8 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     // operador se arrepiente, el tipo (y todo lo que se limpia abajo) queda.
     if (estadoFisico.danos.length > 0 && nuevoTipo !== getValues("tipoDispositivo")) {
       const ok = await confirm({
-        title: "¿Cambiar el tipo de equipo?",
-        description: "Cambiar el tipo de equipo borra los daños marcados",
+        title: `¿Cambiar el tipo de ${te.equipo}?`,
+        description: `Cambiar el tipo de ${te.equipo} borra los daños marcados`,
         confirmText: "Cambiar tipo",
         variant: "warning",
       })
@@ -1347,7 +1359,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         if (checklistSinResolver) {
           // Mismo aviso que con conexión (más abajo): el borrador ya no está.
           await showInfo(
-            `El checklist de ingreso no se guardó: el checklist del tipo de ${term("equipo")} todavía no había terminado de cargar. Completalo desde la ficha de la ${term("orden")} cuando se sincronice.`,
+            `El checklist de ingreso no se guardó: el checklist del tipo de ${te.equipo} todavía no había terminado de cargar. Completalo desde la ficha de la ${term("orden")} cuando se sincronice.`,
           )
         }
         onSuccess?.()
@@ -1408,7 +1420,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         // guardo: lo iba a descubrir el que abriera la ficha, sin saber que
         // habia estado completo alguna vez.
         await showInfo(
-          `Se creó la ${term("orden")}, pero el checklist de ingreso no se guardó: el checklist del tipo de ${term("equipo")} todavía no había terminado de cargar. Completalo desde la ficha.`
+          `Se creó la ${term("orden")}, pero el checklist de ingreso no se guardó: el checklist del tipo de ${te.equipo} todavía no había terminado de cargar. Completalo desde la ficha.`
         )
       }
 
@@ -1920,7 +1932,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
 
             <div>
               <Label htmlFor="dispositivo">
-                {campoDispositivo ? campoDispositivo.label + " *" : "Modelo / dispositivo *"}
+                {campoDispositivo ? campoDispositivo.label + " *" : "Modelo o descripción *"}
               </Label>
               {campoDispositivo ? (
                 <Select
@@ -1944,7 +1956,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                       if (e.target.value.trim()) clearErrors("dispositivo")
                     },
                   })}
-                  placeholder="Modelo o descripción del equipo"
+                  placeholder={ejemplosEquipo(tipoDispositivo, rubro).modelo}
                 />
               )}
               {errors.dispositivo && (
@@ -2038,7 +2050,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   if (e.target.value.trim()) clearErrors("problemaReportado")
                 },
               })}
-              placeholder="Describí el problema del equipo..."
+              placeholder={`Describí el problema ${te.del}...`}
               rows={3}
             />
             {errors.problemaReportado && (
@@ -2120,7 +2132,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   />
                 )}
                 <p className="text-xs text-muted-foreground mt-2">
-                  Solo si hace falta para probar el {term("equipo")}.
+                  Solo si hace falta para probar {te.el}.
                 </p>
               </div>
             )}
@@ -2239,7 +2251,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                     Presupuesto aceptado al momento
                   </span>
                   <p className="text-xs text-muted-foreground">
-                    El cliente acepta el precio y deja el equipo para reparación
+                    El cliente acepta el precio y deja {te.el} para reparación
                   </p>
                 </div>
               </label>
@@ -2328,7 +2340,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
               rows={2}
             />
             <p className="text-xs text-muted-foreground mt-1">
-              Uso interno del equipo. No aparece en comprobantes, PDFs ni portal del cliente.
+              Uso interno. No aparece en comprobantes, PDFs ni portal del cliente.
             </p>
           </div>
           </div>)}
@@ -2345,7 +2357,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
 
           {/* Fotos de ingreso */}
           <FotosIngreso
-            label={`Fotos del ${term("equipo")} (Ingreso)`}
+            label={`Fotos ${te.del} (Ingreso)`}
             fotos={fotos}
             comprimiendo={comprimiendo}
             onFiles={handleFiles}
@@ -2508,7 +2520,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                     <Textarea
                       value={checklistNotas}
                       onChange={(e) => setChecklistNotas(e.target.value)}
-                      placeholder="Notas adicionales sobre el estado del equipo..."
+                      placeholder={`Notas adicionales sobre el estado ${te.del}...`}
                       rows={2}
                       className="mt-1"
                     />

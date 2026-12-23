@@ -25,6 +25,7 @@ import { PageShell } from "@/components/ui/page-shell"
 import { useCurrency } from "@/contexts/currency-context"
 import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface Conteo {
   id: string
@@ -70,6 +71,7 @@ function estadoBadge(estado: Conteo["estado"]) {
 export default function ConteosPage() {
   const router = useRouter()
   const { timezone, rubro } = useCurrency()
+  const te = useTextosEquipo()
   const { data: conteosRes, isLoading, mutate } = useSWR<{ data: Conteo[] }>("/api/conteos", fetcher)
   const { data: depositosRes } = useSWR<{ data: Deposito[] }>("/api/depositos", fetcher)
   const conteos = conteosRes?.data || []
@@ -273,7 +275,7 @@ export default function ConteosPage() {
                 />
               </div>
               <div>
-                <Label>Tipo dispositivo (opcional)</Label>
+                <Label>Tipo de {te.equipo} (opcional)</Label>
                 <Input
                   value={tipoDispositivo}
                   onChange={(e) => setTipoDispositivo(e.target.value.toUpperCase())}

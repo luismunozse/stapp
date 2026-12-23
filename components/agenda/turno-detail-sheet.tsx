@@ -30,6 +30,7 @@ import { useModal } from "@/contexts/modal-context"
 import { useTelefonoClienteOculto } from "@/hooks/use-telefono-cliente-oculto"
 import { TIPO_TURNO_LABELS } from "@/lib/turnos/tipos"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 const ESTADOS_EDITABLES: EstadoTurno[] = [
   "agendado", "confirmado", "en_camino", "realizado", "cancelado", "no_show",
@@ -50,6 +51,7 @@ interface TurnoDetailSheetProps {
 }
 
 export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit, soloEstado = false }: TurnoDetailSheetProps) {
+  const te = useTextosEquipo()
   const { confirm } = useModal()
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -200,7 +202,7 @@ export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit, solo
           {/* Equipo */}
           {(turno.tipoDispositivo || turno.marca || turno.modelo || turno.numeroSerie) && (
             <div>
-              <FieldSectionLabel>Equipo</FieldSectionLabel>
+              <FieldSectionLabel>{te.Equipo}</FieldSectionLabel>
               <p className="text-sm">
                 {[turno.tipoDispositivo, turno.marca, turno.modelo, turno.numeroSerie].filter(Boolean).join(" — ")}
               </p>

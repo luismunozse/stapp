@@ -272,7 +272,7 @@ describe("OrdenForm: validacion por paso", () => {
       fireEvent.click(screen.getByRole("button", { name: "Paso 3: Fotos y checklist (opcional)" }))
       await settle()
       expect(screen.getByText(/Paso 1\/3/)).toBeInTheDocument()
-      expect(screen.getAllByText("El dispositivo es requerido").length).toBeGreaterThan(0)
+      expect(screen.getAllByText("Ingresá el modelo o una descripción").length).toBeGreaterThan(0)
     })
   })
 })
