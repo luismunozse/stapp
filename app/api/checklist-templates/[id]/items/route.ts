@@ -12,7 +12,16 @@ const itemSchema = z.object({
   requerido: z.boolean().optional().default(false),
 })
 
-const updateItemSchema = itemSchema.partial()
+// Sin valores por defecto: `.partial()` sobre itemSchema los completaría y
+// cambiar un solo dato pisaría el tipo y la categoría de la pregunta.
+const updateItemSchema = z.object({
+  label: itemSchema.shape.label.optional(),
+  tipo: itemSchema.shape.tipo.unwrap().optional(),
+  categoria: itemSchema.shape.categoria.unwrap().optional(),
+  opciones: z.string().optional(),
+  orden: z.number().int().optional(),
+  requerido: z.boolean().optional(),
+})
 
 const reorderSchema = z.object({
   items: z.array(z.object({

@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth-utils"
 import { actorDeSesion, cargarOrdenEnAlcance } from "@/lib/ordenes/alcance"
 import { supabaseAdmin } from "@/lib/supabase"
 import { checklistRecepcionSchema as checklistSchema, guardarChecklistRecepcion } from "@/lib/ordenes/checklist-recepcion"
+import { buscarPlantillaChecklist, plantillaParaTipo } from "@/lib/ordenes/plantilla-checklist"
 import { z } from "zod"
 
 const updateChecklistSchema = z.object({
@@ -45,82 +46,17 @@ export async function GET(
       .single()
 
     if (!checklist) {
-      // Si no hay checklist, buscar template por tipo de dispositivo primero
-      let template = null
-
-      if (orden.tipo_dispositivo_id) {
-        const { data: deviceTemplate } = await supabaseAdmin
-          .from("checklist_templates")
-          .select(`*, checklist_template_items (*)`)
-          .eq("organization_id", organizationId!)
-          .eq("activo", true)
-          .eq("tipo_dispositivo_id", orden.tipo_dispositivo_id)
-          .order("orden", { referencedTable: "checklist_template_items", ascending: true })
-          .limit(1)
-          .single()
-
-        template = deviceTemplate
-      }
-
-      // Fallback: template generico (sin tipo de dispositivo)
-      if (!template) {
-        const { data: genericTemplate } = await supabaseAdmin
-          .from("checklist_templates")
-          .select(`*, checklist_template_items (*)`)
-          .eq("organization_id", organizationId!)
-          .eq("activo", true)
-          .is("tipo_dispositivo_id", null)
-          .order("orden", { referencedTable: "checklist_template_items", ascending: true })
-          .limit(1)
-          .single()
-
-        template = genericTemplate
-      }
-
-      // Last fallback: any active template
-      if (!template) {
-        const { data: anyTemplate } = await supabaseAdmin
-          .from("checklist_templates")
-          .select(`*, checklist_template_items (*)`)
-          .eq("organization_id", organizationId!)
-          .eq("activo", true)
-          .order("orden", { referencedTable: "checklist_template_items", ascending: true })
-          .limit(1)
-          .single()
-
-        template = anyTemplate
-      }
-
-      const formattedTemplate = template ? {
-        id: template.id,
-        nombre: template.nombre,
-        items: (template.checklist_template_items || []).map((item: any) => ({
-          id: item.id,
-          label: item.label,
-          tipo: item.tipo,
-          categoria: item.categoria,
-          opciones: item.opciones,
-          orden: item.orden,
-          requerido: item.requerido,
-        })),
-      } : null
+      const plantilla = await buscarPlantillaChecklist(organizationId!, orden.tipo_dispositivo_id)
+      const formattedTemplate = plantilla
+        ? await plantillaParaTipo(organizationId!, orden.tipo_dispositivo_id, plantilla)
+        : null
       return NextResponse.json({ checklist: null, template: formattedTemplate })
     }
 
     const templateData = checklist.checklist_templates
-    const formattedTemplate = templateData ? {
-      id: templateData.id,
-      nombre: templateData.nombre,
-      items: (templateData.checklist_template_items || []).map((item: any) => ({
-        id: item.id,
-        label: item.label,
-        tipo: item.tipo,
-        categoria: item.categoria,
-        opciones: item.opciones,
-        orden: item.orden,
-        requerido: item.requerido,
-      })),
-    } : null
+    const formattedTemplate = templateData
+      ? await plantillaParaTipo(organizationId!, orden.tipo_dispositivo_id, templateData)
+      : null
     return NextResponse.json({
       checklist: {
         id: checklist.id,
