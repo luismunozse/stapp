@@ -21,6 +21,8 @@ export interface VentaForDevolucion {
   id: string
   numeroVenta: number
   total: number
+  ivaRegimen?: string | null
+  ivaTasa?: number | null
   clienteId?: string | null
   saldoPendiente?: number
   devoluciones?: Array<{
@@ -36,6 +38,7 @@ export interface VentaForDevolucion {
     descuento?: number
     tipoDescuento?: "MONTO" | "PORCENTAJE"
     porcentajeDescuento?: number
+    ivaTasa?: number | null
   }>
 }
 
@@ -47,6 +50,8 @@ interface VentaFromApi {
   clienteId?: string | null
   clienteNombre?: string | null
   total: number
+  ivaRegimen?: string | null
+  ivaTasa?: number | null
   saldoPendiente?: number
   devoluciones?: Array<{
     montoDevolucion: number
@@ -61,6 +66,7 @@ interface VentaFromApi {
     descuento?: number
     tipoDescuento?: "MONTO" | "PORCENTAJE"
     porcentajeDescuento?: number
+    ivaTasa?: number | null
     [key: string]: unknown
   }>
   [key: string]: unknown
@@ -77,6 +83,8 @@ function mapVenta(v: VentaFromApi): VentaForDevolucion {
     id: v.id,
     numeroVenta: v.numeroVenta,
     total: v.total,
+    ivaRegimen: v.ivaRegimen ?? null,
+    ivaTasa: v.ivaTasa ?? null,
     // Igual que el detalle de la venta: el formulario descuenta lo ya devuelto
     // y muestra cuánto va al saldo pendiente y cuánto se reembolsa.
     clienteId: v.clienteId ?? null,
@@ -94,6 +102,7 @@ function mapVenta(v: VentaFromApi): VentaForDevolucion {
       descuento: i.descuento,
       tipoDescuento: i.tipoDescuento,
       porcentajeDescuento: i.porcentajeDescuento,
+      ivaTasa: i.ivaTasa ?? null,
     })),
   }
 }

@@ -42,3 +42,23 @@ describe("DevolucionForm — preview del reembolso neto (bug #2 follow-up)", () 
     expect(within(totalRow).queryByText("$1000")).not.toBeInTheDocument()
   })
 })
+
+it("con IVA aditivo y tasas distintas muestra lo que corresponde a esa línea", () => {
+  const linea = (id: string, descripcion: string, ivaTasa: number | null) => ({
+    id, inventarioId: null, descripcion, cantidad: 1, precioUnitario: 1000, ivaTasa,
+  })
+  render(
+    <DevolucionForm
+      open
+      onOpenChange={() => {}}
+      venta={{
+        id: "v2", numeroVenta: 2, total: 2315, ivaRegimen: "ADITIVO", ivaTasa: 21,
+        items: [linea("a", "Al 21", null), linea("b", "Al 10,5", 10.5)],
+      }}
+      onSuccess={() => {}}
+    />
+  )
+  fireEvent.click(screen.getAllByRole("checkbox")[1])
+  const total = screen.getByText("Total a reembolsar:").closest("div") as HTMLElement
+  expect(within(total).getByText("$1105")).toBeInTheDocument()
+})

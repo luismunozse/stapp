@@ -7,7 +7,7 @@
  * línea) de las unidades devueltas. Al escalar sobre `venta.total`, el
  * descuento global y el IVA quedan plegados de forma proporcional.
  *
- * Espeja la lógica del RPC `registrar_devolucion_atomica` (migración 272):
+ * Espeja la lógica del RPC `registrar_devolucion_atomica` (migraciones 272 y 460):
  * cualquier cambio de fórmula debe replicarse en ambos lados.
  */
 
@@ -18,6 +18,22 @@ export interface RefundSaleItem {
   descuento?: number | string | null
   tipo_descuento?: string | null
   porcentaje_descuento?: number | string | null
+  /** Tasa de IVA de la línea (%). Solo pesa si la venta tiene IVA aditivo. */
+  iva_tasa?: number | string | null
+  /** Lo pone `conIvaDeVenta`; ausente = 1. */
+  factor_iva?: number
+}
+
+/**
+ * Agrega a cada línea su factor de IVA. Con IVA aditivo el cliente pagó el neto
+ * más la tasa de SU línea; con IVA incluido o exento el precio ya es lo que pagó.
+ */
+export function conIvaDeVenta<T extends RefundSaleItem>(
+  items: T[],
+  venta: { regimen?: string | null; tasa?: number | string | null }
+): T[] {
+  if (venta.regimen !== "ADITIVO") return items
+  return items.map((it) => ({ ...it, factor_iva: 1 + num(it.iva_tasa ?? venta.tasa ?? 21) / 100 }))
 }
 
 export interface RefundReturnLine {
@@ -79,7 +95,7 @@ export function effectivePaidUnitPrice(
   return effectiveUnitNet(item) * (num(ventaTotal) / saleNet)
 }
 
-/** Precio neto por unidad de una línea, descontando el descuento de línea. */
+/** Precio por unidad de una línea, con su descuento y, si es aditivo, su IVA. */
 export function effectiveUnitNet(item: RefundSaleItem): number {
   const cantidad = num(item.cantidad)
   const precio = num(item.precio_unitario)
@@ -92,7 +108,7 @@ export function effectiveUnitNet(item: RefundSaleItem): number {
     : Math.min(num(item.descuento), bruto)
 
   const neto = bruto - descuentoLinea
-  return neto / cantidad
+  return (neto / cantidad) * (item.factor_iva ?? 1)
 }
 
 export interface DevolucionMontoOpts {
