@@ -1,0 +1,135 @@
+/**
+ * Lo facturado en un período: el total del resumen de ingresos. Una sola cuenta
+ * para el resumen (GET /api/reportes/resumen-ingresos) y para el porcentaje de
+ * Costos de garantías, así los dos números coinciden siempre.
+ *
+ * Neto de IVA donde hay desglose; los cobros directos a órdenes van por su monto.
+ */
+import { supabaseAdmin } from "@/lib/supabase"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import type { ResultadoLectura } from "@/lib/sucursal"
+
+export interface IngresosPeriodo {
+  /** Sin las de órdenes que ya tienen cobro directo: se contarían dos veces. */
+  facturas: any[]
+  ventas: any[]
+  cobros: any[]
+  totalServicios: number
+  totalVentas: number
+  totalNotasCredito: number
+  /** Servicios + ventas − notas de crédito. */
+  totalIngresos: number
+}
+
+export async function leerIngresosPeriodo({
+  organizationId,
+  desdeISO,
+  hastaISO,
+  filtro,
+}: {
+  organizationId: string
+  desdeISO: string
+  hastaISO: string
+  filtro: ResultadoLectura
+}): Promise<IngresosPeriodo> {
+  // Todas las lecturas van paginadas (PostgREST corta en 1000 filas sin
+  // avisar: un rango de varios meses daba de menos) y tiran si fallan.
+
+  // Facturas pagadas (branch-filtered via ordenes_servicio!inner)
+  const todasLasFacturas = await traerTodasOFallar<any>(() => {
+    let q = supabaseAdmin
+      .from("facturas")
+      .select(`
+        id, total, subtotal, iva, fecha, orden_id,
+        pagos_parciales (monto, metodo_pago),
+        ordenes_servicio!inner (
+          id, organization_id, sucursal_id, tipo_dispositivo, dispositivo,
+          tipos_dispositivo:tipo_dispositivo_id(nombre)
+        )
+      `)
+      .eq("ordenes_servicio.organization_id", organizationId)
+      .eq("estado_pago", "PAGADO")
+      .gte("fecha", desdeISO)
+      .lte("fecha", hastaISO)
+      .order("id")
+    if (!filtro.verTodas && filtro.sucursalId) {
+      q = q.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
+    }
+    return q
+  })
+
+  // Ventas completadas (branch-filtered directly)
+  const ventas = await traerTodasOFallar<any>(() => {
+    let q = supabaseAdmin
+      .from("ventas")
+      .select("id, total, iva_neto, iva_monto, metodo_pago, created_at, pagos_venta(monto, metodo_pago)")
+      .eq("organization_id", organizationId)
+      .eq("estado", "COMPLETADA")
+      .gte("created_at", desdeISO)
+      .lte("created_at", hastaISO)
+      .order("id")
+    if (!filtro.verTodas && filtro.sucursalId) {
+      q = q.eq("sucursal_id", filtro.sucursalId)
+    }
+    return q
+  })
+
+  // Cobros directos a órdenes (branch-filtered via ordenes_servicio!inner)
+  const cobros = await traerTodasOFallar<any>(() => {
+    let q = supabaseAdmin
+      .from("cobros_orden")
+      .select(`
+        id, monto, created_at, orden_id, metodo_pago,
+        ordenes_servicio!inner (
+          organization_id, sucursal_id, tipo_dispositivo, dispositivo,
+          tipos_dispositivo:tipo_dispositivo_id(nombre)
+        )
+      `)
+      .eq("organization_id", organizationId)
+      .eq("ordenes_servicio.organization_id", organizationId)
+      .neq("anulado", true)
+      .gte("created_at", desdeISO)
+      .lte("created_at", hastaISO)
+      .order("id")
+    if (!filtro.verTodas && filtro.sucursalId) {
+      q = q.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
+    }
+    return q
+  })
+
+  // Set de órdenes con cobro directo — para excluir factura duplicada
+  const ordenesConCobro = new Set(cobros.map((c: any) => c.orden_id))
+  const facturas = todasLasFacturas.filter((f: any) => !ordenesConCobro.has(f.orden_id))
+
+  // Notas de crédito: restan del total del período.
+  const notasCredito = await traerTodasOFallar<any>(() => {
+    let q = supabaseAdmin
+      .from("notas_credito")
+      .select("monto")
+      .eq("organization_id", organizationId)
+      .eq("anulada", false)
+      .gte("fecha", desdeISO)
+      .lte("fecha", hastaISO)
+      .order("id")
+    if (!filtro.verTodas && filtro.sucursalId) {
+      q = q.eq("sucursal_id", filtro.sucursalId)
+    }
+    return q
+  })
+
+  // NET totals (IVA collected is a fiscal liability, not income)
+  const suma = (filas: any[], monto: (f: any) => unknown) => filas.reduce((s, f) => s + Number(monto(f) || 0), 0)
+  const totalServicios = suma(facturas, (f) => f.subtotal || f.total) + suma(cobros, (c) => c.monto)
+  const totalVentas = suma(ventas, (v) => v.iva_neto ?? v.total)
+  const totalNotasCredito = suma(notasCredito, (n) => n.monto)
+
+  return {
+    facturas,
+    ventas,
+    cobros,
+    totalServicios,
+    totalVentas,
+    totalNotasCredito,
+    totalIngresos: totalServicios + totalVentas - totalNotasCredito,
+  }
+}

@@ -39,6 +39,7 @@ import { EstadoGarantiaPill } from "./estado-garantia-pill"
 import { RegistrarReclamoDialog } from "./registrar-reclamo-dialog"
 import { DecidirReclamoDialog, type AccionReclamo, type DecidirReclamoDialogProps } from "./decidir-reclamo-dialog"
 import { FaseReclamoBadge } from "./reclamos-timeline"
+import { GarantiasCostos } from "./garantias-costos"
 
 export interface RespuestaGarantias {
   data: GarantiaListada[]
@@ -210,6 +211,8 @@ export function GarantiasList() {
   const esAdmin = session?.user?.role === "ADMIN"
 
   const tabParam = searchParams.get("tab")
+  // "Costos" (446) no es un estado de garantía: tiene su propia consulta y es solo del ADMIN.
+  const enCostos = tabParam === "costos" && esAdmin
   const tab: TabGarantias = (TABS_GARANTIAS as readonly string[]).includes(tabParam ?? "")
     ? (tabParam as TabGarantias)
     : "por-vencer"
@@ -263,7 +266,7 @@ export function GarantiasList() {
     return `/api/garantias/unificadas?${p.toString()}`
   }, [tab, origen, sucursal, q, page, pageSize])
 
-  const { data, error, isLoading, mutate } = useSWR<RespuestaGarantias>(url, fetcher, {
+  const { data, error, isLoading, mutate } = useSWR<RespuestaGarantias>(enCostos ? null : url, fetcher, {
     revalidateOnFocus: false,
     keepPreviousData: true,
   })
@@ -411,9 +414,25 @@ export function GarantiasList() {
     )
   }
 
-  return (
-    <div className="space-y-4">
-      <Tabs value={tab} onValueChange={(v) => actualizar({ tab: v === "por-vencer" ? null : v })}>
+  const selectorSucursal = (valor: string) =>
+    esAdmin && sucursales.length > 1 ? (
+      <Select value={valor} onValueChange={(v) => actualizar({ sucursal: v })}>
+        <SelectTrigger aria-label="Sucursal" className="w-full sm:w-48">
+          <SelectValue placeholder="Sucursal" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="todas">Todas las sucursales</SelectItem>
+          {sucursales.map((s) => (
+            <SelectItem key={s.id} value={s.id}>
+              {s.nombre}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    ) : null
+
+  const pestanas = (
+      <Tabs value={enCostos ? "costos" : tab} onValueChange={(v) => actualizar({ tab: v === "por-vencer" ? null : v })}>
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <TabsList aria-label="Estado de las garantías" className="w-max justify-start">
             {TABS_GARANTIAS.map((t) => (
@@ -423,7 +442,7 @@ export function GarantiasList() {
                   <span
                     className={cn(
                       "rounded-full px-1.5 text-xs tabular-nums",
-                      t === tab ? "bg-primary/10 text-primary" : "bg-background/70"
+                      !enCostos && t === tab ? "bg-primary/10 text-primary" : "bg-background/70"
                     )}
                   >
                     {conteos[t]}
@@ -431,9 +450,27 @@ export function GarantiasList() {
                 ) : null}
               </TabsTrigger>
             ))}
+            {esAdmin ? <TabsTrigger value="costos">Costos</TabsTrigger> : null}
           </TabsList>
         </div>
       </Tabs>
+  )
+
+  if (enCostos) {
+    // Sin elegir sucursal se piden todas, y el selector lo dice.
+    const elegida = sucursal || "todas"
+    return (
+      <div className="space-y-4">
+        {pestanas}
+        {selectorSucursal(elegida)}
+        <GarantiasCostos sucursal={elegida} />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {pestanas}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex-1">
@@ -457,24 +494,7 @@ export function GarantiasList() {
             <SelectItem value="VENTA">Solo ventas</SelectItem>
           </SelectContent>
         </Select>
-        {esAdmin && sucursales.length > 1 && (
-          <Select
-            value={sucursal || data?.sucursal || "todas"}
-            onValueChange={(v) => actualizar({ sucursal: v })}
-          >
-            <SelectTrigger aria-label="Sucursal" className="w-full sm:w-48">
-              <SelectValue placeholder="Sucursal" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todas">Todas las sucursales</SelectItem>
-              {sucursales.map((s) => (
-                <SelectItem key={s.id} value={s.id}>
-                  {s.nombre}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+        {selectorSucursal(sucursal || data?.sucursal || "todas")}
       </div>
 
       {tab === "por-vencer" && !errorSinDatos ? (

@@ -23,10 +23,9 @@ import {
   TrendingDown,
   Minus,
 } from "lucide-react"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { DatePicker } from "@/components/ui/date-picker"
+import { FechasRango, SelectorPeriodo, rangoTexto } from "./selector-periodo"
 import { cn } from "@/lib/utils"
-import { ETIQUETAS_PERIODO, PERIODOS_RESUMEN, variacion, type PeriodoResumen } from "@/lib/ventas/periodo-resumen"
+import { variacion, type PeriodoResumen } from "@/lib/ventas/periodo-resumen"
 import { useCurrency } from "@/contexts/currency-context"
 import { useIsMobileViewport } from "@/hooks/use-is-mobile-viewport"
 
@@ -50,18 +49,6 @@ const METODO_ICONS: Record<string, any> = {
   TARJETA_CREDITO: CreditCard,
   MERCADOPAGO: Wallet,
   OTRO: MoreHorizontal,
-}
-
-/** "2026-12-01" → "1/12" (sin pasar por Date: no se corre de día por la zona). */
-function fechaCorta(dia: string | undefined): string {
-  if (!dia) return ""
-  const [, m, d] = dia.split("-")
-  return `${Number(d)}/${Number(m)}`
-}
-
-function rangoTexto(desde?: string, hasta?: string): string {
-  if (!desde) return ""
-  return desde === hasta ? fechaCorta(desde) : `${fechaCorta(desde)} al ${fechaCorta(hasta)}`
 }
 
 /** Variación contra el período anterior: ▲ 12% / ▼ 8% / sin cambio. */
@@ -110,35 +97,10 @@ export function VentasDashboard() {
     keepPreviousData: true,
   })
 
-  const selectorPeriodo = (
-    <Select value={periodo} onValueChange={(v) => setPeriodo(v as PeriodoResumen)}>
-      <SelectTrigger className="h-8 w-[150px] text-xs sm:w-[170px]" aria-label="Período del resumen">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {PERIODOS_RESUMEN.map((p) => (
-          <SelectItem key={p} value={p}>
-            {ETIQUETAS_PERIODO[p]}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
+  const selectorPeriodo = <SelectorPeriodo valor={periodo} onChange={setPeriodo} etiqueta="Período del resumen" />
 
   const fechasRango = periodo === "rango" && (
-    <div className="flex flex-wrap items-end gap-2">
-      <div className="w-48">
-        <label htmlFor="resumen-desde" className="mb-1 block text-xs font-medium text-muted-foreground">Desde</label>
-        <DatePicker id="resumen-desde" value={rangoDesde} max={rangoHasta || undefined} onChange={(d) => setRangoDesde(d || "")} />
-      </div>
-      <div className="w-48">
-        <label htmlFor="resumen-hasta" className="mb-1 block text-xs font-medium text-muted-foreground">Hasta</label>
-        <DatePicker id="resumen-hasta" value={rangoHasta} min={rangoDesde || undefined} onChange={(d) => setRangoHasta(d || "")} />
-      </div>
-      {(!rangoDesde || !rangoHasta) && (
-        <p className="pb-2 text-xs text-muted-foreground">Elegí las dos fechas (hasta un año).</p>
-      )}
-    </div>
+    <FechasRango idBase="resumen" desde={rangoDesde} hasta={rangoHasta} onDesde={setRangoDesde} onHasta={setRangoHasta} />
   )
 
   if (isLoading && !data) {
