@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Plus } from "lucide-react"
 import { InventarioForm } from "@/components/inventario/inventario-form"
+import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 
 export interface ArticuloInventario {
   id: string
@@ -53,11 +55,12 @@ export function BuscadorInventario({
   valor,
   onValorChange,
   onSeleccionar,
-  placeholder = "Buscar o escribir. Ej: Pantalla Samsung A55",
+  placeholder,
   autoFocus,
   className,
   onCancelar,
 }: BuscadorInventarioProps) {
+  const { rubro } = useCurrency()
   const [resultados, setResultados] = useState<ResultadoBusqueda[]>([])
   const [abierto, setAbierto] = useState(false)
   const [creando, setCreando] = useState(false)
@@ -115,7 +118,7 @@ export function BuscadorInventario({
       <div className="relative">
         <Input
           autoFocus={autoFocus}
-          placeholder={placeholder}
+          placeholder={placeholder ?? ejemplosTextos(rubro).compra}
           value={valor}
           onChange={(e) => {
             onValorChange(e.target.value)

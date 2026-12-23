@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { useModal } from "@/contexts/modal-context"
 import { ESTADO_LABELS } from "@/lib/orden-state-machine"
 import { AVANCE_MAX_CHARS } from "@/lib/ordenes/avances"
@@ -33,7 +34,7 @@ interface OrdenAvancesProps {
  * de entrega.
  */
 export function OrdenAvances({ ordenId, userId, isAdmin }: OrdenAvancesProps) {
-  const { formatDateTime } = useCurrency()
+  const { formatDateTime, rubro } = useCurrency()
   const { confirm } = useModal()
   const [avances, setAvances] = useState<Avance[]>([])
   const [loading, setLoading] = useState(true)
@@ -161,7 +162,7 @@ export function OrdenAvances({ ordenId, userId, isAdmin }: OrdenAvancesProps) {
         <Textarea
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
-          placeholder="Ej: Se cambió el módulo de pantalla, queda en prueba 24 hs"
+          placeholder={ejemplosTextos(rubro).avance}
           maxLength={AVANCE_MAX_CHARS}
           rows={2}
           aria-label="Nuevo avance"

@@ -360,7 +360,7 @@ describe("InventarioBulkForm — borrador local (lo que se escribe)", () => {
     // control de esta pantalla y no se graba nada.
     renderBulk()
 
-    const nombres = screen.getAllByPlaceholderText("Ej: Funda iPhone 15 Pro")
+    const nombres = screen.getAllByPlaceholderText("Nombre del producto")
     fireEvent.change(nombres[0], { target: { value: "Funda A" } })
     fireEvent.change(screen.getByLabelText("Stock por defecto"), { target: { value: "9" } })
     await act(async () => {

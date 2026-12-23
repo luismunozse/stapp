@@ -867,7 +867,7 @@ export function ConfiguracionForm({
                 <div className="flex-1">
                   <div className="text-sm font-medium">Agrupar variantes en el punto de venta</div>
                   <div className="text-xs text-muted-foreground mt-0.5">
-                    Viene activado. En el punto de venta, los productos con variantes (por ejemplo, una funda en varios colores) aparecen en una sola tarjeta y al tocarla elegís cuál vender. Si lo desactivás, cada variante aparece como un producto aparte en la lista.
+                    Viene activado. En el punto de venta, los productos con variantes (por ejemplo, el mismo artículo en varios colores o medidas) aparecen en una sola tarjeta y al tocarla elegís cuál vender. Si lo desactivás, cada variante aparece como un producto aparte en la lista.
                   </div>
                 </div>
               </label>
