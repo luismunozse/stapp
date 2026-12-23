@@ -192,6 +192,7 @@ function formatCotizacion(c: any, includeCosts: boolean) {
       descuentoTipo: i.descuento_tipo,
       descuentoValor: i.descuento_valor,
       inventarioId: i.inventario_id ?? null,
+      servicioId: i.servicio_id ?? null,
       tipoRepuesto: i.tipo_repuesto || "NO_APLICA",
       clase: i.clase ?? null,
       // Lo que el cliente escribió y adjuntó a la línea desde el catálogo.

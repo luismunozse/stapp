@@ -74,6 +74,7 @@ interface Cotizacion {
     cantidad: number
     precioUnitario: number
     subtotal: number
+    servicioId?: string | null
     clase?: "SERVICIO" | "REPUESTO" | null
     monedaOrigen?: MonedaExtranjera | null
     precioOrigen?: number | null
