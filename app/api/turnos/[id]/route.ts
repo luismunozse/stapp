@@ -272,6 +272,10 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       `)
       .single()
 
+    // Exclusión por horario del técnico (migración 255), igual que en el alta.
+    if (dbError?.code === "23P01") {
+      return NextResponse.json({ error: "El técnico ya tiene un turno en ese horario" }, { status: 409 })
+    }
     if (dbError) throw dbError
 
     const audit = createAuditLogger(organizationId!, userId!, request)

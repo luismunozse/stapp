@@ -59,6 +59,9 @@ interface CotizacionItem {
   tipoRepuesto?: "ORIGINAL" | "ALTERNATIVO" | "RECICLADO" | "NO_APLICA"
   // Servicio o repuesto, si alguien lo marcó (migración 457).
   clase?: "SERVICIO" | "REPUESTO" | null
+  // Repuesto de la orden del que salió la línea ("Desde repuestos"): al crear,
+  // el servidor lo marca como incluido para no sumarlo dos veces.
+  repuestoOrdenId?: string
   // Solo runtime: capturado al seleccionar del inventario para mostrar margen.
   precioCompra?: number | null
   // Solo lectura, de pedidos del catálogo público: el servidor los conserva
@@ -110,6 +113,7 @@ export function toItemPayload(item: CotizacionItem) {
     servicioId: item.servicioId || null,
     tipoRepuesto: item.tipoRepuesto || "NO_APLICA",
     ...(item.clase !== undefined ? { clase: item.clase } : {}),
+    ...(item.repuestoOrdenId ? { repuestoOrdenId: item.repuestoOrdenId } : {}),
     // Solo si la línea tiene o tuvo divisa: un presupuesto local manda lo mismo que siempre.
     ...(item.moneda !== undefined
       ? { moneda: item.moneda, precioOrigen: item.moneda ? item.precioOrigen ?? null : null }
@@ -424,6 +428,8 @@ export function CotizacionForm({
     setItems((prev) => {
       const next = [...prev]
       next[index] = { ...next[index], [field]: value }
+      // Eligieron otro producto o servicio: la línea ya no es ese repuesto.
+      if (value && (field === "inventarioId" || field === "servicioId")) delete next[index].repuestoOrdenId
       return next
     })
   }
@@ -557,9 +563,10 @@ export function CotizacionForm({
       const payload: Record<string, any> = {
         tipo,
         items: validItems.map(toItemPayload),
-        notas: notas || undefined,
-        fechaVencimiento: fechaVencimiento || undefined,
-        terminos: terminos || undefined,
+        // Al editar, un campo vacío viaja vacío: ausente significa "no tocar".
+        notas: isEditing ? notas : notas || undefined,
+        fechaVencimiento: fechaVencimiento || (isEditing ? null : undefined),
+        terminos: terminos || (isEditing ? null : undefined),
         descuentoGlobalTipo,
         descuentoGlobalValor,
         ivaPorcentaje,
@@ -599,6 +606,11 @@ export function CotizacionForm({
           },
         }
         if (checklistValue) payload.checklist = checklistValue
+        // Solo si cambió el tipo: con el mismo tipo, null es que no se pudo
+        // cargar la plantilla y hay que conservar el checklist guardado.
+        else if (isEditing && equipo.tipoDispositivoId !== (initialData?.equipo?.tipoDispositivoId ?? null)) {
+          payload.checklist = null
+        }
       }
 
       const res = await fetch(url, {
@@ -614,6 +626,7 @@ export function CotizacionForm({
       }
 
       const guardado = await res.json().catch(() => null)
+      if (guardado?.aviso) toast.warning(guardado.aviso)
       // La cotización de hoy pudo moverse mientras se armaba: el servidor usa la vigente.
       const lineaEnDivisa = method === "POST" && guardado?.items?.find?.((i: CotizacionItem) => i.monedaOrigen)
       if (lineaEnDivisa && cotizacion.tipoCambio && Number(lineaEnDivisa.tipoCambio) !== cotizacion.tipoCambio) {

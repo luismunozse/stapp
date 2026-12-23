@@ -112,6 +112,12 @@ interface CotizacionListProps {
   onOrdenChanged?: () => void
 }
 
+const fetcher = async (url: string) => {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error("No se pudieron cargar los presupuestos")
+  return res.json()
+}
+
 export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repuestos = [], mostrarCostos, onOrdenChanged }: CotizacionListProps) {
   const { formatPrice, formatDate, pais } = useCurrency()
   const [showForm, setShowForm] = useState(false)
@@ -146,8 +152,12 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
       unidad: "Unidad",
       descuentoTipo: "porcentaje",
       descuentoValor: 0,
-      inventarioId: repuesto.inventarioId || null,
+      // Sin vínculo al inventario: el repuesto ya está reservado por la orden y
+      // aceptar el presupuesto lo reservaría otra vez. El costo tampoco se copia:
+      // ya está en el repuesto y los reportes lo sumarían dos veces.
+      inventarioId: null,
       clase: "REPUESTO" as const,
+      repuestoOrdenId: repuesto.id,
       // Repuesto en divisa: va con su precio de origen y se convierte con la cotización del
       // presupuesto. Con la función apagada, igual que siempre.
       ...(configMoneda?.habilitada && repuesto.monedaOrigen === configMoneda.monedaExtranjera && repuesto.precioOrigen
@@ -156,8 +166,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
     }))
   const repuestosSinPrecio = repuestos.length - itemsPrefill.length
 
-  const fetcher = (url: string) => fetch(url).then(res => res.json())
-  const { data: cotizaciones = [], isLoading: loading, mutate } = useSWR<Cotizacion[]>(
+  const { data: cotizaciones = [], error: errorCarga, isLoading: loading, mutate } = useSWR<Cotizacion[]>(
     `/api/cotizaciones?ordenId=${ordenId}`,
     fetcher,
     { revalidateOnFocus: false, dedupingInterval: 5000 }
@@ -225,9 +234,11 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
         return
       }
 
+      const { aviso } = await res.json().catch(() => ({}))
       mutate()
       // Eliminar la cotización puede revertir el estado de la orden vinculada.
       onOrdenChanged?.()
+      if (aviso) await showWarning(aviso)
     } catch (error) {
       console.error("Error:", error)
       await showError("No se pudo eliminar el presupuesto")
@@ -248,9 +259,11 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
         return
       }
 
+      const { aviso } = await res.json().catch(() => ({}))
       mutate()
       // El PUT puede transicionar la orden vinculada (p.ej. al aceptar/rechazar).
       onOrdenChanged?.()
+      if (aviso) await showWarning(aviso)
     } catch (error) {
       console.error("Error:", error)
     }
@@ -498,6 +511,8 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
 
       {editingCotizacion && (
         <CotizacionForm
+          // Sin key, pasar de editar uno a editar otro deja los ítems del primero.
+          key={`edit-${editingCotizacion.id}`}
           ordenId={ordenId}
           mostrarCostos={mostrarCostos}
           initialData={{
@@ -523,7 +538,14 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
         />
       )}
 
-      {cotizaciones.length === 0 && !showForm ? (
+      {errorCarga && cotizaciones.length === 0 ? (
+        <EmptyState
+          icon={AlertTriangle}
+          title="No se pudieron cargar los presupuestos"
+          variant="error"
+          action={{ label: "Reintentar", onClick: () => void mutate() }}
+        />
+      ) : cotizaciones.length === 0 && !showForm ? (
         <EmptyState
           icon={FileText}
           title="No hay presupuestos para esta orden"

@@ -8,8 +8,8 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
 import { transicionarOrden } from "@/lib/orden-transicion"
 import { hasPlanFeature } from "@/lib/subscriptions"
-import { dateOnlyToNoonUtcISO } from "@/lib/timezone"
-import { montoCalculadoDeOrden, cotizacionesVigentesDeOrden } from "@/lib/cotizacion-presupuesto"
+import { dateNumberInTimeZone, dateOnlyToNoonUtcISO, DEFAULT_TIMEZONE } from "@/lib/timezone"
+import { AVISO_MONTO_ORDEN, montoCalculadoDeOrden, cotizacionesVigentesDeOrden } from "@/lib/cotizacion-presupuesto"
 import { marcarOriginalReemplazada, restaurarOriginalDeRevision } from "@/lib/cotizacion-revision"
 import { validarInforme, esInforme, veredictoSchema, causaDanoSchema } from "@/lib/cotizacion-informe"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
@@ -174,16 +174,24 @@ async function revertirOrdenSinPresupuestoActivo(
   })()
 }
 
-async function recalcPresupuestoOrden(ordenId: string, organizationId: string, userId?: string | null) {
+/** Escribe el monto en la orden. false = no se pudo guardar y la orden sigue con el anterior. */
+async function escribirMontoOrden(ordenId: string, monto: number | null): Promise<boolean> {
+  const { error } = await supabaseAdmin
+    .from("ordenes_servicio")
+    .update({ presupuesto: monto, costo_final: monto })
+    .eq("id", ordenId)
+  if (error) console.error(`Error actualizando el monto de la orden ${ordenId}:`, error)
+  return !error
+}
+
+/** false = el monto de la orden quedó desactualizado. */
+async function recalcPresupuestoOrden(ordenId: string, organizationId: string, userId?: string | null): Promise<boolean> {
   const { monto: total, cotizaciones: cantidad } = await montoCalculadoDeOrden(ordenId)
 
   // Sin cotizaciones pero con servicios o repuestos, el monto son esas líneas
   // (migración 421): no se borra un monto que todavía tiene de dónde salir.
   if (cantidad > 0 || total > 0) {
-    await supabaseAdmin
-      .from("ordenes_servicio")
-      .update({ presupuesto: total, costo_final: total })
-      .eq("id", ordenId)
+    return escribirMontoOrden(ordenId, total)
   } else {
     const { data: orden } = await supabaseAdmin
       .from("ordenes_servicio")
@@ -199,12 +207,10 @@ async function recalcPresupuestoOrden(ordenId: string, organizationId: string, u
         userId
       )
     } else {
-      await supabaseAdmin
-        .from("ordenes_servicio")
-        .update({ presupuesto: null, costo_final: null })
-        .eq("id", ordenId)
+      return escribirMontoOrden(ordenId, null)
     }
   }
+  return true
 }
 
 function calcItemNeto(item: { cantidad: number; precioUnitario: number; descuentoTipo?: string; descuentoValor?: number }) {
@@ -512,13 +518,20 @@ export async function PUT(
     }
     let vencimientoVencido = false
 
-    // Validate fecha_vencimiento is not in the past
+    // Validate fecha_vencimiento is not in the past. Por día calendario de la
+    // organización, igual que en el alta: en UTC "hoy" ya venció a las 21:00.
     if (data.fechaVencimiento) {
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-      if (new Date(data.fechaVencimiento) < today && modoAceptada === "PEDIR_FIRMA") {
+      const { data: orgTz } = await supabaseAdmin
+        .from("organizations")
+        .select("zona_horaria")
+        .eq("id", organizationId!)
+        .single()
+      const tz = orgTz?.zona_horaria || DEFAULT_TIMEZONE
+      const vencido =
+        dateNumberInTimeZone(dateOnlyToNoonUtcISO(data.fechaVencimiento), tz) < dateNumberInTimeZone(new Date(), tz)
+      if (vencido && modoAceptada === "PEDIR_FIRMA") {
         vencimientoVencido = true
-      } else if (new Date(data.fechaVencimiento) < today) {
+      } else if (vencido) {
         return NextResponse.json(
           { error: "La fecha de vencimiento no puede ser anterior a hoy" },
           { status: 400 }
@@ -1155,8 +1168,9 @@ export async function PUT(
       const efectiva = ordenIdChanged ? newOrdenId : oldOrdenId
       if (efectiva) ordenesARecalcular.add(efectiva)
     }
+    let aviso: string | null = null
     for (const oid of ordenesARecalcular) {
-      await recalcPresupuestoOrden(oid, organizationId!, userId)
+      if (!(await recalcPresupuestoOrden(oid, organizationId!, userId))) aviso = AVISO_MONTO_ORDEN
     }
 
     // Liberar reservas al rechazar una cotización ACEPTADA.
@@ -1302,9 +1316,10 @@ export async function PUT(
       ...(modoAceptada ? { editada_aceptada: modoAceptada } : {}),
     })
 
-    return NextResponse.json(
-      conTelefonoSegunPermiso(formatCotizacion(cotizacion, canViewCotizacionCosts(role)), await puedeVerTelefonoClientes(role, organizationId!))
-    )
+    return NextResponse.json({
+      ...conTelefonoSegunPermiso(formatCotizacion(cotizacion, canViewCotizacionCosts(role)), await puedeVerTelefonoClientes(role, organizationId!)),
+      ...(aviso ? { aviso } : {}),
+    })
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -1406,6 +1421,7 @@ export async function DELETE(
     )
 
     // Si la cotización estaba vinculada a una orden, recalcular presupuesto con cotizaciones restantes
+    let montoGuardado = true
     if (cotizacion.orden_id) {
       const { data: orden } = await supabaseAdmin
         .from("ordenes_servicio")
@@ -1418,10 +1434,7 @@ export async function DELETE(
 
         // Con servicios o repuestos sueltos el monto sigue siendo esas líneas (421).
         if (cantidad > 0 || totalPresupuesto > 0) {
-          await supabaseAdmin
-            .from("ordenes_servicio")
-            .update({ presupuesto: totalPresupuesto, costo_final: totalPresupuesto })
-            .eq("id", cotizacion.orden_id)
+          montoGuardado = await escribirMontoOrden(cotizacion.orden_id, totalPresupuesto)
         } else if (orden.estado === "PRESUPUESTADO") {
           // No quedan cotizaciones activas: revertir a EN_DIAGNOSTICO solo desde
           // PRESUPUESTADO (APROBADO ya fue bloqueado antes del borrado — bug #6a)
@@ -1434,10 +1447,7 @@ export async function DELETE(
           )
         } else {
           // Otros estados: solo limpiar montos
-          await supabaseAdmin
-            .from("ordenes_servicio")
-            .update({ presupuesto: null, costo_final: null })
-            .eq("id", cotizacion.orden_id)
+          montoGuardado = await escribirMontoOrden(cotizacion.orden_id, null)
         }
       }
     }
@@ -1449,7 +1459,10 @@ export async function DELETE(
       estado: cotizacion.estado,
     })
 
-    return NextResponse.json({ message: "Cotización eliminada" })
+    return NextResponse.json({
+      message: "Cotización eliminada",
+      ...(montoGuardado ? {} : { aviso: AVISO_MONTO_ORDEN }),
+    })
   } catch (error) {
     console.error("Error deleting cotizacion:", error)
     return NextResponse.json(

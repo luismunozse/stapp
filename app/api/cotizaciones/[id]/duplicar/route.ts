@@ -87,6 +87,11 @@ export async function POST(
         cliente_id: source.cliente_id,
         sector_id: source.sector_id,
         orden_id: null, // duplicates are standalone
+        // Un pedido del catálogo es PRESUPUESTO sin equipo y la copia pierde su
+        // origen: queda como ORDEN para poder convertirla en venta.
+        tipo: source.tipo === "PRESUPUESTO" && source.equipo_snapshot ? "PRESUPUESTO" : "ORDEN",
+        equipo_snapshot: source.equipo_snapshot ?? null,
+        checklist_snapshot: source.checklist_snapshot ?? null,
         numero_cotizacion: numeroCotizacion,
         public_token: publicToken,
         estado: "BORRADOR",
