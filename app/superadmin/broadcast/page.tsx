@@ -287,7 +287,7 @@ export default function BroadcastPage() {
                   </div>
                   {selectedOrgs.length > 0 && (
                     <p className="text-xs text-muted-foreground">
-                      {selectedOrgs.length} organizacion(es) seleccionada(s)
+                      {selectedOrgs.length} {selectedOrgs.length === 1 ? "organización seleccionada" : "organizaciones seleccionadas"}
                     </p>
                   )}
                 </div>
@@ -389,7 +389,7 @@ export default function BroadcastPage() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Enviar notificación masiva"
-        description={`Se va a enviar "${title}" a ${target === "all" ? "todas las organizaciones activas" : `${selectedOrgs.length} organizacion(es)`}${selectedRoles.length > 0 ? ` (roles: ${selectedRoles.join(", ")})` : ""}. Esta acción no se puede deshacer.`}
+        description={`Se va a enviar "${title}" a ${target === "all" ? "todas las organizaciones activas" : `${selectedOrgs.length} ${selectedOrgs.length === 1 ? "organización" : "organizaciones"}`}${selectedRoles.length > 0 ? ` (roles: ${selectedRoles.join(", ")})` : ""}. Esta acción no se puede deshacer.`}
         confirmText="Enviar"
         variant="warning"
         loading={sending}

@@ -134,7 +134,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   const tieneCotizaciones = await hasPlanFeature(organizationId, "cotizaciones_online")
   if (!tieneCotizaciones) {
     return NextResponse.json(
-      { error: "Este catálogo no está tomando solicitudes de cotización en este momento", code: "FEATURE_REQUIRED" },
+      { error: "Este catálogo no está tomando solicitudes de presupuesto en este momento", code: "FEATURE_REQUIRED" },
       { status: 403 }
     )
   }
@@ -394,7 +394,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     // Toda la transacción (stock + cupón + cotización) rollbackeó. No hay nada
     // que revertir a mano. P0003 = stock insuficiente, P0004 = cupón inválido.
     let status = 500
-    let msg = "Error al crear cotización"
+    let msg = "Error al crear el presupuesto"
     if (rpcErr?.code === "P0003") {
       status = 409
       msg = rpcErr.message

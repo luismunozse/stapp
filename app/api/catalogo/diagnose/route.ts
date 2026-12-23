@@ -92,9 +92,9 @@ export async function GET(req: Request) {
       // agotado": el producto esta borrado, o hay reservas sin liberar.
       nota_reservas:
         !tieneVariantes && inv?.deleted_at
-          ? "el producto vinculado esta borrado: el catalogo lo muestra agotado y el checkout lo rechaza"
+          ? "el producto vinculado está borrado: el catálogo lo muestra agotado y el checkout lo rechaza"
           : !tieneVariantes && reservado > 0
-            ? `${reservado} unidad(es) reservadas por cotizaciones sin cerrar`
+            ? `${reservado} unidad(es) reservadas por presupuestos sin cerrar`
             : null,
     }
   })

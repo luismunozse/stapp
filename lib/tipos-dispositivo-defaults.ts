@@ -288,9 +288,9 @@ export const FALLBACK_CONFIG: TipoDispositivoConfig = {
     { id: "caja_original", label: "Caja original" },
   ],
   problemasComunes: [
-    "No enciende", "No funciona correctamente", "Hace ruido extrano",
+    "No enciende", "No funciona correctamente", "Hace ruido extraño",
     "Se apaga solo", "Error en pantalla/display", "No conecta a red/WiFi",
-    "Mantenimiento preventivo", "Revision general",
+    "Mantenimiento preventivo", "Revisión general",
   ],
   marcas: [],
 }

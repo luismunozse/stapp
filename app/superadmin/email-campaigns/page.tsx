@@ -489,7 +489,7 @@ export default function EmailCampaignsPage() {
                 {/* Resumen y envío */}
                 <div className="flex items-center justify-between pt-4 border-t">
                   <div className="text-sm text-muted-foreground">
-                    Se enviara a <strong>{selectedOrgIds.length}</strong> organizacion(es)
+                    Se enviará a <strong>{selectedOrgIds.length}</strong> {selectedOrgIds.length === 1 ? "organización" : "organizaciones"}
                   </div>
                   <Button
                     onClick={handleSend}

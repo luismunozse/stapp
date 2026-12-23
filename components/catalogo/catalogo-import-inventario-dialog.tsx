@@ -137,7 +137,7 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
             Importar desde inventario
           </DialogTitle>
           <DialogDescription>
-            Crea items del catálogo a partir de tu inventario. Los items se linkean por stock (source of truth: inventario).
+            Creá items del catálogo a partir de tu inventario. Quedan vinculados: el stock sale siempre del inventario.
           </DialogDescription>
         </DialogHeader>
 

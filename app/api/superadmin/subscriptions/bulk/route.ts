@@ -9,7 +9,7 @@ import { cancelMercadoPagoPreapproval } from "@/lib/account-deletion/cancel-subs
 
 const bulkActionSchema = z.object({
   action: z.enum(["extend_trial", "activate", "cancel"]),
-  organizationIds: z.array(z.string()).min(1, "Selecciona al menos una organización"),
+  organizationIds: z.array(z.string()).min(1, "Elegí al menos una organización"),
   // Para extend_trial
   dias: z.number().int().min(1).max(90).optional(),
   motivo: z.string().max(500).optional(),

@@ -213,7 +213,7 @@ describe("EntregaLoteDialog", () => {
           recepcionId: "rec-1",
           totalCobrado: 315,
           ordenes: [],
-          warnings: ["Se entrego la orden 1, pero no se pudo descontar el stock de sus repuestos."],
+          warnings: ["Se entregó la orden 1, pero no se pudo descontar el stock de sus repuestos."],
         }),
       } as Response)
     )
@@ -224,7 +224,7 @@ describe("EntregaLoteDialog", () => {
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalled())
     expect(toast.warning).toHaveBeenCalledWith(
-      "Se entrego la orden 1, pero no se pudo descontar el stock de sus repuestos.",
+      "Se entregó la orden 1, pero no se pudo descontar el stock de sus repuestos.",
       { duration: 10000 }
     )
   })

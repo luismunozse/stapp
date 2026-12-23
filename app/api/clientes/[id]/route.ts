@@ -276,7 +276,7 @@ export async function DELETE(
       return NextResponse.json(
         {
           error:
-            "No se puede eliminar un cliente con historial (órdenes, ventas, cotizaciones o cuenta corriente).",
+            "No se puede eliminar un cliente con historial (órdenes, ventas, presupuestos o cuenta corriente).",
         },
         { status: 409 }
       )

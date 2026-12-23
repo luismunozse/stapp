@@ -207,7 +207,7 @@ function buildReEngagementEmail({
 <tr><td style="color:#6d28d9;font-size:14px;padding:4px 0;">• Cargar una orden nueva en 30 segundos</td></tr>
 <tr><td style="color:#6d28d9;font-size:14px;padding:4px 0;">• Sumar un cliente al portal de seguimiento</td></tr>
 <tr><td style="color:#6d28d9;font-size:14px;padding:4px 0;">• Ver tus reportes y métricas del mes</td></tr>
-<tr><td style="color:#6d28d9;font-size:14px;padding:4px 0;">• Cobrar con POS y emitir cotizaciones</td></tr>
+<tr><td style="color:#6d28d9;font-size:14px;padding:4px 0;">• Cobrar con POS y emitir presupuestos</td></tr>
 </table></td></tr></table>
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:8px 0 16px;">
 <a href="${appUrl}" style="background:#8b5cf6;color:#fff;padding:16px 32px;text-decoration:none;border-radius:10px;font-weight:600;font-size:16px;display:inline-block;">Volver a STApp</a>

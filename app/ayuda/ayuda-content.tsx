@@ -312,7 +312,7 @@ export function AyudaContent({ planFaqs }: { planFaqs: AyudaFaq[] }) {
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl mx-auto text-center">
             <h1 className="text-4xl sm:text-5xl font-bold text-foreground mb-4">
-              Centro de Ayuda
+              Centro de ayuda
             </h1>
             <p className="text-xl text-muted-foreground mb-8">
               Encontrá respuestas a tus preguntas y aprendé a sacar el máximo
@@ -353,7 +353,7 @@ export function AyudaContent({ planFaqs }: { planFaqs: AyudaFaq[] }) {
                       </div>
                       <div className="flex-1">
                         <h2 className="text-xl font-bold text-foreground mb-1">
-                          Manual de Uso Completo
+                          Manual de uso completo
                         </h2>
                         <p className="text-sm text-muted-foreground">
                           Guía detallada de todas las funciones de STApp para Administradores, Técnicos y Vendedores.

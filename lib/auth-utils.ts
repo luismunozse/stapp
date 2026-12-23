@@ -54,7 +54,7 @@ export async function requireAuth() {
   if (!isValidTenant) {
     return {
       error: NextResponse.json(
-        { error: "No tienes acceso a esta organización" },
+        { error: "No tenés acceso a esta organización" },
         { status: 403 }
       ),
       session: null,
@@ -345,7 +345,7 @@ export async function requireCotizacionCobroAccess() {
   if (!hasCotizacionCobroAccess(result.role, tecnicosCobranCotizaciones)) {
     return {
       error: NextResponse.json(
-        { error: "Solo administradores pueden convertir cotizaciones a venta" },
+        { error: "Solo administradores pueden convertir presupuestos a venta" },
         { status: 403 }
       ),
       session: null,

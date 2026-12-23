@@ -657,7 +657,7 @@ export async function PUT(
             orden_id: id,
             organization_id: organizationId!,
             tipo: "NOTA",
-            descripcion: `Diagnostico actualizado`,
+            descripcion: `Diagnóstico actualizado`,
             metadata: { diagnostico: data.diagnostico },
             created_by: userId,
           })

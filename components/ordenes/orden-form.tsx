@@ -2395,7 +2395,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                       return acc
                     }, {})
                     const categoriaLabels: Record<string, string> = {
-                      CONDICION_FISICA: "Condición Física",
+                      CONDICION_FISICA: "Condición física",
                       ACCESORIOS: "Accesorios entregados",
                       FUNCIONAL: "Estado funcional",
                       OTRO: "Otros",

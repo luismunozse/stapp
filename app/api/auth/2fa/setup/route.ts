@@ -22,7 +22,7 @@ export async function POST() {
 
   if (user.totp_enabled) {
     return NextResponse.json(
-      { error: "2FA ya esta activado. Desactivalo primero para reconfigurarlo." },
+      { error: "2FA ya está activado. Desactivalo primero para reconfigurarlo." },
       { status: 400 }
     )
   }
