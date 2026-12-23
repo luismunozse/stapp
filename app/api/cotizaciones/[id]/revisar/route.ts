@@ -168,6 +168,7 @@ export async function POST(
             servicio_id: item.servicio_id ?? null,
             tipo_repuesto: item.tipo_repuesto || "NO_APLICA",
             catalogo_item_id: item.catalogo_item_id ?? null,
+            ...(item.clase ? { clase: item.clase } : {}),
             ...fotoDivisa(item),
           }))
         )

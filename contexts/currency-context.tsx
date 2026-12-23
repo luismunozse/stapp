@@ -31,6 +31,8 @@ interface CurrencyContextType {
   ordenFormatoPapel: OrdenPapel
   /** La organización exige marcar el estado físico al recibir un equipo (false si el servidor no lo informa). */
   danosRecepcionObligatorio: boolean
+  /** La organización cuenta como ingreso solo los servicios (false si el servidor no lo informa). */
+  ingresosSoloServicios: boolean
   /** Tiene sentido cargar la tasa de IVA por producto (false si el servidor no lo informa). */
   ivaPorProductoVisible: boolean
   /** Tasa de IVA efectiva del negocio (null si el servidor no la informa). */
@@ -54,6 +56,7 @@ const CurrencyContext = createContext<CurrencyContextType>({
   moduloAgenda: false,
   ordenFormatoPapel: ORDEN_PAPEL_DEFAULT,
   danosRecepcionObligatorio: false,
+  ingresosSoloServicios: false,
   ivaPorProductoVisible: false,
   ivaTasaNegocio: null,
   ivaTasasNegocio: null,
@@ -74,6 +77,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   const [moduloAgenda, setModuloAgenda] = useState(false)
   const [ordenFormatoPapel, setOrdenFormatoPapel] = useState<OrdenPapel>(ORDEN_PAPEL_DEFAULT)
   const [danosRecepcionObligatorio, setDanosRecepcionObligatorio] = useState(false)
+  const [ingresosSoloServicios, setIngresosSoloServicios] = useState(false)
   const [ivaPorProductoVisible, setIvaPorProductoVisible] = useState(false)
   const [ivaTasaNegocio, setIvaTasaNegocio] = useState<number | null>(null)
   const [ivaTasasNegocio, setIvaTasasNegocio] = useState<number[] | null>(null)
@@ -113,6 +117,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
         setModuloAgenda(data.moduloAgenda === true)
         setOrdenFormatoPapel(normalizeOrdenPapel(data.ordenFormatoPapel))
         setDanosRecepcionObligatorio(data.danosRecepcionObligatorio === true)
+        setIngresosSoloServicios(data.ingresosSoloServicios === true)
         setIvaPorProductoVisible(data.ivaPorProductoVisible === true)
         setIvaTasaNegocio(typeof data.ivaTasaNegocio === "number" ? data.ivaTasaNegocio : null)
         setIvaTasasNegocio(
@@ -155,7 +160,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   )
 
   return (
-    <CurrencyContext.Provider value={{ currency, timezone, pais, organizationName, terminologia, rubro, moduloAgenda, ordenFormatoPapel, danosRecepcionObligatorio, ivaPorProductoVisible, ivaTasaNegocio, ivaTasasNegocio, formatPrice, formatDate, formatDateTime, refreshConfig }}>
+    <CurrencyContext.Provider value={{ currency, timezone, pais, organizationName, terminologia, rubro, moduloAgenda, ordenFormatoPapel, danosRecepcionObligatorio, ingresosSoloServicios, ivaPorProductoVisible, ivaTasaNegocio, ivaTasasNegocio, formatPrice, formatDate, formatDateTime, refreshConfig }}>
       {children}
     </CurrencyContext.Provider>
   )

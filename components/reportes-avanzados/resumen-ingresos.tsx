@@ -29,6 +29,7 @@ import {
 import { ChartTooltipContent } from "@/components/ui/chart-tooltip"
 import { chartSeriesColor } from "@/lib/chart-colors"
 import { formatCompactCurrency } from "@/lib/utils"
+import { SoloServiciosTarjetas, type SoloServiciosData } from "./solo-servicios-tarjetas"
 
 interface ResumenData {
   resumen: {
@@ -62,6 +63,8 @@ interface ResumenData {
     hasta: string
     meses: number
   }
+  /** Solo si la organización cuenta como ingreso los servicios (migración 457). */
+  soloServicios?: SoloServiciosData
 }
 
 const METODO_PAGO_LABELS: Record<string, string> = {
@@ -160,14 +163,30 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
     { name: "Ventas", value: data.resumen.totalVentas },
   ].filter(d => d.value > 0)
 
+  const solo = data.soloServicios
+  const descripcionPeriodo = desde && hasta ? "En el período seleccionado" : `Últimos ${data.periodo.meses} meses`
+  const series = solo
+    ? [
+        { clave: "servicios", nombre: "Servicios" },
+        { clave: "repuestos", nombre: "Repuestos" },
+      ]
+    : [
+        { clave: "servicios", nombre: "Reparaciones" },
+        { clave: "ventas", nombre: "Ventas" },
+      ]
+  const nombreSerie = (clave: string) => series.find((s) => s.clave === clave)?.nombre ?? clave
+
   return (
     <div className="space-y-6">
       {/* Summary Cards */}
+      {solo ? (
+        <SoloServiciosTarjetas data={solo} totalIngresos={data.resumen.totalIngresos} periodo={descripcionPeriodo} />
+      ) : (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           title="Total de ingresos"
           value={formatPrice(data.resumen.totalIngresos)}
-          description={desde && hasta ? "En el período seleccionado" : `Últimos ${data.periodo.meses} meses`}
+          description={descripcionPeriodo}
           icon={DollarSign}
           tone="default"
         />
@@ -193,19 +212,20 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
           tone="default"
         />
       </div>
+      )}
 
       {/* Monthly Chart - Stacked by source */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base sm:text-lg">Ingresos por mes</CardTitle>
           <CardDescription className="text-xs sm:text-sm">
-            Desglose por reparaciones y ventas de productos
+            {solo ? "Desglose por servicios y repuestos cobrados" : "Desglose por reparaciones y ventas de productos"}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="h-[250px] sm:h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.porMes}>
+              <BarChart data={solo ? solo.porMes : data.porMes}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="mes" fontSize={12} />
                 <YAxis
@@ -216,7 +236,7 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
                   content={<ChartTooltipContent />}
                   formatter={(value: number, name: string) => [
                     formatPrice(value),
-                    name === "servicios" ? "Reparaciones" : "Ventas",
+                    nombreSerie(name),
                   ]}
                   labelFormatter={(label: any, payload: any) => {
                     const item = payload?.[0]?.payload
@@ -224,11 +244,18 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
                   }}
                 />
                 <Legend
-                  formatter={(value) => (value === "servicios" ? "Reparaciones" : "Ventas")}
+                  formatter={(value) => nombreSerie(String(value))}
                   wrapperStyle={{ fontSize: 12 }}
                 />
-                <Bar dataKey="servicios" stackId="a" fill={chartSeriesColor(0)} radius={[0, 0, 0, 0]} />
-                <Bar dataKey="ventas" stackId="a" fill={chartSeriesColor(1)} radius={[4, 4, 0, 0]} />
+                {series.map((s, i) => (
+                  <Bar
+                    key={s.clave}
+                    dataKey={s.clave}
+                    stackId="a"
+                    fill={chartSeriesColor(i)}
+                    radius={i === series.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
+                  />
+                ))}
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -247,7 +274,7 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
               <div>
                 <CardTitle className="text-base sm:text-lg">Ingresos por método de pago</CardTitle>
                 <CardDescription className="text-xs sm:text-sm">
-                  Cómo cobraste en el mes seleccionado
+                  Cómo cobraste en el mes seleccionado{solo ? ", con los repuestos incluidos" : ""}
                 </CardDescription>
               </div>
               <Select
@@ -367,7 +394,7 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
             <CardHeader>
               <CardTitle className="text-base sm:text-lg">Por fuente de ingreso</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
-                Reparaciones vs. ventas de productos
+                Reparaciones vs. ventas de productos{solo ? ", con los repuestos incluidos" : ""}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -403,7 +430,7 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
             <CardHeader>
               <CardTitle className="text-base sm:text-lg">Por tipo de dispositivo</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
-                Ingresos por reparación según tipo de equipo
+                Ingresos por reparación según tipo de equipo{solo ? ", con los repuestos incluidos" : ""}
               </CardDescription>
             </CardHeader>
             <CardContent>

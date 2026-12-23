@@ -20,6 +20,7 @@ import { motivoBloqueoDivisa, type CotizacionLineaNueva } from "@/components/ord
 import { convertirALocal, type MonedaExtranjera } from "@/lib/currency/convert"
 import { formatDivisa } from "@/lib/currency/formato-divisa"
 import { mensajeNoVendible } from "@/lib/currency/venta-divisa"
+import { claseDeRenglon } from "@/lib/reportes/clasificacion-ingresos"
 import { coincideBusqueda, leerVariantes, nombreConVariante } from "@/lib/servicios/variantes"
 
 const UNIDADES = [
@@ -43,6 +44,7 @@ interface ItemRowProps {
     inventarioId?: string | null
     servicioId?: string | null
     tipoRepuesto?: string
+    clase?: string | null
     precioCompra?: number | null
     /** Línea en divisa: se edita precioOrigen; precioUnitario ya viene convertido a moneda local. */
     moneda?: MonedaExtranjera | null
@@ -94,7 +96,7 @@ export function calcItemNeto(item: { cantidad: number; precioUnitario: number; d
 }
 
 export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRepuesto, mostrarCostos, cotizacion = SIN_COTIZACION }: ItemRowProps) {
-  const { formatPrice } = useCurrency()
+  const { formatPrice, ingresosSoloServicios } = useCurrency()
   const { confirm } = useModal()
   const bruto = item.cantidad * item.precioUnitario
   const neto = calcItemNeto(item)
@@ -219,6 +221,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
     onUpdate(index, "descripcion", inv.nombre)
     fijarPrecioDeCatalogo(Number(inv.precioVenta), inv.moneda)
     onUpdate(index, "inventarioId", inv.id)
+    if (item.clase) onUpdate(index, "clase", null) // era la marca de lo que había antes
     // El precio de compra de un producto en divisa se muestra convertido; el que se guarda lo
     // calcula el servidor con la cotización del presupuesto.
     const costo = costoDeInventario(inv)
@@ -247,6 +250,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
     fijarPrecioDeCatalogo(Number(srv.precio) || 0, srv.moneda)
     onUpdate(index, "unidad", "Servicio")
     onUpdate(index, "servicioId", srv.id)
+    if (item.clase) onUpdate(index, "clase", null)
     setShowInvSearch(false)
     setInvSearch("")
     setInvResults([])
@@ -317,6 +321,38 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
             </Link>
           </span>
         </p>
+      )}
+    </div>
+  )
+  // Servicio o repuesto: solo en las organizaciones que cuentan como ingreso los
+  // servicios (migración 457). Sin marca, muestra lo que el reporte va a deducir.
+  const clase = claseDeRenglon({
+    clase: item.clase,
+    descripcion: item.descripcion,
+    inventario_id: item.inventarioId,
+    servicio_id: item.servicioId,
+    tipo_repuesto: item.tipoRepuesto,
+  })
+  const selectorClase = ingresosSoloServicios && (
+    <div className="mt-1 flex flex-wrap items-center gap-2">
+      <div role="group" aria-label="Servicio o repuesto" className="inline-flex rounded-md border bg-muted p-0.5">
+        {([["SERVICIO", "Servicio"], ["REPUESTO", "Repuesto"]] as const).map(([valor, etiqueta]) => (
+          <button
+            key={valor}
+            type="button"
+            disabled={disabled}
+            aria-pressed={clase === valor}
+            onClick={() => onUpdate(index, "clase", valor)}
+            className={`rounded px-2 py-0.5 text-xs transition-colors ${
+              clase === valor ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {etiqueta}
+          </button>
+        ))}
+      </div>
+      {!clase && !!item.descripcion.trim() && (
+        <span className="text-xs text-muted-foreground">Sin marcar, cuenta como servicio en los ingresos</span>
       )}
     </div>
   )
@@ -398,6 +434,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
             <Trash2 className="h-4 w-4" />
           </IconButton>
         </div>
+        {selectorClase}
         {showTipoRepuesto && (
           <div>
             <label className="text-xs text-muted-foreground">Tipo de repuesto</label>
@@ -599,6 +636,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
             </div>
           )}
           {divisaDeLinea}
+          {selectorClase}
           {showCostInfo && (
             <div className="text-xs text-muted-foreground mt-1 flex justify-between gap-2">
               <span>Costo {formatPrice(costoUnit)} · Total {formatPrice(costoTotal)}</span>

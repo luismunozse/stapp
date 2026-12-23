@@ -14,6 +14,7 @@ export interface IngresosPeriodo {
   facturas: any[]
   ventas: any[]
   cobros: any[]
+  notasCredito: any[]
   totalServicios: number
   totalVentas: number
   totalNotasCredito: number
@@ -79,7 +80,7 @@ export async function leerIngresosPeriodo({
     let q = supabaseAdmin
       .from("cobros_orden")
       .select(`
-        id, monto, created_at, orden_id, metodo_pago,
+        id, monto, monto_original, created_at, orden_id, metodo_pago,
         ordenes_servicio!inner (
           organization_id, sucursal_id, tipo_dispositivo, dispositivo,
           tipos_dispositivo:tipo_dispositivo_id(nombre)
@@ -105,7 +106,7 @@ export async function leerIngresosPeriodo({
   const notasCredito = await traerTodasOFallar<any>(() => {
     let q = supabaseAdmin
       .from("notas_credito")
-      .select("monto")
+      .select("id, monto, venta_id, orden_id")
       .eq("organization_id", organizationId)
       .eq("anulada", false)
       .gte("fecha", desdeISO)
@@ -127,6 +128,7 @@ export async function leerIngresosPeriodo({
     facturas,
     ventas,
     cobros,
+    notasCredito,
     totalServicios,
     totalVentas,
     totalNotasCredito,

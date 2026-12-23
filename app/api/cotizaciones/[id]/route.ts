@@ -14,6 +14,7 @@ import { marcarOriginalReemplazada, restaurarOriginalDeRevision } from "@/lib/co
 import { validarInforme, esInforme, veredictoSchema, causaDanoSchema } from "@/lib/cotizacion-informe"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
 import { z } from "zod"
+import { CLASES_RENGLON } from "@/lib/reportes/clasificacion-ingresos"
 import { motivoNoEditableAceptada } from "@/lib/cotizacion-puede-revisar"
 import { cotizacionEnAlcance, ordenEnAlcance, resolverAlcanceOrdenesPorId } from "@/lib/ordenes/alcance-lectura"
 import { adjuntosDeLinea } from "@/lib/cotizaciones/adjuntos-linea"
@@ -51,6 +52,8 @@ const itemSchema = z.object({
   inventarioId: z.string().nullable().optional(),
   servicioId: z.string().nullable().optional(),
   tipoRepuesto: z.enum(["ORIGINAL", "ALTERNATIVO", "RECICLADO", "NO_APLICA"]).optional(),
+  // Servicio o repuesto, según lo marcó quien arma el presupuesto (migración 457).
+  clase: z.enum(CLASES_RENGLON).nullable().optional(),
   // Multimoneda S7: línea en divisa. precioUnitario (local) lo recalcula el servidor.
   moneda: z.enum(["USD", "EUR"]).nullable().optional(),
   precioOrigen: z.number().positive("Precio debe ser mayor a 0").nullable().optional(),
@@ -280,6 +283,7 @@ function formatCotizacion(c: any, includeCosts: boolean) {
       inventarioId: i.inventario_id ?? null,
       servicioId: i.servicio_id ?? null,
       tipoRepuesto: i.tipo_repuesto || "NO_APLICA",
+      clase: i.clase ?? null,
       // Lo que el cliente escribió y adjuntó a la línea desde el catálogo.
       comentarioCliente: i.comentario_cliente ?? null,
       adjuntos: adjuntosDeLinea(i.adjuntos),
@@ -705,6 +709,7 @@ export async function PUT(
         varianteEtiqueta: string | null
         comentarioCliente: string | null
         adjuntos: string[]
+        clase: "SERVICIO" | "REPUESTO" | null
       }
       const origenById = new Map<string, StoredItemOrigen>()
       const origenByNaturalKey = new Map<string, StoredItemOrigen | null>()
@@ -716,9 +721,8 @@ export async function PUT(
 
       const { data: existingItemRows, error: existingItemsError } = await supabaseAdmin
         .from("items_cotizacion")
-        .select(
-          "id, descripcion, costo_unitario, inventario_id, servicio_id, catalogo_item_id, variante_id, variante_etiqueta, comentario_cliente, adjuntos, precio_unitario, moneda_origen, precio_origen, tipo_cambio"
-        )
+        // "*": la columna `clase` (457) puede faltar y no tiene que romper la edición.
+        .select("*")
         .eq("cotizacion_id", id)
       if (existingItemsError) throw existingItemsError
 
@@ -798,6 +802,7 @@ export async function PUT(
           varianteEtiqueta: row.variante_etiqueta ?? null,
           comentarioCliente: row.comentario_cliente ?? null,
           adjuntos: adjuntosDeLinea(row.adjuntos),
+          clase: row.clase ?? null,
         }
         const key = naturalKey(row.descripcion, stored.inventarioId)
 
@@ -839,6 +844,7 @@ export async function PUT(
         varianteEtiqueta: null,
         comentarioCliente: null,
         adjuntos: [],
+        clase: null,
       }
       const findOrigen = (item: (typeof data.items)[number]): StoredItemOrigen => {
         if (!item.id) return SIN_ORIGEN
@@ -1001,6 +1007,10 @@ export async function PUT(
             inventario_id: item.inventarioId || null,
             servicio_id: item.servicioId || null,
             tipo_repuesto: item.tipoRepuesto || "NO_APLICA",
+            // Sin la clave en el pedido (una pestaña vieja), se conserva la marca guardada.
+            ...(item.clase === undefined
+              ? item.origen.clase ? { clase: item.origen.clase } : {}
+              : item.clase ? { clase: item.clase } : {}),
             // Procedencia del catálogo: se repone tal cual estaba. Sin esto,
             // editar una solicitud del catálogo la desvincula de su ítem y de
             // su variante, y su stock ya no se puede devolver.
