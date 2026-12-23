@@ -487,6 +487,8 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
             setShowForm(false)
             setPrefillFromRepuestos(false)
             mutate()
+            // El total del presupuesto mueve el monto de la orden.
+            onOrdenChanged?.()
           }}
           {...(prefillFromRepuestos && itemsPrefill.length > 0 ? {
             initialData: { id: "", items: itemsPrefill },
@@ -515,6 +517,8 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
           onSuccess={() => {
             setEditingCotizacion(null)
             mutate()
+            // El total del presupuesto mueve el monto de la orden.
+            onOrdenChanged?.()
           }}
         />
       )}
