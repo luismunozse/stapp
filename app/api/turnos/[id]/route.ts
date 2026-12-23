@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { alcanceDeTurno } from "@/lib/turno-alcance"
 import { createAuditLogger } from "@/lib/audit"
 import { notifyTurno } from "@/lib/turnos/notifications"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 
 // Mismo contrato que el alta (app/api/turnos/route.ts).
 const clienteSnapshotSchema = z.object({
@@ -286,11 +287,11 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     const cambioEstadoCancelado = data.estado === "cancelado" && actual.estado !== "cancelado"
     const cambioEstadoEnCamino = data.estado === "en_camino" && actual.estado !== "en_camino"
     if (cambioInicio) {
-      notifyTurno(id, "reprogramado").catch((e) => console.error("notif reprog:", e))
+      despuesDeResponder(notifyTurno(id, "reprogramado").catch((e) => console.error("notif reprog:", e)))
     } else if (cambioEstadoCancelado) {
-      notifyTurno(id, "cancelado").catch((e) => console.error("notif cancel:", e))
+      despuesDeResponder(notifyTurno(id, "cancelado").catch((e) => console.error("notif cancel:", e)))
     } else if (cambioEstadoEnCamino) {
-      notifyTurno(id, "tecnico_en_camino").catch((e) => console.error("notif camino:", e))
+      despuesDeResponder(notifyTurno(id, "tecnico_en_camino").catch((e) => console.error("notif camino:", e)))
     }
 
     return NextResponse.json(conTelefonoSegunPermiso(formatTurno(turno), await puedeVerTelefonoClientes(role, organizationId!)))

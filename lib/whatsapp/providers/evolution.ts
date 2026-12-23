@@ -12,6 +12,7 @@
  */
 
 import { formatPhoneForCountry } from "@/lib/countries"
+import { fetchConTope } from "@/lib/whatsapp/fetch-con-tope"
 
 export interface EvolutionCredentials {
   baseUrl: string
@@ -44,7 +45,7 @@ async function evoFetch<T = unknown>(
   init: RequestInit = {}
 ): Promise<{ ok: boolean; status: number; data: T | null; raw: string }> {
   const url = buildUrl(creds.baseUrl, path)
-  const res = await fetch(url, {
+  const res = await fetchConTope(url, {
     ...init,
     headers: {
       apikey: creds.apiKey,
@@ -188,7 +189,7 @@ export async function fetchInstances(
   creds: Pick<EvolutionCredentials, "baseUrl" | "apiKey">
 ): Promise<{ ok: boolean; instances: EvolutionInstanceInfo[]; error?: string }> {
   try {
-    const res = await fetch(buildUrl(creds.baseUrl, "/instance/fetchInstances"), {
+    const res = await fetchConTope(buildUrl(creds.baseUrl, "/instance/fetchInstances"), {
       method: "GET",
       headers: { apikey: creds.apiKey, "Content-Type": "application/json" },
     })

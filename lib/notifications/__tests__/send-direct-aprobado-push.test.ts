@@ -27,7 +27,10 @@ describe("sendNotificationDirect APROBADO", () => {
       if (table === "users") {
         return {
           select: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockResolvedValue({ data: [{ id: "adm", rol: "ADMIN" }], error: null }),
+          eq: vi.fn().mockReturnThis(),
+          is: vi.fn().mockReturnThis(),
+          then: (ok: (v: unknown) => unknown) =>
+            Promise.resolve({ data: [{ id: "adm", rol: "ADMIN" }], error: null }).then(ok),
         } as any
       }
       if (table === "user_notifications") return { insert } as any

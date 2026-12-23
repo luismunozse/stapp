@@ -4,8 +4,10 @@ import { organizationAcceptsBilling } from "@/lib/account-deletion/org-state"
 import { verifyCreemSignature } from "@/lib/creem"
 import { isCreemLiveEvent, isCreemTestEvent, isProductionDeployment } from "@/lib/creem-mode"
 import { sumarMeses } from "@/lib/subscriptions/periodo"
+import { MOTIVO_DOS_COBROS, dejarUnSoloCobro } from "@/lib/subscriptions/un-solo-cobro"
 import { beginWebhookEvent, finishWebhookEvent } from "@/lib/webhook-log"
 import {
+  DIAS_MARGEN_CREEM,
   REGISTERED_PAYMENT_COLUMNS,
   findSubscriptionPayment,
   revokeSubscriptionPayment,
@@ -32,6 +34,10 @@ import {
  *
  * Idempotencia: subscription_payments (provider_payment_id + payment_provider).
  *
+ * Un solo cobro: al activarse Creem se da de baja la adhesión de MercadoPago
+ * que hubiera (ver lib/subscriptions/un-solo-cobro.ts). Si no se puede, el pago
+ * queda registrado igual y el evento marcado para revisión manual.
+ *
  * Sandbox: en producción solo se procesan los eventos de modo real
  * (`mode: "prod"`). Los de sandbox y los que no declaran modo se registran en
  * webhook_events y se ignoran (ver lib/creem-mode.ts). No activan, no renuevan
@@ -43,6 +49,7 @@ interface HandleResult {
   reason?: string
   organizationId?: string | null
   subscriptionPaymentId?: string | null
+  requiresManualReview?: boolean
 }
 
 export async function POST(request: NextRequest) {
@@ -136,6 +143,7 @@ export async function POST(request: NextRequest) {
       organizationId: result.organizationId ?? null,
       subscriptionPaymentId: result.subscriptionPaymentId ?? null,
       errorMessage: result.reason ?? null,
+      requiresManualReview: result.requiresManualReview,
     })
 
     return NextResponse.json({ received: true, result })
@@ -198,6 +206,30 @@ interface ActivationContext {
 
 /** Activa/renueva la suscripción (sin insertar pago). Devuelve el subscription_id. */
 async function upsertCreemSubscription(ctx: ActivationContext): Promise<string | null> {
+  const { data: previa, error: previaError } = await supabaseAdmin
+    .from("subscriptions")
+    .select("status, payment_provider, current_period_end, creem_subscription_id")
+    .eq("organization_id", ctx.organizationId)
+    .maybeSingle()
+  if (previaError) throw previaError
+
+  // Quien ya tenía pago más tiempo (un anual de MercadoPago) no lo pierde por
+  // pasar a Creem. Se compara, no se suma: en una renovación manda la fecha de
+  // Creem, que siempre es posterior. Sin proveedor de pago es el plan Free.
+  const finPago =
+    previa?.status === "ACTIVE" && previa.payment_provider && previa.current_period_end
+      ? new Date(previa.current_period_end)
+      : null
+  const periodEnd = finPago && finPago > ctx.periodEnd ? finPago : ctx.periodEnd
+
+  // Renovación de la suscripción de Creem que el taller ya cambió por
+  // MercadoPago (la baja falló): el cobro cuenta, pero el proveedor sigue
+  // siendo el que eligió último.
+  const reemplazada =
+    previa?.payment_provider === "MERCADOPAGO" &&
+    !!ctx.creemSubscriptionId &&
+    previa.creem_subscription_id === ctx.creemSubscriptionId
+
   const { error } = await supabaseAdmin
     .from("subscriptions")
     .upsert(
@@ -206,11 +238,11 @@ async function upsertCreemSubscription(ctx: ActivationContext): Promise<string |
         plan_id: ctx.plan.id,
         status: "ACTIVE",
         billing_period: ctx.billingPeriod,
-        payment_provider: "CREEM",
+        payment_provider: reemplazada ? "MERCADOPAGO" : "CREEM",
         creem_customer_id: ctx.creemCustomerId ?? null,
         creem_subscription_id: ctx.creemSubscriptionId ?? null,
         current_period_start: ctx.periodStart.toISOString(),
-        current_period_end: ctx.periodEnd.toISOString(),
+        current_period_end: periodEnd.toISOString(),
         cancel_at_period_end: false,
         canceled_at: null,
       },
@@ -223,6 +255,12 @@ async function upsertCreemSubscription(ctx: ActivationContext): Promise<string |
   const { data } = await supabaseAdmin
     .from("subscriptions").select("id").eq("organization_id", ctx.organizationId).maybeSingle()
   return data?.id ?? null
+}
+
+/** Cierra un evento ya aplicado: corta el otro cobro y, si no puede, pide revisión manual. */
+async function conUnSoloCobro(result: HandleResult, organizationId: string): Promise<HandleResult> {
+  if (await dejarUnSoloCobro(organizationId)) return result
+  return { ...result, reason: MOTIVO_DOS_COBROS, requiresManualReview: true }
 }
 
 /** Registra un pago (idempotente) y activa la suscripción. */
@@ -238,12 +276,16 @@ async function registerCreemPayment(
     .maybeSingle()
 
   if (existing) {
-    return {
-      status: "SKIPPED",
-      reason: "already_processed",
-      organizationId: ctx.organizationId,
-      subscriptionPaymentId: existing.id,
-    }
+    // La entrega anterior pudo cortarse entre el pago y la baja del otro cobro.
+    return conUnSoloCobro(
+      {
+        status: "SKIPPED",
+        reason: "already_processed",
+        organizationId: ctx.organizationId,
+        subscriptionPaymentId: existing.id,
+      },
+      ctx.organizationId
+    )
   }
 
   const subscriptionId = await upsertCreemSubscription(ctx)
@@ -288,11 +330,14 @@ async function registerCreemPayment(
     throw payErr
   }
 
-  return {
-    status: "PROCESSED",
-    organizationId: ctx.organizationId,
-    subscriptionPaymentId: inserted?.id ?? null,
-  }
+  return conUnSoloCobro(
+    {
+      status: "PROCESSED",
+      organizationId: ctx.organizationId,
+      subscriptionPaymentId: inserted?.id ?? null,
+    },
+    ctx.organizationId
+  )
 }
 
 // ============================================================
@@ -331,7 +376,7 @@ async function handleCheckoutCompleted(object: any): Promise<HandleResult> {
   // doble registro del primer cobro). Onetime: registramos el pago acá.
   if (object?.subscription?.id) {
     await upsertCreemSubscription(ctx)
-    return { status: "PROCESSED", reason: "subscription_activated", organizationId }
+    return conUnSoloCobro({ status: "PROCESSED", reason: "subscription_activated", organizationId }, organizationId)
   }
 
   const amount = Number(order?.amount ?? 0) / 100
@@ -371,7 +416,7 @@ async function handleSubscriptionActivate(object: any): Promise<HandleResult> {
     creemCustomerId: object?.customer?.id ?? null,
     creemSubscriptionId: String(object?.id ?? "") || null,
   })
-  return { status: "PROCESSED", reason: "subscription_activated", organizationId }
+  return conUnSoloCobro({ status: "PROCESSED", reason: "subscription_activated", organizationId }, organizationId)
 }
 
 async function handleSubscriptionPaid(object: any): Promise<HandleResult> {
@@ -468,6 +513,20 @@ async function handleSubscriptionEnded(
       throw error
     }
     return { status: "PROCESSED", reason: "subscription_cancel_at_period_end", organizationId }
+  }
+
+  // Creem no pudo cobrar la renovación, pero el vencimiento guardado es muy
+  // posterior al de Creem: lo pagó por otro medio (un anual de MercadoPago que
+  // se conservó al pasarse). Ese tiempo no se le quita.
+  const finCreem = object?.current_period_end_date ? new Date(object.current_period_end_date) : null
+  const finGuardado = actual.current_period_end ? new Date(actual.current_period_end) : null
+  if (
+    eventType === "subscription.expired" &&
+    actual.status === "ACTIVE" &&
+    finCreem && finGuardado && finGuardado > ahora &&
+    finGuardado.getTime() - finCreem.getTime() > DIAS_MARGEN_CREEM * 24 * 60 * 60 * 1000
+  ) {
+    return { status: "SKIPPED", reason: "periodo_pago_por_otro_medio", organizationId }
   }
 
   const newStatus = eventType === "subscription.canceled" ? "CANCELED" : "PAST_DUE"

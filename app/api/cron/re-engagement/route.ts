@@ -47,6 +47,7 @@ export async function GET(request: Request) {
       .from("organizations")
       .select("id, nombre, slug, email")
       .eq("activo", true)
+      .is("deleted_at", null)
       .neq("slug", "superadmin")
 
     if (!allOrgs || allOrgs.length === 0) {

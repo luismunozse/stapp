@@ -42,6 +42,20 @@ export function trialAdjustmentStatus(currentStatus: string): string {
   return currentStatus === "TRIALING" ? "TRIALING" : currentStatus
 }
 
+/**
+ * La organización ya bajó al plan Free (ACTIVE, sin proveedor de pago): mover
+ * solo `trial_end` no le devuelve nada. Para extenderle la prueba hay que
+ * pasarla a TRIALING sobre el plan Profesional, como hace /reactivar.
+ */
+export function bajoAFree(sub: {
+  status: string
+  payment_provider?: string | null
+  plans?: unknown
+}): boolean {
+  const plan = (Array.isArray(sub.plans) ? sub.plans[0] : sub.plans) as { tipo?: string } | null | undefined
+  return sub.status === "ACTIVE" && !sub.payment_provider && plan?.tipo === "FREE"
+}
+
 export function computeNewTrialEnd(
   currentTrialEnd: Date | null,
   deltaDias: number,

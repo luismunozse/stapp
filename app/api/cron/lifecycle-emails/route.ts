@@ -73,6 +73,7 @@ export async function GET(request: Request) {
       .from("organizations")
       .select("id, nombre, slug, created_at, notificaciones_whatsapp, notificaciones_email")
       .eq("activo", true)
+      .is("deleted_at", null)
 
     if (!allOrgs || allOrgs.length === 0) {
       return NextResponse.json({ success: true, results })

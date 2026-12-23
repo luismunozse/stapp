@@ -1,9 +1,9 @@
 /**
  * Cancelar, renovar a mano o activar en masa desde el panel tiene que cortar el
- * débito automático de MercadoPago (preapproval), el único proveedor en uso. Si solo se tocaba la fila:
+ * débito automático (MercadoPago o Creem). Si solo se tocaba la fila:
  *  - cancelar: MercadoPago seguía cobrando y el webhook revivía la suscripción;
  *  - renovar/activar (pasa a MANUAL): cobro doble y período inflado por el webhook.
- * Si MercadoPago falla, la fila no se toca (el reintento vuelve a pasar).
+ * Si el proveedor falla, la fila no se toca (el reintento vuelve a pasar).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { montarSupabaseEnMemoria } from "../helpers/supabase-memoria"
@@ -20,6 +20,8 @@ vi.mock("@/lib/superadmin-audit", () => ({
   }),
 }))
 vi.mock("@/lib/mercadopago", () => mp)
+const creem = vi.hoisted(() => ({ cancelCreemSubscription: vi.fn() }))
+vi.mock("@/lib/creem", () => creem)
 
 import { POST as cancel } from "@/app/api/superadmin/subscriptions/cancel/route"
 import { POST as renew } from "@/app/api/superadmin/subscriptions/renew/route"
@@ -45,6 +47,8 @@ const sub = (over: Record<string, unknown>) => ({
   canceled_at: null,
   payment_provider: "MERCADOPAGO",
   mercadopago_preapproval_id: "pre-1",
+  rebill_subscription_id: null,
+  creem_subscription_id: null,
   ...over,
 })
 
@@ -58,6 +62,63 @@ describe("superadmin: cancelación del débito automático de MercadoPago", () =
     vi.clearAllMocks()
     mp.cancelPreApproval.mockResolvedValue({ status: "cancelled" })
     mp.getPreApproval.mockResolvedValue({ status: "authorized" })
+    creem.cancelCreemSubscription.mockResolvedValue(undefined)
+    vi.spyOn(console, "error").mockImplementation(() => {})
+  })
+
+  // Auditoría 2026-12-23: estas acciones solo cortaban MercadoPago y Creem
+  // seguía cobrando a un taller cancelado o pasado a pago manual.
+  describe("suscripción de Creem", () => {
+    const conCreem = (over: Record<string, unknown> = {}) =>
+      sub({ payment_provider: "CREEM", mercadopago_preapproval_id: null, creem_subscription_id: "sub_1", ...over })
+
+    it("cancel la da de baja en Creem", async () => {
+      const mem = montarSupabaseEnMemoria({ subscriptions: [conCreem()] })
+      const res = await cancel(post({ organizationId: "o1", immediate: true }))
+      expect(res.status).toBe(200)
+      expect(creem.cancelCreemSubscription).toHaveBeenCalledWith("sub_1")
+      expect(mem.filas("subscriptions")[0].status).toBe("CANCELED")
+    })
+
+    it("cancel: si Creem falla, 502 que lo nombra y la fila queda igual", async () => {
+      creem.cancelCreemSubscription.mockRejectedValue(new Error("Creem cancel error (500)"))
+      const mem = montarSupabaseEnMemoria({ subscriptions: [conCreem()] })
+      const res = await cancel(post({ organizationId: "o1", immediate: true }))
+      expect(res.status).toBe(502)
+      expect((await res.json()).error).toMatch(/Creem/)
+      expect(updatesDe(mem)).toEqual([])
+    })
+
+    it("renew la da de baja antes de pasar a MANUAL", async () => {
+      const mem = montarSupabaseEnMemoria({ subscriptions: [conCreem()], plans: [PLAN] })
+      const res = await renew(post({ organizationId: "o1", idempotencyKey: "clave-renovacion-creem" }))
+      expect(res.status).toBe(200)
+      expect(creem.cancelCreemSubscription).toHaveBeenCalledWith("sub_1")
+      expect(mem.filas("subscriptions")[0].payment_provider).toBe("MANUAL")
+    })
+
+    it.each(["activate", "cancel"])("bulk %s también, y cuenta como error si Creem falla", async (action) => {
+      creem.cancelCreemSubscription.mockImplementation(async (id: string) => {
+        if (id === "sub_1") throw new Error("Creem cancel error (500)")
+      })
+      const vencida = { status: "PAST_DUE", current_period_end: PASADO }
+      montarSupabaseEnMemoria({
+        subscriptions: [
+          conCreem({ ...vencida, id: "s1", organization_id: "o1", creem_subscription_id: "sub_1" }),
+          conCreem({ ...vencida, id: "s2", organization_id: "o2", creem_subscription_id: "sub_2" }),
+        ],
+        plans: [PLAN],
+      })
+      const res = await bulk(post({ action, organizationIds: ["o1", "o2"], immediate: true }))
+      expect(await res.json()).toMatchObject({ successCount: 1, errorCount: 1 })
+      expect(creem.cancelCreemSubscription).toHaveBeenCalledWith("sub_2")
+    })
+
+    it("un id viejo de Rebill no traba la acción", async () => {
+      montarSupabaseEnMemoria({ subscriptions: [conCreem({ rebill_subscription_id: "rb_vieja" })] })
+      const res = await cancel(post({ organizationId: "o1", immediate: true }))
+      expect(res.status).toBe(200)
+    })
   })
 
   describe("cancel", () => {

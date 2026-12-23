@@ -4,8 +4,8 @@ import { requireSuperadmin } from "@/lib/superadmin-auth"
 import { supabaseAdmin } from "@/lib/supabase"
 import { safeParseBody } from "@/lib/api-utils"
 import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
-import { exceedsTrialCap, trialAdjustmentStatus } from "@/lib/trial"
-import { cancelMercadoPagoPreapproval } from "@/lib/account-deletion/cancel-subscriptions"
+import { bajoAFree, computeNewTrialEnd, exceedsTrialCap, trialAdjustmentStatus } from "@/lib/trial"
+import { cancelarCobroRecurrente } from "@/lib/account-deletion/cancel-subscriptions"
 
 const bulkActionSchema = z.object({
   action: z.enum(["extend_trial", "activate", "cancel"]),
@@ -48,10 +48,17 @@ export async function POST(request: Request) {
     if (!intento.ok) return intento.respuesta
 
     if (action === "extend_trial" && dias) {
+      const { data: planDePrueba } = await supabaseAdmin
+        .from("plans")
+        .select("id")
+        .eq("slug", "profesional")
+        .eq("activo", true)
+        .maybeSingle()
+
       for (const orgId of organizationIds) {
         const { data: sub } = await supabaseAdmin
           .from("subscriptions")
-          .select("id, trial_end, status")
+          .select("id, trial_end, status, payment_provider, plans ( tipo )")
           .eq("organization_id", orgId)
           .single()
 
@@ -65,18 +72,31 @@ export async function POST(request: Request) {
         const existingSum = (exts ?? []).reduce((s, e) => s + (e.dias_extendidos || 0), 0)
         if (exceedsTrialCap(existingSum, dias)) { errorCount++; continue }
 
-        const baseDate = sub.trial_end ? new Date(sub.trial_end) : new Date()
-        const newTrialEnd = new Date(baseDate)
-        newTrialEnd.setDate(newTrialEnd.getDate() + dias)
+        // Con la prueba ya vencida los días corren desde hoy: sumados a la
+        // fecha vieja, la prueba nueva podía nacer vencida.
+        const newTrialEnd = computeNewTrialEnd(sub.trial_end ? new Date(sub.trial_end) : null, dias, new Date())
+
+        // Quien ya bajó a Free vuelve a la prueba del plan Profesional (igual
+        // que en trial-extension); mover solo la fecha no le daba nada.
+        const reabrePrueba = bajoAFree(sub)
+        if (reabrePrueba && !planDePrueba) { errorCount++; continue }
 
         // Never downgrade a paying/canceled sub by extending its trial.
-        const nextStatus = trialAdjustmentStatus(sub.status)
-        const { error: updateError } = await supabaseAdmin
+        const nextStatus = reabrePrueba ? "TRIALING" : trialAdjustmentStatus(sub.status)
+        const update = supabaseAdmin
           .from("subscriptions")
-          .update({ status: nextStatus, trial_end: newTrialEnd.toISOString() })
+          .update({
+            status: nextStatus,
+            trial_end: newTrialEnd.toISOString(),
+            ...(reabrePrueba && planDePrueba ? { plan_id: planDePrueba.id } : {}),
+          })
           .eq("id", sub.id)
+          .eq("status", sub.status)
+        const { data: actualizadas, error: updateError } = await (
+          reabrePrueba ? update.is("payment_provider", null) : update
+        ).select("id")
 
-        if (updateError) { errorCount++; continue }
+        if (updateError || !actualizadas || actualizadas.length === 0) { errorCount++; continue }
 
         await supabaseAdmin.from("trial_extensions").insert({
           organization_id: orgId,
@@ -154,10 +174,10 @@ export async function POST(request: Request) {
           continue
         }
 
-        // Pasa a MANUAL: cancelar antes la preapproval de MercadoPago, que si
-        // no seguiría debitando y su webhook volvería a MERCADOPAGO.
-        const mpCancel = await cancelMercadoPagoPreapproval(orgId)
-        if (!mpCancel.ok) { errorCount++; continue }
+        // Pasa a MANUAL: cortar antes el débito automático (MercadoPago o
+        // Creem), que si no seguiría cobrando y su webhook la sacaría de MANUAL.
+        const baja = await cancelarCobroRecurrente(orgId)
+        if (!baja.ok) { errorCount++; continue }
 
         const { error: updateError } = await supabaseAdmin
           .from("subscriptions")
@@ -202,10 +222,10 @@ export async function POST(request: Request) {
 
         if (!sub || sub.status === "CANCELED") { errorCount++; continue }
 
-        // Igual que la cancelación individual: primero la preapproval de
-        // MercadoPago; si falla, la org queda como estaba y cuenta como error.
-        const mpCancel = await cancelMercadoPagoPreapproval(orgId)
-        if (!mpCancel.ok) { errorCount++; continue }
+        // Igual que la cancelación individual: primero el débito automático;
+        // si falla, la org queda como estaba y cuenta como error.
+        const baja = await cancelarCobroRecurrente(orgId)
+        if (!baja.ok) { errorCount++; continue }
 
         const { error: updateError } = immediate
           ? await supabaseAdmin
@@ -225,7 +245,12 @@ export async function POST(request: Request) {
           action: "CANCELED",
           previous_status: sub.status,
           new_status: immediate ? "CANCELED" : sub.status,
-          details: { immediate, bulk: true, mercadopago_preapproval_canceled: mpCancel.canceled },
+          details: {
+            immediate,
+            bulk: true,
+            mercadopago_preapproval_canceled: baja.canceled.includes("MERCADOPAGO"),
+            creem_subscription_canceled: baja.canceled.includes("CREEM"),
+          },
           performed_by: email,
         })
 

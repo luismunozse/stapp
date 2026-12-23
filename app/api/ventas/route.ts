@@ -10,6 +10,7 @@ import { formatCurrencyValue } from "@/lib/currency"
 import { cargarPedidoParaVenta, type PedidoParaVenta } from "@/lib/catalogo/pedido-para-venta"
 import { createAuditLogger } from "@/lib/audit"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { formatVenta } from "@/lib/db-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { resolverDestinoVenta, getNombreSucursal } from "@/lib/sucursal"
@@ -699,14 +700,14 @@ export async function POST(request: Request) {
       .single()
 
     // Webhook outbound: venta.completada (fire-and-forget)
-    emitWebhookEvent(organizationId!, "venta.completada", {
+    despuesDeResponder(emitWebhookEvent(organizationId!, "venta.completada", {
       id: ventaId,
       numeroVenta: ventaCompleta?.numero_venta ?? null,
       clienteNombre: data.clienteNombre,
       total,
       metodoPago: data.metodoPago,
       items: data.items.length,
-    }).catch(() => {})
+    }).catch(() => {}))
 
     // Formatear respuesta
     const response = {

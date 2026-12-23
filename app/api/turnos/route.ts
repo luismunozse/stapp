@@ -5,6 +5,7 @@ import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefon
 import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
 import { notifyTurno } from "@/lib/turnos/notifications"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { sucursalParaLectura, sucursalParaEscritura } from "@/lib/sucursal"
 import { zonedTimeToUtc, DEFAULT_TIMEZONE } from "@/lib/timezone"
 
@@ -368,12 +369,14 @@ export async function POST(request: Request) {
       serie_total: insertados.length,
     })
 
-    // Notificación de confirmación al cliente (fire-and-forget)
+    // Notificación de confirmación al cliente, sin demorar la respuesta.
     // Para series sólo se notifica el primer turno; los recordatorios
     // 24h cubren los demás.
-    notifyTurno(turno.id, "confirmacion").catch((e) => {
-      console.error("Error notifying turno confirmacion:", e)
-    })
+    despuesDeResponder(
+      notifyTurno(turno.id, "confirmacion").catch((e) => {
+        console.error("Error notifying turno confirmacion:", e)
+      })
+    )
 
     return NextResponse.json(
       {

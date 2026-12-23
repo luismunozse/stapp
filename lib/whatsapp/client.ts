@@ -4,6 +4,7 @@
  */
 
 import { formatPhoneForCountry } from "@/lib/countries"
+import { fetchConTope } from "@/lib/whatsapp/fetch-con-tope"
 
 const WA_API_BASE = "https://graph.facebook.com/v18.0"
 
@@ -46,7 +47,7 @@ export async function sendTemplateMessage(
       },
     }
 
-    const res = await fetch(`${WA_API_BASE}/${phoneNumberId}/messages`, {
+    const res = await fetchConTope(`${WA_API_BASE}/${phoneNumberId}/messages`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -94,7 +95,7 @@ export async function sendTextMessage(
       text: { body: text },
     }
 
-    const res = await fetch(`${WA_API_BASE}/${phoneNumberId}/messages`, {
+    const res = await fetchConTope(`${WA_API_BASE}/${phoneNumberId}/messages`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -132,7 +133,7 @@ export async function verifyCredentials(
   accessToken: string
 ): Promise<{ valid: boolean; phoneName?: string; error?: string }> {
   try {
-    const res = await fetch(`${WA_API_BASE}/${phoneNumberId}`, {
+    const res = await fetchConTope(`${WA_API_BASE}/${phoneNumberId}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     })
 

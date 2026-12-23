@@ -136,6 +136,8 @@ export interface FinishWebhookEventInput {
   subscriptionPaymentId?: string | null
   error?: unknown
   errorMessage?: string | null
+  /** Se procesó, pero alguien tiene que mirarlo (panel SuperAdmin → Pagos). */
+  requiresManualReview?: boolean
 }
 
 /**
@@ -168,6 +170,7 @@ export async function finishWebhookEvent(
         error_message: errorMessage,
         processed_at: new Date().toISOString(),
         duration_ms: Date.now() - log.startedAt,
+        ...(result.requiresManualReview ? { requires_manual_review: true } : {}),
       })
       .eq("id", log.id)
   } catch (e) {

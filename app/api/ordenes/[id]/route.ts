@@ -680,14 +680,14 @@ export async function PUT(
 
     // Webhook outbound: orden.estado_cambiado (fire-and-forget)
     if (estadoFinal && estadoFinal !== orden.estado) {
-      emitWebhookEvent(organizationId!, "orden.estado_cambiado", {
+      despuesDeResponder(emitWebhookEvent(organizationId!, "orden.estado_cambiado", {
         id,
         numeroOrden: orden.numero_orden ?? null,
         estadoAnterior: orden.estado,
         estadoNuevo: estadoFinal,
         dispositivo: orden.dispositivo ?? null,
         clienteId: (orden.clientes as any)?.id ?? null,
-      }).catch(() => {})
+      }).catch(() => {}))
     }
 
     const presupuestoCambio =

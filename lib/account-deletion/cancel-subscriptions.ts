@@ -7,6 +7,8 @@ export type CancelResult =
   | { ok: true; canceled: string[]; skipped: boolean }
   | { ok: false; failed: string[]; canceled: string[] }
 
+type ProveedorDeCobro = "MERCADOPAGO" | "REBILL" | "CREEM"
+
 /**
  * Un reintento después de un fallo parcial vuelve a llamar al proveedor que ya
  * canceló. Ese rechazo no es un error real. Heurística sobre el mensaje: el
@@ -53,7 +55,7 @@ export function isAlreadyCanceledError(err: unknown): boolean {
 const CANCELED_STATUSES = new Set(["cancelled", "canceled"])
 
 async function providerStatusIsCanceled(
-  proveedor: string,
+  proveedor: ProveedorDeCobro,
   getStatus: () => Promise<{ status?: unknown } | null | undefined>
 ): Promise<boolean> {
   try {
@@ -61,19 +63,49 @@ async function providerStatusIsCanceled(
     const status = typeof current?.status === "string" ? current.status.toLowerCase() : ""
     return CANCELED_STATUSES.has(status)
   } catch (err) {
-    console.error(`[account-deletion] no se pudo consultar el estado en ${proveedor}:`, err)
+    console.error(`[suscripciones] no se pudo consultar el estado en ${proveedor}:`, err)
     return false
   }
 }
 
+/** Pide la baja y dice si quedó hecha ("ya cancelada" cuenta como hecha). Nunca lanza. */
+async function intentarBaja(
+  proveedor: ProveedorDeCobro,
+  cancelar: () => Promise<unknown>,
+  estado?: () => Promise<{ status?: unknown } | null | undefined>
+): Promise<boolean> {
+  try {
+    await cancelar()
+    return true
+  } catch (err) {
+    if (isAlreadyCanceledError(err) || (estado && (await providerStatusIsCanceled(proveedor, estado)))) {
+      return true
+    }
+    console.error(`[suscripciones] error cancelando en ${proveedor}:`, err)
+    return false
+  }
+}
+
+export const darDeBajaEnMercadoPago = (preapprovalId: string) =>
+  intentarBaja("MERCADOPAGO", () => cancelPreApproval(preapprovalId), () => getPreApproval(preapprovalId))
+
+export const darDeBajaEnCreem = (subscriptionId: string) =>
+  intentarBaja("CREEM", () => cancelCreemSubscription(subscriptionId))
+
+const darDeBajaEnRebill = (subscriptionId: string) =>
+  intentarBaja("REBILL", () => cancelRebillSubscription(subscriptionId), () => getRebillSubscription(subscriptionId))
+
 /**
- * Cancela la suscripción de la organización en cada proveedor con id. Aísla
- * fallos (un id viejo de otro proveedor no frena al que cobra) y es idempotente
- * por el lado del proveedor ("ya cancelada" cuenta como éxito). NO usa
- * `subscriptions.canceled_at` para saltearse proveedores: el webhook de Rebill
- * reactiva sin limpiarlo, y saltearlo podría seguir cobrando a una org eliminada.
+ * Cancela en cada proveedor pedido que tenga id. Aísla fallos (un id viejo de
+ * un proveedor no frena al que cobra) y es idempotente por el lado del
+ * proveedor. NO usa `subscriptions.canceled_at` para saltearse proveedores: el
+ * webhook de Rebill reactiva sin limpiarlo, y saltearlo podría seguir cobrando
+ * a una org eliminada.
  */
-export async function cancelOrganizationSubscriptions(organizationId: string): Promise<CancelResult> {
+async function cancelarEnProveedores(
+  organizationId: string,
+  proveedores: ProveedorDeCobro[]
+): Promise<CancelResult> {
   const { data: sub, error } = await supabaseAdmin
     .from("subscriptions")
     .select("mercadopago_preapproval_id, rebill_subscription_id, creem_subscription_id")
@@ -83,64 +115,48 @@ export async function cancelOrganizationSubscriptions(organizationId: string): P
   if (error) return { ok: false, failed: ["DB"], canceled: [] }
   if (!sub) return { ok: true, canceled: [], skipped: true }
 
-  const jobs: Array<[string, () => Promise<unknown>, (() => Promise<{ status?: unknown } | null | undefined>)?]> = []
-  if (sub.mercadopago_preapproval_id) jobs.push(["MERCADOPAGO", () => cancelPreApproval(sub.mercadopago_preapproval_id), () => getPreApproval(sub.mercadopago_preapproval_id)])
-  if (sub.rebill_subscription_id) jobs.push(["REBILL", () => cancelRebillSubscription(sub.rebill_subscription_id), () => getRebillSubscription(sub.rebill_subscription_id)])
-  if (sub.creem_subscription_id) jobs.push(["CREEM", () => cancelCreemSubscription(sub.creem_subscription_id)])
+  const bajas: Record<ProveedorDeCobro, { id: string | null; baja: (id: string) => Promise<boolean> }> = {
+    MERCADOPAGO: { id: sub.mercadopago_preapproval_id, baja: darDeBajaEnMercadoPago },
+    REBILL: { id: sub.rebill_subscription_id, baja: darDeBajaEnRebill },
+    CREEM: { id: sub.creem_subscription_id, baja: darDeBajaEnCreem },
+  }
 
   const canceled: string[] = []
   const failed: string[] = []
-  for (const [proveedor, cancelar, estado] of jobs) {
-    try {
-      await cancelar()
-      canceled.push(proveedor)
-    } catch (err) {
-      if (isAlreadyCanceledError(err) || (estado && (await providerStatusIsCanceled(proveedor, estado)))) {
-        canceled.push(proveedor)
-      } else {
-        console.error(`[account-deletion] error cancelando en ${proveedor}:`, err)
-        failed.push(proveedor)
-      }
-    }
+  for (const proveedor of proveedores) {
+    const { id, baja } = bajas[proveedor]
+    if (!id) continue
+    if (await baja(id)) canceled.push(proveedor)
+    else failed.push(proveedor)
   }
 
   return failed.length > 0 ? { ok: false, failed, canceled } : { ok: true, canceled, skipped: false }
 }
 
-export type MercadoPagoCancelResult =
-  | { ok: true; canceled: boolean }
-  | { ok: false }
+/** Baja en todos los proveedores: la organización se elimina. */
+export async function cancelOrganizationSubscriptions(organizationId: string): Promise<CancelResult> {
+  return cancelarEnProveedores(organizationId, ["MERCADOPAGO", "REBILL", "CREEM"])
+}
 
 /**
- * Cancela solo la preapproval de MercadoPago de la organización, el único
- * proveedor de cobro recurrente en uso. Para las acciones del panel
- * superadmin (cancelar, renovar a mano, activar en masa): sin esto MP sigue
- * debitando y su webhook revive o extiende la suscripción.
- *
- * Mismo criterio que `cancelOrganizationSubscriptions`: idempotente ("ya
- * cancelada" cuenta como éxito, confirmándolo con MP si el mensaje no se
- * reconoce) y nunca asume éxito ante un fallo. `canceled` es false cuando la
- * org no tiene preapproval.
+ * Corta el débito automático antes de una acción del panel superadmin
+ * (cancelar, renovar a mano, activar en masa): sin esto el proveedor sigue
+ * debitando y su webhook revive o extiende la suscripción. Rebill queda afuera
+ * porque ya no cobra: un id viejo suyo solo podría trabar la acción.
  */
-export async function cancelMercadoPagoPreapproval(organizationId: string): Promise<MercadoPagoCancelResult> {
-  const { data: sub, error } = await supabaseAdmin
-    .from("subscriptions")
-    .select("mercadopago_preapproval_id")
-    .eq("organization_id", organizationId)
-    .maybeSingle()
+export async function cancelarCobroRecurrente(organizationId: string): Promise<CancelResult> {
+  return cancelarEnProveedores(organizationId, ["MERCADOPAGO", "CREEM"])
+}
 
-  if (error) return { ok: false }
-  const preapprovalId = sub?.mercadopago_preapproval_id
-  if (!preapprovalId) return { ok: true, canceled: false }
+const NOMBRE_PROVEEDOR: Record<string, string> = {
+  MERCADOPAGO: "MercadoPago",
+  CREEM: "Creem",
+}
 
-  try {
-    await cancelPreApproval(preapprovalId)
-    return { ok: true, canceled: true }
-  } catch (err) {
-    if (isAlreadyCanceledError(err) || (await providerStatusIsCanceled("MERCADOPAGO", () => getPreApproval(preapprovalId)))) {
-      return { ok: true, canceled: true }
-    }
-    console.error(`[superadmin] error cancelando la preapproval ${preapprovalId} de MercadoPago:`, err)
-    return { ok: false }
-  }
+/** Motivo para mostrarle al superadmin cuando `cancelarCobroRecurrente` falla. */
+export function motivoDeBajaFallida(failed: string[]): string {
+  const nombres = failed.map((p) => NOMBRE_PROVEEDOR[p]).filter(Boolean)
+  return nombres.length > 0
+    ? `No se pudo cancelar el débito automático en ${nombres.join(" y ")}.`
+    : "No se pudo leer la suscripción para cancelar el débito automático."
 }
