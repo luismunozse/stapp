@@ -74,21 +74,55 @@ export async function createCreemCheckout(
 /** Corre dentro de los webhooks de pago: sin tope, Creem colgado los deja sin responder. */
 const TIMEOUT_BAJA_MS = 10_000
 
+/** La consulta de alta va antes de la baja y Creem espera 15 s la respuesta del webhook. */
+const TIMEOUT_CONSULTA_MS = 4_000
+
+/** `null` si Creem no la conoce (los ids que quedaron del sandbox). */
+async function leerSuscripcionDeCreem(
+  subscriptionId: string,
+  timeoutMs: number
+): Promise<{ status?: string; canceled_at?: string | null; created_at?: string } | null> {
+  const res = await fetch(
+    `${getBaseUrl()}/subscriptions?subscription_id=${encodeURIComponent(subscriptionId)}`,
+    { headers: { "x-api-key": getApiKey() }, signal: AbortSignal.timeout(timeoutMs) }
+  )
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`Creem subscription error (${res.status})`)
+  return res.json()
+}
+
+/** Cuándo se creó la suscripción. `null` si Creem no la conoce; lanza si no se pudo saber. */
+export async function fechaDeAltaEnCreem(subscriptionId: string): Promise<Date | null> {
+  const sub = await leerSuscripcionDeCreem(subscriptionId, TIMEOUT_CONSULTA_MS)
+  if (!sub) return null
+  const alta = new Date(sub.created_at ?? NaN)
+  if (isNaN(alta.getTime())) throw new Error(`Creem no informó el alta de ${subscriptionId}`)
+  return alta
+}
+
 /**
- * Cancela la suscripción en Creem al final del período actual (mode scheduled),
- * igual criterio que MP/Rebill: el cliente conserva el acceso que ya pagó.
+ * Cancela la suscripción en Creem.
+ *
+ *  - "scheduled": al final del período, igual criterio que MP/Rebill. Es la baja
+ *    que pide el taller, que conserva el acceso que ya pagó.
+ *  - "immediate": en el momento. Es para una suscripción reemplazada por otro
+ *    cobro: el acceso ya lo da el nuevo, y es la única que Creem documenta como
+ *    "no further charges" (una impaga puede seguir reintentando la tarjeta).
  *
  * Un 404 cuenta como cancelada: la key real no conoce los ids que quedaron del
  * sandbox, y no hay nada que cortar. Es el único rechazo que se toma así.
  */
-export async function cancelCreemSubscription(subscriptionId: string): Promise<void> {
+export async function cancelCreemSubscription(
+  subscriptionId: string,
+  mode: "scheduled" | "immediate" = "scheduled"
+): Promise<void> {
   const res = await fetch(`${getBaseUrl()}/subscriptions/${subscriptionId}/cancel`, {
     method: "POST",
     headers: {
       "x-api-key": getApiKey(),
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ mode: "scheduled", onExecute: "cancel" }),
+    body: JSON.stringify(mode === "immediate" ? { mode } : { mode, onExecute: "cancel" }),
     signal: AbortSignal.timeout(TIMEOUT_BAJA_MS),
   })
 
@@ -109,12 +143,7 @@ export async function cancelCreemSubscription(subscriptionId: string): Promise<v
 
 async function isCreemSubscriptionEnding(subscriptionId: string): Promise<boolean> {
   try {
-    const res = await fetch(`${getBaseUrl()}/subscriptions/${subscriptionId}`, {
-      headers: { "x-api-key": getApiKey() },
-      signal: AbortSignal.timeout(TIMEOUT_BAJA_MS),
-    })
-    if (!res.ok) return false
-    const sub = await res.json()
+    const sub = await leerSuscripcionDeCreem(subscriptionId, TIMEOUT_BAJA_MS)
     return (
       sub?.status === "canceled" ||
       sub?.status === "scheduled_cancel" ||

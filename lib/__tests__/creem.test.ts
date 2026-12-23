@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { cancelCreemSubscription } from "@/lib/creem"
+import { cancelCreemSubscription, fechaDeAltaEnCreem } from "@/lib/creem"
 
 const fetchMock = vi.fn()
 
@@ -41,6 +41,16 @@ describe("cancelCreemSubscription", () => {
       })
 
     await expect(cancelCreemSubscription("sub_123")).resolves.toBeUndefined()
+    // La ruta documentada: GET /v1/subscriptions?subscription_id=
+    expect(fetchMock.mock.calls[1][0]).toBe("https://test-api.creem.io/v1/subscriptions?subscription_id=sub_123")
+  })
+
+  it("mode immediate: en el momento, sin onExecute", async () => {
+    fetchMock.mockResolvedValue({ ok: true })
+
+    await cancelCreemSubscription("sub_123", "immediate")
+
+    expect(fetchMock.mock.calls[0][1].body).toBe(JSON.stringify({ mode: "immediate" }))
   })
 
   it("lanza si Creem rechaza y la suscripción sigue activa", async () => {
@@ -65,5 +75,35 @@ describe("cancelCreemSubscription", () => {
     fetchMock.mockResolvedValue({ ok: false, status, text: async () => "boom" })
 
     await expect(cancelCreemSubscription("sub_123")).rejects.toThrow(/Creem cancel error/)
+  })
+})
+
+describe("fechaDeAltaEnCreem", () => {
+  beforeEach(() => {
+    vi.stubEnv("CREEM_API_KEY", "creem_test_key")
+    vi.stubGlobal("fetch", fetchMock)
+    fetchMock.mockReset()
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  it("devuelve el alta", async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ created_at: "2026-12-01T10:00:00.000Z" }) })
+    await expect(fechaDeAltaEnCreem("sub_1")).resolves.toEqual(new Date("2026-12-01T10:00:00.000Z"))
+  })
+
+  it("null si Creem no la conoce", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 404 })
+    await expect(fechaDeAltaEnCreem("sub_1")).resolves.toBeNull()
+  })
+
+  it.each([
+    ["error de Creem", { ok: false, status: 500 }],
+    ["respuesta sin fecha", { ok: true, status: 200, json: async () => ({}) }],
+  ])("lanza con %s: no se asume nada", async (_caso, respuesta) => {
+    fetchMock.mockResolvedValue(respuesta)
+    await expect(fechaDeAltaEnCreem("sub_1")).rejects.toThrow()
   })
 })

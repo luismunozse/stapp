@@ -92,6 +92,10 @@ export const darDeBajaEnMercadoPago = (preapprovalId: string) =>
 export const darDeBajaEnCreem = (subscriptionId: string) =>
   intentarBaja("CREEM", () => cancelCreemSubscription(subscriptionId))
 
+/** Baja en el momento: la suscripción ya fue reemplazada por otro cobro. */
+export const cortarEnCreem = (subscriptionId: string) =>
+  intentarBaja("CREEM", () => cancelCreemSubscription(subscriptionId, "immediate"))
+
 const darDeBajaEnRebill = (subscriptionId: string) =>
   intentarBaja("REBILL", () => cancelRebillSubscription(subscriptionId), () => getRebillSubscription(subscriptionId))
 
