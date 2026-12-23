@@ -25,7 +25,7 @@ vi.mock("@/lib/caja-utils", () => ({
 import { auth } from "@/lib/auth"
 import { fetchMovimientosDia } from "@/lib/caja-utils"
 import { supabaseAdmin } from "@/lib/supabase"
-import { POST } from "@/app/api/caja/sesiones/[id]/cerrar/route"
+import { GET, POST } from "@/app/api/caja/sesiones/[id]/cerrar/route"
 
 function createParams(id: string) {
   return { params: Promise.resolve({ id }) }
@@ -180,5 +180,38 @@ describe("POST /api/caja/sesiones/[id]/cerrar — alcance por sucursal del VENDE
 
     expect(status).toBe(200)
     expect(fetchMovimientosDia).toHaveBeenCalled()
+  })
+})
+
+describe("GET /api/caja/sesiones/[id]/cerrar — arqueo para mostrar antes de cerrar", () => {
+  beforeEach(() => vi.clearAllMocks())
+  const pedir = async () => parseResponse(await GET(new Request("http://localhost/x"), createParams("ses-1")))
+
+  it("cuenta desde la apertura, en la sucursal de la sesión y sin filtros; no guarda nada", async () => {
+    mockVendedor("suc-B")
+    mockSesionYFlag()
+    const { status, body } = await pedir()
+
+    expect(status).toBe(200)
+    expect(body).toMatchObject({ saldoInicial: 1000, esperado: 1000, openedAt: mockSesion.opened_at })
+    const [org, desde, , filtros, sucursal] = vi.mocked(fetchMovimientosDia).mock.calls[0]
+    expect([org, desde, filtros, sucursal]).toEqual(["org-1", mockSesion.opened_at, undefined, "suc-B"])
+    for (const { value } of vi.mocked(supabaseAdmin.from).mock.results) {
+      if (vi.isMockFunction((value as any).update)) expect((value as any).update).not.toHaveBeenCalled()
+    }
+  })
+
+  it("401 sin sesión, 404 si es de otra sucursal, 400 si ya está cerrada", async () => {
+    mockAuthError()
+    expect((await pedir()).status).toBe(401)
+
+    mockVendedor("suc-A")
+    mockSesionYFlag()
+    expect((await pedir()).status).toBe(404)
+
+    mockVendedor("suc-B")
+    mockSesionYFlag({ ...mockSesion, estado: "CERRADA" })
+    expect((await pedir()).status).toBe(400)
+    expect(fetchMovimientosDia).not.toHaveBeenCalled()
   })
 })
