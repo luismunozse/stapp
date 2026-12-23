@@ -56,13 +56,18 @@ export async function POST(request: NextRequest) {
   }
 
   // Activar 2FA
-  await supabaseAdmin
+  const { error: updateError } = await supabaseAdmin
     .from("users")
     .update({
       totp_enabled: true,
       totp_verified_at: new Date().toISOString(),
     })
     .eq("id", userId)
+
+  if (updateError) {
+    console.error("[2fa] no se pudo guardar:", updateError)
+    return NextResponse.json({ error: "No se pudo activar la verificación en dos pasos. Probá de nuevo." }, { status: 500 })
+  }
 
   return NextResponse.json({ success: true, message: "2FA activado correctamente" })
 }

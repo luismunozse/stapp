@@ -58,10 +58,15 @@ export async function POST(request: NextRequest) {
   const newBackupCodes = generateBackupCodes()
   const hashedCodes = await hashBackupCodes(newBackupCodes)
 
-  await supabaseAdmin
+  const { error: updateError } = await supabaseAdmin
     .from("users")
     .update({ totp_backup_codes: hashedCodes })
     .eq("id", userId)
+
+  if (updateError) {
+    console.error("[2fa] no se pudo guardar:", updateError)
+    return NextResponse.json({ error: "No se pudieron guardar los códigos nuevos: siguen valiendo los anteriores. Probá de nuevo con el próximo código." }, { status: 500 })
+  }
 
   return NextResponse.json({
     backupCodes: newBackupCodes,

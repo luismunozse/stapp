@@ -231,6 +231,28 @@ describe("POST /api/ordenes", () => {
     expect(body.organizationName).toBe("Mi Taller Pro")
   })
 
+  it("una foto que no quedó guardada en la orden se registra y no frena el alta", async () => {
+    mockAuthSuccess()
+    const fallo = { code: "57014", message: "timeout" }
+    const errores = vi.spyOn(console, "error").mockImplementation(() => {})
+    mockSupabaseFrom({
+      ordenes_servicio: createChainMock({ id: "o-real", numero_orden: 1, public_token: "t", estado: "RECIBIDO", clientes: { id: "c1", nombre: "Juan" } }),
+      organizations: createChainMock({ nombre: "Mi Taller", nombre_mostrar: "Mi Taller Pro" }),
+      fotos_orden: createChainMock(null, fallo),
+    })
+
+    const response = await POST(
+      createPostRequest({
+        clienteId: "c1", dispositivo: "iPhone 14", tipoDispositivo: "CELULAR", problemaReportado: "No enciende",
+        fotos: [{ data: "aGVsbG8=", mime: "image/png" }],
+      })
+    )
+
+    expect(response.status).toBe(201)
+    expect(errores).toHaveBeenCalledWith("Error uploading photo:", fallo)
+    errores.mockRestore()
+  })
+
   it("deletes the onboarding practice once a real order is created", async () => {
     mockAuthSuccess()
     mockSupabaseFrom({

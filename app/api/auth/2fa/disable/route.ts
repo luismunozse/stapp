@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Desactivar 2FA y limpiar datos
-  await supabaseAdmin
+  const { error: updateError } = await supabaseAdmin
     .from("users")
     .update({
       totp_secret: null,
@@ -64,6 +64,11 @@ export async function POST(request: NextRequest) {
       totp_verified_at: null,
     })
     .eq("id", userId)
+
+  if (updateError) {
+    console.error("[2fa] no se pudo guardar:", updateError)
+    return NextResponse.json({ error: "No se pudo desactivar la verificación en dos pasos. Probá de nuevo con el próximo código." }, { status: 500 })
+  }
 
   return NextResponse.json({ success: true, message: "2FA desactivado" })
 }

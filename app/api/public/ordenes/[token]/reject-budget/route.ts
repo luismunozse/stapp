@@ -70,7 +70,7 @@ export async function POST(
       .eq("estado", "ENVIADA")
 
     // Si hay cotizaciones ENVIADA vinculadas, marcarlas como RECHAZADA
-    await supabaseAdmin
+    const { error: rechazoError } = await supabaseAdmin
       .from("cotizaciones")
       .update({
         estado: "RECHAZADA",
@@ -80,9 +80,16 @@ export async function POST(
       .eq("orden_id", orden.id)
       .eq("estado", "ENVIADA")
 
+    // La orden ya cambió de estado y un reintento del cliente no volvería a pasar por acá: no
+    // se corta. Pero si la revisión sigue vigente no se restaura la original, porque el
+    // presupuesto de la orden sumaría las dos.
+    if (rechazoError) {
+      console.error("[reject-budget] las cotizaciones de la orden siguen ENVIADA", orden.id, rechazoError)
+    }
+
     // Restaurar la original de cada revisión que acaba de morir en el bloque.
     let huboRestauracion = false
-    for (const cot of enviadasAntesDelRechazo || []) {
+    for (const cot of (!rechazoError && enviadasAntesDelRechazo) || []) {
       const restaurada = await restaurarOriginalDeRevision(cot, orden.organization_id)
       if (restaurada) huboRestauracion = true
     }
@@ -91,10 +98,13 @@ export async function POST(
       // La cifra restaurada no aparece sola: hay que recalcular para que
       // aterrice en la orden.
       const { monto: total } = await montoCalculadoDeOrden(orden.id)
-      await supabaseAdmin
+      const { error: montoError } = await supabaseAdmin
         .from("ordenes_servicio")
         .update({ presupuesto: total, costo_final: total })
         .eq("id", orden.id)
+      if (montoError) {
+        console.error("[reject-budget] la orden quedó sin el monto de la cotización restaurada", orden.id, montoError)
+      }
     }
 
     // Registrar evento

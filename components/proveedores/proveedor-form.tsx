@@ -25,6 +25,7 @@ import { useModal } from "@/contexts/modal-context"
 import { useCurrency } from "@/contexts/currency-context"
 import { getTaxIdLabel } from "@/lib/countries"
 import { AroCarga } from "@/components/ui/spinner"
+import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 const CONDICION_IVA_OPTIONS = [
   { value: "RESPONSABLE_INSCRIPTO", label: "Responsable Inscripto" },
@@ -165,10 +166,12 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
       variant: "danger",
     })
     if (!ok) return
-    const res = await fetch(`/api/proveedores/${proveedor.id}/logo`, { method: "DELETE" })
-    if (res.ok) {
+    try {
+      await pedirApi(`/api/proveedores/${proveedor.id}/logo`, { method: "DELETE" }, "No se pudo eliminar el logo.")
       setLogoUrl(null)
       toast.success("Logo eliminado")
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo eliminar el logo."))
     }
   }
 

@@ -62,6 +62,7 @@ import { puedeVenderCotizacion } from "@/lib/cotizaciones/puede-vender"
 import { OrdenSelector, type OrdenLite } from "@/components/cotizaciones/orden-selector"
 import { SignatureDisplay } from "@/components/firma/signature-display"
 import { GuardarPlantillaDialog } from "@/components/cotizaciones/guardar-plantilla-dialog"
+import { AVISO_SIGUE_EN_BORRADOR } from "@/lib/cotizaciones-aviso-borrador"
 import { useModal } from "@/contexts/modal-context"
 import { toast } from "sonner"
 import { PageShell } from "@/components/ui/page-shell"
@@ -463,17 +464,15 @@ export default function CotizacionesPage() {
       `Total: ${total}. ` +
       `Podés verlo acá: ${url}`
 
+    let sigueEnBorrador = false
     if (cotizacion.estado === "BORRADOR") {
-      try {
-        await fetch(`/api/cotizaciones/${cotizacion.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ estado: "ENVIADA" }),
-        })
-        mutate()
-      } catch {
-        // continuar igual
-      }
+      const res = await fetch(`/api/cotizaciones/${cotizacion.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estado: "ENVIADA" }),
+      }).catch(() => null)
+      sigueEnBorrador = !res?.ok
+      if (!sigueEnBorrador) mutate()
     }
 
     const telefono = (cotizacion.clienteTelefono || "").replace(/\D/g, "")
@@ -484,6 +483,7 @@ export default function CotizacionesPage() {
       waUrl = `https://wa.me/?text=${encodeURIComponent(mensaje)}`
     }
     window.open(waUrl, "_blank", "noopener,noreferrer")
+    if (sigueEnBorrador) await showWarning(AVISO_SIGUE_EN_BORRADOR)
   }
 
   const handleDownloadPDF = async (cotizacion: Cotizacion) => {

@@ -84,7 +84,7 @@ export async function PUT(
       return NextResponse.json({ error: "La cuota ya fue marcada como pagada" }, { status: 400 })
     }
 
-    await supabaseAdmin
+    const { error: updateError } = await supabaseAdmin
       .from("cuotas_cobro")
       .update({
         pagada: true,
@@ -92,6 +92,8 @@ export async function PUT(
       })
       .eq("id", cuotaId)
       .eq("organization_id", organizationId!)
+
+    if (updateError) throw updateError
 
     return NextResponse.json({ message: "Cuota marcada como pagada" })
   } catch (err) {

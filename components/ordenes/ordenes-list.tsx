@@ -55,14 +55,13 @@ import {
 
 import { ordenVencida, ordenVenceHoy } from "@/lib/ordenes/vencimiento"
 import { ListaAnimada } from "@/components/ui/lista-animada"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 import type { TextosEquipo } from "@/lib/textos-equipo"
 import { minusculaInicial } from "@/lib/terminologia"
 import { getRubro } from "@/lib/rubros"
 import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
-
-// Fetcher para SWR
-const fetcher = (url: string) => fetch(url).then(res => res.json())
 
 const estadoOptions = ESTADOS_ORDEN.map((estado) => ({
   value: estado as string,
@@ -264,11 +263,11 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   const [quickFilterActive, setQuickFilterActive] = useState<QuickFilterKey | "">(inicial.filtro)
 
   // Fetch técnicos for filter dropdown
-  const { data: tecnicosData } = useSWR(!isTecnico ? "/api/tecnicos" : null, fetcher)
+  const { data: tecnicosData } = useSWR(!isTecnico ? "/api/tecnicos" : null, leerApi)
   const tecnicos: { id: string; nombre: string }[] = Array.isArray(tecnicosData) ? tecnicosData : []
 
   // Fetch tipos de dispositivo for filter dropdown
-  const { data: tiposData } = useSWR("/api/tipos-dispositivo", fetcher)
+  const { data: tiposData } = useSWR("/api/tipos-dispositivo", leerApi)
   const tiposDispositivo: { id: string; nombre: string; codigo: string }[] = Array.isArray(tiposData) ? tiposData : []
 
   const tecnicoQuickFilters = isTecnico ? [
@@ -415,7 +414,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   }, [debouncedSearch, estado, fechaDesde, fechaHasta, tecnicoIdFilter, tipoDispositivoFilter, marcaFilter, estadoCobroFilter, conPresupuestoFilter, conSenaFilter, fechaPrometidaDesde, fechaPrometidaHasta, fechaEntregaDesde, fechaEntregaHasta, quickFilterActive, page, pageSize, sortKey, sortDirection])
 
   // SWR para fetching con caché
-  const { data, error, isLoading, mutate } = useSWR(apiUrl, fetcher, {
+  const { data, error, isLoading, mutate } = useSWR(apiUrl, leerApi, {
     revalidateOnFocus: false,
     dedupingInterval: 5000,
     keepPreviousData: true,
@@ -1215,107 +1214,115 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
         </div>
       )}
 
-      {/* Desktop: Data Table */}
-      <div className="hidden sm:block">
-        <DataTable
-          data={ordenes}
-          columns={visibleColumns}
-          keyExtractor={(orden) => orden.id}
-          loading={isLoading}
-          emptyMessage="No hay órdenes registradas. Creá tu primera orden con el botón + Nueva"
-          sortKey={sortKey}
-          sortDirection={sortDirection}
-          onSort={handleSort}
-          onRowClick={(orden) => router.push(`/ordenes/${orden.id}`)}
-          rowClassName={(orden) =>
-            isUrgente(orden)
-              ? "border-l-3 border-l-red-400 dark:border-l-red-500 bg-red-50/30 dark:bg-red-950/10"
-              : isProximaAVencer(orden)
-                ? "border-l-3 border-l-orange-400 dark:border-l-orange-500 bg-orange-50/30 dark:bg-orange-950/10"
-                : ""
-          }
-          pagination={{
-            page,
-            pageSize,
-            total,
-            onPageChange: setPage,
-            onPageSizeChange: (size) => {
-              setPageSize(size)
-              setPage(1)
-            },
-          }}
-        />
-      </div>
+      {error && !isLoading && (
+        <ErrorDeCarga que="las órdenes" error={error} conDatos={!!data} onReintentar={() => mutate()} />
+      )}
 
-      {/* Mobile: Cards (pb: room so the floating "Nueva orden" never covers the last one) */}
-      <div className="sm:hidden pb-16">
-        {isLoading ? (
-          <div className="space-y-3">
-            {[...Array(3)].map((_, i) => (
-              <Card key={`skeleton-${i}`}>
-                <CardContent className="p-4">
-                  <div className="h-4 bg-muted animate-pulse rounded w-1/3 mb-3" />
-                  <div className="h-3 bg-muted animate-pulse rounded w-2/3 mb-2" />
-                  <div className="h-3 bg-muted animate-pulse rounded w-1/2" />
+      {!(error && !data && !isLoading) && (
+        <>
+          {/* Desktop: Data Table */}
+          <div className="hidden sm:block">
+            <DataTable
+              data={ordenes}
+              columns={visibleColumns}
+              keyExtractor={(orden) => orden.id}
+              loading={isLoading}
+              emptyMessage="No hay órdenes registradas. Creá tu primera orden con el botón + Nueva"
+              sortKey={sortKey}
+              sortDirection={sortDirection}
+              onSort={handleSort}
+              onRowClick={(orden) => router.push(`/ordenes/${orden.id}`)}
+              rowClassName={(orden) =>
+                isUrgente(orden)
+                  ? "border-l-3 border-l-red-400 dark:border-l-red-500 bg-red-50/30 dark:bg-red-950/10"
+                  : isProximaAVencer(orden)
+                    ? "border-l-3 border-l-orange-400 dark:border-l-orange-500 bg-orange-50/30 dark:bg-orange-950/10"
+                    : ""
+              }
+              pagination={{
+                page,
+                pageSize,
+                total,
+                onPageChange: setPage,
+                onPageSizeChange: (size) => {
+                  setPageSize(size)
+                  setPage(1)
+                },
+              }}
+            />
+          </div>
+
+          {/* Mobile: Cards (pb: room so the floating "Nueva orden" never covers the last one) */}
+          <div className="sm:hidden pb-16">
+            {isLoading ? (
+              <div className="space-y-3">
+                {[...Array(3)].map((_, i) => (
+                  <Card key={`skeleton-${i}`}>
+                    <CardContent className="p-4">
+                      <div className="h-4 bg-muted animate-pulse rounded w-1/3 mb-3" />
+                      <div className="h-3 bg-muted animate-pulse rounded w-2/3 mb-2" />
+                      <div className="h-3 bg-muted animate-pulse rounded w-1/2" />
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            ) : ordenes.length === 0 ? (
+              <Card>
+                <CardContent className="py-8 text-center">
+                  <p className="text-sm text-muted-foreground mb-3">No hay órdenes registradas</p>
+                  <div className="flex flex-col items-center gap-2">
+                    <Button size="sm" onClick={() => setShowForm(true)} className="gap-1.5">
+                      <Plus className="h-4 w-4" />
+                      Crear primera orden
+                    </Button>
+                    {canRecepcionMultiple && (
+                      <Button asChild variant="outline" size="sm" className="gap-1.5">
+                        <Link href="/ordenes/recepcion">
+                          <Layers className="h-4 w-4" />
+                          Recibir {te.g("varios", "varias")} {te.equipos}
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
-            ))}
-          </div>
-        ) : ordenes.length === 0 ? (
-          <Card>
-            <CardContent className="py-8 text-center">
-              <p className="text-sm text-muted-foreground mb-3">No hay órdenes registradas</p>
-              <div className="flex flex-col items-center gap-2">
-                <Button size="sm" onClick={() => setShowForm(true)} className="gap-1.5">
-                  <Plus className="h-4 w-4" />
-                  Crear primera orden
-                </Button>
-                {canRecepcionMultiple && (
-                  <Button asChild variant="outline" size="sm" className="gap-1.5">
-                    <Link href="/ordenes/recepcion">
-                      <Layers className="h-4 w-4" />
-                      Recibir {te.g("varios", "varias")} {te.equipos}
-                    </Link>
-                  </Button>
+            ) : (
+              <>
+                <ListaAnimada ids={ordenes.map((x) => x.id)} className="space-y-2">
+                  {ordenes.map((orden) => (
+                    <OrdenMobileCard
+                      key={orden.id}
+                      orden={orden}
+                      onDelete={handleDelete}
+                      onPrint={handlePrint}
+                      deleting={deleting === orden.id}
+                      onClick={() => router.push(`/ordenes/${orden.id}`)}
+                      hideDelete={isTecnico}
+                      onBorrarPractica={isAdmin ? () => void borrarPractica() : undefined}
+                      borrandoPractica={borrandoPractica}
+                    />
+                  ))}
+                </ListaAnimada>
+                {total > pageSize && (
+                  <div className="mt-4">
+                    <DataTablePagination
+                      page={page}
+                      pageSize={pageSize}
+                      total={total}
+                      dataLength={ordenes.length}
+                      onPageChange={setPage}
+                      onPageSizeChange={(size) => {
+                        setPageSize(size)
+                        setPage(1)
+                      }}
+                    />
+                  </div>
                 )}
-              </div>
-            </CardContent>
-          </Card>
-        ) : (
-          <>
-            <ListaAnimada ids={ordenes.map((x) => x.id)} className="space-y-2">
-              {ordenes.map((orden) => (
-                <OrdenMobileCard
-                  key={orden.id}
-                  orden={orden}
-                  onDelete={handleDelete}
-                  onPrint={handlePrint}
-                  deleting={deleting === orden.id}
-                  onClick={() => router.push(`/ordenes/${orden.id}`)}
-                  hideDelete={isTecnico}
-                  onBorrarPractica={isAdmin ? () => void borrarPractica() : undefined}
-                  borrandoPractica={borrandoPractica}
-                />
-              ))}
-            </ListaAnimada>
-            {total > pageSize && (
-              <div className="mt-4">
-                <DataTablePagination
-                  page={page}
-                  pageSize={pageSize}
-                  total={total}
-                  dataLength={ordenes.length}
-                  onPageChange={setPage}
-                  onPageSizeChange={(size) => {
-                    setPageSize(size)
-                    setPage(1)
-                  }}
-                />
-              </div>
+              </>
             )}
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
     </div>
     </PullToRefresh>
 

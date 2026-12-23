@@ -187,6 +187,29 @@ describe("POST /api/cotizaciones/[id]/convertir-orden", () => {
     expect(deletePracticeData).toHaveBeenCalledWith("org-1")
   })
 
+  it("si el checklist del presupuesto no se pudo copiar, la orden queda y el fallo se registra", async () => {
+    mockAuthSuccess()
+    vi.mocked(sucursalParaEscritura).mockResolvedValue("suc-A")
+    const fallo = { code: "57014", message: "timeout" }
+    const errores = vi.spyOn(console, "error").mockImplementation(() => {})
+    const conChecklist = { ...mockCotizacion, checklist_snapshot: { templateId: "t1", valores: { a: true } } }
+    vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
+      if (table === "cotizaciones") {
+        const chain: any = createChainMock(conChecklist)
+        chain.update = vi.fn().mockReturnValue(createChainMock([{ id: "cot-1" }]))
+        return chain
+      }
+      if (table === "checklist_recepcion") return createChainMock(null, fallo) as any
+      return createChainMock(table === "ordenes_servicio" ? mockOrden : { id: "t1" }) as any
+    })
+
+    const response = await POST(createPostRequest({}), createParams("cot-1"))
+
+    expect(response.status).toBe(201)
+    expect(errores).toHaveBeenCalledWith(expect.stringContaining("no se copió el checklist"), "ord-1", fallo)
+    errores.mockRestore()
+  })
+
   it("si otro pedido ya la convirtió, deshace la orden recién creada y responde 409", async () => {
     mockAuthSuccess()
     vi.mocked(sucursalParaEscritura).mockResolvedValue("suc-A")

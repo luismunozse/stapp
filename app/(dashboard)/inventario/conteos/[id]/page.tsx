@@ -24,6 +24,8 @@ import { BarcodeScanner } from "@/components/inventario/barcode-scanner"
 import { useCurrency } from "@/contexts/currency-context"
 import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi, MENSAJE_SIN_CONEXION, type ErrorDeApi } from "@/lib/pedir-api"
 
 interface Conteo {
   id: string
@@ -60,17 +62,17 @@ interface ConteoItem {
   } | null
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 export default function ConteoDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const { timezone } = useCurrency()
   const router = useRouter()
 
-  const { data: conteo, mutate: refetchConteo, isLoading: loadingConteo } = useSWR<Conteo>(
-    `/api/conteos/${id}`,
-    fetcher
-  )
+  const {
+    data: conteo,
+    error: errorConteo,
+    mutate: refetchConteo,
+    isLoading: loadingConteo,
+  } = useSWR<Conteo>(`/api/conteos/${id}`, leerApi)
 
   const [filter, setFilter] = useState<"todos" | "pendientes" | "diferencia">("todos")
   const [search, setSearch] = useState("")
@@ -96,29 +98,40 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
     return `/api/conteos/${id}/items?${params}`
   }, [id, filter, debouncedSearch])
 
-  const { data: itemsRes, mutate: refetchItems, isLoading: loadingItems } = useSWR<{ data: ConteoItem[] }>(
-    itemsKey,
-    fetcher
-  )
+  const {
+    data: itemsRes,
+    error: errorItems,
+    mutate: refetchItems,
+    isLoading: loadingItems,
+  } = useSWR<{ data: ConteoItem[] }>(itemsKey, leerApi)
   const items = itemsRes?.data || []
 
   const saveItem = useCallback(
-    async (item: ConteoItem, rawValue: string) => {
+    async (item: ConteoItem, rawValue: string): Promise<boolean> => {
       const value = rawValue.trim()
       const parsed = value === "" ? null : Number(value)
       if (parsed !== null && (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed))) {
-        return
+        return false
       }
       setSaving((s) => ({ ...s, [item.id]: true }))
       try {
-        const res = await fetch(`/api/conteos/${id}/items/${item.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ stockContado: parsed }),
+        await pedirApi(
+          `/api/conteos/${id}/items/${item.id}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ stockContado: parsed }),
+          },
+          "Probá de nuevo en un momento."
+        )
+        await Promise.all([refetchItems(), refetchConteo()])
+        return true
+      } catch (err) {
+        // El casillero vuelve al valor guardado: sin aviso, la cantidad se perdía sin que nadie lo notara.
+        toast.error(`No se guardó la cantidad de ${item.inventario?.nombre || "este artículo"}`, {
+          description: mensajeDeError(err, "Probá de nuevo en un momento."),
         })
-        if (res.ok) {
-          await Promise.all([refetchItems(), refetchConteo()])
-        }
+        return false
       } finally {
         setSaving((s) => ({ ...s, [item.id]: false }))
       }
@@ -157,7 +170,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
       }
       // Auto-incrementa cantidad. Si nunca se contó, arranca en 1.
       const current = conteoItem.stockContado ?? 0
-      await saveItem(conteoItem, String(current + 1))
+      if (!(await saveItem(conteoItem, String(current + 1)))) return
       // Focus input correspondiente para edición manual posterior (si quedó en
       // la lista filtrada; si no, se avisa qué se contó).
       const itemId = conteoItem.id
@@ -180,6 +193,8 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
         const j = await res.json().catch(() => ({}))
         toast.error(j.error || "No se pudo cancelar el conteo")
       }
+    } catch {
+      toast.error("No se pudo cancelar el conteo", { description: MENSAJE_SIN_CONEXION })
     } finally {
       setFinalizing(false)
       setCancelOpen(false)
@@ -201,6 +216,10 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
       }
       await Promise.all([refetchConteo(), refetchItems()])
       setFinalizeOpen(false)
+    } catch {
+      toast.error("No pudimos confirmar si el conteo se finalizó", {
+        description: "Recargá la página antes de intentarlo de nuevo.",
+      })
     } finally {
       setFinalizing(false)
     }
@@ -212,6 +231,10 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
         <AroCarga className="h-6 w-6 text-muted-foreground" />
       </div>
     )
+  }
+
+  if (!conteo && errorConteo && (errorConteo as ErrorDeApi).status !== 404) {
+    return <ErrorDeCarga que="el conteo" error={errorConteo} onReintentar={() => refetchConteo()} />
   }
 
   if (!conteo) {
@@ -335,6 +358,8 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
         <div className="flex items-center justify-center py-8">
           <AroCarga className="h-5 w-5 text-muted-foreground" />
         </div>
+      ) : errorItems && !itemsRes ? (
+        <ErrorDeCarga que="los artículos del conteo" error={errorItems} onReintentar={() => refetchItems()} />
       ) : items.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">

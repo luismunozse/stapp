@@ -22,6 +22,7 @@ import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
 import { AroCarga } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { esPreguntaDeFabrica } from "@/lib/ordenes/checklist-obligatorio"
+import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface TemplateItem {
   id: string
@@ -304,13 +305,25 @@ export function TemplateEditor() {
     )
 
     try {
-      await fetch(`/api/checklist-templates/${selectedTemplate.id}/items`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: reorderedItems }),
-      })
+      await pedirApi(
+        `/api/checklist-templates/${selectedTemplate.id}/items`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items: reorderedItems }),
+        },
+        "No se pudo guardar el orden de los ítems."
+      )
     } catch (error) {
-      console.error("Error reordering items:", error)
+      // El orden ya se veía cambiado: se vuelve al guardado para no mostrar algo que no quedó.
+      const anteriores = selectedTemplate.items
+      setSelectedTemplate((prev) =>
+        prev?.id === selectedTemplate.id ? { ...prev, items: anteriores } : prev
+      )
+      setTemplates((prev) =>
+        prev.map((t) => (t.id === selectedTemplate.id ? { ...t, items: anteriores } : t))
+      )
+      await showError(mensajeDeError(error, "No se pudo guardar el orden de los ítems."))
     }
   }
 

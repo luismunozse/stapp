@@ -33,6 +33,8 @@ import { PagosHistorial } from "./pagos-historial"
 import { GenerarFacturaModal } from "./generar-factura-modal"
 import { toast } from "sonner"
 import { ListaAnimada } from "@/components/ui/lista-animada"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 type EstadoPagoType = "PENDIENTE" | "PAGADO_PARCIAL" | "PAGADO" | "ANULADA" | ""
 
@@ -51,17 +53,17 @@ export function FacturacionList() {
   const [viewMode, setViewMode] = useState<"detail" | "list">("detail")
   const [showGenerarModal, setShowGenerarModal] = useState(false)
 
-  const fetcher = (url: string) => fetch(url).then(res => res.json())
   const apiUrl = useMemo(() => {
     const params = new URLSearchParams()
     if (estadoPago) params.append("estadoPago", estadoPago)
     return `/api/facturacion?${params.toString()}`
   }, [estadoPago])
 
-  const { data: facturas = [], isLoading: loading, mutate } = useSWR<any[]>(
-    apiUrl, fetcher,
+  const { data, error, isLoading: loading, mutate } = useSWR<any[]>(
+    apiUrl, leerApi,
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   )
+  const facturas = data ?? []
 
   const toggleExpanded = (facturaId: string) => {
     setExpandedFactura(expandedFactura === facturaId ? null : facturaId)
@@ -180,7 +182,9 @@ export function FacturacionList() {
         </div>
       </div>
 
-      {facturas.length === 0 ? (
+      {error && <ErrorDeCarga que="los remitos" error={error} conDatos={!!data} onReintentar={() => mutate()} />}
+
+      {error && !data ? null : facturas.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
             No hay remitos registrados

@@ -81,10 +81,14 @@ export async function POST(
       // antes. Por eso acá se recalcula en vez de revertir el estado de la
       // orden como en el rechazo de una cotización común.
       const { monto: total } = await montoCalculadoDeOrden(cotizacion.orden_id)
-      await supabaseAdmin
+      const { error: montoError } = await supabaseAdmin
         .from("ordenes_servicio")
         .update({ presupuesto: total, costo_final: total })
         .eq("id", cotizacion.orden_id)
+      // El rechazo ya quedó: un 500 haría reintentar al cliente y recibiría "ya fue rechazada".
+      if (montoError) {
+        console.error("[rechazar] la orden quedó sin el monto de la cotización restaurada", cotizacion.orden_id, montoError)
+      }
     }
 
     // If linked to an order in PRESUPUESTADO, revert

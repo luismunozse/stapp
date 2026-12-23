@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react"
 import Link from "next/link"
 import useSWR from "swr"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -36,6 +37,8 @@ import { ProveedorForm } from "./proveedor-form"
 import { useCurrency } from "@/contexts/currency-context"
 import { EmptyState } from "@/components/ui/empty-state"
 import { ListaAnimada } from "@/components/ui/lista-animada"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface Proveedor {
   id: string
@@ -75,12 +78,12 @@ type StatsMap = Record<string, ProveedorStats>
 type SortKey = "nombre" | "totalComprado" | "productos" | "ultimaCompra" | "rating"
 type EstadoFilter = "todos" | "activos" | "inactivos"
 
-const fetcher = (url: string) => fetch(url).then(res => res.json())
-
 function formatDate(iso: string | null | undefined, timezone: string) {
   if (!iso) return "—"
   return new Date(iso).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: timezone })
 }
+
+const SIN_PROVEEDORES: Proveedor[] = []
 
 export function ProveedoresList() {
   const { formatPrice, timezone } = useCurrency()
@@ -91,13 +94,13 @@ export function ProveedoresList() {
   const [sortBy, setSortBy] = useState<SortKey>("nombre")
   const [tagFilter, setTagFilter] = useState<string>("__all__")
 
-  const { data: proveedores = [], isLoading: loading, mutate } = useSWR<Proveedor[]>(
-    "/api/proveedores", fetcher,
+  const { data: proveedores = SIN_PROVEEDORES, error, isLoading: loading, mutate } = useSWR<Proveedor[]>(
+    "/api/proveedores", leerApi,
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   )
 
   const { data: statsMap = {} } = useSWR<StatsMap>(
-    "/api/proveedores/stats", fetcher,
+    "/api/proveedores/stats", leerApi,
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   )
 
@@ -160,11 +163,19 @@ export function ProveedoresList() {
   }, [proveedores, statsMap, search, estadoFilter, sortBy, tagFilter])
 
   const handleToggleActivo = async (id: string, activo: boolean) => {
-    await fetch(`/api/proveedores/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ activo: !activo }),
-    })
+    try {
+      await pedirApi(
+        `/api/proveedores/${id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ activo: !activo }),
+        },
+        "No se pudo cambiar el estado del proveedor."
+      )
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo cambiar el estado del proveedor."))
+    }
     mutate()
   }
 
@@ -241,6 +252,8 @@ export function ProveedoresList() {
 
       {loading ? (
         <div className="text-center py-8 text-muted-foreground">Cargando...</div>
+      ) : error && proveedores === SIN_PROVEEDORES ? (
+        <ErrorDeCarga que="los proveedores" error={error} onReintentar={() => mutate()} />
       ) : filtered.length === 0 ? (
         proveedores.length === 0 ? (
           <EmptyState

@@ -128,10 +128,11 @@ export async function DELETE() {
     const { error, organizationId } = await requireAdmin()
     if (error) return error
 
-    await supabaseAdmin
+    const { error: deleteError } = await supabaseAdmin
       .from("whatsapp_config")
       .delete()
       .eq("organization_id", organizationId!)
+    if (deleteError) throw deleteError
 
     return NextResponse.json({ message: "Configuración eliminada" })
   } catch (err) {

@@ -162,7 +162,7 @@ export async function POST(
 
     // Actualizar estado a ENVIADA (y persistir el vencimiento recien asignado,
     // para que la pantalla de seguimiento muestre lo mismo que el PDF enviado).
-    await supabaseAdmin
+    const { error: enviadaError } = await supabaseAdmin
       .from("cotizaciones")
       .update({
         estado: "ENVIADA",
@@ -171,6 +171,16 @@ export async function POST(
           : {}),
       })
       .eq("id", id)
+
+    // El correo ya salió. Sin la marca no se sigue: reemplazar la original o mover la orden
+    // por un presupuesto que figura en borrador dejaría las cuentas cruzadas.
+    if (enviadaError) {
+      console.error("[enviar] el correo salió pero la cotización no quedó ENVIADA", id, enviadaError)
+      return NextResponse.json(
+        { error: "El correo le llegó al cliente, pero el presupuesto no quedó marcado como enviado. Volvé a enviarlo en unos minutos para completarlo." },
+        { status: 500 }
+      )
+    }
 
     // Una revision reemplaza a su original recien cuando se envia. Antes de eso
     // es un borrador que se puede abandonar sin dejar huerfana a la aceptada.
@@ -203,7 +213,7 @@ export async function POST(
       if (ordenActual && validStates.includes(ordenActual.estado)) {
         const estadoAnterior = ordenActual.estado
         const { monto: totalPresupuesto } = await montoCalculadoDeOrden(orden.id)
-        await supabaseAdmin
+        const { error: ordenError } = await supabaseAdmin
           .from("ordenes_servicio")
           .update({
             estado: "PRESUPUESTADO",
@@ -211,6 +221,14 @@ export async function POST(
             costo_final: totalPresupuesto,
           })
           .eq("id", orden.id)
+
+        if (ordenError) {
+          console.error("[enviar] la orden no pasó a PRESUPUESTADO", orden.id, ordenError)
+          return NextResponse.json(
+            { error: "El presupuesto se envió, pero la orden no se actualizó y sigue en el estado anterior. Volvé a enviarlo en unos minutos para completarlo." },
+            { status: 500 }
+          )
+        }
 
         // Registrar evento
         await supabaseAdmin.from("orden_eventos").insert({

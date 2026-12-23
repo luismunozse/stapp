@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { toast } from "sonner"
 import { PageShell } from "@/components/ui/page-shell"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -13,6 +14,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Plus, Pencil, Trash2 } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface Categoria {
   id: string
@@ -44,13 +47,16 @@ export default function CategoriasGastoPage() {
   const [afectaRentabilidad, setAfectaRentabilidad] = useState(true)
   const [color, setColor] = useState<string>(COLORES[0])
   const [error, setError] = useState("")
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
 
   const fetchCategorias = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch("/api/categorias-gasto?incluirInactivas=true")
-      const data = await res.json()
+      const data = await leerApi("/api/categorias-gasto?incluirInactivas=true")
       setCategorias(data.categorias || [])
+      setErrorCarga(null)
+    } catch (err) {
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -115,20 +121,30 @@ export default function CategoriasGastoPage() {
     if (!deleteId) return
     setSaving(true)
     try {
-      await fetch(`/api/categorias-gasto/${deleteId}`, { method: "DELETE" })
+      await pedirApi(`/api/categorias-gasto/${deleteId}`, { method: "DELETE" }, "No se pudo eliminar la categoría.")
       setDeleteId(null)
       fetchCategorias()
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo eliminar la categoría."))
     } finally {
       setSaving(false)
     }
   }
 
   const handleToggleActivo = async (c: Categoria) => {
-    await fetch(`/api/categorias-gasto/${c.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ activo: !c.activo }),
-    })
+    try {
+      await pedirApi(
+        `/api/categorias-gasto/${c.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ activo: !c.activo }),
+        },
+        "No se pudo cambiar la categoría."
+      )
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo cambiar la categoría."))
+    }
     fetchCategorias()
   }
 
@@ -152,6 +168,8 @@ export default function CategoriasGastoPage() {
         <div className="flex items-center justify-center py-12">
           <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
+      ) : errorCarga && categorias.length === 0 ? (
+        <ErrorDeCarga que="las categorías" error={errorCarga} onReintentar={fetchCategorias} />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <CategoriaList

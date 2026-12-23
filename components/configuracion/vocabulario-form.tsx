@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { TERMINOS } from "@/lib/terminologia"
+import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 export function VocabularioForm() {
   const [overrides, setOverrides] = useState<Record<string, string>>({})
@@ -34,13 +35,22 @@ export function VocabularioForm() {
     for (const [k, v] of Object.entries(overrides)) {
       if (v.trim() !== "") clean[k] = v.trim()
     }
-    const res = await fetch("/api/configuracion", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ terminologia: clean }),
-    })
-    setSaving(false)
-    setMsg(res.ok ? "Guardado" : "Error al guardar")
+    try {
+      await pedirApi(
+        "/api/configuracion",
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ terminologia: clean }),
+        },
+        "Error al guardar"
+      )
+      setMsg("Guardado")
+    } catch (err) {
+      setMsg(mensajeDeError(err, "Error al guardar"))
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (

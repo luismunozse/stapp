@@ -12,6 +12,8 @@ import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { AroCarga } from "@/components/ui/spinner"
 import { ListaAnimada } from "@/components/ui/lista-animada"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 const METODO_LABELS: Record<string, string> = {
   EFECTIVO: "Efectivo",
@@ -36,14 +38,12 @@ const ORIGEN_BADGE: Record<string, string> = {
 }
 const ORIGENES_SISTEMA = new Set(["DEVOLUCION", "NOTA_CREDITO", "COGS"])
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManualesListProps) {
   const { formatPrice, timezone } = useCurrency()
   const { showError } = useModal()
-  const { data, isLoading, mutate } = useSWR(
+  const { data, error, isLoading, mutate } = useSWR(
     `/api/caja/movimientos?fecha=${fecha}&_=${refreshKey || 0}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
   const [deleteId, setDeleteId] = useState<string | null>(null)
@@ -75,6 +75,16 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
       <div className="flex items-center justify-center py-8">
         <AroCarga className="h-6 w-6 text-muted-foreground" />
       </div>
+    )
+  }
+
+  if (error && !data) {
+    return (
+      <Card>
+        <CardContent>
+          <ErrorDeCarga que="los movimientos" error={error} onReintentar={() => mutate()} />
+        </CardContent>
+      </Card>
     )
   }
 

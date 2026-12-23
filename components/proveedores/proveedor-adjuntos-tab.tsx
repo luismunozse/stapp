@@ -15,6 +15,8 @@ import { FieldSectionLabel } from "@/components/ui/field-section-label"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface Adjunto {
   id: string
@@ -26,8 +28,6 @@ interface Adjunto {
   sizeBytes: number | null
   createdAt: string
 }
-
-const fetcher = (url: string) => fetch(url).then(r => r.json())
 
 function fileIcon(mime: string | null) {
   if (!mime) return <FileIcon className="h-5 w-5" />
@@ -64,9 +64,9 @@ function fileToBase64(file: File): Promise<string> {
 export function ProveedorAdjuntosTab({ proveedorId }: { proveedorId: string }) {
   const { confirm } = useModal()
   const { timezone } = useCurrency()
-  const { data: adjuntos = [], mutate } = useSWR<Adjunto[]>(
+  const { data: adjuntos = [], error, mutate } = useSWR<Adjunto[]>(
     `/api/proveedores/${proveedorId}/adjuntos`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
@@ -112,10 +112,16 @@ export function ProveedorAdjuntosTab({ proveedorId }: { proveedorId: string }) {
       variant: "danger",
     })
     if (!ok) return
-    const res = await fetch(`/api/proveedores/${proveedorId}/adjuntos/${a.id}`, { method: "DELETE" })
-    if (res.ok) {
+    try {
+      await pedirApi(
+        `/api/proveedores/${proveedorId}/adjuntos/${a.id}`,
+        { method: "DELETE" },
+        "No se pudo eliminar el archivo."
+      )
       toast.success("Adjunto eliminado")
       mutate()
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo eliminar el archivo."))
     }
   }
 
@@ -170,7 +176,9 @@ export function ProveedorAdjuntosTab({ proveedorId }: { proveedorId: string }) {
         </CardContent>
       </Card>
 
-      {adjuntos.length === 0 ? (
+      {adjuntos.length === 0 && error ? (
+        <ErrorDeCarga que="los archivos" error={error} onReintentar={() => mutate()} />
+      ) : adjuntos.length === 0 ? (
         <EmptyState
           icon={Upload}
           title="Sin adjuntos"
