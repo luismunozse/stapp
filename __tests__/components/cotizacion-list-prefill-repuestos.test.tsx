@@ -92,7 +92,11 @@ describe("CotizacionList — prefill 'Desde Repuestos' con el costo oculto", () 
         descripcion: "Pantalla iPhone 12",
         cantidad: 2,
         precioUnitario: 4500,
-        inventarioId: "inv-1",
+        // La orden ya reservó este repuesto: la línea no vuelve a reservarlo,
+        // sigue contando como repuesto y dice cuál es para no cobrarlo dos veces.
+        inventarioId: null,
+        clase: "REPUESTO",
+        repuestoOrdenId: "r1",
       })
     })
 

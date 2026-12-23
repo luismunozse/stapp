@@ -12,7 +12,7 @@ import { parsePagination } from "@/lib/api-utils"
 import { createAuditLogger } from "@/lib/audit"
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { dateOnlyToNoonUtcISO, dateNumberInTimeZone, DEFAULT_TIMEZONE } from "@/lib/timezone"
-import { montoCalculadoDeOrden } from "@/lib/cotizacion-presupuesto"
+import { AVISO_MONTO_ORDEN, montoCalculadoDeOrden } from "@/lib/cotizacion-presupuesto"
 import { validarInforme, veredictoSchema, causaDanoSchema } from "@/lib/cotizacion-informe"
 import { randomBytes } from "crypto"
 import { z } from "zod"
@@ -39,6 +39,8 @@ const itemSchema = z.object({
   tipoRepuesto: z.enum(["ORIGINAL", "ALTERNATIVO", "RECICLADO", "NO_APLICA"]).optional(),
   // Servicio o repuesto, según lo marcó quien arma el presupuesto (migración 457).
   clase: z.enum(CLASES_RENGLON).nullable().optional(),
+  // Repuesto de la orden que esta línea ya cobra ("Desde repuestos").
+  repuestoOrdenId: z.string().optional(),
   // Multimoneda S7: línea en divisa. precioUnitario (local) lo recalcula el servidor.
   moneda: z.enum(["USD", "EUR"]).nullable().optional(),
   precioOrigen: z.number().positive("Precio debe ser mayor a 0").nullable().optional(),
@@ -626,13 +628,37 @@ export async function POST(request: Request) {
       throw itemsError
     }
 
+    // Los repuestos que pasaron al presupuesto dejan de sumar aparte. La orden ya
+    // se validó contra la organización más arriba. Si falla se deshace el alta: la
+    // orden quedaría cobrando esos repuestos dos veces.
+    const repuestosIncluidos = data.items.flatMap((i) => (i.repuestoOrdenId ? [i.repuestoOrdenId] : []))
+    if (data.ordenId && repuestosIncluidos.length > 0) {
+      const { error: marcaError } = await supabaseAdmin
+        .from("repuestos_orden")
+        .update({ incluido_en_presupuesto: true })
+        .eq("orden_id", data.ordenId)
+        .in("id", repuestosIncluidos)
+      if (marcaError) {
+        await supabaseAdmin.from("cotizaciones").delete().eq("id", cotizacion.id)
+        throw marcaError
+      }
+    }
+
     // Auto-fill presupuesto on the linked order — sum non-rejected cotizaciones for this orden
+    let aviso: string | null = null
     if (data.ordenId) {
-      const { monto: totalPresupuesto } = await montoCalculadoDeOrden(data.ordenId)
-      await supabaseAdmin
-        .from("ordenes_servicio")
-        .update({ presupuesto: totalPresupuesto, costo_final: totalPresupuesto })
-        .eq("id", data.ordenId)
+      // El presupuesto ya existe: un 500 acá invitaría a crearlo otra vez.
+      try {
+        const { monto: totalPresupuesto } = await montoCalculadoDeOrden(data.ordenId)
+        const { error: montoError } = await supabaseAdmin
+          .from("ordenes_servicio")
+          .update({ presupuesto: totalPresupuesto, costo_final: totalPresupuesto })
+          .eq("id", data.ordenId)
+        if (montoError) throw montoError
+      } catch (montoError) {
+        console.error(`Error actualizando el monto de la orden ${data.ordenId}:`, montoError)
+        aviso = AVISO_MONTO_ORDEN
+      }
     }
 
     // Get complete cotizacion
@@ -661,7 +687,10 @@ export async function POST(request: Request) {
     })
 
     return NextResponse.json(
-      conTelefonoSegunPermiso(formatCotizacion(cotizacionCompleta, canViewCotizacionCosts(role)), await puedeVerTelefonoClientes(role, organizationId!)),
+      {
+        ...conTelefonoSegunPermiso(formatCotizacion(cotizacionCompleta, canViewCotizacionCosts(role)), await puedeVerTelefonoClientes(role, organizationId!)),
+        ...(aviso ? { aviso } : {}),
+      },
       { status: 201 }
     )
   } catch (error) {

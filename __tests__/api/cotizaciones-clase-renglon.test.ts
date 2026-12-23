@@ -13,13 +13,16 @@ import { POST as DUPLICAR } from "@/app/api/cotizaciones/[id]/duplicar/route"
 const params = { params: Promise.resolve({ id: "cot-1" }) }
 const GUARDADO = { id: "it-1", descripcion: "Cambio de embrague", cantidad: 1, precio_unitario: 100, subtotal: 100, clase: "SERVICIO", servicio_id: "s1" }
 
+let cotizaciones: ReturnType<typeof createChainMock>
+
 function tablas(cotizacion: Record<string, unknown> = {}) {
   const items = createChainMock([GUARDADO])
-  mockSupabaseFrom({
-    cotizaciones: createChainMock({
+  cotizaciones = createChainMock({
       id: "cot-1", estado: "BORRADOR", tipo: "ORDEN", organization_id: "org-1", created_by: "user-1", orden_id: null,
       numero_cotizacion: "COT-1", total: 100, iva_porcentaje: 0, items_cotizacion: [GUARDADO], ...cotizacion,
-    }),
+  })
+  mockSupabaseFrom({
+    cotizaciones,
     items_cotizacion: items,
     clientes: createChainMock({ id: "cli-1" }),
     organizations: createChainMock({ zona_horaria: "America/Argentina/Buenos_Aires" }),
@@ -88,5 +91,19 @@ describe("clase de cada renglón del presupuesto (457)", () => {
     const insertado = tablas()
     await DUPLICAR(createPostRequest({}) as any, params as any)
     expect(insertado()).toMatchObject({ clase: "SERVICIO", servicio_id: "s1" })
+  })
+
+  it("al duplicar, un presupuesto con equipo conserva el tipo, el equipo y el checklist", async () => {
+    const equipo_snapshot = { marca: "Samsung", modelo: "A10" }
+    const checklist_snapshot = { templateId: "tpl-1", valores: {} }
+    tablas({ tipo: "PRESUPUESTO", equipo_snapshot, checklist_snapshot })
+    await DUPLICAR(createPostRequest({}) as any, params as any)
+    expect(cotizaciones.insert.mock.calls[0][0]).toMatchObject({ tipo: "PRESUPUESTO", equipo_snapshot, checklist_snapshot })
+  })
+
+  it("al duplicar un pedido del catálogo (sin equipo) la copia queda como ORDEN, que se puede vender", async () => {
+    tablas({ tipo: "PRESUPUESTO", origen: "CATALOGO_PUBLICO", equipo_snapshot: null })
+    await DUPLICAR(createPostRequest({}) as any, params as any)
+    expect(cotizaciones.insert.mock.calls[0][0]).toMatchObject({ tipo: "ORDEN", equipo_snapshot: null })
   })
 })

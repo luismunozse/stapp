@@ -251,4 +251,34 @@ describe("POST /api/turnos — técnico double-booking prevention", () => {
 
     expect(hasEstadoFilter).toBe(true)
   })
+
+  describe("serie semanal", () => {
+    const serie = { ...turnoBody, recurrencia: { frecuencia: "semanal", intervalo: 1, total: 3 } }
+    const DIA = 24 * 3600 * 1000
+    const montar = (existente: { inicio: string; fin: string }) => {
+      const turnos = createChainMock(null)
+      turnos.select = vi.fn().mockReturnValue(createChainMock([{ id: "turno-existing-1", estado: "agendado", ...existente }]))
+      turnos.insert = vi.fn().mockReturnValue(createChainMock(makeFakeInserted()))
+      mockSupabaseFrom({
+        organizations: createChainMock({ modulo_agenda: true }),
+        users: createChainMock({ id: TECNICO_ID }),
+        clientes: createChainMock({ id: "cliente-1" }),
+        sucursales: createChainMock({ id: SUCURSAL_ID }),
+        turnos,
+      })
+      return turnos
+    }
+    const corrido = (fecha: string, dias: number) => new Date(new Date(fecha).getTime() + dias * DIA).toISOString()
+
+    it("un turno del técnico entre dos fechas de la serie no la bloquea", async () => {
+      montar({ inicio: corrido(inicio, 3), fin: corrido(fin, 3) })
+      expect((await POST(createPostRequest(serie))).status).toBe(201)
+    })
+
+    it("un turno que pisa la segunda fecha sí la bloquea", async () => {
+      const turnos = montar({ inicio: corrido(inicio, 7), fin: corrido(fin, 7) })
+      expect((await POST(createPostRequest(serie))).status).toBe(409)
+      expect(turnos.insert).not.toHaveBeenCalled()
+    })
+  })
 })

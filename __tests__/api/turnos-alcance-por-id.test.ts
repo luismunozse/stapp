@@ -139,6 +139,17 @@ describe("PATCH /api/turnos/[id]", () => {
     expect(turnos.update).toHaveBeenCalledWith({ cliente_id: "cli-1", cliente_snapshot: null })
   })
 
+  it("reprogramar sobre otro turno del técnico → 409, no 500", async () => {
+    const turnos = montar(turno())
+    turnos.single = vi.fn().mockResolvedValue({ data: null, error: { code: "23P01", message: "turnos_no_overlap_tecnico" } })
+    mockAuthSuccess({ role: "ADMIN" })
+    const { status, body } = await parseResponse(
+      await PATCH(patch({ inicio: "2026-08-01T12:00:00Z", fin: "2026-08-01T13:00:00Z" }), ctx)
+    )
+    expect(status).toBe(409)
+    expect(body.error).toMatch(/técnico ya tiene un turno/)
+  })
+
   it("no deja al turno sin cliente ni snapshot", async () => {
     const turnos = montar(turno())
     mockAuthSuccess({ role: "ADMIN" })

@@ -380,7 +380,9 @@ export default function CotizacionesPage() {
         await showError(error.error || "Error al eliminar")
         return
       }
+      const { aviso } = await res.json().catch(() => ({}))
       mutate()
+      if (aviso) await showWarning(aviso)
     } catch {
       await showError("No se pudo eliminar el presupuesto")
     }
@@ -431,7 +433,9 @@ export default function CotizacionesPage() {
         await showError(error.error || "Error al actualizar estado")
         return
       }
+      const { aviso } = await res.json().catch(() => ({}))
       mutate()
+      if (aviso) await showWarning(aviso)
     } catch {
       await showError("Error al actualizar estado")
     }

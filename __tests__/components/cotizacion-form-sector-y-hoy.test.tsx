@@ -36,15 +36,18 @@ vi.mock("@/components/cotizaciones/cliente-selector", () => ({ ClienteSelector: 
 vi.mock("@/components/cotizaciones/item-row", () => ({
   calcItemNeto: (item: { cantidad: number; precioUnitario: number }) => item.cantidad * item.precioUnitario,
   ItemRow: ({ index, onUpdate }: { index: number; onUpdate: (i: number, campo: string, v: string | number) => void }) => (
-    <button
-      type="button"
-      onClick={() => {
-        onUpdate(index, "descripcion", "Cambio de pantalla")
-        onUpdate(index, "precioUnitario", 1000)
-      }}
-    >
-      completar ítem
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          onUpdate(index, "descripcion", "Cambio de pantalla")
+          onUpdate(index, "precioUnitario", 1000)
+        }}
+      >
+        completar ítem
+      </button>
+      <button type="button" onClick={() => onUpdate(index, "inventarioId", "inv-9")}>elegir otro producto</button>
+    </>
   ),
 }))
 
@@ -102,5 +105,24 @@ describe("CotizacionForm — sector de la orden y 'hoy' de la organización", ()
     expect(payload.sectorId).toBe("sec-1")
     // 9/12 (día local) + 15 días = 24/12; con el día UTC daba 25/12.
     expect(payload.fechaVencimiento).toBe("2026-12-24")
+  })
+
+  it("cambiar el producto de una línea que vino de un repuesto deja de marcar ese repuesto", async () => {
+    render(
+      <ModalProvider>
+        <CotizacionForm
+          ordenId="orden-1"
+          initialData={{ items: [{ descripcion: "Pantalla", cantidad: 1, precioUnitario: 1000, subtotal: 1000, repuestoOrdenId: "r1" } as any] }}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </ModalProvider>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "elegir otro producto" }))
+    fireEvent.click(screen.getByRole("button", { name: /Crear presupuesto/ }))
+    await waitFor(() => expect(postCalls()).toHaveLength(1))
+    const [linea] = JSON.parse(String(postCalls()[0][1]!.body)).items
+    expect(linea.inventarioId).toBe("inv-9")
+    expect(linea).not.toHaveProperty("repuestoOrdenId")
   })
 })

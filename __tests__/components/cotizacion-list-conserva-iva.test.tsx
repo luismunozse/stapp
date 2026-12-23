@@ -25,8 +25,10 @@ const presupuesto = {
   items: [{ id: "i1", descripcion: "Mano de obra", cantidad: 1, precioUnitario: 1000, subtotal: 1000 }],
 }
 
+const lista = { value: [presupuesto] }
+
 vi.mock("swr", () => ({
-  default: () => ({ data: [presupuesto], isLoading: false, mutate: vi.fn() }),
+  default: () => ({ data: lista.value, isLoading: false, mutate: vi.fn() }),
   useSWRConfig: () => ({ mutate: vi.fn() }),
 }))
 vi.mock("@/hooks/use-subscription", () => ({ useHasFeature: () => ({ hasFeature: true, loading: false }) }))
@@ -38,6 +40,7 @@ vi.mock("@/contexts/currency-context", () => ({
 const fetchMock = vi.fn()
 
 beforeEach(() => {
+  lista.value = [presupuesto]
   fetchMock.mockReset()
   fetchMock.mockImplementation(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([]) }))
   vi.stubGlobal("fetch", fetchMock)
@@ -63,5 +66,26 @@ describe("CotizacionList: editar desde la orden", () => {
       descuentoGlobalValor: 100,
       terminos: "Válido por 15 días",
     })
+  })
+
+  it("pasar de editar uno a editar otro no guarda los ítems del primero en el segundo", async () => {
+    lista.value = [
+      presupuesto,
+      { ...presupuesto, id: "cot-2", numeroCotizacion: "COT-0002", items: [{ id: "i2", descripcion: "Batería", cantidad: 1, precioUnitario: 500, subtotal: 500 }] },
+    ]
+    render(
+      <ModalProvider>
+        <CotizacionList ordenId="orden-1" />
+      </ModalProvider>
+    )
+    fireEvent.click(screen.getAllByRole("button", { name: /Editar/ })[0])
+    await screen.findByRole("button", { name: /Actualizar/ })
+    fireEvent.click(screen.getAllByRole("button", { name: /Editar/ })[1])
+    fireEvent.click(screen.getByRole("button", { name: /Actualizar/ }))
+
+    const put = () => fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")
+    await waitFor(() => expect(put()).toBeTruthy())
+    expect(put()![0]).toBe("/api/cotizaciones/cot-2")
+    expect(JSON.parse(put()![1].body).items).toEqual([expect.objectContaining({ id: "i2", descripcion: "Batería" })])
   })
 })
