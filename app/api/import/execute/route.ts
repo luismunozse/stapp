@@ -11,6 +11,7 @@ import { excedeTechoDeImportacion, MAX_IMPORT_FILE_LABEL } from "@/lib/import-li
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { buildInventarioPayload } from "@/lib/import-inventario-payload"
 import { fetchAllRowsIn } from "@/lib/fetch-all-rows"
+import { traerTodas } from "@/lib/supabase-paginar"
 import { planImportServicios } from "@/lib/import-servicios"
 import { siguientesCodigos } from "@/lib/servicios/codigo-y-duracion"
 import { z } from "zod"
@@ -253,16 +254,20 @@ export async function POST(request: Request) {
     } else if (data.entityType === 'SERVICIOS') {
       // Todos los servicios vigentes de la org: los códigos para no repetirlos y
       // los nombres para no duplicar un servicio que se cargó sin código.
-      const { data: existentes, error: existentesError } = await supabaseAdmin
-        .from('servicios')
-        .select('codigo, nombre')
-        .eq('organization_id', organizationId!)
-        .is('deleted_at', null)
+      // Paginado: una lectura a secas se corta en 1.000 y duplicaba el resto.
+      const { data: existentes, error: existentesError } = await traerTodas<{ codigo: string; nombre: string }>(() =>
+        supabaseAdmin
+          .from('servicios')
+          .select('codigo, nombre')
+          .eq('organization_id', organizationId!)
+          .is('deleted_at', null)
+          .order('id')
+      )
       if (existentesError) throw existentesError
 
       const plan = planImportServicios(
         validRows,
-        (existentes ?? []) as Array<{ codigo: string; nombre: string }>,
+        existentes,
         siguientesCodigos,
       )
       results.skipped.push(...plan.skipped)

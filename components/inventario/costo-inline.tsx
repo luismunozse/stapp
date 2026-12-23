@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import { useModal } from "@/contexts/modal-context"
+import { parseMonto } from "@/lib/parse-money"
 import { AroCarga } from "@/components/ui/spinner"
 
 interface CostoInlineProps {
@@ -31,8 +32,8 @@ export function CostoInline({ itemId, costo, moneda, onGuardado }: CostoInlinePr
   }
 
   const guardar = async () => {
-    const numero = Number(valor.replace(",", "."))
-    if (valor.trim() === "" || !Number.isFinite(numero) || numero < 0) {
+    const numero = parseMonto(valor)
+    if (numero === null || numero < 0) {
       showError("Ingresá un costo válido")
       return
     }

@@ -40,6 +40,7 @@ export async function GET(
       .select("*, users:usuario_id (id, nombre)", { count: "exact" })
       .eq("inventario_id", id)
       .order("created_at", { ascending: false })
+      .order("id")
       .range(offset, offset + limit - 1)
 
     if (dbError) {

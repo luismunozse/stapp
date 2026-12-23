@@ -29,7 +29,8 @@ function redondearDecimales(valor: number, decimales: number): number {
 
 /**
  * Precio nuevo tras aplicar `porcentaje`. Los precios en divisa (moneda no nula)
- * no usan el redondeo local: quedan con 2 decimales.
+ * no usan el redondeo local: quedan con 2 decimales. Un precio mayor a 0 nunca
+ * termina en 0 por el redondeo.
  */
 export function precioAjustado(
   precio: number,
@@ -38,9 +39,12 @@ export function precioAjustado(
   { redondeo, decimalesLocal }: OpcionesAjuste
 ): number {
   const crudo = Math.max(0, precio * (1 + porcentaje / 100))
-  if (moneda !== null) return redondearDecimales(crudo, 2)
-  if (redondeo > 0) return Math.round(crudo / redondeo) * redondeo
-  return redondearDecimales(crudo, decimalesLocal)
+  const decimales = moneda !== null ? 2 : decimalesLocal
+  const sinMultiplo = redondearDecimales(crudo, decimales)
+  const redondeado = moneda === null && redondeo > 0 ? Math.round(crudo / redondeo) * redondeo : sinMultiplo
+  if (redondeado > 0 || crudo === 0) return redondeado
+  // $330 a múltiplos de 1.000 daba $0: se vendía gratis y otro ajuste no lo recuperaba.
+  return Math.max(sinMultiplo, 1 / 10 ** decimales)
 }
 
 export interface CambioPrecio {

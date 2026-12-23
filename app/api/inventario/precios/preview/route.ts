@@ -80,8 +80,8 @@ export async function POST(request: Request) {
     }
     const found: Record<string, InventarioRow> = {}
     if (codigos.length > 0) {
-      // chunk to avoid Postgres "in" limit
-      const CHUNK = 500
+      // De a tramos: una lista larga en `.in()` no entra en la URL.
+      const CHUNK = 200
       for (let i = 0; i < codigos.length; i += CHUNK) {
         const slice = codigos.slice(i, i + CHUNK)
         const { data, error: dbError } = await supabaseAdmin

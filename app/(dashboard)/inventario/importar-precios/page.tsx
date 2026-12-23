@@ -209,6 +209,8 @@ export default function ImportarPreciosPage() {
   /** Productos cuyo stock no se pudo cambiar al aplicar. Con esto la pantalla
    *  queda en el resultado en vez de volver al inventario. */
   const [resultadoErrores, setResultadoErrores] = useState<StockError[] | null>(null)
+  /** Se cortó mientras se sumaba stock: puede haberse aplicado, y repetirlo lo suma dos veces. */
+  const [sumaSinConfirmar, setSumaSinConfirmar] = useState(false)
   const [loading, setLoading] = useState(false)
 
   const sheetData = useMemo(
@@ -299,6 +301,7 @@ export default function ImportarPreciosPage() {
     setPreview(null)
     setExcludedIds(new Set())
     setResultadoErrores(null)
+    setSumaSinConfirmar(false)
     setStep("upload")
   }
 
@@ -465,6 +468,7 @@ export default function ImportarPreciosPage() {
       setPreview(data)
       setExcludedIds(new Set())
       setResultadoErrores(null)
+      setSumaSinConfirmar(false)
       setStep("preview")
     } catch (e) {
       console.error(e)
@@ -540,7 +544,10 @@ export default function ImportarPreciosPage() {
       router.push("/inventario")
     } catch (e) {
       console.error(e)
-      toast.error("Error al aplicar cambios")
+      // Sin respuesta legible no se sabe si el servidor llegó a aplicar. Reemplazar
+      // stock o precios da lo mismo dos veces; sumar no.
+      if (stockModo === "sumar" && updates.some((u) => u.stockValor != null)) setSumaSinConfirmar(true)
+      else toast.error("Error al aplicar cambios")
     } finally {
       setLoading(false)
     }
@@ -1212,6 +1219,25 @@ export default function ImportarPreciosPage() {
             </Card>
           )}
 
+          {sumaSinConfirmar && (
+            <Card className="border-orange-500/40" role="alert">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-orange-500" />
+                  No sabemos si el stock llegó a sumarse
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Se cortó la conexión mientras se aplicaban los cambios. Revisá el stock de algunos productos de la
+                  planilla antes de volver a subirla: si ya se sumó, aplicarla otra vez lo suma dos veces.
+                </p>
+                <Button type="button" onClick={() => router.push("/inventario")}>
+                  Volver al inventario
+                </Button>
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardContent className="p-4 space-y-3">
               <div>
@@ -1231,7 +1257,7 @@ export default function ImportarPreciosPage() {
                 <Button
                   type="button"
                   onClick={applyChanges}
-                  disabled={loading || cambiosCount === 0 || resultadoErrores !== null}
+                  disabled={loading || cambiosCount === 0 || resultadoErrores !== null || sumaSinConfirmar}
                 >
                   {loading ? <AroCarga className="h-4 w-4 mr-2" /> : <Check className="h-4 w-4 mr-2" />}
                   Aplicar {cambiosCount} cambio{cambiosCount === 1 ? "" : "s"}
