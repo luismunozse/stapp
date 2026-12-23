@@ -189,7 +189,7 @@ describe("OrdenRepuestosTab — busqueda de repuestos del inventario", () => {
 
     abrirBuscador()
     fireEvent.click(await screen.findByText("Pantalla iPhone 12"))
-    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "9" } })
+    fireEvent.change(screen.getByLabelText("Cantidad"), { target: { value: "9" } })
 
     expect(await screen.findByText(/Solo hay 4 disponible/)).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Agregar" })).toBeDisabled()
@@ -437,7 +437,7 @@ describe("OrdenRepuestosTab — repuesto sin precio visible (rol con costo ocult
   })
 })
 
-// El "Subtotal" del formulario de alta multiplica el COSTO del item elegido.
+// El "Costo total" del formulario de alta multiplica el COSTO del item elegido.
 // Con /api/inventario devolviendo precioCompra: null a los roles sin acceso,
 // ese recuadro mostraba un "$0" que parecia un precio real.
 describe("OrdenRepuestosTab — subtotal del formulario de alta", () => {
@@ -489,7 +489,7 @@ describe("OrdenRepuestosTab — subtotal del formulario de alta", () => {
 
     await seleccionarItem()
 
-    expect(screen.queryByText("Subtotal")).not.toBeInTheDocument()
+    expect(screen.queryByText("Costo total")).not.toBeInTheDocument()
     expect(screen.queryByText(/\$0/)).not.toBeInTheDocument()
   })
 
@@ -504,7 +504,7 @@ describe("OrdenRepuestosTab — subtotal del formulario de alta", () => {
 
     await seleccionarItem()
 
-    expect(screen.getByText("Subtotal")).toBeInTheDocument()
+    expect(screen.getByText("Costo total")).toBeInTheDocument()
   })
 })
 

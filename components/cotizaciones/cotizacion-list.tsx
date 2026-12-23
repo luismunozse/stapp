@@ -74,6 +74,7 @@ interface Cotizacion {
     cantidad: number
     precioUnitario: number
     subtotal: number
+    clase?: "SERVICIO" | "REPUESTO" | null
     monedaOrigen?: MonedaExtranjera | null
     precioOrigen?: number | null
     tipoCambio?: number | null
@@ -145,6 +146,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
       descuentoTipo: "porcentaje",
       descuentoValor: 0,
       inventarioId: repuesto.inventarioId || null,
+      clase: "REPUESTO" as const,
       // Repuesto en divisa: va con su precio de origen y se convierte con la cotización del
       // presupuesto. Con la función apagada, igual que siempre.
       ...(configMoneda?.habilitada && repuesto.monedaOrigen === configMoneda.monedaExtranjera && repuesto.precioOrigen

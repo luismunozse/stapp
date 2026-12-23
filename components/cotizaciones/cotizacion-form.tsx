@@ -55,6 +55,8 @@ interface CotizacionItem {
   inventarioId?: string | null
   servicioId?: string | null
   tipoRepuesto?: "ORIGINAL" | "ALTERNATIVO" | "RECICLADO" | "NO_APLICA"
+  // Servicio o repuesto, si alguien lo marcó (migración 457).
+  clase?: "SERVICIO" | "REPUESTO" | null
   // Solo runtime: capturado al seleccionar del inventario para mostrar margen.
   precioCompra?: number | null
   // Solo lectura, de pedidos del catálogo público: el servidor los conserva
@@ -105,6 +107,7 @@ export function toItemPayload(item: CotizacionItem) {
     inventarioId: item.inventarioId || null,
     servicioId: item.servicioId || null,
     tipoRepuesto: item.tipoRepuesto || "NO_APLICA",
+    ...(item.clase !== undefined ? { clase: item.clase } : {}),
     // Solo si la línea tiene o tuvo divisa: un presupuesto local manda lo mismo que siempre.
     ...(item.moneda !== undefined
       ? { moneda: item.moneda, precioOrigen: item.moneda ? item.precioOrigen ?? null : null }

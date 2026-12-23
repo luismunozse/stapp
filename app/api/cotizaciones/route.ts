@@ -16,6 +16,7 @@ import { montoCalculadoDeOrden } from "@/lib/cotizacion-presupuesto"
 import { validarInforme, veredictoSchema, causaDanoSchema } from "@/lib/cotizacion-informe"
 import { randomBytes } from "crypto"
 import { z } from "zod"
+import { CLASES_RENGLON } from "@/lib/reportes/clasificacion-ingresos"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
 import { adjuntosDeLinea } from "@/lib/cotizaciones/adjuntos-linea"
 import {
@@ -36,6 +37,8 @@ const itemSchema = z.object({
   inventarioId: z.string().nullable().optional(),
   servicioId: z.string().nullable().optional(),
   tipoRepuesto: z.enum(["ORIGINAL", "ALTERNATIVO", "RECICLADO", "NO_APLICA"]).optional(),
+  // Servicio o repuesto, según lo marcó quien arma el presupuesto (migración 457).
+  clase: z.enum(CLASES_RENGLON).nullable().optional(),
   // Multimoneda S7: línea en divisa. precioUnitario (local) lo recalcula el servidor.
   moneda: z.enum(["USD", "EUR"]).nullable().optional(),
   precioOrigen: z.number().positive("Precio debe ser mayor a 0").nullable().optional(),
@@ -190,6 +193,7 @@ function formatCotizacion(c: any, includeCosts: boolean) {
       descuentoValor: i.descuento_valor,
       inventarioId: i.inventario_id ?? null,
       tipoRepuesto: i.tipo_repuesto || "NO_APLICA",
+      clase: i.clase ?? null,
       // Lo que el cliente escribió y adjuntó a la línea desde el catálogo.
       comentarioCliente: i.comentario_cliente ?? null,
       adjuntos: adjuntosDeLinea(i.adjuntos),
@@ -611,6 +615,7 @@ export async function POST(request: Request) {
           inventario_id: item.inventarioId || null,
           servicio_id: item.servicioId || null,
           tipo_repuesto: item.tipoRepuesto || "NO_APLICA",
+          ...(item.clase ? { clase: item.clase } : {}),
           ...columnasDivisa(lineasDivisa[i], cotizacionDivisa?.tipoCambio ?? null),
         }))
       )

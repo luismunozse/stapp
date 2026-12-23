@@ -19,6 +19,7 @@ import { ComisionesConfig } from "@/components/configuracion/comisiones-config"
 import { NotificationSettings } from "@/components/configuracion/notification-settings"
 import { DanosConfig } from "@/components/configuracion/danos-config"
 import { CajaConfig } from "@/components/configuracion/caja-config"
+import { IngresosConfig } from "@/components/configuracion/ingresos-config"
 import { GarantiasConfig, type GarantiasConfigValor } from "@/components/configuracion/garantias-config"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CONFIG_TABS, CONFIG_TAB_SHORT, FORM_TABS, parseConfigTab, type ConfigTab } from "@/components/configuracion/config-tabs"
@@ -115,6 +116,9 @@ export function ConfiguracionForm({
   const danosObligatorioGuardado = useRef<boolean | null>(null)
   const [exigeCajaAbierta, setExigeCajaAbierta] = useState(false)
   const exigeCajaAbiertaGuardado = useRef<boolean | null>(null)
+  // Contar como ingreso solo los servicios (migración 457): mismo manejo que la caja.
+  const [ingresosSoloServicios, setIngresosSoloServicios] = useState(false)
+  const ingresosSoloServiciosGuardado = useRef<boolean | null>(null)
   const [politicaAbandonoDiasDefault, setPoliticaAbandonoDiasDefault] = useState("60")
   const [anticipoPorcentajeDefault, setAnticipoPorcentajeDefault] = useState("50")
   const [moduloAgenda, setModuloAgenda] = useState(false)
@@ -322,6 +326,39 @@ export function ConfiguracionForm({
     }
   }
 
+  const fetchIngresosConfig = async () => {
+    try {
+      const res = await fetch("/api/configuracion/ingresos")
+      if (!res.ok) return
+      const data = await res.json()
+      const valor = data.soloServicios === true
+      setIngresosSoloServicios(valor)
+      ingresosSoloServiciosGuardado.current = valor
+    } catch (error) {
+      console.error("Error fetching ingresos config:", error)
+    }
+  }
+
+  /** Guarda "contar como ingreso solo los servicios". Devuelve el error para mostrar, o null. */
+  const saveIngresosConfig = async (): Promise<string | null> => {
+    if (ingresosSoloServiciosGuardado.current === null) return null
+    if (ingresosSoloServiciosGuardado.current === ingresosSoloServicios) return null
+    try {
+      const res = await fetch("/api/configuracion/ingresos", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ soloServicios: ingresosSoloServicios }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        return data?.error || "No se pudo guardar la configuración de ingresos"
+      }
+      return null
+    } catch {
+      return "No se pudo guardar la configuración de ingresos"
+    }
+  }
+
   useEffect(() => {
     fetchConfig()
   }, [])
@@ -332,6 +369,7 @@ export function ConfiguracionForm({
     void fetchGarantiasConfig()
     void fetchDanosConfig()
     void fetchCajaConfig()
+    void fetchIngresosConfig()
     try {
       const res = await fetch("/api/configuracion")
       if (res.ok) {
@@ -496,8 +534,10 @@ export function ConfiguracionForm({
         const errorGarantias = await saveGarantiasConfig()
         const errorDanos = await saveDanosConfig()
         const errorCaja = await saveCajaConfig()
-        if (errorGarantias || errorDanos || errorCaja) {
-          setMessage({ type: "error", text: (errorGarantias || errorDanos || errorCaja)! })
+        const errorIngresos = await saveIngresosConfig()
+        const errorAparte = errorGarantias || errorDanos || errorCaja || errorIngresos
+        if (errorAparte) {
+          setMessage({ type: "error", text: errorAparte })
         } else {
           setMessage({ type: "success", text: "Configuración guardada exitosamente" })
         }
@@ -875,6 +915,8 @@ export function ConfiguracionForm({
           </Card>
 
           <CajaConfig exigeCajaAbierta={exigeCajaAbierta} onChange={setExigeCajaAbierta} allowEdit={allowEdit} />
+
+          <IngresosConfig soloServicios={ingresosSoloServicios} onChange={setIngresosSoloServicios} allowEdit={allowEdit} />
           </>
         )}
       </TabsContent>

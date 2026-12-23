@@ -172,8 +172,8 @@ function montar(role: string, userId: string, { practica = false, fallaLaBase = 
       ordenes_servicio: ORDENES,
       fotos_orden: FOTOS,
       repuestos_orden: [
-        { id: "r-1", orden_id: "o-a-libre", inventario_id: "inv-1", cantidad: 1 },
-        { id: "r-b", orden_id: "o-b-libre", inventario_id: "inv-1", cantidad: 1 },
+        { id: "r-1", orden_id: "o-a-libre", inventario_id: "inv-1", cantidad: 1, moneda_origen: null, tipo_cambio: null },
+        { id: "r-b", orden_id: "o-b-libre", inventario_id: "inv-1", cantidad: 1, moneda_origen: null, tipo_cambio: null },
       ],
       checklist_templates: [
         { id: "tpl-1", organization_id: "org-1", nombre: "Basica", activo: true, tipo_dispositivo_id: null, orden: 1, checklist_template_items: [] },

@@ -3,6 +3,8 @@ import { requireIngresosAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura } from "@/lib/sucursal"
 import { leerIngresosPeriodo } from "@/lib/reportes/ingresos-periodo"
+import { cuentaSoloServicios, leerIngresosSoloServicios } from "@/lib/reportes/ingresos-solo-servicios"
+import { gananciaRepuestos, repartoVacio } from "@/lib/reportes/clasificacion-ingresos"
 import { getDeviceTypeLabel } from "@/lib/device-types"
 import { DEFAULT_TIMEZONE, dayRangeUtc, getZonedParts, monthRangeUtc } from "@/lib/timezone"
 import { nombreMesCivil } from "@/lib/finanzas-period"
@@ -71,15 +73,8 @@ export async function GET(request: Request) {
 
     // Las lecturas y los totales viven en lib/reportes/ingresos-periodo: Costos
     // de garantías compara contra este mismo total.
-    const {
-      facturas,
-      ventas,
-      cobros,
-      totalServicios,
-      totalVentas,
-      totalNotasCredito,
-      totalIngresos,
-    } = await leerIngresosPeriodo({ organizationId: organizationId!, desdeISO, hastaISO, filtro })
+    const ingresos = await leerIngresosPeriodo({ organizationId: organizationId!, desdeISO, hastaISO, filtro })
+    const { facturas, ventas, cobros, totalServicios, totalVentas, totalNotasCredito, totalIngresos } = ingresos
 
     // Aggregate por mes
     const ingresosPorMes: Record<string, { servicios: number; ventas: number }> = {}
@@ -216,6 +211,34 @@ export async function GET(request: Request) {
     const totalIvaVentas = ventas.reduce((sum, v) => sum + Number((v as any).iva_monto || 0), 0)
     const totalIva = totalIvaFacturas + totalIvaVentas
 
+    // Solo con la opción prendida (migración 457): apagada, la respuesta es la de
+    // siempre, sin claves nuevas. El costo y la ganancia son datos de ADMIN.
+    let soloServicios: Record<string, unknown> | null = null
+    if (await cuentaSoloServicios(organizationId!)) {
+      const reparto = await leerIngresosSoloServicios(organizationId!, ingresos, mesDe)
+      const centavos = (n: number) => Math.round(n * 100) / 100
+      soloServicios = {
+        servicios: centavos(reparto.total.servicios),
+        repuestosCobrados: centavos(reparto.total.repuestos),
+        porMes: monthKeys.map((key, i) => {
+          const mes = reparto.porMes[key] ?? repartoVacio()
+          return {
+            mes: porMes[i].mes,
+            mesCompleto: porMes[i].mesCompleto,
+            servicios: centavos(mes.servicios),
+            repuestos: centavos(mes.repuestos),
+          }
+        }),
+        ...(role === "ADMIN"
+          ? {
+              gananciaRepuestos: centavos(gananciaRepuestos(reparto.total)),
+              costoRepuestos: centavos(reparto.total.costoRepuestos),
+              repuestosSinCosto: reparto.repuestosSinCosto,
+            }
+          : {}),
+      }
+    }
+
     return NextResponse.json({
       resumen: {
         // NET income (base imponible) after notas de crédito
@@ -235,6 +258,7 @@ export async function GET(request: Request) {
         hasta: fechaHasta.toISOString(),
         meses: monthKeys.length,
       },
+      ...(soloServicios ? { soloServicios } : {}),
     })
   } catch (error) {
     console.error("Error en resumen de ingresos:", error)
