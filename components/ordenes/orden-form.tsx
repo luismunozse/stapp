@@ -35,6 +35,7 @@ import {
   type WithoutSensitiveClienteFields,
 } from "@/lib/cliente-draft-projection"
 import { useTerminologia, useCurrency } from "@/contexts/currency-context"
+import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 import { getTaxIdLabel } from "@/lib/countries"
 import { SignaturePad } from "@/components/firma/signature-pad"
 import { useOffline } from "@/contexts/offline-context"
@@ -247,7 +248,7 @@ interface OrdenCreadaData {
 
 export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, inSheet = false }: OrdenFormProps) {
   const term = useTerminologia()
-  const { pais, danosRecepcionObligatorio } = useCurrency()
+  const { pais, danosRecepcionObligatorio, rubro } = useCurrency()
   const { offlineFetch } = useOffline()
   const { showError, showInfo, confirm } = useModal()
   const { data: session } = useSession()
@@ -1892,7 +1893,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   <Input
                     id="marca"
                     {...register("marca")}
-                    placeholder="Ej: Apple, Samsung"
+                    placeholder={ejemplosEquipo(tipoDispositivo, rubro).marca}
                   />
                   {marcasDisponibles.length > 0 && (
                     <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]">

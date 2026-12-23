@@ -17,6 +17,8 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
 import { useTipoDispositivoConfig } from "@/hooks/use-tipo-dispositivo-config"
+import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 import { isValidImei, sanitizeImei } from "@/lib/imei"
 import { CamposExtraFields } from "./campos-extra-fields"
 import { CodigoAccesoModal, resumenCodigoAcceso } from "./codigo-acceso-modal"
@@ -80,6 +82,7 @@ function EditarEquipoForm({
   const { tipos } = useTiposDispositivo()
   const { config, marcasDisponibles, camposExtra, showImei, showPassword, showColor, showMarca } =
     useTipoDispositivoConfig(tipos, orden.tipoDispositivo)
+  const { rubro } = useCurrency()
 
   const [marca, setMarca] = useState(orden.marca ?? "")
   const [dispositivo, setDispositivo] = useState(orden.dispositivo ?? "")
@@ -171,7 +174,7 @@ function EditarEquipoForm({
               id="editar-marca"
               value={marca}
               onChange={(e) => setMarca(e.target.value)}
-              placeholder="Ej: Apple, Samsung"
+              placeholder={ejemplosEquipo(orden.tipoDispositivo, rubro).marca}
               list={marcasDisponibles.length > 0 ? "editar-marca-opciones" : undefined}
             />
             {marcasDisponibles.length > 0 && (

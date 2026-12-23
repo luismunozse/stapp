@@ -118,7 +118,7 @@ describe("RecepcionForm — barra de acciones sticky en mobile", () => {
       </ModalProvider>,
     )
 
-    const dispositivoInputs = () => screen.getAllByPlaceholderText("Ej: iPhone 13")
+    const dispositivoInputs = () => screen.getAllByPlaceholderText(/iPhone 13|Modelo del equipo/)
     expect(dispositivoInputs()).toHaveLength(2)
 
     fireEvent.click(screen.getByRole("button", { name: /Agregar otro equipo/i }))

@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Trash2, Lock, X } from "lucide-react"
 import { useTipoDispositivoConfig } from "@/hooks/use-tipo-dispositivo-config"
+import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 import { TipoDispositivoPicker } from "./tipo-dispositivo-picker"
 import { CamposExtraFields } from "./campos-extra-fields"
 import { AccesoriosPicker } from "./accesorios-picker"
@@ -87,6 +89,8 @@ interface RecepcionEquipoCardProps {
  */
 export function RecepcionEquipoCard(props: RecepcionEquipoCardProps) {
   const cfg = useTipoDispositivoConfig(props.tipos, props.tipoSeleccionado)
+  const { rubro } = useCurrency()
+  const ejemplos = ejemplosEquipo(props.tipoSeleccionado, rubro)
   const [codigoAccesoModalOpen, setCodigoAccesoModalOpen] = useState(false)
 
   return (
@@ -117,7 +121,7 @@ export function RecepcionEquipoCard(props: RecepcionEquipoCardProps) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <Label>Equipo *</Label>
-            <Input {...props.register(`equipos.${props.index}.dispositivo`)} placeholder="Ej: iPhone 13" />
+            <Input {...props.register(`equipos.${props.index}.dispositivo`)} placeholder={ejemplos.modelo} />
             {props.errors?.dispositivo && (
               <p className="text-sm text-destructive-text mt-1">{props.errors.dispositivo.message}</p>
             )}
@@ -125,7 +129,7 @@ export function RecepcionEquipoCard(props: RecepcionEquipoCardProps) {
           {cfg.showMarca && (
             <div>
               <Label>Marca</Label>
-              <Input {...props.register(`equipos.${props.index}.marca`)} placeholder="Ej: Apple" />
+              <Input {...props.register(`equipos.${props.index}.marca`)} placeholder={ejemplos.marca} />
             </div>
           )}
           {cfg.showColor && (

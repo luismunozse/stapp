@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select"
 import { Plus, Trash2, Wrench } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 import { toast } from "sonner"
 import type { Cliente } from "@/types"
 import { RevertirCargoDialog } from "./revertir-cargo-dialog"
@@ -80,7 +81,7 @@ interface ReparacionesExpressDialogProps {
 export function ReparacionesExpressDialog({
   cliente, saldoActual, open, onOpenChange, onDone,
 }: ReparacionesExpressDialogProps) {
-  const { formatPrice } = useCurrency()
+  const { formatPrice, rubro } = useCurrency()
   const [filas, setFilas] = useState<Fila[]>([filaVacia("f0")])
   const [loading, setLoading] = useState(false)
   // Success state: the batch just landed. Keeping it on screen is what makes
@@ -264,7 +265,7 @@ export function ReparacionesExpressDialog({
                 <Input
                   value={fila.dispositivo}
                   onChange={(e) => actualizar(fila.key, "dispositivo", e.target.value)}
-                  placeholder="iPhone 11 Pro"
+                  placeholder={ejemplosEquipo(fila.tipoDispositivo, rubro).modelo}
                   disabled={loading}
                 />
               </div>
@@ -329,7 +330,7 @@ export function ReparacionesExpressDialog({
                 <Input
                   value={fila.marca}
                   onChange={(e) => actualizar(fila.key, "marca", e.target.value)}
-                  placeholder="Apple"
+                  placeholder={ejemplosEquipo(fila.tipoDispositivo, rubro).marca}
                   disabled={loading}
                 />
               </div>
