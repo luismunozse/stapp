@@ -255,6 +255,7 @@ export async function sendNotificationDirect(params: NotificationParams): Promis
             provider: result.provider,
             senderScope: sender.scope,
             llegoAlProveedor: result.llegoAlProveedor === true,
+            ...(result.numeroSinWhatsapp ? { numeroSinWhatsapp: true } : {}),
           }),
           error_message: result.error || null,
         })
