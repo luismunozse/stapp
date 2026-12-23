@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AlertTriangle, Check, Minus, Plus, Trash2 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { useModal } from "@/contexts/modal-context"
 import { ESTADOS_ENTREGA } from "@/lib/orden-state-machine"
 import { precioVentaRepuesto } from "@/lib/db-utils"
@@ -79,7 +80,7 @@ interface OrdenRepuestosTabProps {
 const ESTADOS_CERRADOS: string[] = [...ESTADOS_ENTREGA, "CANCELADO"]
 
 export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, ordenEstado, onRepuestosChanged, montos, cotizaciones = [], tipoCambioOrden = null, hayLineasDivisa = false }: OrdenRepuestosTabProps) {
-  const { formatPrice } = useCurrency()
+  const { formatPrice, rubro } = useCurrency()
   const { confirm, alert } = useModal()
   const ordenCerrada = !!ordenEstado && ESTADOS_CERRADOS.includes(ordenEstado)
   const [showAddRepuesto, setShowAddRepuesto] = useState(false)
@@ -497,7 +498,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                   <Label htmlFor="repuesto-manual-nombre" className="text-xs">Nombre del repuesto</Label>
                   <Input
                     id="repuesto-manual-nombre"
-                    placeholder="Ej: Flex de carga iPhone 12"
+                    placeholder={ejemplosTextos(rubro).repuesto}
                     value={nuevoRepuesto.nombre}
                     onChange={(e) => setNuevoRepuesto({ ...nuevoRepuesto, nombre: e.target.value })}
                   />

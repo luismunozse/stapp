@@ -26,6 +26,7 @@ import {
 import { DraftRestoredNotice } from "@/components/ui/draft-restored-notice"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
 import { useTerminologia, useCurrency } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { SelectorIvaProducto } from "@/components/inventario/selector-iva-producto"
 import { useFormDraft } from "@/hooks/use-form-draft"
 import { ignoreSelectEcho } from "@/lib/radix-select-echo"
@@ -175,7 +176,7 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
   const [tipoDispositivo, setTipoDispositivo] = useState("")
   const [categoria, setCategoria] = useState("")
   const [proveedorId, setProveedorId] = useState<string>("")
-  const { ivaPorProductoVisible } = useCurrency()
+  const { ivaPorProductoVisible, rubro } = useCurrency()
   const [ivaTasa, setIvaTasa] = useState<number | null>(null)
   const [defaultPrecioCompra, setDefaultPrecioCompra] = useState("")
   const [defaultPrecioVenta, setDefaultPrecioVenta] = useState("")
@@ -776,7 +777,7 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
                           <Input
                             value={r.nombre}
                             onChange={(e) => updateRow(r.id, { nombre: e.target.value })}
-                            placeholder="Ej: Funda iPhone 15 Pro"
+                            placeholder={ejemplosTextos(rubro).producto}
                             className={
                               err.nombre
                                 ? "border-red-500"

@@ -39,6 +39,7 @@ import { useMoneda } from "@/hooks/use-moneda"
 import { convertirPrecioCatalogo, cotizacionDe, type MonedaCatalogo } from "@/lib/currency/catalogo"
 import { unidadRedondeo } from "@/lib/currency/convert"
 import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { SelectorIvaProducto } from "@/components/inventario/selector-iva-producto"
 import { AroCarga } from "@/components/ui/spinner"
 
@@ -474,7 +475,7 @@ export function InventarioForm({
   // API refuses it too: the database would copy it to the siblings without converting their prices).
   const { config: configMoneda, tipoCambio } = useMoneda()
   // Tasa de IVA por producto: el select solo aparece si el negocio la usa (ver /api/configuracion/operativa).
-  const { ivaPorProductoVisible } = useCurrency()
+  const { ivaPorProductoVisible, rubro } = useCurrency()
   const moneda: MonedaCatalogo = watch("moneda") ?? null
   /** The currency the server has: the item's, or the one a save in this session applied. */
   const monedaGuardada = useRef<MonedaCatalogo>(item?.moneda ?? null)
@@ -1463,7 +1464,7 @@ export function InventarioForm({
               <Input
                 id="nombre"
                 {...register("nombre", { onBlur: () => checkDuplicates() })}
-                placeholder="Ej: Batería iPhone 12"
+                placeholder={ejemplosTextos(rubro).producto}
                 autoFocus
               />
               {errors.nombre && (

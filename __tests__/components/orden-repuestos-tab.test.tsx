@@ -38,7 +38,7 @@ describe("OrdenRepuestosTab — espera el refetch del padre antes de reactivar e
     fireEvent.click(screen.getByRole("button", { name: "Agregar" }))
     fireEvent.click(screen.getByRole("button", { name: "Manual" }))
 
-    fireEvent.change(screen.getByPlaceholderText("Ej: Flex de carga iPhone 12"), {
+    fireEvent.change(screen.getByPlaceholderText("Nombre del repuesto"), {
       target: { value: "Pantalla" },
     })
     fireEvent.change(screen.getByLabelText("Costo unitario"), {
@@ -55,7 +55,7 @@ describe("OrdenRepuestosTab — espera el refetch del padre antes de reactivar e
     // ni permitir un segundo click que duplique el alta).
     const submitButton = screen.getByRole("button", { name: "Agregar" })
     expect(submitButton).toBeDisabled()
-    expect(screen.getByPlaceholderText("Ej: Flex de carga iPhone 12")).toBeInTheDocument()
+    expect(screen.getByPlaceholderText("Nombre del repuesto")).toBeInTheDocument()
 
     // Resolver el refetch del padre: recien ahi se reactivan los controles.
     await act(async () => {
@@ -68,7 +68,7 @@ describe("OrdenRepuestosTab — espera el refetch del padre antes de reactivar e
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Agregar" })).not.toBeDisabled(),
     )
-    expect(screen.getByPlaceholderText("Ej: Flex de carga iPhone 12")).toHaveValue("")
+    expect(screen.getByPlaceholderText("Nombre del repuesto")).toHaveValue("")
   })
 })
 

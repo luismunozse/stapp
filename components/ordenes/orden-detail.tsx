@@ -53,6 +53,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import Link from "next/link"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { generateWhatsAppUrl } from "@/lib/notifications/whatsapp-templates"
 import { monedaDelPresupuestoOrigen } from "@/lib/currency/presupuesto-divisa"
 import { CotizacionList } from "@/components/cotizaciones/cotizacion-list"
@@ -146,7 +147,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
   const { data: session } = useSession()
   const { confirm, alert } = useModal()
   const term = useTerminologia()
-  const { formatPrice, formatDate, currency, timezone, pais } = useCurrency()
+  const { formatPrice, formatDate, currency, timezone, pais, rubro } = useCurrency()
   const [orden, setOrden] = useState<OrdenServicio | null>(null)
   const [tecnicosDe, setTecnicosDe] = useState<{ para: string; lista: UserType[] } | null>(null)
   const [loading, setLoading] = useState(true)
@@ -1314,7 +1315,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                   label="Accesorios recibidos"
                   value={orden.accesorios || ""}
                   onSave={handleSaveAccesorios}
-                  placeholder="Ej: Cargador, funda, chip"
+                  placeholder={ejemplosTextos(rubro).accesorios}
                   emptyHint="Sin accesorios."
                 />
               </div>

@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select"
 import { Plus, Trash2, Wrench } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 import { toast } from "sonner"
 import type { Cliente } from "@/types"
@@ -291,7 +292,7 @@ export function ReparacionesExpressDialog({
                 <Input
                   value={fila.trabajoRealizado}
                   onChange={(e) => actualizar(fila.key, "trabajoRealizado", e.target.value)}
-                  placeholder="Cambio de pantalla"
+                  placeholder={ejemplosTextos(rubro).trabajo}
                   disabled={loading}
                 />
               </div>

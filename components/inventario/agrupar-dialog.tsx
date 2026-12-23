@@ -33,6 +33,8 @@ import {
   type OpcionAgrupar,
 } from "@/lib/variantes-agrupar"
 import type { Inventario } from "@/types"
+import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 
 /*
  * "Agrupar productos existentes como variantes". The user names the options (Color, Talle...), lists their
@@ -148,6 +150,7 @@ function Miniatura({ item }: { item: ItemAgrupable }) {
 }
 
 function Contenido({ items: itemsIniciales, onClose, onAgrupado }: Omit<Props, "open">) {
+  const { rubro } = useCurrency()
   const [grupoId] = useState(generarIdCliente)
   const [quitados, setQuitados] = useState<ReadonlySet<string>>(new Set())
   const [opciones, setOpciones] = useState<OpcionAgrupar[]>(() => [nuevaOpcion("Color")])
@@ -279,7 +282,7 @@ function Contenido({ items: itemsIniciales, onClose, onAgrupado }: Omit<Props, "
         <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
           <section className="space-y-2">
             <Label htmlFor="agrupar-base">Nombre del producto</Label>
-            <Input id="agrupar-base" value={base} onChange={(e) => setBase(e.target.value)} placeholder="Por ejemplo, Funda X" />
+            <Input id="agrupar-base" value={base} onChange={(e) => setBase(e.target.value)} placeholder={ejemplosTextos(rubro).productoBase} />
           </section>
 
           <section className="space-y-3" aria-label="Opciones">

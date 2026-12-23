@@ -23,6 +23,7 @@ import {
 } from "lucide-react"
 import { PageShell } from "@/components/ui/page-shell"
 import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { AroCarga } from "@/components/ui/spinner"
 
 interface Conteo {
@@ -68,7 +69,7 @@ function estadoBadge(estado: Conteo["estado"]) {
 
 export default function ConteosPage() {
   const router = useRouter()
-  const { timezone } = useCurrency()
+  const { timezone, rubro } = useCurrency()
   const { data: conteosRes, isLoading, mutate } = useSWR<{ data: Conteo[] }>("/api/conteos", fetcher)
   const { data: depositosRes } = useSWR<{ data: Deposito[] }>("/api/depositos", fetcher)
   const conteos = conteosRes?.data || []
@@ -276,7 +277,7 @@ export default function ConteosPage() {
                 <Input
                   value={tipoDispositivo}
                   onChange={(e) => setTipoDispositivo(e.target.value.toUpperCase())}
-                  placeholder="CELULAR, TABLET..."
+                  placeholder={ejemplosTextos(rubro).tipos}
                   className="mt-1"
                 />
               </div>
