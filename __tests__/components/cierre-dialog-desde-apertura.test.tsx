@@ -8,7 +8,7 @@ vi.mock("@/contexts/currency-context", () => ({
 
 const ARQUEO = {
   openedAt: "2026-12-22T23:30:00Z", saldoInicial: 1000, totalIngresosEfectivo: 700,
-  totalEgresosEfectivo: 200, totalCostosFinancieros: 0, esperado: 1500,
+  totalEgresosEfectivo: 200, totalCostosFinancieros: 0, esperado: 1500, totalTurno: 500, ingresoReal: 500,
 }
 const ok = (json: unknown) => ({ ok: true, json: async () => json })
 const montar = () => render(<CierreDialog open onOpenChange={() => {}} sesionId="s1" onSuccess={() => {}} />)
@@ -36,5 +36,20 @@ describe("CierreDialog — el efectivo es el de la caja, no el del día en panta
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }))
     await waitFor(() => expect(screen.getByRole("button", { name: "Cerrar caja" })).toBeEnabled())
     expect(screen.getByText("Caja cuadrada")).toBeInTheDocument()
+  })
+
+  // Antes restaba el costo de las tarjetas al efectivo esperado: contaba el saldo
+  // inicial como ingreso y dejaba afuera lo cobrado con tarjeta (acá daba $700).
+  it("el ingreso real suma todos los medios de pago y no el saldo inicial", async () => {
+    global.fetch = vi.fn().mockResolvedValue(
+      ok({ ...ARQUEO, totalCostosFinancieros: 800, totalTurno: 10500, ingresoReal: 9700 })
+    ) as any
+    montar()
+    const fila = (texto: string) => screen.getByText(texto).parentElement
+    expect(await screen.findByText("Ingreso real del turno")).toBeInTheDocument()
+    expect(fila("Total del turno (todos los medios)")).toHaveTextContent("$10500")
+    expect(fila("Costo terminales (tarjetas)")).toHaveTextContent("-$800")
+    expect(fila("Ingreso real del turno")).toHaveTextContent("$9700")
+    expect(fila("Efectivo esperado")).toHaveTextContent("$1500")
   })
 })
