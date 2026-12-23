@@ -82,7 +82,7 @@ describe("GarantiasList", () => {
     rol.current = "ADMIN"
   })
 
-  it("muestra las cuatro pestañas con su conteo y pide la pestaña de la URL", async () => {
+  it("muestra las cuatro pestañas con su conteo, más Costos para el ADMIN, y pide la pestaña de la URL", async () => {
     nav.params = new URLSearchParams("tab=reclamos&origen=VENTA")
     const f = mockFetch((u) => (u.startsWith("/api/sucursales") ? { ok: true, body: { data: [] } } : { ok: true, body: respuesta([fila()]) }))
     montar()
@@ -93,6 +93,7 @@ describe("GarantiasList", () => {
       expect.stringContaining("Reclamos abiertos"),
       expect.stringContaining("Vigentes"),
       expect.stringContaining("Vencidas y anuladas"),
+      "Costos",
     ])
     expect(screen.getByRole("tab", { name: /Reclamos abiertos/ })).toHaveAttribute("aria-selected", "true")
     const llamada = f.mock.calls.map((c) => String(c[0])).find((u) => u.startsWith("/api/garantias/unificadas"))
@@ -259,5 +260,31 @@ describe("GarantiasList — reclamos en la fila (fase 2)", () => {
     expect((await screen.findAllByText("No carga")).length).toBeGreaterThan(0)
     expect(screen.queryByRole("button", { name: /^Aceptar$/ })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /^Rechazar$/ })).not.toBeInTheDocument()
+  })
+
+  it("Costos: la pestaña es solo del ADMIN y no pide la lista", async () => {
+    nav.params = new URLSearchParams("tab=costos")
+    rol.current = "ADMIN"
+    const fetchMock = mockFetch((url) => (url.startsWith("/api/sucursales") ? { ok: true, body: { data: [] } } : { ok: false, body: {} }))
+    const { unmount } = render(
+      <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+        <GarantiasList />
+      </SWRConfig>
+    )
+    expect(screen.getByRole("tab", { name: "Costos" })).toHaveAttribute("aria-selected", "true")
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => u.startsWith("/api/garantias/costos"))).toBe(true))
+    expect(fetchMock.mock.calls.some(([u]) => u.startsWith("/api/garantias/unificadas"))).toBe(false)
+    unmount()
+
+    rol.current = "VENDEDOR"
+    const comoVendedor = mockFetch(() => ({ ok: true, body: respuesta([]) }))
+    render(
+      <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+        <GarantiasList />
+      </SWRConfig>
+    )
+    expect(screen.queryByRole("tab", { name: "Costos" })).not.toBeInTheDocument()
+    await waitFor(() => expect(comoVendedor).toHaveBeenCalled())
+    expect(comoVendedor.mock.calls.some(([u]) => u.startsWith("/api/garantias/costos"))).toBe(false)
   })
 })

@@ -1,14 +1,16 @@
 "use client"
 
+import { useState } from "react"
 import Link from "next/link"
 import { CAUSA_RECLAMO_INFO } from "@/lib/garantias/cobertura"
 import { RESOLUCION_INFO } from "@/lib/garantias/resolucion"
-import { CheckCircle, Clock, MessageSquareWarning, Wrench, XCircle, type LucideIcon } from "lucide-react"
+import { CheckCircle, Clock, MessageSquareWarning, Truck, Wrench, XCircle, type LucideIcon } from "lucide-react"
 import { Badge, type BadgeProps } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ETIQUETA_FASE_RECLAMO, type FaseReclamo } from "@/lib/garantias/reclamo-estado"
 import type { ReclamoGarantiaApi } from "@/lib/garantias/formato"
 import type { AccionReclamo } from "./decidir-reclamo-dialog"
+import { ReclamoProveedorDialog } from "./reclamo-proveedor-dialog"
 import { cn } from "@/lib/utils"
 
 const FASE: Record<FaseReclamo, { variant: NonNullable<BadgeProps["variant"]>; icon: LucideIcon; punto: string }> = {
@@ -30,13 +32,14 @@ export function FaseReclamoBadge({ fase }: { fase: FaseReclamo }) {
 export interface ReclamosTimelineProps {
   reclamos: ReclamoGarantiaApi[]
   formatDate: (d: string) => string
-  /** Solo ADMIN: muestra Aceptar / Rechazar en los reclamos por decidir. */
+  /** Solo ADMIN: Aceptar / Rechazar en los reclamos por decidir, y el reclamo al proveedor en los aceptados. */
   puedeDecidir?: boolean
   onDecidir?: (reclamo: ReclamoGarantiaApi, accion: AccionReclamo) => void
 }
 
 /** Los reclamos de una garantía como línea de tiempo, del más nuevo al más viejo. */
 export function ReclamosTimeline({ reclamos, formatDate, puedeDecidir = false, onDecidir }: ReclamosTimelineProps) {
+  const [proveedor, setProveedor] = useState<ReclamoGarantiaApi | null>(null)
   if (reclamos.length === 0) return null
   return (
     <div className="space-y-2">
@@ -99,6 +102,12 @@ export function ReclamosTimeline({ reclamos, formatDate, puedeDecidir = false, o
             {r.decididoPor && r.fase !== "ABIERTO" ? (
               <p className="mt-1 text-xs text-muted-foreground">Decidió: {r.decididoPor}</p>
             ) : null}
+            {puedeDecidir && (r.fase === "ACEPTADO" || r.fase === "RESUELTO") ? (
+              <Button size="sm" variant="outline" className="mt-2 min-h-11 gap-1.5" onClick={() => setProveedor(r)}>
+                <Truck className="h-4 w-4" aria-hidden="true" />
+                Reclamo al proveedor
+              </Button>
+            ) : null}
             {puedeDecidir && r.fase === "ABIERTO" && onDecidir ? (
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" className="min-h-11 gap-1.5" onClick={() => onDecidir(r, "aceptar")}>
@@ -119,6 +128,9 @@ export function ReclamosTimeline({ reclamos, formatDate, puedeDecidir = false, o
           </li>
         ))}
       </ol>
+      {proveedor ? (
+        <ReclamoProveedorDialog reclamoId={proveedor.id} detalle={proveedor.descripcion} onClose={() => setProveedor(null)} />
+      ) : null}
     </div>
   )
 }

@@ -134,6 +134,15 @@ export function montarTaller(o: OpcionesFixture = {}) {
     reclamos_garantia: (o.reclamos ?? []).map((r) => ({ organization_id: ORG, fecha_reclamo: new Date().toISOString(), ...r })),
     orden_eventos: [],
     reclamos_garantia_fotos: [],
+    // Reclamos al proveedor (446).
+    proveedores: [
+      { id: "prov-1", organization_id: ORG, nombre: "Repuestos SA", activo: true },
+      { id: "prov-2", organization_id: ORG, nombre: "Archivado", activo: false },
+      { id: "prov-ajeno", organization_id: "org-otra", nombre: "Ajeno", activo: true },
+    ],
+    repuestos_orden: [{ id: "rep-1", orden_id: "ord-1", inventario_id: "inv-1", nombre: "Pantalla", cantidad: 1, precio_unitario: 400 }],
+    inventario_lotes: [],
+    reclamos_proveedor: [],
   }
 
   const reclamoAbierto = (t: Record<string, Row[]>, col: string, id: string) =>
@@ -246,6 +255,14 @@ export function montarTaller(o: OpcionesFixture = {}) {
         fila.created_at ??= new Date().toISOString()
         if (o.falloFotos) return { code: "XX000", message: "fallo simulado" }
         return
+      }
+      if (tabla === "reclamos_proveedor") {
+        fila.created_at ??= new Date().toISOString()
+        // reclamos_proveedor_clave_uidx (446).
+        const repetido = t.reclamos_proveedor.some(
+          (r) => r.reclamo_id === fila.reclamo_id && r.clave_idempotencia === fila.clave_idempotencia
+        )
+        return repetido ? { code: "23505", message: "duplicate key value violates unique constraint" } : undefined
       }
       if (tabla !== "reclamos_garantia") return
       // Trigger reclamos_garantia_normalizar: la org es la de la garantía.

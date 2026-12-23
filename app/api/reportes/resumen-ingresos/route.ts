@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { requireIngresosAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura } from "@/lib/sucursal"
-import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import { leerIngresosPeriodo } from "@/lib/reportes/ingresos-periodo"
 import { getDeviceTypeLabel } from "@/lib/device-types"
 import { DEFAULT_TIMEZONE, dayRangeUtc, getZonedParts, monthRangeUtc } from "@/lib/timezone"
 import { nombreMesCivil } from "@/lib/finanzas-period"
@@ -69,73 +69,17 @@ export async function GET(request: Request) {
       }
     }
 
-    // Todas las lecturas van paginadas (PostgREST corta en 1000 filas sin
-    // avisar: un rango de varios meses daba de menos) y tiran si fallan.
-
-    // Facturas pagadas (branch-filtered via ordenes_servicio!inner)
-    const facturas = await traerTodasOFallar<any>(() => {
-      let q = supabaseAdmin
-        .from("facturas")
-        .select(`
-          id, total, subtotal, iva, fecha, orden_id,
-          pagos_parciales (monto, metodo_pago),
-          ordenes_servicio!inner (
-            id, organization_id, sucursal_id, tipo_dispositivo, dispositivo,
-            tipos_dispositivo:tipo_dispositivo_id(nombre)
-          )
-        `)
-        .eq("ordenes_servicio.organization_id", organizationId!)
-        .eq("estado_pago", "PAGADO")
-        .gte("fecha", desdeISO)
-        .lte("fecha", hastaISO)
-        .order("id")
-      if (!filtro.verTodas && filtro.sucursalId) {
-        q = q.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
-      }
-      return q
-    })
-
-    // Ventas completadas (branch-filtered directly)
-    const ventas = await traerTodasOFallar<any>(() => {
-      let q = supabaseAdmin
-        .from("ventas")
-        .select("id, total, iva_neto, iva_monto, metodo_pago, created_at, pagos_venta(monto, metodo_pago)")
-        .eq("organization_id", organizationId!)
-        .eq("estado", "COMPLETADA")
-        .gte("created_at", desdeISO)
-        .lte("created_at", hastaISO)
-        .order("id")
-      if (!filtro.verTodas && filtro.sucursalId) {
-        q = q.eq("sucursal_id", filtro.sucursalId)
-      }
-      return q
-    })
-
-    // Cobros directos a órdenes (branch-filtered via ordenes_servicio!inner)
-    const cobros = await traerTodasOFallar<any>(() => {
-      let q = supabaseAdmin
-        .from("cobros_orden")
-        .select(`
-          id, monto, created_at, orden_id, metodo_pago,
-          ordenes_servicio!inner (
-            organization_id, sucursal_id, tipo_dispositivo, dispositivo,
-            tipos_dispositivo:tipo_dispositivo_id(nombre)
-          )
-        `)
-        .eq("organization_id", organizationId!)
-        .eq("ordenes_servicio.organization_id", organizationId!)
-        .neq("anulado", true)
-        .gte("created_at", desdeISO)
-        .lte("created_at", hastaISO)
-        .order("id")
-      if (!filtro.verTodas && filtro.sucursalId) {
-        q = q.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
-      }
-      return q
-    })
-
-    // Set de órdenes con cobro directo — para excluir factura duplicada
-    const ordenesConCobro = new Set((cobros || []).map((c: any) => c.orden_id))
+    // Las lecturas y los totales viven en lib/reportes/ingresos-periodo: Costos
+    // de garantías compara contra este mismo total.
+    const {
+      facturas,
+      ventas,
+      cobros,
+      totalServicios,
+      totalVentas,
+      totalNotasCredito,
+      totalIngresos,
+    } = await leerIngresosPeriodo({ organizationId: organizationId!, desdeISO, hastaISO, filtro })
 
     // Aggregate por mes
     const ingresosPorMes: Record<string, { servicios: number; ventas: number }> = {}
@@ -151,8 +95,7 @@ export async function GET(request: Request) {
       metodoPorMes[key][metodo] = (metodoPorMes[key][metodo] || 0) + monto
     }
 
-    for (const f of facturas || []) {
-      if (ordenesConCobro.has(f.orden_id)) continue
+    for (const f of facturas) {
       const key = mesDe(f.fecha)
       // NET: subtotal (== total when no IVA — EXENTO no-op)
       const monto = Number((f as any).subtotal || f.total || 0)
@@ -171,7 +114,7 @@ export async function GET(request: Request) {
       }
     }
 
-    for (const c of (cobros || []) as any[]) {
+    for (const c of cobros) {
       const key = mesDe(c.created_at)
       // Direct order payments: no IVA breakdown — kept at gross (face value)
       const monto = Number(c.monto || 0)
@@ -179,7 +122,7 @@ export async function GET(request: Request) {
       addMetodo(key, c.metodo_pago || "EFECTIVO", monto)
     }
 
-    for (const v of ventas || []) {
+    for (const v of ventas) {
       const key = mesDe(v.created_at)
       // NET: COALESCE(iva_neto, total) — iva_neto is NULL for EXENTO/legacy (no-op)
       const monto = Number((v as any).iva_neto ?? v.total ?? 0)
@@ -241,8 +184,7 @@ export async function GET(request: Request) {
     // Aggregate por tipo de dispositivo (facturas + cobros, dedupe por orden)
     const dispositivoMap = new Map<string, { total: number; cantidad: number }>()
 
-    for (const f of facturas || []) {
-      if (ordenesConCobro.has(f.orden_id)) continue
+    for (const f of facturas) {
       const orden = f.ordenes_servicio as any
       const tipo = orden?.tipo_dispositivo || "OTRO"
       const tipoDisp = orden?.tipos_dispositivo as any
@@ -254,7 +196,7 @@ export async function GET(request: Request) {
       dispositivoMap.set(label, existing)
     }
 
-    for (const c of (cobros || []) as any[]) {
+    for (const c of cobros) {
       const orden = c.ordenes_servicio as any
       const tipo = orden?.tipo_dispositivo || "OTRO"
       const tipoDisp = orden?.tipos_dispositivo as any
@@ -269,51 +211,21 @@ export async function GET(request: Request) {
       .map(([tipo, data]) => ({ tipo, total: data.total, cantidad: data.cantidad }))
       .sort((a, b) => b.total - a.total)
 
-    // NET totals (IVA collected is a fiscal liability, not income)
-    const facturasNetas = (facturas || []).filter((f) => !ordenesConCobro.has(f.orden_id))
-    const totalFacturas = facturasNetas.reduce((sum, f) => sum + Number((f as any).subtotal || f.total || 0), 0)
-    const totalCobros = (cobros || []).reduce((sum: number, c: any) => sum + Number(c.monto || 0), 0)
-    const totalServicios = totalFacturas + totalCobros
-    const totalVentas = (ventas || []).reduce(
-      (sum, v) => sum + Number((v as any).iva_neto ?? v.total ?? 0),
-      0
-    )
-    const cantidadFacturasNetas = facturasNetas.length
     // IVA breakdown: facturas iva + ventas iva_monto; cobros_orden have no breakdown
-    const totalIvaFacturas = facturasNetas.reduce((sum, f) => sum + Number((f as any).iva || 0), 0)
-    const totalIvaVentas = (ventas || []).reduce((sum, v) => sum + Number((v as any).iva_monto || 0), 0)
+    const totalIvaFacturas = facturas.reduce((sum, f) => sum + Number((f as any).iva || 0), 0)
+    const totalIvaVentas = ventas.reduce((sum, v) => sum + Number((v as any).iva_monto || 0), 0)
     const totalIva = totalIvaFacturas + totalIvaVentas
-
-    // Notas de crédito — restan del total del período (no por mes, muy complejo)
-    const notasCredito = await traerTodasOFallar<any>(() => {
-      let q = supabaseAdmin
-        .from("notas_credito")
-        .select("monto")
-        .eq("organization_id", organizationId!)
-        .eq("anulada", false)
-        .gte("fecha", desdeISO)
-        .lte("fecha", hastaISO)
-        .order("id")
-      if (!filtro.verTodas && filtro.sucursalId) {
-        q = q.eq("sucursal_id", filtro.sucursalId)
-      }
-      return q
-    })
-    const totalNotasCredito = notasCredito.reduce(
-      (sum: number, n: any) => sum + Number(n.monto || 0),
-      0
-    )
 
     return NextResponse.json({
       resumen: {
         // NET income (base imponible) after notas de crédito
-        totalIngresos: totalServicios + totalVentas - totalNotasCredito,
+        totalIngresos,
         totalServicios,
         totalVentas,
         totalIva,
         totalNotasCredito,
-        cantidadServicios: cantidadFacturasNetas + (cobros?.length || 0),
-        cantidadVentas: ventas?.length || 0,
+        cantidadServicios: facturas.length + cobros.length,
+        cantidadVentas: ventas.length,
       },
       porMes,
       porMetodoPago,
