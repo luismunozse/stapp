@@ -1424,6 +1424,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                 ordenId={ordenId}
                 repuestos={(orden as any).repuestos || []}
                 mostrarCostos={isAdmin}
+                puedeCambiarPrecio={isAdmin}
                 ordenEstado={orden.estado}
                 onRepuestosChanged={fetchOrden}
                 montos={{
