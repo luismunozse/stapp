@@ -1,4 +1,5 @@
 import type { AtributoVariante } from "@/types"
+import type { PedidoEnCobro } from "./pos-pedido"
 import {
   calcularTotalesVenta,
   type DescuentoConfig,
@@ -79,6 +80,8 @@ export interface HeldSale {
   /** Descuento sobre el total (antes se perdía al apartar). */
   descuentoGlobal?: DescuentoConfig | null
   descuentoMotivo?: string
+  /** Pedido del catálogo que se estaba cobrando (sin esto se cobraba suelta y el pedido quedaba pendiente). */
+  pedido?: PedidoEnCobro | null
 }
 
 export interface InventarioResult {

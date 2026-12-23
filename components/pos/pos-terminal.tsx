@@ -369,6 +369,9 @@ export function PosTerminal() {
             : { ...EMPTY_CLIENT }
         )
         setPedidoEnCobro({ id: data.pedido.id, numero: data.pedido.numero, clienteNombre: data.cliente?.nombre ?? null })
+        const descuentoPedido = (data.descuentoGlobal as DescuentoConfig | null) ?? null
+        setDescuentoGlobal(descuentoPedido)
+        setDescuentoMotivo(descuentoPedido && data.cuponCodigo ? `Cupón ${data.cuponCodigo}` : "")
         setMobileTab("cart")
         if (avisos.length > 0) await showError(avisos.join("\n"))
       } catch {
@@ -515,6 +518,14 @@ export function PosTerminal() {
     setCartItems((prev) => prev.filter((item) => item.lineId !== lineId))
   }, [])
 
+  // Sin líneas ya no se está cobrando el pedido: se suelta con su descuento, para que lo
+  // próximo que se cargue no lo dé por cobrado ni herede el cupón.
+  if (pedidoEnCobro && cartItems.length === 0) {
+    setPedidoEnCobro(null)
+    setDescuentoGlobal(null)
+    setDescuentoMotivo("")
+  }
+
   const setGarantia = useCallback((lineId: string, dias: number) => {
     setCartItems((prev) =>
       prev.map((item) => (item.lineId === lineId ? { ...item, diasGarantia: dias } : item))
@@ -621,6 +632,7 @@ export function PosTerminal() {
       nota,
       descuentoGlobal,
       descuentoMotivo,
+      pedido: pedidoEnCobro,
     }
     const updated = [...heldSales, held]
     setHeldSales(updated)
@@ -632,7 +644,7 @@ export function PosTerminal() {
     setDescuentoGlobal(null)
     setDescuentoMotivo("")
     setMobileTab("products")
-  }, [cartItems, cliente, heldSales, descuentoGlobal, descuentoMotivo])
+  }, [cartItems, cliente, heldSales, descuentoGlobal, descuentoMotivo, pedidoEnCobro])
 
   // Una venta apartada guarda los precios y el stock de cuando se apartó. Al
   // recuperarla se avisa qué cambió desde entonces (no se pisa nada: el
@@ -695,6 +707,7 @@ export function PosTerminal() {
           nota: "",
           descuentoGlobal,
           descuentoMotivo,
+          pedido: pedidoEnCobro,
         }
         const withCurrent = [...heldSales, currentHeld]
         const withoutRecalled = withCurrent.filter((s) => s.id !== id)
@@ -717,7 +730,7 @@ export function PosTerminal() {
       )
       setCartItems(restoredItems)
       setCliente(sale.cliente)
-      setPedidoEnCobro(null)
+      setPedidoEnCobro(sale.pedido ?? null)
       setDescuentoGlobal(sale.descuentoGlobal ?? null)
       setDescuentoMotivo(sale.descuentoMotivo ?? "")
       setMobileTab("cart")
@@ -726,7 +739,7 @@ export function PosTerminal() {
         await avisarCambiosApartada(restoredItems)
       })()
     },
-    [heldSales, cartItems, cliente, descuentoGlobal, descuentoMotivo, avisarCambiosApartada, configMoneda, tipoCambio, tipoCambioCargando, tcCarrito, tcHook, unidadConversion, showError]
+    [heldSales, cartItems, cliente, descuentoGlobal, descuentoMotivo, pedidoEnCobro, avisarCambiosApartada, configMoneda, tipoCambio, tipoCambioCargando, tcCarrito, tcHook, unidadConversion, showError]
   )
 
 
