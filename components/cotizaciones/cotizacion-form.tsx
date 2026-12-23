@@ -24,6 +24,11 @@ import { etiquetaCasillaSinRevisar } from "@/lib/cotizacion-sin-revisar"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import { getCountryConfig } from "@/lib/countries"
 import { useModal } from "@/contexts/modal-context"
+import { useMoneda } from "@/hooks/use-moneda"
+import { useCotizacionLineaNueva } from "@/components/ordenes/divisa-orden"
+import type { MonedaExtranjera } from "@/lib/currency/convert"
+import { precioLocalDeLinea } from "@/lib/currency/presupuesto-divisa"
+import { toast } from "sonner"
 import { ItemRow, calcItemNeto } from "./item-row"
 import { PedidoClienteNota } from "./pedido-cliente-nota"
 import { ClienteSelector } from "./cliente-selector"
@@ -55,6 +60,24 @@ interface CotizacionItem {
   // al guardar, no viajan en el payload.
   comentarioCliente?: string | null
   adjuntos?: string[]
+  // Multimoneda S7. undefined = la línea nunca tuvo divisa; null = se pasó a moneda local.
+  moneda?: MonedaExtranjera | null
+  precioOrigen?: number | null
+  // Solo runtime: importes con los que se cargó la línea en divisa.
+  guardada?: { precioOrigen: number; precioUnitario: number }
+  // Como los devuelve la API en una línea en divisa.
+  monedaOrigen?: MonedaExtranjera | null
+  tipoCambio?: number | null
+}
+
+/** Línea guardada en divisa → línea del formulario. Las locales quedan como vinieron. */
+function lineaDelFormulario(item: CotizacionItem): CotizacionItem {
+  if (!item.monedaOrigen || item.precioOrigen == null) return item
+  return {
+    ...item,
+    moneda: item.monedaOrigen,
+    guardada: { precioOrigen: item.precioOrigen, precioUnitario: Number(item.precioUnitario) },
+  }
 }
 
 /**
@@ -81,6 +104,10 @@ export function toItemPayload(item: CotizacionItem) {
     inventarioId: item.inventarioId || null,
     servicioId: item.servicioId || null,
     tipoRepuesto: item.tipoRepuesto || "NO_APLICA",
+    // Solo si la línea tiene o tuvo divisa: un presupuesto local manda lo mismo que siempre.
+    ...(item.moneda !== undefined
+      ? { moneda: item.moneda, precioOrigen: item.moneda ? item.precioOrigen ?? null : null }
+      : {}),
   }
 }
 
@@ -157,8 +184,20 @@ export function CotizacionForm({
   const { formatPrice, pais, timezone } = useCurrency()
   const t = useTerminologia()
   const { showError, showWarning } = useModal()
-  const [items, setItems] = useState<CotizacionItem[]>(
-    initialData?.items || [{ descripcion: "", cantidad: 1, precioUnitario: 0, unidad: "Unidad", descuentoTipo: "porcentaje", descuentoValor: 0, tipoRepuesto: "NO_APLICA" }]
+  const [lineas, setItems] = useState<CotizacionItem[]>(
+    initialData?.items?.map(lineaDelFormulario) || [{ descripcion: "", cantidad: 1, precioUnitario: 0, unidad: "Unidad", descuentoTipo: "porcentaje", descuentoValor: 0, tipoRepuesto: "NO_APLICA" }]
+  )
+  // Multimoneda S7: una sola cotización por presupuesto. Si ya tiene líneas en divisa, la suya; si
+  // no, la de hoy. El importe local de esas líneas se deriva acá; el que vale lo calcula el servidor.
+  const { config: configMoneda } = useMoneda()
+  const multimoneda = configMoneda?.habilitada === true
+  const tipoCambioGuardado = initialData?.items?.find((i) => i.monedaOrigen)?.tipoCambio
+  const cotizacion = useCotizacionLineaNueva(
+    tipoCambioGuardado == null ? null : Number(tipoCambioGuardado),
+    tipoCambioGuardado != null
+  )
+  const items = lineas.map((l) =>
+    l.moneda ? { ...l, precioUnitario: precioLocalDeLinea(l, cotizacion.tipoCambio, cotizacion.unidad) } : l
   )
   const [notas, setNotas] = useState(initialData?.notas || "")
   const [fechaVencimiento, setFechaVencimiento] = useState(
@@ -375,12 +414,12 @@ export function CotizacionForm({
 
   const removeItem = (index: number) => {
     if (items.length > 1) {
-      setItems(items.filter((_, i) => i !== index))
+      setItems(lineas.filter((_, i) => i !== index))
     }
   }
 
   const addItem = () => {
-    setItems([...items, { descripcion: "", cantidad: 1, precioUnitario: 0, unidad: "Unidad", descuentoTipo: "porcentaje", descuentoValor: 0, inventarioId: null, servicioId: null, tipoRepuesto: "NO_APLICA" }])
+    setItems([...lineas, { descripcion: "", cantidad: 1, precioUnitario: 0, unidad: "Unidad", descuentoTipo: "porcentaje", descuentoValor: 0, inventarioId: null, servicioId: null, tipoRepuesto: "NO_APLICA" }])
   }
 
   const handleLoadTemplates = async () => {
@@ -437,6 +476,17 @@ export function CotizacionForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+
+    // Una línea en divisa sin convertir quedaría afuera del filtro de abajo, en silencio.
+    const sinConvertir = items.find(
+      (i) => i.moneda && i.descripcion && (i.precioOrigen ?? 0) > 0 && !(i.precioUnitario > 0)
+    )
+    if (sinConvertir) {
+      await showWarning(
+        `No se puede convertir "${sinConvertir.descripcion}": falta la cotización de ${sinConvertir.moneda}. Cargala en Configuración o pasá la línea a moneda local.`
+      )
+      return
+    }
 
     const validItems = items.filter(
       (item) => item.descripcion && item.cantidad > 0 && item.precioUnitario > 0
@@ -497,7 +547,7 @@ export function CotizacionForm({
         descuentoGlobalTipo,
         descuentoGlobalValor,
         ivaPorcentaje,
-        tipoCambio: tipoCambio || undefined,
+        tipoCambio: multimoneda ? undefined : tipoCambio || undefined,
       }
 
       if (editaAceptada && modoAceptada) payload.modoAceptada = modoAceptada
@@ -547,7 +597,16 @@ export function CotizacionForm({
         return
       }
 
-      onSuccess(await res.json().catch(() => null))
+      const guardado = await res.json().catch(() => null)
+      // La cotización de hoy pudo moverse mientras se armaba: el servidor usa la vigente.
+      const lineaEnDivisa = method === "POST" && guardado?.items?.find?.((i: CotizacionItem) => i.monedaOrigen)
+      if (lineaEnDivisa && cotizacion.tipoCambio && Number(lineaEnDivisa.tipoCambio) !== cotizacion.tipoCambio) {
+        toast.info("La cotización cambió mientras armabas el presupuesto", {
+          description: `Se guardó con ${lineaEnDivisa.monedaOrigen} ${formatPrice(Number(lineaEnDivisa.tipoCambio))}. Total: ${formatPrice(Number(guardado.total))}.`,
+        })
+      }
+
+      onSuccess(guardado)
     } catch (error) {
       console.error("Error:", error)
       await showError("No se pudo guardar el presupuesto")
@@ -921,6 +980,7 @@ export function CotizacionForm({
                   disabled={loading}
                   showTipoRepuesto={isPresupuesto}
                   mostrarCostos={mostrarCostos}
+                  cotizacion={cotizacion}
                 />
                 <PedidoClienteNota comentario={item.comentarioCliente} adjuntos={item.adjuntos} />
               </div>
@@ -1026,6 +1086,8 @@ export function CotizacionForm({
                   </SelectContent>
                 </Select>
               </div>
+              {/* Con la moneda extranjera habilitada la cotización sale de las líneas en divisa (REQ-5.1). */}
+              {!multimoneda && (
               <div>
                 <Label className="text-sm">Tipo cambio USD (opcional)</Label>
                 <Input
@@ -1040,6 +1102,7 @@ export function CotizacionForm({
                   className="w-36 mt-1"
                 />
               </div>
+              )}
             </div>
 
             {/* Totales Desglose */}

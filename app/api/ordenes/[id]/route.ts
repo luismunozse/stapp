@@ -115,6 +115,7 @@ export async function GET(
           total,
           deleted_at,
           reemplazada_por,
+          convertida_a_orden_id,
           items_cotizacion (
             id,
             descripcion,

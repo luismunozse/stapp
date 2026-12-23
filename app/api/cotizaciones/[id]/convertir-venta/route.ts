@@ -341,6 +341,17 @@ export async function POST(
         // Solo si el presupuesto discrimina IVA (> 0): con 0 (precios finales, el
         // default) la línea queda sin tasa y cae al respaldo, como antes.
         ...(tasaCotizacion > 0 ? { ivaTasa: tasaCotizacion } : {}),
+        // Multimoneda S7 (REQ-5.4): la línea en divisa pasa con la cotización y el importe del
+        // presupuesto; no se consulta la del día. El costo ya está en moneda local.
+        ...(cotItem.moneda_origen
+          ? {
+              monedaOrigen: cotItem.moneda_origen,
+              precioOrigen: cotItem.precio_origen != null ? Number(cotItem.precio_origen) : null,
+              tipoCambio: Number(cotItem.tipo_cambio ?? cotizacion.tipo_cambio),
+              tipoCambioFuente: cotizacion.tipo_cambio_fuente ?? null,
+              costoUnitario: cotItem.costo_unitario != null ? Number(cotItem.costo_unitario) : null,
+            }
+          : {}),
       }
     })
 

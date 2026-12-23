@@ -1,4 +1,6 @@
 import { rechazarItemsEnDivisa } from "@/lib/currency/bloqueo-divisa.server"
+import { camposDivisa, columnasDivisa } from "@/lib/currency/presupuesto-divisa"
+import { resolverDivisaPresupuesto } from "@/lib/currency/presupuesto-divisa.server"
 import { NextResponse } from "next/server"
 import { MAX_CLIENTES_EN_BUSQUEDA } from "@/lib/busqueda-clientes"
 import { validarClienteYSector } from "@/lib/referencias-cliente"
@@ -34,6 +36,9 @@ const itemSchema = z.object({
   inventarioId: z.string().nullable().optional(),
   servicioId: z.string().nullable().optional(),
   tipoRepuesto: z.enum(["ORIGINAL", "ALTERNATIVO", "RECICLADO", "NO_APLICA"]).optional(),
+  // Multimoneda S7: línea en divisa. precioUnitario (local) lo recalcula el servidor.
+  moneda: z.enum(["USD", "EUR"]).nullable().optional(),
+  precioOrigen: z.number().positive("Precio debe ser mayor a 0").nullable().optional(),
 })
 
 const condicionesSchema = z.object({
@@ -188,6 +193,7 @@ function formatCotizacion(c: any, includeCosts: boolean) {
       // Lo que el cliente escribió y adjuntó a la línea desde el catálogo.
       comentarioCliente: i.comentario_cliente ?? null,
       adjuntos: adjuntosDeLinea(i.adjuntos),
+      ...camposDivisa(i),
     })),
   }
 }
@@ -467,13 +473,24 @@ export async function POST(request: Request) {
       }
     }
 
-    // Until conversion reaches quotes, an item priced in a foreign currency can't be quoted.
+    // Multimoneda S7: a quote with nothing in a foreign currency keeps the path it always had.
+    // Otherwise the server decides each line's currency and converts it at a single rate; with
+    // the feature off the answer is this same 409.
     const enDivisa = await rechazarItemsEnDivisa({
       organizationId: organizationId!,
       inventarioIds: data.items.map((i) => i.inventarioId),
       servicioIds: data.items.map((i) => i.servicioId),
     })
-    if (enDivisa) return enDivisa
+    const divisa = enDivisa || data.items.some((i) => i.moneda)
+      ? await resolverDivisaPresupuesto({ organizationId: organizationId!, lineas: data.items, rechazo: enDivisa })
+      : null
+    if (divisa && !divisa.ok) return divisa.respuesta
+    const lineasDivisa = divisa?.lineas ?? []
+    const cotizacionDivisa = divisa?.cotizacion ?? null
+    const itemsPedidos = data.items.map((item, i) => {
+      const enOrigen = lineasDivisa[i]
+      return enOrigen ? { ...item, precioUnitario: enOrigen.precioLocal } : item
+    })
 
     // Cost/margin data is ADMIN-only, uniformly (VENDEDOR included — they
     // have no cotizaciones nav access today, so losing cost entry here is
@@ -506,13 +523,19 @@ export async function POST(request: Request) {
     const descGlobalTipo = data.descuentoGlobalTipo || "porcentaje"
     const descGlobalValor = data.descuentoGlobalValor || 0
 
-    const items = data.items.map((item) => ({
-      ...item,
-      subtotal: calcItemNeto(item),
-      costoUnitario: canViewCosts
-        ? (item.costoUnitario ?? null)
-        : (item.inventarioId ? (inventarioCostoById.get(item.inventarioId) ?? null) : null),
-    }))
+    const items = itemsPedidos.map((item, i) => {
+      // Artículo en divisa: su costo es el precio de compra convertido con la misma cotización.
+      const costoDivisa = lineasDivisa[i]?.costoLocal
+      return {
+        ...item,
+        subtotal: calcItemNeto(item),
+        costoUnitario: costoDivisa !== undefined
+          ? costoDivisa
+          : canViewCosts
+            ? (item.costoUnitario ?? null)
+            : (item.inventarioId ? (inventarioCostoById.get(item.inventarioId) ?? null) : null),
+      }
+    })
     const subtotalNeto = items.reduce((sum, item) => sum + item.subtotal, 0)
 
     // Apply global discount
@@ -551,7 +574,10 @@ export async function POST(request: Request) {
         subtotal: subtotalNeto,
         iva,
         total,
-        tipo_cambio: data.tipoCambio || null,
+        tipo_cambio: cotizacionDivisa?.tipoCambio ?? (data.tipoCambio || null),
+        ...(cotizacionDivisa
+          ? { tipo_cambio_fuente: cotizacionDivisa.fuente, tipo_cambio_en: cotizacionDivisa.en }
+          : {}),
         created_by: userId,
         tipo: data.tipo,
         equipo_snapshot: data.tipo === "PRESUPUESTO" ? data.equipo : null,
@@ -572,7 +598,7 @@ export async function POST(request: Request) {
     const { error: itemsError } = await supabaseAdmin
       .from("items_cotizacion")
       .insert(
-        items.map((item) => ({
+        items.map((item, i) => ({
           cotizacion_id: cotizacion.id,
           descripcion: item.descripcion,
           cantidad: item.cantidad,
@@ -585,6 +611,7 @@ export async function POST(request: Request) {
           inventario_id: item.inventarioId || null,
           servicio_id: item.servicioId || null,
           tipo_repuesto: item.tipoRepuesto || "NO_APLICA",
+          ...columnasDivisa(lineasDivisa[i], cotizacionDivisa?.tipoCambio ?? null),
         }))
       )
 

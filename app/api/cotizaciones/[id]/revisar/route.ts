@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { fotoDivisa } from "@/lib/currency/presupuesto-divisa"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { randomBytes } from "crypto"
@@ -123,6 +124,10 @@ export async function POST(
         descuento_global_tipo: source.descuento_global_tipo,
         descuento_global_valor: source.descuento_global_valor,
         tipo_cambio: source.tipo_cambio,
+        // Multimoneda S7: una cotización con fuente es la de las líneas en divisa.
+        ...(source.tipo_cambio_fuente
+          ? { tipo_cambio_fuente: source.tipo_cambio_fuente, tipo_cambio_en: source.tipo_cambio_en ?? null }
+          : {}),
         equipo_snapshot: source.equipo_snapshot,
         checklist_snapshot: source.checklist_snapshot,
         // Igual que tipo: una revision de un informe tecnico tiene que seguir
@@ -163,6 +168,7 @@ export async function POST(
             servicio_id: item.servicio_id ?? null,
             tipo_repuesto: item.tipo_repuesto || "NO_APLICA",
             catalogo_item_id: item.catalogo_item_id ?? null,
+            ...fotoDivisa(item),
           }))
         )
 

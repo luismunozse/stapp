@@ -32,6 +32,9 @@ import { generateWhatsAppUrl } from "@/lib/notifications/whatsapp-templates"
 import { useHasFeature } from "@/hooks/use-subscription"
 import { CotizacionForm } from "./cotizacion-form"
 import { CotizacionApprovalDialog } from "./cotizacion-approval-dialog"
+import { CambiarCotizacionPresupuesto, CotizacionPresupuesto } from "./cotizacion-presupuesto"
+import { useMoneda } from "@/hooks/use-moneda"
+import type { MonedaExtranjera } from "@/lib/currency/convert"
 import { SignatureDisplay } from "@/components/firma/signature-display"
 import { useModal } from "@/contexts/modal-context"
 import { EmptyState } from "@/components/ui/empty-state"
@@ -71,6 +74,9 @@ interface Cotizacion {
     cantidad: number
     precioUnitario: number
     subtotal: number
+    monedaOrigen?: MonedaExtranjera | null
+    precioOrigen?: number | null
+    tipoCambio?: number | null
   }[]
 }
 
@@ -86,6 +92,9 @@ interface RepuestoOrden {
   /** Precio de VENTA unitario: lo que se le cobra al cliente.
    *  NULL en repuestos cargados antes de la migración 286. */
   precioVentaUnitario?: number | null
+  /** Línea en divisa de la orden (443): moneda y precio de venta de origen. */
+  monedaOrigen?: MonedaExtranjera | null
+  precioOrigen?: number | null
 }
 
 interface CotizacionListProps {
@@ -109,6 +118,8 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
   const [sendingId, setSendingId] = useState<string | null>(null)
   const [approvingCotizacion, setApprovingCotizacion] = useState<Cotizacion | null>(null)
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null)
+  const [recotizandoId, setRecotizandoId] = useState<string | null>(null)
+  const { config: configMoneda } = useMoneda()
   const [revisingId, setRevisingId] = useState<string | null>(null)
   const { alert, confirm, showError, showSuccess, showWarning } = useModal()
   const { hasFeature: hasCotizaciones, loading: cotizacionesLoading } = useHasFeature("cotizaciones_online")
@@ -134,6 +145,11 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
       descuentoTipo: "porcentaje",
       descuentoValor: 0,
       inventarioId: repuesto.inventarioId || null,
+      // Repuesto en divisa: va con su precio de origen y se convierte con la cotización del
+      // presupuesto. Con la función apagada, igual que siempre.
+      ...(configMoneda?.habilitada && repuesto.monedaOrigen === configMoneda.monedaExtranjera && repuesto.precioOrigen
+        ? { moneda: repuesto.monedaOrigen, precioOrigen: Number(repuesto.precioOrigen) }
+        : {}),
     }))
   const repuestosSinPrecio = repuestos.length - itemsPrefill.length
 
@@ -602,6 +618,12 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
                     </ul>
                   </div>
 
+                  <CotizacionPresupuesto
+                    presupuesto={cotizacion}
+                    editable={!readOnly && canEdit && canCrear}
+                    onCambiar={() => setRecotizandoId(cotizacion.id)}
+                  />
+
                   {/* Firma de aprobacion */}
                   {cotizacion.estado === "ACEPTADA" && cotizacion.firmaAprobacion && cotizacion.firmaMime && (
                     <div className="pt-2 border-t">
@@ -758,6 +780,19 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
             </div>
           )}
         </ListaAnimada>
+      )}
+
+      {recotizandoId && (
+        <CambiarCotizacionPresupuesto
+          presupuestoId={recotizandoId}
+          onClose={() => setRecotizandoId(null)}
+          onCambiada={async () => {
+            setRecotizandoId(null)
+            await mutate()
+            // El total del presupuesto mueve el monto de la orden.
+            onOrdenChanged?.()
+          }}
+        />
       )}
 
       {/* Approval Dialog */}

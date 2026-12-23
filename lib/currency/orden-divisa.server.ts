@@ -79,7 +79,19 @@ async function tieneLineasEnDivisa(ordenId: string): Promise<boolean> {
   ])
   if (rep.error) throw rep.error
   if (srv.error) throw srv.error
-  return (rep.count ?? 0) + (srv.count ?? 0) > 0
+  if ((rep.count ?? 0) + (srv.count ?? 0) > 0) return true
+  // S7 (455): las líneas en divisa del presupuesto del que nació la orden atan igual que las propias.
+  const heredadas = await supabaseAdmin
+    .from("cotizaciones")
+    .select("id, items_cotizacion!inner(id)", { count: "exact", head: true })
+    .eq("orden_id", ordenId)
+    .eq("convertida_a_orden_id", ordenId)
+    .is("deleted_at", null)
+    .is("reemplazada_por", null)
+    .neq("estado", "RECHAZADA")
+    .not("items_cotizacion.moneda_origen", "is", null)
+  if (heredadas.error) throw heredadas.error
+  return (heredadas.count ?? 0) > 0
 }
 
 interface ResultadoRpc {

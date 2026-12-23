@@ -25,7 +25,10 @@ const presupuesto = {
   items: [{ id: "i1", descripcion: "Mano de obra", cantidad: 1, precioUnitario: 1000, subtotal: 1000 }],
 }
 
-vi.mock("swr", () => ({ default: () => ({ data: [presupuesto], isLoading: false, mutate: vi.fn() }) }))
+vi.mock("swr", () => ({
+  default: () => ({ data: [presupuesto], isLoading: false, mutate: vi.fn() }),
+  useSWRConfig: () => ({ mutate: vi.fn() }),
+}))
 vi.mock("@/hooks/use-subscription", () => ({ useHasFeature: () => ({ hasFeature: true, loading: false }) }))
 vi.mock("@/contexts/currency-context", () => ({
   useCurrency: () => ({ formatPrice: (n: number) => `$${n}`, formatDate: (d: string) => String(d), pais: "AR", timezone: "America/Argentina/Buenos_Aires" }),

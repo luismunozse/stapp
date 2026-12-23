@@ -36,6 +36,7 @@ import {
   LayoutList,
   FileText,
   Wrench,
+  ArrowLeftRight,
   Paperclip,
   Filter,
   MoreHorizontal,
@@ -53,6 +54,8 @@ import {
 import { useCurrency } from "@/contexts/currency-context"
 import { generateWhatsAppUrl } from "@/lib/notifications/whatsapp-templates"
 import { CotizacionForm } from "@/components/cotizaciones/cotizacion-form"
+import { CambiarCotizacionPresupuesto, CotizacionPresupuesto } from "@/components/cotizaciones/cotizacion-presupuesto"
+import { puedeRecotizar } from "@/lib/currency/presupuesto-divisa"
 import { CotizacionApprovalDialog } from "@/components/cotizaciones/cotizacion-approval-dialog"
 import { ConvertirVentaDialog } from "@/components/cotizaciones/convertir-venta-dialog"
 import { puedeVenderCotizacion } from "@/lib/cotizaciones/puede-vender"
@@ -129,6 +132,10 @@ interface Cotizacion {
     unidad?: string
     descuentoTipo?: string
     descuentoValor?: number
+    /** Solo en líneas en divisa (S7). */
+    monedaOrigen?: "USD" | "EUR" | null
+    precioOrigen?: number | null
+    tipoCambio?: number | null
   }[]
 }
 
@@ -381,6 +388,7 @@ export default function CotizacionesPage() {
 
   const puedeVender = (c: Cotizacion) => puedeVenderCotizacion(c, puedeConvertirAVenta)
 
+  const [recotizandoId, setRecotizandoId] = useState<string | null>(null)
   const [aprobandoParaVenta, setAprobandoParaVenta] = useState<string | null>(null)
 
   const handleConvertirAVenta = async (c: Cotizacion) => {
@@ -962,6 +970,12 @@ export default function CotizacionesPage() {
                                 Editar
                               </Button>
                             )}
+                            {canEdit && canCrear && puedeRecotizar(cotizacion) && (
+                              <Button variant="ghost" size="sm" className={itemMenu} onClick={() => setRecotizandoId(cotizacion.id)}>
+                                <ArrowLeftRight className="mr-2 h-4 w-4" />
+                                Cambiar cotización
+                              </Button>
+                            )}
                             {cotizacion.estado === "ENVIADA" && (
                               <Button
                                 variant="ghost"
@@ -1162,6 +1176,17 @@ export default function CotizacionesPage() {
                                   </Button>
                                 </>
                               )}
+                              {canEdit && canCrear && puedeRecotizar(cotizacion) && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setRecotizandoId(cotizacion.id)}
+                                  title="Cambiar cotización"
+                                  aria-label="Cambiar cotización"
+                                >
+                                  <ArrowLeftRight className="h-4 w-4" />
+                                </Button>
+                              )}
                               {puedeVender(cotizacion) && (
                                 <Button
                                   variant="ghost"
@@ -1361,6 +1386,12 @@ export default function CotizacionesPage() {
                         )}
                       </ul>
                     </div>
+
+                    <CotizacionPresupuesto
+                      presupuesto={cotizacion}
+                      editable={canEdit && canCrear}
+                      onCambiar={() => setRecotizandoId(cotizacion.id)}
+                    />
 
                     {/* Desglose si hay descuento/IVA */}
                     {((cotizacion.descuentoGlobalValor || 0) > 0 || (cotizacion.ivaPorcentaje || 0) > 0) && (
@@ -1575,6 +1606,17 @@ export default function CotizacionesPage() {
             </div>
           )}
         </>
+      )}
+
+      {recotizandoId && (
+        <CambiarCotizacionPresupuesto
+          presupuestoId={recotizandoId}
+          onClose={() => setRecotizandoId(null)}
+          onCambiada={async () => {
+            setRecotizandoId(null)
+            await mutate()
+          }}
+        />
       )}
 
       {/* Approval Dialog */}

@@ -27,7 +27,7 @@ export async function cargarPedidoParaVenta(organizationId: string, id: string):
   const { data: c, error } = await supabaseAdmin
     .from("cotizaciones")
     .select(
-      "id, numero_cotizacion, estado, origen, venta_id, cliente_id, deleted_at, reemplazada_por, clientes (id, nombre, telefono), items_cotizacion (id, descripcion, cantidad, precio_unitario, inventario_id)",
+      "id, numero_cotizacion, estado, origen, venta_id, cliente_id, deleted_at, reemplazada_por, clientes (id, nombre, telefono), items_cotizacion (id, descripcion, cantidad, precio_unitario, inventario_id, moneda_origen)",
     )
     .eq("id", id)
     .eq("organization_id", organizationId)
@@ -41,6 +41,15 @@ export async function cargarPedidoParaVenta(organizationId: string, id: string):
   }
   if (c.estado !== "ENVIADA" && c.estado !== "ACEPTADA") {
     return { ok: false, status: 400, error: "Este pedido está cancelado" }
+  }
+  // Multimoneda S7: el POS convierte a la cotización de hoy; un presupuesto conserva la suya. Se
+  // cobra convirtiéndolo en venta, que la hereda.
+  if (((c as any).items_cotizacion ?? []).some((i: any) => i.moneda_origen)) {
+    return {
+      ok: false,
+      status: 409,
+      error: `El pedido ${c.numero_cotizacion} tiene líneas en divisa: cobralo desde Presupuestos con "Convertir a venta", que respeta su cotización.`,
+    }
   }
   if (c.venta_id) {
     const { data: venta } = await supabaseAdmin

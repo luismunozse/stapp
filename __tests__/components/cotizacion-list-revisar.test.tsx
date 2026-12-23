@@ -13,6 +13,7 @@ const cotizaciones = { value: [] as any[] }
 
 vi.mock("swr", () => ({
   default: () => ({ data: cotizaciones.value, isLoading: false, mutate: vi.fn() }),
+  useSWRConfig: () => ({ mutate: vi.fn() }),
 }))
 
 vi.mock("@/hooks/use-subscription", () => ({

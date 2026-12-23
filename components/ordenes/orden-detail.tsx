@@ -54,6 +54,7 @@ import {
 import Link from "next/link"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import { generateWhatsAppUrl } from "@/lib/notifications/whatsapp-templates"
+import { monedaDelPresupuestoOrigen } from "@/lib/currency/presupuesto-divisa"
 import { CotizacionList } from "@/components/cotizaciones/cotizacion-list"
 import { GarantiaCard } from "@/components/garantias/garantia-card"
 import { ReingresoGarantiaDialog } from "@/components/garantias/reingreso-garantia-dialog"
@@ -702,8 +703,11 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
   const lineasDivisa = [...((orden as any).repuestos ?? []), ...((orden as any).servicios ?? [])].filter(
     (l: any) => l?.monedaOrigen
   )
-  const hayLineasDivisa = lineasDivisa.length > 0
-  const monedaLineasDivisa = (lineasDivisa[0]?.monedaOrigen ?? null) as "USD" | "EUR" | null
+  // S7: una orden nacida de un presupuesto con líneas en divisa ya tiene cotización, aunque no
+  // tenga líneas propias. La fijan esas líneas: sin propias no hay nada que recotizar en la orden.
+  const monedaHeredada = monedaDelPresupuestoOrigen(ordenId, (orden as any).cotizaciones)
+  const hayLineasDivisa = lineasDivisa.length > 0 || monedaHeredada !== null
+  const monedaLineasDivisa = (lineasDivisa[0]?.monedaOrigen ?? monedaHeredada) as "USD" | "EUR" | null
 
   // A practice order gets its own read-only view: no state change, cobro,
   // sena, parts, quotes, invoices or printing (see PracticaOrdenDetail).
@@ -1400,6 +1404,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                   fuente={(orden as any).tipoCambioFuente ?? null}
                   monedaExtranjera={monedaLineasDivisa}
                   puedeCambiar={
+                    lineasDivisa.length > 0 &&
                     ESTADOS_RECOTIZABLES.includes(orden.estado) &&
                     !((orden.totalCobrado || 0) > 0 && (orden.totalCobrado || 0) >= Number(orden.costoFinal ?? orden.presupuesto ?? 0))
                   }
