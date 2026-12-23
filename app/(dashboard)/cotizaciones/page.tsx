@@ -749,7 +749,7 @@ export default function CotizacionesPage() {
                 Presupuesto de orden
               </div>
               <p className="text-xs text-muted-foreground">
-                Para piezas/servicios sobre un equipo ya ingresado al taller. Requiere
+                Para repuestos o servicios de una orden ya ingresada al taller. Requiere
                 firma del cliente al aprobar y reserva stock.
               </p>
             </button>

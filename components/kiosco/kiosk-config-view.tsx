@@ -23,6 +23,7 @@ import {
 import { useModal } from "@/contexts/modal-context"
 import { ESTADO_ORDEN_UI } from "@/lib/estado-orden-ui"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 const ESTADOS_DISPONIBLES = (
   ["RECIBIDO", "EN_DIAGNOSTICO", "PRESUPUESTADO", "APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO", "REPARADO"] as const
@@ -76,6 +77,7 @@ function parseConfig(raw: Record<string, unknown>): KioskConfig {
 }
 
 export function KioskConfigView() {
+  const te = useTextosEquipo()
   const [tokens, setTokens] = useState<KioskToken[]>([])
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
@@ -484,7 +486,7 @@ export function KioskConfigView() {
                             />
                           </div>
                           <div className="flex items-center justify-between">
-                            <span className="text-sm">Mostrar dispositivo</span>
+                            <span className="text-sm">Mostrar {te.equipo}</span>
                             <Switch
                               checked={config.show_dispositivo}
                               onCheckedChange={(v) => updateEditConfig(t.id, { show_dispositivo: v })}

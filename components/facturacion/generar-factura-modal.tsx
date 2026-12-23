@@ -12,6 +12,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Input } from "@/components/ui/input"
 import { useCurrency } from "@/contexts/currency-context"
 import { Search, FileText } from "lucide-react"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface CandidatoOrden {
   id: string
@@ -36,6 +37,7 @@ interface GenerarFacturaModalProps {
 
 export function GenerarFacturaModal({ open, onOpenChange, onSuccess }: GenerarFacturaModalProps) {
   const { formatPrice } = useCurrency()
+  const te = useTextosEquipo()
   const [tab, setTab] = useState<"ordenes" | "ventas">("ordenes")
   const [search, setSearch] = useState("")
   const [ordenes, setOrdenes] = useState<CandidatoOrden[]>([])
@@ -121,7 +123,7 @@ export function GenerarFacturaModal({ open, onOpenChange, onSuccess }: GenerarFa
           <div className="relative mt-3">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Buscar por cliente, dispositivo o número..."
+              placeholder={`Buscar por cliente, ${te.equipo} o número...`}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-8"

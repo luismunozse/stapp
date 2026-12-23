@@ -23,6 +23,8 @@ vi.mock("swr", () => ({
 }))
 vi.mock("@/contexts/modal-context", () => ({ useModal: () => ({ confirm }) }))
 vi.mock("@/contexts/currency-context", () => ({
+  useTerminologia: () => (k: string) =>
+    ({ equipo: "Equipo", equipoPlural: "Equipos", serie: "Número de serie" } as Record<string, string>)[k] ?? k,
   useCurrency: () => ({
     formatPrice: (n: number) => `$${n}`,
     formatDate: (d: string) => `fmt(${d})`,
@@ -236,7 +238,7 @@ describe("TecnicoComisiones order roles", () => {
     })
     const [head, ...rows] = text.split(/\r?\n/)
     expect(head).toBe(
-      '"Orden","Rol","Dispositivo","Fecha completado","Costo final","Desc./NC","Repuestos","Base","% Comisión","Comisión","Estado pago","Fecha pago"'
+      '"Orden","Rol","Equipo","Fecha completado","Costo final","Desc./NC","Repuestos","Base","% Comisión","Comisión","Estado pago","Fecha pago"'
     )
     expect(rows[0]).toContain('"Técnico"')
     expect(rows[1]).toContain('"Recepción"')
@@ -288,7 +290,7 @@ describe("TecnicoComisiones order roles", () => {
     })
     const [head, tec, rec] = text.split(/\r?\n/)
     expect(head).toBe(
-      '"Orden","Rol","Dispositivo","Fecha completado","Costo final","Desc./NC","Repuestos","Base","% Comisión","Comisión","Estado pago","Fecha pago"'
+      '"Orden","Rol","Equipo","Fecha completado","Costo final","Desc./NC","Repuestos","Base","% Comisión","Comisión","Estado pago","Fecha pago"'
     )
     expect(tec).toContain('"1000","150","200","650"')
     expect(rec).toContain('"1000","150","","850"')

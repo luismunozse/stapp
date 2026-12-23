@@ -22,7 +22,7 @@ export const REPORTES_PRO = {
   },
   rentabilidad: {
     nombre: "Rentabilidad por equipo",
-    descripcion: "Compará ingresos, costos y margen por tipo de dispositivo.",
+    descripcion: "Compará ingresos, costos y margen por tipo de equipo.",
   },
   "rentabilidad-tecnicos": {
     nombre: "Rentabilidad por técnico",

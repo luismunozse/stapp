@@ -344,7 +344,7 @@ CARACTERÍSTICAS PRINCIPALES:
 
 2. ADMINISTRACIÓN:
 - Gestión de Clientes: historial completo y automático de reparaciones, ventas, pagos y cuenta corriente (crédito/débito). Soporte para clientes individuales y empresas con sectores. Búsqueda por nombre, teléfono o DNI. Detección de duplicados por email. Importación masiva desde Excel/CSV
-- Control de Inventario: alertas automáticas de stock bajo, historial de precios, control de costos y márgenes. Código automático, categorización por tipo de dispositivo. Multi-depósito con transferencias, variantes de producto, kits/combos, lotes con fecha de vencimiento, números de serie/IMEI, análisis ABC, reposición automática con orden de compra sugerida y conteos físicos. Movimientos de stock con trazabilidad. Importación masiva desde Excel/CSV con plantillas descargables
+- Control de Inventario: alertas automáticas de stock bajo, historial de precios, control de costos y márgenes. Código automático, categorización por tipo de equipo. Multi-depósito con transferencias, variantes de producto, kits/combos, lotes con fecha de vencimiento, números de serie/IMEI, análisis ABC, reposición automática con orden de compra sugerida y conteos físicos. Movimientos de stock con trazabilidad. Importación masiva desde Excel/CSV con plantillas descargables
 - Cobros y Facturación: desde la orden al cobro en un click. Pagos parciales, cuotas con recargo configurable, múltiples medios de pago (efectivo, transferencia, tarjeta de débito/crédito, MercadoPago, cuenta corriente). Remitos internos con numeración secuencial e IVA, con estados pendiente, pagado parcial, pagado y anulado, y exportación a PDF. Notas de crédito de ventas y órdenes, con PDF, ticket y envío por WhatsApp
 - Factura Electrónica ARCA (Argentina): STApp emite facturas electrónicas válidas ante ARCA (ex AFIP) desde cada venta: Factura C para monotributistas y Factura B para responsables inscriptos, a consumidor final. Sin certificados: el taller delega el servicio a STApp con su Clave Fiscal. La factura sale con CAE y QR en PDF, y se puede anular emitiendo la nota de crédito electrónica. Por ahora se factura desde las ventas, no desde las órdenes
 - Sistema de Garantías: generación automática al entregar una orden. Garantías con estados (activa, vencida, reclamada), vencimientos con alertas automáticas (7 días antes), sistema completo de reclamos con estados (pendiente, en revisión, aceptado, rechazado, resuelto), resolución documentada y reingresos vinculados a la orden original. Exportación de garantías y reclamos a PDF
@@ -359,7 +359,7 @@ CARACTERÍSTICAS PRINCIPALES:
 
 4. MODO KIOSCO (2 modos):
 - Pantalla de Estado: pantalla pública personalizable para mostrar el estado de las reparaciones en tu local. Columnas configurables, auto-refresh, filtros, tamaño de fuente y branding. Acceso por token sin login
-- Autoservicio: portal público donde el cliente puede ingresar su equipo directamente. Carga datos del cliente, tipo de dispositivo, descripción del problema y fotos. Sin necesidad de registro
+- Autoservicio: portal público donde el cliente puede ingresar su equipo directamente. Carga datos del cliente, tipo de equipo, descripción del problema y fotos. Sin necesidad de registro
 
 5. REPORTES Y ANALYTICS:
 - Ingresos por período
@@ -370,7 +370,7 @@ CARACTERÍSTICAS PRINCIPALES:
 - Analytics de ventas
 - Analytics de inventario (stock y movimientos)
 - Auditoría de inventario
-- Fallas comunes por tipo de dispositivo
+- Fallas comunes por tipo de equipo
 - Garantías vs ventas (tasa de reclamos)
 - Rendimiento por técnico (eficiencia, tiempos)
 - Rendimiento por vendedor

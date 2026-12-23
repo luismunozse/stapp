@@ -25,11 +25,13 @@ import { ThermalPrintOrden } from "./thermal-print-orden"
 import { OrdenPapelSelect, useOrdenPapel } from "./orden-papel-select"
 import { generateWhatsAppUrl, formatPhoneForWhatsApp } from "@/lib/notifications/whatsapp-templates"
 import { resolvePlantilla } from "@/lib/whatsapp/plantillas-catalog"
-import { useCurrency } from "@/contexts/currency-context"
+import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { useModal } from "@/contexts/modal-context"
 import type { OrdenServicio } from "@/types"
 import type { EstadoFisicoPDF } from "@/lib/ordenes/estado-fisico-lineas"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { etiquetaIdentificadorCorta } from "@/lib/textos-equipo"
 
 interface OrdenCreadaData {
   id: string
@@ -125,6 +127,8 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
   const [mensaje, setMensaje] = useState("")
   const [plantillas, setPlantillas] = useState<Record<string, string> | null>(null)
   const { formatPrice, formatDate, timezone, pais } = useCurrency()
+  const te = useTextosEquipo()
+  const term = useTerminologia()
 
   // Traer plantillas custom de la organización cuando se abre el modal
   useEffect(() => {
@@ -245,6 +249,7 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
         clienteNombre: orden.cliente.nombre,
         telefono: orden.telefonoContacto || orden.cliente.telefono,
         imei: orden.imei,
+        identificadorLabel: etiquetaIdentificadorCorta(orden.tipoDispositivo, term("serie")),
         problemaReportado: orden.problemaReportado,
         fechaIngreso: fecha,
         organizationName: orden.organizationName,
@@ -291,7 +296,7 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
               <span className="font-medium">{orden.cliente.nombre}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Dispositivo:</span>
+              <span className="text-muted-foreground">{te.Equipo}:</span>
               <span className="font-medium">{orden.dispositivo}</span>
             </div>
             {orden.presupuesto && (

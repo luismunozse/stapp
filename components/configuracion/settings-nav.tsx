@@ -40,7 +40,7 @@ type SettingSection = {
 // siguen vivas en /configuracion/webhooks y /configuracion/api-keys. La
 // suscripción (/configuracion/billing) tampoco está: es "Mi plan", en el menú
 // de la cuenta.
-const SECTIONS: SettingSection[] = [
+const secciones = (equipo: string): SettingSection[] => [
   {
     title: "Operación",
     accent: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
@@ -55,9 +55,9 @@ const SECTIONS: SettingSection[] = [
       {
         href: "/configuracion/tipos-dispositivo",
         icon: Smartphone,
-        label: "Tipos de dispositivo",
-        labelShort: "Dispositivos",
-        desc: "Gestioná los tipos de dispositivo",
+        label: `Tipos de ${equipo}`,
+        labelShort: "Tipos",
+        desc: "Qué recibís y qué datos se piden de cada uno",
         descShort: "Tipos disponibles",
       },
       {
@@ -187,10 +187,11 @@ const SECTIONS: SettingSection[] = [
   },
 ]
 
-export function SettingsNav() {
+/** `equipo`: cómo llama el negocio a lo que repara, en minúscula. */
+export function SettingsNav({ equipo = "equipo" }: { equipo?: string }) {
   return (
     <div className="space-y-5 sm:space-y-8">
-      {SECTIONS.map((section) => (
+      {secciones(equipo).map((section) => (
         <section key={section.title} className="space-y-2 sm:space-y-3">
           <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             {section.title}

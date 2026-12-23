@@ -26,11 +26,12 @@ import {
   MOTIVO_SIN_COBRO_LABELS,
   type MotivoSinCobro,
 } from "@/lib/seguimiento-state"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 // Hints propios de este diálogo; los labels vienen del mapa compartido para
 // no divergir del texto usado en el timeline de eventos y el detalle de orden.
 const MOTIVO_HINTS: Record<MotivoSinCobro, string> = {
-  NO_REPARABLE: "El equipo no se pudo reparar.",
+  NO_REPARABLE: "No se pudo reparar.",
   CORTESIA: "Reparado pero decidimos no cobrar.",
   GARANTIA: "Reingreso bajo garantía, sin cargo.",
   CLIENTE_DESISTIO: "Cliente aprobó y luego se arrepintió.",
@@ -116,6 +117,7 @@ export function EntregaDialog({
   // Clave estable: el padre puede pasar un arreglo nuevo en cada render.
   const exclusionesInicialesClave = exclusionesConocidas(garantiaExclusionesDefault).join(",")
   const { formatPrice } = useCurrency()
+  const te = useTextosEquipo()
   const [loading, setLoading] = useState(false)
   const [firmaCliente, setFirmaCliente] = useState<string | null>(null)
   const [firmaClienteMime, setFirmaClienteMime] = useState<string | null>(null)
@@ -281,7 +283,7 @@ export function EntregaDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {sinCobro ? <HandCoins className="h-5 w-5" /> : esRetiro ? <PackageX className="h-5 w-5" /> : <PackageCheck className="h-5 w-5" />}
-            {sinCobro ? "Entrega sin cobro" : esRetiro ? "Retiro de equipo sin reparación" : "Entrega de equipo"}
+            {sinCobro ? "Entrega sin cobro" : esRetiro ? `Retiro de ${te.equipo} sin reparación` : `Entrega de ${te.equipo}`}
           </DialogTitle>
           <DialogDescription>
             Orden {codigoDisplay} - {orden.dispositivo}
@@ -299,7 +301,7 @@ export function EntregaDialog({
                     Entrega sin cobro
                   </p>
                   <p className="text-green-700 dark:text-green-400 text-xs mt-0.5">
-                    El equipo será entregado sin cargo al cliente. No se generará cobro por esta reparación.
+                    La entrega es sin cargo para el cliente. No se generará cobro por esta reparación.
                   </p>
                 </div>
               </div>
@@ -338,7 +340,7 @@ export function EntregaDialog({
                   Retiro sin reparación
                 </p>
                 <p className="text-amber-700 dark:text-amber-400 text-xs mt-0.5">
-                  El cliente retira el equipo sin reparar. Al firmar, confirma que recibe el equipo en el estado en que se encuentra, eximiendo al taller de responsabilidad sobre el mismo.
+                  El cliente retira {te.el} sin reparar. Al firmar, confirma que {te.g("lo", "la")} recibe en el estado en que se encuentra y exime al taller de responsabilidad.
                 </p>
               </div>
             </div>

@@ -30,7 +30,7 @@ describe("EstadoFisico (seguimiento público)", () => {
 
   it("sin daños declarado muestra el mensaje", () => {
     render(<EstadoFisico data={{ danos: [], sinDanos: true, diagrama: "celular" }} />)
-    expect(screen.getByText("El equipo se recibió sin daños visibles.")).toBeTruthy()
+    expect(screen.getByText("Se recibió sin daños visibles.")).toBeTruthy()
   })
 })
 

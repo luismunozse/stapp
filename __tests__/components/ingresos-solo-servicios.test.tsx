@@ -3,6 +3,8 @@ import { render, screen, fireEvent } from "@testing-library/react"
 
 let ingresosSoloServicios = false
 vi.mock("@/contexts/currency-context", () => ({
+  useTerminologia: () => (k: string) =>
+    ({ equipo: "Equipo", equipoPlural: "Equipos", serie: "Número de serie" } as Record<string, string>)[k] ?? k,
   useCurrency: () => ({ formatPrice: (n: number) => `$${n}`, currency: "ARS", ingresosSoloServicios }),
 }))
 vi.mock("@/contexts/modal-context", () => ({ useModal: () => ({ confirm: vi.fn() }) }))

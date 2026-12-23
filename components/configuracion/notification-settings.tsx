@@ -10,6 +10,7 @@ import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import Link from "next/link"
 import { ESTADOS_AVISABLES } from "@/lib/notifications/avisos-estado"
 import { getEstadoOrdenLabel } from "@/lib/estado-orden-ui"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface NotificationConfig {
   notificacionesEmail: boolean
@@ -24,6 +25,7 @@ interface NotificationSettingsProps {
 }
 
 export function NotificationSettings({ allowEdit = true }: NotificationSettingsProps) {
+  const te = useTextosEquipo()
   const [config, setConfig] = useState<NotificationConfig | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -249,7 +251,7 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
         <div className="p-3 sm:p-4 border rounded-lg">
           <Label className="text-sm sm:text-base">Recordatorio de retiro</Label>
           <p className="text-xs sm:text-sm text-muted-foreground mb-3">
-            Recordatorio si el cliente no retira su dispositivo
+            Recordatorio si el cliente no retira su {te.equipo}
           </p>
           <div className="flex items-center gap-2">
             <Input

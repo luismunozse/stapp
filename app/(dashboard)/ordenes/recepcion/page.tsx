@@ -6,6 +6,7 @@ import { PageShell } from "@/components/ui/page-shell"
 import { RecepcionForm } from "@/components/ordenes/recepcion-form"
 import { getTerminologia } from "@/lib/terminologia-server"
 import { t } from "@/lib/terminologia"
+import { textosEquipo } from "@/lib/textos-equipo"
 
 export default async function RecepcionMultiplePage() {
   const session = await auth()
@@ -16,18 +17,19 @@ export default async function RecepcionMultiplePage() {
     getTerminologia(session.user.organizationId),
   ])
 
-  const equipos = t(term, "equipoPlural").toLowerCase()
-  const equipo = t(term, "equipo").toLowerCase()
+  const { equipo, equipos, los, g } = textosEquipo((k) => t(term, k))
+  const varios = `${g("varios", "varias")} ${equipos}`
+  const todos = `${g("todos", "todas")} ${los}`
 
   if (!canRecepcionMultiple) {
     return (
       <div className="py-8 px-4">
         <FeatureLockedView
-          featureName={`Recepción de varios ${equipos}`}
-          description={`Recibí todos los ${equipos} que trae un cliente en una sola atención, con un comprobante y una firma.`}
+          featureName={`Recepción de ${varios}`}
+          description={`Recibí ${todos} que trae un cliente en una sola atención, con un comprobante y una firma.`}
           benefits={[
-            `Cargar varios ${equipos} sin volver a tipear los datos del cliente`,
-            `Un comprobante con todos los ${equipos} y una sola firma`,
+            `Cargar ${varios} sin volver a tipear los datos del cliente`,
+            `Un comprobante con ${todos} y una sola firma`,
             `Una orden por ${equipo}, cada una con su seguimiento y su etiqueta`,
           ]}
         />
@@ -37,8 +39,8 @@ export default async function RecepcionMultiplePage() {
 
   return (
     <PageShell
-      title={`Recibir varios ${equipos}`}
-      description={`Cargá todos los ${equipos} que trae el cliente en una sola atención`}
+      title={`Recibir ${varios}`}
+      description={`Cargá ${todos} que trae el cliente en una sola atención`}
     >
       <RecepcionForm />
     </PageShell>

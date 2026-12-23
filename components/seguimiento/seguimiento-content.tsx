@@ -67,6 +67,8 @@ import {
 } from "@/lib/seguimiento-state"
 import { ShieldCheck, ThumbsDown } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { minusculaInicial } from "@/lib/terminologia"
+import { textosEquipo } from "@/lib/textos-equipo"
 
 // Lazy load enhanced components
 const VisualTimeline = dynamic(
@@ -116,23 +118,23 @@ function TimelineSkeleton() {
 }
 
 function buildEstadoDescriptions(term: (key: string) => string): Record<string, string> {
-  const equipo = term("equipo")
-  const tecnico = term("tecnico")
-  const reparacion = term("reparacion")
+  const te = textosEquipo(term)
+  const tecnico = minusculaInicial(term("tecnico"))
+  const reparacion = minusculaInicial(term("reparacion"))
   return {
-    RECIBIDO: `Tu ${equipo} fue recibido en el taller. Pronto comenzaremos a revisarlo.`,
-    EN_DIAGNOSTICO: `Un ${tecnico} está evaluando tu ${equipo} para determinar la falla.`,
+    RECIBIDO: `Tu ${te.equipo} ya está en el taller. Pronto comenzaremos a ${te.g("revisarlo", "revisarla")}.`,
+    EN_DIAGNOSTICO: `Un ${tecnico} está evaluando tu ${te.equipo} para determinar la falla.`,
     PRESUPUESTADO: `Ya tenemos el presupuesto de la ${reparacion}. Esperamos tu aprobación.`,
-    APROBADO: `Presupuesto aprobado. Tu ${equipo} entrará en ${reparacion} a la brevedad.`,
-    EN_REPARACION: `Nuestro ${tecnico} está trabajando en tu ${equipo}.`,
+    APROBADO: `Presupuesto aprobado. Tu ${te.equipo} entrará en ${reparacion} a la brevedad.`,
+    EN_REPARACION: `Nuestro ${tecnico} está trabajando en tu ${te.equipo}.`,
     ESPERANDO_REPUESTO: "Estamos esperando la llegada de un repuesto necesario.",
-    REPARADO: `Tu ${equipo} está listo. Ya podés pasar a retirarlo.`,
-    ENTREGADO: `${equipo} entregado. ¡Gracias por confiar en nosotros!`,
-    ENTREGADO_SIN_REPARACION: `El ${equipo} fue retirado sin ${reparacion}.`,
-    ENTREGADO_SIN_COBRO: `El ${equipo} fue retirado sin cobro.`,
+    REPARADO: `Tu ${te.equipo} está ${te.g("listo", "lista")}. Ya podés pasar a ${te.g("retirarlo", "retirarla")}.`,
+    ENTREGADO: `Entregamos tu ${te.equipo}. ¡Gracias por confiar en nosotros!`,
+    ENTREGADO_SIN_REPARACION: `Retiraste tu ${te.equipo} sin ${reparacion}.`,
+    ENTREGADO_SIN_COBRO: `Retiraste tu ${te.equipo} sin cobro.`,
     CANCELADO: "La orden fue cancelada. Contactanos si tenés consultas.",
-    SIN_REPARACION: `Lamentablemente no fue posible reparar el ${equipo}.`,
-    SIN_FALLA_DETECTADA: `Revisamos tu ${equipo} y no detectamos la falla reportada. Ya podés pasar a retirarlo.`,
+    SIN_REPARACION: `Lamentablemente no fue posible reparar tu ${te.equipo}.`,
+    SIN_FALLA_DETECTADA: `Revisamos tu ${te.equipo} y no detectamos la falla reportada. Ya podés pasar a ${te.g("retirarlo", "retirarla")}.`,
   }
 }
 
@@ -738,6 +740,7 @@ export function SeguimientoContent({ token }: { token: string }) {
           token={token}
           cotizacion={activeCotizacion}
           dispositivo={data.dispositivo}
+          equipo={term("equipo")}
           moneda={data.moneda}
           zonaHoraria={data.zonaHoraria}
           diagnostico={data.diagnostico || undefined}
@@ -750,6 +753,7 @@ export function SeguimientoContent({ token }: { token: string }) {
           presupuesto={data.presupuesto!}
           moneda={data.moneda}
           dispositivo={data.dispositivo}
+          equipo={term("equipo")}
           diagnostico={data.diagnostico || undefined}
           onApproved={() => { fetchData() }}
         />

@@ -16,6 +16,7 @@ import { FormActionBar } from "@/components/ui/form-action-bar"
 import { MoverSucursal } from "@/components/usuarios/mover-sucursal"
 import { Eye, EyeOff, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface TecnicoFormProps {
   open: boolean
@@ -48,6 +49,7 @@ interface SucursalOpt {
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
 export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoFormProps) {
+  const te = useTextosEquipo()
   const [nombre, setNombre] = useState("")
   const [email, setEmail] = useState("")
   const [telefono, setTelefono] = useState("")
@@ -372,7 +374,7 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
           <div className="space-y-2">
             <Label>Especialidades</Label>
             {tipos.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Sin tipos de dispositivo configurados.</p>
+              <p className="text-xs text-muted-foreground">Sin tipos de {te.equipo} configurados.</p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {tipos.map((t) => {
@@ -397,7 +399,7 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
               </div>
             )}
             <p className="text-xs text-muted-foreground">
-              Se usan para priorizar asignaciones según el tipo de dispositivo.
+              Se usan para priorizar asignaciones según el tipo de {te.equipo}.
             </p>
           </div>
 

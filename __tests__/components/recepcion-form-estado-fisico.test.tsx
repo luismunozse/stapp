@@ -104,7 +104,7 @@ async function renderYEnviar() {
       <RecepcionForm />
     </ModalProvider>,
   )
-  expect(screen.getAllByPlaceholderText(/iPhone 13|Modelo del equipo/)[1]).toHaveValue("Moto G")
+  expect(screen.getAllByPlaceholderText(/iPhone 13|Modelo o descripción/)[1]).toHaveValue("Moto G")
   fireEvent.click(screen.getByLabelText(/El cliente acepta los términos/i))
   fireEvent.click(screen.getByRole("button", { name: /Crear recepción/i }))
   await act(async () => {})

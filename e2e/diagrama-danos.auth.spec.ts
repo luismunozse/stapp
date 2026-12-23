@@ -32,7 +32,7 @@ test.describe("Diagrama de daños", () => {
 
     await page.getByRole("button", { name: "Celular", exact: true }).click()
     await page.getByLabel(/^Marca$/i).fill(data.marca)
-    await page.getByLabel(/Modelo \/ Dispositivo/i).fill(data.dispositivo)
+    await page.getByLabel(/Modelo o descripción/i).fill(data.dispositivo)
     await page.getByLabel(/Problema Reportado/i).fill(data.problema)
     await page.getByLabel(/Teléfono de contacto/i).fill("1155550000")
 

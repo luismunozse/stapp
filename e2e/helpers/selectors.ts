@@ -101,7 +101,7 @@ export const ordenes = {
     colNumero: "# Orden",
     colEstado: "Estado",
     colCliente: "Cliente",
-    colDispositivo: "Dispositivo",
+    colDispositivo: "Equipo",
     colTecnico: "Técnico",
   },
   // Create wizard (modal, 3 steps; "Crear orden" is available from step 1,
@@ -109,7 +109,7 @@ export const ordenes = {
   form: {
     stepCliente: /Cliente y Equipo/i,
     stepDetalles: /Detalles/i,
-    dispositivo: { label: /Modelo \/ Dispositivo/i },
+    dispositivo: { label: /Modelo o descripción/i },
     marca: { label: /^Marca$/i },
     problema: { label: /Problema Reportado/i },
     presupuesto: { label: /Presupuesto \(Opcional\)/i },
@@ -124,7 +124,7 @@ export const ordenes = {
   },
   validation: {
     clienteRequerido: /El cliente es requerido/i,
-    dispositivoRequerido: /El dispositivo es requerido/i,
+    dispositivoRequerido: /Ingresá el modelo o una descripción/i,
     problemaRequerido: /El problema es requerido/i,
   },
 }

@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { OrderStatusBadge } from "@/components/ui/badge"
 import { DataTable, type Column } from "@/components/ui/data-table"
 import { useCurrency } from "@/contexts/currency-context"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
@@ -31,6 +32,7 @@ export function ClienteOrdenesHistorial({ clienteId }: Props) {
 export function OrdenesHistorial({ filtro }: { filtro: string }) {
   const router = useRouter()
   const { formatDate, formatPrice } = useCurrency()
+  const te = useTextosEquipo()
   const [page, setPage] = useState(1)
   const pageSize = 10
 
@@ -52,7 +54,7 @@ export function OrdenesHistorial({ filtro }: { filtro: string }) {
     },
     {
       key: "dispositivo",
-      header: "Dispositivo",
+      header: te.Equipo,
     },
     {
       key: "estado",

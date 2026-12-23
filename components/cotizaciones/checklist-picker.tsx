@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ClipboardCheck } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface TemplateItem {
   id: string
@@ -54,6 +55,7 @@ const categoriaLabels: Record<string, string> = {
  */
 export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }: Props) {
   const term = useTerminologia()
+  const te = useTextosEquipo()
   const [template, setTemplate] = useState<Template | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -251,7 +253,7 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
           }
           rows={2}
           disabled={disabled}
-          placeholder={`Notas adicionales sobre el estado del ${term("equipo").toLowerCase()}...`}
+          placeholder={`Notas adicionales sobre el estado ${te.del}...`}
           className="mt-1"
         />
       </div>

@@ -29,6 +29,7 @@ import {
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { cn } from "@/lib/utils"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 function formatPlazo(horasRestantes: number, vencida: boolean): string {
   const horas = Math.abs(horasRestantes)
@@ -98,6 +99,7 @@ function formatPct(n: number) {
 
 export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
   const { formatPrice } = useCurrency()
+  const te = useTextosEquipo()
   const [dias, setDias] = useState("90")
 
   const { data, isLoading } = useSWR<Insights>(
@@ -284,7 +286,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
           <CardHeader className="p-4 pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
               <Smartphone className="h-4 w-4" />
-              Por tipo de dispositivo
+              Por tipo de {te.equipo}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0 space-y-1.5">

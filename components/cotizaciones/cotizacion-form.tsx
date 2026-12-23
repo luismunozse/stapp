@@ -37,6 +37,8 @@ import { VehiculoSelector } from "@/components/vehiculos/vehiculo-selector"
 import type { Vehiculo } from "@/lib/vehiculos/vehiculo"
 import { OrdenSelector, type OrdenLite } from "./orden-selector"
 import { ChecklistPicker, type ChecklistPickerValue } from "./checklist-picker"
+import { tipoUnico } from "@/lib/tipo-unico"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface CotizacionItem {
   // Present on items loaded from an existing cotización (GET). Sent back on
@@ -187,6 +189,7 @@ export function CotizacionForm({
   const [loading, setLoading] = useState(false)
   const { formatPrice, pais, timezone, rubro } = useCurrency()
   const t = useTerminologia()
+  const te = useTextosEquipo()
   const { showError, showWarning } = useModal()
   const [lineas, setItems] = useState<CotizacionItem[]>(
     initialData?.items?.map(lineaDelFormulario) || [{ descripcion: "", cantidad: 1, precioUnitario: 0, unidad: "Unidad", descuentoTipo: "porcentaje", descuentoValor: 0, tipoRepuesto: "NO_APLICA" }]
@@ -297,6 +300,15 @@ export function CotizacionForm({
       } catch { /* ignore */ }
     })()
   }, [isPresupuesto, tiposDispositivo.length])
+
+  // Con un solo tipo en el negocio no hay nada que elegir.
+  useEffect(() => {
+    const unico = isEditing ? null : tipoUnico(tiposDispositivo)
+    if (!unico) return
+    setEquipo((prev) =>
+      prev.tipoDispositivoId ? prev : { ...prev, tipoDispositivoId: unico.id, tipoDispositivo: unico.codigo }
+    )
+  }, [isEditing, tiposDispositivo])
 
   // Fetch org config for defaults (only for new cotizaciones)
   useEffect(() => {
@@ -511,7 +523,7 @@ export function CotizacionForm({
         return
       }
       if (!equipo.marca?.trim() || !equipo.modelo?.trim()) {
-        await showWarning(`Ingresá ${t("marca").toLowerCase()} y ${t("modelo").toLowerCase()} del ${t("equipo").toLowerCase()}`)
+        await showWarning(`Ingresá ${t("marca").toLowerCase()} y ${t("modelo").toLowerCase()} ${te.del}`)
         return
       }
       if (!equipo.problemaReportado.trim()) {
@@ -732,15 +744,17 @@ export function CotizacionForm({
 
           {/* Datos del equipo + Checklist + Condiciones técnicas (solo PRESUPUESTO) */}
           {isPresupuesto && (
-            <CollapsibleSection title={`Datos del ${t("equipo").toLowerCase()}`} icon={Smartphone} defaultOpen>
+            <CollapsibleSection title={`Datos ${te.del}`} icon={Smartphone} defaultOpen>
               <div className="space-y-3 p-3 border rounded-lg bg-muted/20">
                 <VehiculoSelector clienteId={clienteId} onSelect={handleVehiculo} disabled={loading} />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <Label>Tipo de {t("equipo").toLowerCase()} *</Label>
+                    <Label>Tipo de {te.equipo} *</Label>
                     <Select
                       value={equipo.tipoDispositivoId || ""}
                       onValueChange={(id) => {
+                        // Radix avisa "" cuando el valor cambia desde afuera con la lista cerrada.
+                        if (!id) return
                         const td = tiposDispositivo.find((t) => t.id === id)
                         setEquipo((prev) => ({
                           ...prev,
@@ -819,7 +833,7 @@ export function CotizacionForm({
                   <Textarea
                     value={equipo.problemaReportado}
                     onChange={(e) => setEquipo((p) => ({ ...p, problemaReportado: e.target.value }))}
-                    placeholder={`Descripción del problema del ${t("equipo").toLowerCase()}...`}
+                    placeholder={`Descripción del problema ${te.del}...`}
                     rows={2}
                     disabled={loading}
                     className="mt-1"
@@ -862,7 +876,7 @@ export function CotizacionForm({
                   <Textarea
                     value={condiciones.diagnostico || ""}
                     onChange={(e) => setCondiciones((p) => ({ ...p, diagnostico: e.target.value || null }))}
-                    placeholder={`Qué encontró el ${t("tecnico").toLowerCase()} al revisar el ${t("equipo").toLowerCase()} (distinto del problema reportado por el cliente)`}
+                    placeholder={`Qué encontró el ${t("tecnico").toLowerCase()} al revisar ${te.el} (distinto del problema reportado por el cliente)`}
                     rows={2}
                     disabled={loading}
                     className="mt-1"

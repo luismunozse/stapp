@@ -192,7 +192,7 @@ export function PagarOrden({ token, pago, onInformado }: PagarOrdenProps) {
 
         {metodo === "EFECTIVO" && (
           <p className="text-sm text-muted-foreground">
-            Avisale al taller cuánto vas a pagar en efectivo cuando retires el equipo.
+            Avisale al taller cuánto vas a pagar en efectivo al retirar.
           </p>
         )}
 

@@ -23,6 +23,7 @@ import {
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface Orden {
   id: string
@@ -58,6 +59,7 @@ function useDebounced<T>(value: T, delay = 300): T {
 
 export function TecnicoHistorial({ tecnicoId }: { tecnicoId: string }) {
   const { formatPrice, formatDate } = useCurrency()
+  const te = useTextosEquipo()
   const [page, setPage] = useState(1)
   const [estado, setEstado] = useState<string>("todas")
   const [q, setQ] = useState("")
@@ -99,7 +101,7 @@ export function TecnicoHistorial({ tecnicoId }: { tecnicoId: string }) {
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar por dispositivo o código…"
+              placeholder={`Buscar por ${te.equipo} o código…`}
               className="pl-8 h-9"
             />
           </div>

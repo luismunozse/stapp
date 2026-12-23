@@ -522,7 +522,7 @@ async function crearOrden(
     const danosObligatorios = (orgDanos as { danos_recepcion_obligatorio?: boolean } | null)?.danos_recepcion_obligatorio === true
     if (danosObligatorios && !registraEstadoFisico) {
       return NextResponse.json(
-        { error: "Marcá el estado físico del equipo o indicá «Sin daños visibles»" },
+        { error: "Marcá el estado físico o indicá «Sin daños visibles»" },
         { status: 422 },
       )
     }

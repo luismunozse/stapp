@@ -17,7 +17,8 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
 import { useTipoDispositivoConfig } from "@/hooks/use-tipo-dispositivo-config"
-import { useCurrency } from "@/contexts/currency-context"
+import { useCurrency, useTerminologia } from "@/contexts/currency-context"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 import { isValidImei, sanitizeImei } from "@/lib/imei"
 import { CamposExtraFields } from "./campos-extra-fields"
@@ -83,6 +84,8 @@ function EditarEquipoForm({
   const { config, marcasDisponibles, camposExtra, showImei, showPassword, showColor, showMarca } =
     useTipoDispositivoConfig(tipos, orden.tipoDispositivo)
   const { rubro } = useCurrency()
+  const term = useTerminologia()
+  const te = useTextosEquipo()
 
   const [marca, setMarca] = useState(orden.marca ?? "")
   const [dispositivo, setDispositivo] = useState(orden.dispositivo ?? "")
@@ -94,7 +97,7 @@ function EditarEquipoForm({
   const [imeiError, setImeiError] = useState("")
 
   const nombreTipo = tipos.find((t) => t.codigo === orden.tipoDispositivo)?.nombre ?? orden.tipoDispositivo
-  const imeiLabel = config.campos?.imei?.label || "Número de serie"
+  const imeiLabel = config.campos?.imei?.label || term("serie")
   const imeiEsImei = config.campos?.imei?.validacion === "imei"
   const campoDispositivo = camposExtra.find((c) => c.usarComoDispositivo)
 
@@ -145,10 +148,10 @@ function EditarEquipoForm({
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
-        toast.error(data.error || "No pudimos guardar los datos del equipo")
+        toast.error(data.error || `No pudimos guardar los datos ${te.del}`)
         return
       }
-      toast.success("Datos del equipo actualizados")
+      toast.success(`Datos ${te.del} actualizados`)
       onSaved(patch)
     } catch {
       toast.error("Error de conexión. Revisá tu internet e intentá de nuevo.")
@@ -160,7 +163,7 @@ function EditarEquipoForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <ResponsiveDialogHeader>
-        <ResponsiveDialogTitle>Editar equipo</ResponsiveDialogTitle>
+        <ResponsiveDialogTitle>Editar {te.equipo}</ResponsiveDialogTitle>
         <ResponsiveDialogDescription>
           Tipo: {nombreTipo}. El tipo no se puede cambiar porque define el código de la orden.
         </ResponsiveDialogDescription>
@@ -189,7 +192,7 @@ function EditarEquipoForm({
 
         <div className="space-y-1.5">
           <Label htmlFor="editar-dispositivo">
-            {campoDispositivo ? campoDispositivo.label : "Modelo / dispositivo"} *
+            {campoDispositivo ? campoDispositivo.label : "Modelo o descripción"} *
           </Label>
           {campoDispositivo ? (
             <Select value={dispositivo} onValueChange={(v) => handleCampoExtraChange(campoDispositivo, v)}>
@@ -210,7 +213,7 @@ function EditarEquipoForm({
               id="editar-dispositivo"
               value={dispositivo}
               onChange={(e) => setDispositivo(e.target.value)}
-              placeholder="Modelo o descripción del equipo"
+              placeholder={ejemplosEquipo(orden.tipoDispositivo, rubro).modelo}
               required
             />
           )}
@@ -247,7 +250,7 @@ function EditarEquipoForm({
                   setImei(imeiEsImei ? sanitizeImei(e.target.value) : e.target.value)
                   setImeiError("")
                 }}
-                placeholder={config.campos?.imei?.placeholder || "S/N del equipo"}
+                placeholder={config.campos?.imei?.placeholder || ""}
                 maxLength={imeiEsImei ? 15 : config.campos?.imei?.maxLength}
                 inputMode={imeiEsImei ? "numeric" : undefined}
                 aria-invalid={!!imeiError || undefined}

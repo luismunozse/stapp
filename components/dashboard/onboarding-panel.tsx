@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Settings, Users, ClipboardList, CheckCircle2, Rocket } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 const ONBOARDING_DISMISSED_KEY = "stapp-onboarding-dismissed"
 
@@ -27,6 +28,7 @@ interface OnboardingPanelProps {
 
 export function OnboardingPanel({ hasConfig, hasTecnicos, hasOrdenes }: OnboardingPanelProps) {
   const term = useTerminologia()
+  const te = useTextosEquipo()
   const [dismissed, setDismissed] = useState(true)
 
   useEffect(() => {
@@ -56,7 +58,7 @@ export function OnboardingPanel({ hasConfig, hasTecnicos, hasOrdenes }: Onboardi
     {
       key: "orden",
       label: "Crear tu primera orden",
-      description: `Registrá un ${term("equipo").toLowerCase()} en servicio`,
+      description: `Registrá ${te.un} en servicio`,
       href: "/ordenes?nueva=1",
       icon: ClipboardList,
       completed: hasOrdenes,

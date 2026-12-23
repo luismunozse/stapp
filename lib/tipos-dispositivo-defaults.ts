@@ -274,7 +274,7 @@ export function getTipoBaseConfig(codigo: string) {
 export const FALLBACK_CONFIG: TipoDispositivoConfig = {
   campos: {
     imei: { visible: true, label: "Número de serie", placeholder: "S/N del equipo" },
-    password: { visible: true },
+    password: { visible: false },
     color: { visible: true },
     marca: { visible: true },
   },
@@ -282,14 +282,13 @@ export const FALLBACK_CONFIG: TipoDispositivoConfig = {
   accesorios: [
     { id: "cable_poder", label: "Cable de poder" },
     { id: "cargador", label: "Cargador/Fuente" },
-    { id: "cable_datos", label: "Cable de datos" },
     { id: "control_remoto", label: "Control remoto" },
     { id: "manual", label: "Manual" },
     { id: "caja_original", label: "Caja original" },
   ],
   problemasComunes: [
     "No enciende", "No funciona correctamente", "Hace ruido extraño",
-    "Se apaga solo", "Error en pantalla/display", "No conecta a red/WiFi",
+    "Se apaga solo",
     "Mantenimiento preventivo", "Revisión general",
   ],
   marcas: [],

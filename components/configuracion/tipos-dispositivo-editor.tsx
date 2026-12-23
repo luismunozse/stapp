@@ -21,8 +21,10 @@ import { useModal } from "@/contexts/modal-context"
 import { TipoConfigEditor } from "@/components/configuracion/tipo-config-editor"
 import type { TipoDispositivoCustom, TipoDispositivoConfig } from "@/types"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 export function TiposDispositivoEditor() {
+  const te = useTextosEquipo()
   const { confirm, showError } = useModal()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -217,10 +219,10 @@ export function TiposDispositivoEditor() {
             <div>
               <CardTitle className="flex items-center gap-2">
                 <Smartphone className="h-5 w-5" />
-                Tipos de dispositivo
+                Tipos de {te.equipo}
               </CardTitle>
               <CardDescription>
-                Administrá los tipos de dispositivo disponibles para tu organización
+                Administrá los tipos de {te.equipo} disponibles para tu organización
               </CardDescription>
             </div>
             <Button onClick={() => setShowForm(!showForm)}>
@@ -295,7 +297,7 @@ export function TiposDispositivoEditor() {
 
           {tipos.length === 0 ? (
             <p className="text-center text-muted-foreground py-8">
-              No hay tipos de dispositivo configurados.
+              No hay tipos de {te.equipo} configurados.
             </p>
           ) : (
             <div className="space-y-2">

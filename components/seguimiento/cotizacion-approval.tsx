@@ -54,6 +54,8 @@ interface CotizacionApprovalProps {
   token: string
   cotizacion: CotizacionData
   dispositivo: string
+  /** Cómo llama el taller a lo que repara. */
+  equipo?: string
   moneda?: string
   zonaHoraria?: string
   diagnostico?: string
@@ -64,6 +66,7 @@ export function CotizacionApproval({
   token,
   cotizacion,
   dispositivo,
+  equipo = "Equipo",
   moneda = "ARS",
   zonaHoraria,
   diagnostico,
@@ -214,7 +217,7 @@ export function CotizacionApproval({
 
         {/* Info del equipo */}
         <div className="bg-amber-50 dark:bg-amber-950/50 rounded-lg p-3">
-          <p className="text-sm text-muted-foreground">Equipo</p>
+          <p className="text-sm text-muted-foreground">{equipo}</p>
           <p className="font-medium">{dispositivo}</p>
         </div>
 

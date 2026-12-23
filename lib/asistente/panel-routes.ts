@@ -42,7 +42,7 @@ export const panelRoutes: PanelRoute[] = [
   { ruta: "/configuracion/plantillas-whatsapp", descripcion: "Plantillas de mensajes de WhatsApp" },
   { ruta: "/configuracion/sucursales", descripcion: "Sucursales del taller" },
   { ruta: "/configuracion/billing", descripcion: "Mi plan (menú de la cuenta): plan y suscripción de STApp (no es la factura electrónica ARCA)" },
-  { ruta: "/configuracion/tipos-dispositivo", descripcion: "Tipos de dispositivo y checklists" },
+  { ruta: "/configuracion/tipos-dispositivo", descripcion: "Tipos de equipo (qué se repara: fallas, accesorios y datos que se piden de cada uno)" },
   { ruta: "/configuracion/checklist", descripcion: "Checklists de recepción por tipo de dispositivo" },
   { ruta: "/configuracion/importaciones", descripcion: "Importación masiva de datos (Excel/CSV)" },
   { ruta: "/configuracion/kiosco", descripcion: "Modo kiosco (pantalla de estado y autoservicio)" },

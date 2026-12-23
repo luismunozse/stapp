@@ -121,7 +121,7 @@ describe("RecepcionDetail", () => {
 
     const btn = await screen.findByRole("button", { name: /entregar lote/i })
     expect(btn).toBeDisabled()
-    expect(screen.getByText(/deben estar.*reparado/i)).toBeInTheDocument()
+    expect(screen.getByText(/tienen que estar.*reparado/i)).toBeInTheDocument()
   })
 
   it('habilita "Entregar lote" cuando todos los pendientes estan Reparado', async () => {

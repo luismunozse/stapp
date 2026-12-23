@@ -30,6 +30,7 @@ import { ignoreSelectEcho } from "@/lib/radix-select-echo"
 import { ORDEN_PAPEL_OPCIONES, normalizeOrdenPapel, type OrdenPapel } from "@/lib/orden-papel"
 import { useCurrency } from "@/contexts/currency-context"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 // Condición frente al IVA del emisor: texto libre (organizations.condicion_iva
 // es TEXT, sin enum en DB) impreso tal cual en el remito — a diferencia de
@@ -77,7 +78,13 @@ export function ConfiguracionForm({
   const { confirm } = useModal()
   // El proveedor lee /api/configuracion/operativa una sola vez: sin esto, lo guardado acá (la hoja
   // de las órdenes) no llega a las pantallas que ya están montadas hasta recargar.
-  const { refreshConfig, ivaTasasNegocio, ivaPorProductoVisible } = useCurrency()
+  const { refreshConfig, ivaTasasNegocio, ivaPorProductoVisible, rubro } = useCurrency()
+  const te = useTextosEquipo()
+  // Un celular guarda datos; un auto, cosas en la guantera.
+  const sinResponsabilidad =
+    rubro === "electronica"
+      ? "No nos hacemos responsables por datos perdidos: hacé una copia de seguridad antes."
+      : "No nos hacemos responsables por objetos no declarados al ingresar."
   const [tab, setTab] = useState<ConfigTab>(() => parseConfigTab(initialTab))
   const [config, setConfig] = useState<Config | null>(null)
   const [loading, setLoading] = useState(true)
@@ -1308,7 +1315,7 @@ export function ConfiguracionForm({
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Comprobante de recepción</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
-                Términos y condiciones que aparecen en el comprobante PDF al recibir un equipo.
+                Términos y condiciones que aparecen en el comprobante PDF al recibir {te.un}.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-4 sm:p-6 pt-0 space-y-4">
@@ -1339,7 +1346,7 @@ export function ConfiguracionForm({
                   id="recepcionTerminos"
                   value={recepcionTerminos}
                   onChange={(e) => setRecepcionTerminos(e.target.value)}
-                  placeholder={"1. Conservá este comprobante para retirar tu equipo. El plazo de retiro es de 30 días.\n2. No nos hacemos responsables por datos perdidos. Hacé una copia de seguridad antes de entregar el equipo.\n3. Al firmar, el cliente declara haber revisado el estado del equipo al momento de la entrega.\n4. El presupuesto puede variar según el diagnóstico final del equipo."}
+                  placeholder={`1. Conservá este comprobante para retirar tu ${te.equipo}. El plazo de retiro es de 30 días.\n2. ${sinResponsabilidad}\n3. Al firmar, el cliente declara haber revisado el estado ${te.del} al momento de la entrega.\n4. El presupuesto puede variar según el diagnóstico final.`}
                   rows={5}
                   disabled={!allowEdit}
                 />
@@ -1364,7 +1371,7 @@ export function ConfiguracionForm({
                   id="comprobanteTerminos"
                   value={comprobanteTerminos}
                   onChange={(e) => setComprobanteTerminos(e.target.value)}
-                  placeholder={"1. Conservá este comprobante para retirar tu equipo.\n2. No nos responsabilizamos por datos perdidos.\n3. El presupuesto puede variar según el diagnóstico.\n4. Los equipos sin retirar a los 60 días serán considerados abandonados."}
+                  placeholder={`1. Conservá este comprobante para retirar tu ${te.equipo}.\n2. ${sinResponsabilidad}\n3. El presupuesto puede variar según el diagnóstico.\n4. Pasados 60 días sin retirar, se considera abandono.`}
                   rows={5}
                   disabled={!allowEdit}
                 />

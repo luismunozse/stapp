@@ -8,7 +8,7 @@ export interface EjemplosEquipo {
   modelo: string
 }
 
-const NEUTRO: EjemplosEquipo = { marca: "Marca del equipo", modelo: "Modelo del equipo" }
+const NEUTRO: EjemplosEquipo = { marca: "Marca", modelo: "Modelo o descripción" }
 
 const POR_TIPO: Record<string, EjemplosEquipo> = {
   CELULAR: { marca: "Ej: Apple, Samsung", modelo: "Ej: iPhone 13 Pro, Galaxy A54" },

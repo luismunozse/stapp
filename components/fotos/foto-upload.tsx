@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils"
 import { SOLO_PC, useZonaArchivos } from "./use-zona-archivos"
 import { FotoCelularDialog } from "./foto-celular-dialog"
 import { AroCarga } from "@/components/ui/spinner"
+import { textosEquipo } from "@/lib/textos-equipo"
 
 interface FotoUploadProps {
   ordenId: string
@@ -44,7 +45,7 @@ const leerComoDataUrl = (file: File) =>
   })
 
 const buildTipoFotoOptions = (term: (k: string) => string) => [
-  { value: "INGRESO", label: `Ingreso del ${term("equipo").toLowerCase()}` },
+  { value: "INGRESO", label: `Ingreso ${textosEquipo(term).del}` },
   { value: "DIAGNOSTICO", label: "Diagnóstico / Falla detectada" },
   { value: "COMPONENTE", label: "Componente / Repuesto" },
   { value: "REPARACION", label: "Durante reparación" },

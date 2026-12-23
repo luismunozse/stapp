@@ -3,7 +3,7 @@ import { requireAuth, denyIfNoInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { depositoPorDefecto, moverStockInicialLote } from "@/lib/depositos"
 import { parseCSV, parseExcel } from "@/lib/csv-parser"
-import { validateCSVHeaders, normalizeHeaders, normalizeRow, generateCodigo } from "@/lib/csv-validator"
+import { validateCSVHeaders, normalizeHeaders, normalizeRow, generateCodigo, type TipoImportable } from "@/lib/csv-validator"
 import { validateImportRows, compactRow } from "@/lib/import-rows"
 import { uploadImportFile, base64ToBuffer } from "@/lib/storage"
 import { enforcePlanLimit } from "@/lib/plan-limits"
@@ -308,6 +308,15 @@ export async function POST(request: Request) {
         for (const e of existing) existingSet.add(e.codigo)
       }
 
+      // Los inactivos no se ofrecen en el inventario: tampoco se importa a ellos.
+      const { data: tiposData, error: tiposError } = await supabaseAdmin
+        .from('tipos_dispositivo')
+        .select('codigo, nombre')
+        .eq('organization_id', organizationId!)
+        .eq('activo', true)
+      if (tiposError) console.error('Import: no se pudieron leer los tipos del negocio:', tiposError)
+      const tipos: TipoImportable[] = tiposData ?? []
+
       const seenInBatch = new Set<string>()
       const toInsert: Array<{ rowNumber: number; row: any; payload: any; sinPrecio?: boolean }> = []
 
@@ -324,7 +333,7 @@ export async function POST(request: Request) {
         toInsert.push({
           rowNumber: v.rowNumber,
           row: v.row,
-          payload: buildInventarioPayload(v.data, v.data.codigo, organizationId!),
+          payload: buildInventarioPayload(v.data, v.data.codigo, organizationId!, tipos),
           sinPrecio: v.sinPrecio,
         })
       }
@@ -336,7 +345,7 @@ export async function POST(request: Request) {
         toInsert.push({
           rowNumber: v.rowNumber,
           row: v.row,
-          payload: buildInventarioPayload(v.data, codigo, organizationId!),
+          payload: buildInventarioPayload(v.data, codigo, organizationId!, tipos),
           sinPrecio: v.sinPrecio,
         })
       }

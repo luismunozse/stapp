@@ -11,9 +11,11 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Wrench } from "lucide-react"
-import { useCurrency } from "@/contexts/currency-context"
+import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import { printDeviceLabel } from "@/components/ordenes/print-label"
 import { toast } from "sonner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { etiquetaIdentificadorCorta } from "@/lib/textos-equipo"
 
 interface ConfirmarReparadoDialogProps {
   open: boolean
@@ -30,8 +32,9 @@ interface ConfirmarReparadoDialogProps {
     clienteNombre?: string
     /** Teléfono ya resuelto (contacto de la orden o, si no hay, el del cliente). */
     telefono?: string | null
-    /** IMEI o número de serie. */
+    /** IMEI, patente o número de serie. */
     imei?: string | null
+    tipoDispositivo?: string | null
     problemaReportado?: string
     /** Logo del taller para la etiqueta (organizationLogoUrl de la orden). */
     logoUrl?: string | null
@@ -51,6 +54,8 @@ interface ConfirmarReparadoDialogProps {
  */
 export function ConfirmarReparadoDialog({ open, onOpenChange, orden, onSuccess }: ConfirmarReparadoDialogProps) {
   const { formatPrice, timezone } = useCurrency()
+  const term = useTerminologia()
+  const te = useTextosEquipo()
   const [costo, setCosto] = useState<string>("")
   const [loading, setLoading] = useState(false)
   const [imprimirEtiqueta, setImprimirEtiqueta] = useState(true)
@@ -97,6 +102,7 @@ export function ConfirmarReparadoDialog({ open, onOpenChange, orden, onSuccess }
               clienteNombre: orden.clienteNombre || "",
               telefono: orden.telefono,
               imei: orden.imei,
+              identificadorLabel: etiquetaIdentificadorCorta(orden.tipoDispositivo, term("serie")),
               problemaReportado: orden.problemaReportado || "",
               fechaIngreso: fecha,
               logoUrl: orden.logoUrl,
@@ -196,7 +202,7 @@ export function ConfirmarReparadoDialog({ open, onOpenChange, orden, onSuccess }
               disabled={loading}
               className="rounded"
             />
-            Imprimir etiqueta para el equipo
+            Imprimir etiqueta para {te.el}
           </label>
         </div>
 

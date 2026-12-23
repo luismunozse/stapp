@@ -345,13 +345,13 @@ export function CotizacionPublica({ token }: { token: string }) {
           <CardHeader className="pb-3">
             <CardTitle className="text-lg flex items-center gap-2">
               <Wrench className="h-5 w-5" />
-              Equipo
+              {data.vocabulario?.equipo || "Equipo"}
             </CardTitle>
           </CardHeader>
           <CardContent className="text-sm space-y-2">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <p className="text-muted-foreground">Dispositivo</p>
+                <p className="text-muted-foreground">Descripción</p>
                 <p className="font-medium">{data.orden.dispositivo}</p>
               </div>
               {data.orden.marca && (
@@ -392,7 +392,7 @@ export function CotizacionPublica({ token }: { token: string }) {
           <CardContent className="text-sm space-y-2">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <p className="text-muted-foreground">Dispositivo</p>
+                <p className="text-muted-foreground">Descripción</p>
                 <p className="font-medium">{data.equipo.dispositivo}</p>
               </div>
               {data.equipo.marca && (

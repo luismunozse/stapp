@@ -12,13 +12,16 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
 import { Plus, Trash2, Wrench } from "lucide-react"
-import { useCurrency } from "@/contexts/currency-context"
+import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 import { toast } from "sonner"
-import type { Cliente } from "@/types"
+import type { Cliente, TipoDispositivoConfig } from "@/types"
 import { RevertirCargoDialog } from "./revertir-cargo-dialog"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { tipoUnico } from "@/lib/tipo-unico"
+import { configDeTipo } from "@/lib/rubros/config-tipo"
 
 // This app has no global SWR fetcher: every component declares its own
 // (see cliente-detalle.tsx). useSWR(key) with no fetcher would throw.
@@ -83,6 +86,8 @@ export function ReparacionesExpressDialog({
   cliente, saldoActual, open, onOpenChange, onDone,
 }: ReparacionesExpressDialogProps) {
   const { formatPrice, rubro } = useCurrency()
+  const te = useTextosEquipo()
+  const term = useTerminologia()
   const [filas, setFilas] = useState<Fila[]>([filaVacia("f0")])
   const [loading, setLoading] = useState(false)
   // Success state: the batch just landed. Keeping it on screen is what makes
@@ -104,11 +109,17 @@ export function ReparacionesExpressDialog({
   // retry after a dropped response mint a fresh key, miss the barrier, and
   // create a real duplicate charge instead.
   const idempotencyKeyRef = useRef<string | null>(null)
-  const { data: tipos } = useSWR<Array<{ codigo: string; nombre: string }>>(
+  const { data: tipos } = useSWR<Array<{ codigo: string; nombre: string; config?: TipoDispositivoConfig | null }>>(
     open ? "/api/tipos-dispositivo" : null,
     fetcher,
     { revalidateOnFocus: false }
   )
+
+  // A shop with a single type has nothing to choose. Derived instead of written
+  // into the row, so it cannot trip the Radix gotcha noted at the Select below
+  // nor touch the idempotency key.
+  const unico = tipoUnico(tipos)
+  const tipoDe = (fila: Fila) => fila.tipoDispositivo || unico?.codigo || ""
 
   const total = useMemo(
     () => filas.reduce((sum, f) => sum + (parseFloat(f.precio) || 0), 0),
@@ -135,7 +146,7 @@ export function ReparacionesExpressDialog({
   async function handleGuardar() {
     const reparaciones = filas.map((f) => ({
       dispositivo: f.dispositivo.trim(),
-      tipoDispositivo: f.tipoDispositivo,
+      tipoDispositivo: tipoDe(f),
       marca: f.marca.trim() || undefined,
       imei: f.imei.trim() || undefined,
       trabajoRealizado: f.trabajoRealizado.trim(),
@@ -149,7 +160,7 @@ export function ReparacionesExpressDialog({
     if (filaIncompletaIndex !== -1) {
       const r = reparaciones[filaIncompletaIndex]
       const faltantes: string[] = []
-      if (!r.dispositivo) faltantes.push("equipo")
+      if (!r.dispositivo) faltantes.push(te.equipo)
       if (!r.tipoDispositivo) faltantes.push("tipo")
       if (!r.trabajoRealizado) faltantes.push("trabajo realizado")
       if (r.precio <= 0) faltantes.push("precio")
@@ -262,11 +273,11 @@ export function ReparacionesExpressDialog({
           {filas.map((fila) => (
             <div key={fila.key} className="grid grid-cols-12 gap-2 items-end border-b pb-3">
               <div className="col-span-3 space-y-1">
-                <Label className="text-xs">Equipo</Label>
+                <Label className="text-xs">{te.Equipo}</Label>
                 <Input
                   value={fila.dispositivo}
                   onChange={(e) => actualizar(fila.key, "dispositivo", e.target.value)}
-                  placeholder={ejemplosEquipo(fila.tipoDispositivo, rubro).modelo}
+                  placeholder={ejemplosEquipo(tipoDe(fila), rubro).modelo}
                   disabled={loading}
                 />
               </div>
@@ -275,8 +286,10 @@ export function ReparacionesExpressDialog({
                 {/* Radix Select set only by user interaction: setting it from
                     outside while the dropdown is closed wipes the value. */}
                 <Select
-                  value={fila.tipoDispositivo}
-                  onValueChange={(v) => actualizar(fila.key, "tipoDispositivo", v)}
+                  value={tipoDe(fila)}
+                  onValueChange={(v) => {
+                    if (v) actualizar(fila.key, "tipoDispositivo", v)
+                  }}
                   disabled={loading}
                 >
                   <SelectTrigger><SelectValue placeholder="Tipo" /></SelectTrigger>
@@ -331,12 +344,12 @@ export function ReparacionesExpressDialog({
                 <Input
                   value={fila.marca}
                   onChange={(e) => actualizar(fila.key, "marca", e.target.value)}
-                  placeholder={ejemplosEquipo(fila.tipoDispositivo, rubro).marca}
+                  placeholder={ejemplosEquipo(tipoDe(fila), rubro).marca}
                   disabled={loading}
                 />
               </div>
               <div className="col-span-6 space-y-1">
-                <Label className="text-xs">IMEI / N° de serie</Label>
+                <Label className="text-xs">{configDeTipo(tipoDe(fila), tipos ?? []).campos?.imei?.label || term("serie")}</Label>
                 <Input
                   value={fila.imei}
                   onChange={(e) => actualizar(fila.key, "imei", e.target.value)}

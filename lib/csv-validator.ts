@@ -123,10 +123,46 @@ export function generateCodigo(_nombre?: string): string {
   return out
 }
 
-export function resolveTipoDispositivo(raw: unknown): string {
+/** Un tipo del negocio, tal como está en `tipos_dispositivo`. */
+export interface TipoImportable {
+  codigo: string
+  nombre: string
+}
+
+/** Sin tildes, signos ni plural: "Camionetas" y "CAMIONETA" son lo mismo. */
+function claveTipo(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter(Boolean)
+    .map((p) => (p.length > 3 ? p.replace(/([LRNDJYZ])ES$/, '$1').replace(/([AEIOU])S$/, '$1') : p))
+    .join(' ')
+}
+
+/**
+ * Lo que dice la planilla, llevado a un tipo del negocio. Manda la lista del
+ * negocio; los nombres sueltos de electrónica ("iPhone", "notebook") solo
+ * valen si trabaja con ese tipo. Lo que no se reconoce queda en "TODOS".
+ */
+export function resolveTipoDispositivo(raw: unknown, tipos: TipoImportable[] = []): string {
   if (typeof raw !== 'string') return 'TODOS'
+  const clave = claveTipo(raw)
+  if (!clave) return 'TODOS'
+
+  const propio =
+    tipos.find((t) => claveTipo(t.codigo) === clave || claveTipo(t.nombre) === clave) ??
+    // "Camioneta / SUV" también se escribe "SUV".
+    tipos.find((t) => t.nombre.split('/').some((parte) => claveTipo(parte) === clave))
+  if (propio) return propio.codigo
+
+  const conocido = tipoDeElectronica(raw)
+  return tipos.length === 0 || tipos.some((t) => t.codigo === conocido) ? conocido : 'TODOS'
+}
+
+function tipoDeElectronica(raw: string): string {
   const up = raw.trim().toUpperCase()
-  if (!up) return 'TODOS'
   if (TIPOS_DISPOSITIVO_VALIDOS.has(up)) return up
   if (up.startsWith('CEL') || up.includes('PHONE')) return 'CELULAR'
   if (up.startsWith('COMP') || up.includes('NOTEBOOK') || up.includes('LAPTOP') || up.includes('PC')) return 'COMPUTADORA'

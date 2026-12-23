@@ -38,7 +38,7 @@ import { CobroResumen } from "@/components/ui/cobro-resumen"
 import { PracticaBadge } from "@/components/onboarding/practica-badge"
 import { useBorrarPractica } from "@/components/onboarding/use-borrar-practica"
 import { Card, CardContent } from "@/components/ui/card"
-import { useCurrency } from "@/contexts/currency-context"
+import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import type { OrdenServicio, EstadoOrden } from "@/types"
 import { useSession } from "next-auth/react"
 import {
@@ -55,6 +55,11 @@ import {
 
 import { ordenVencida, ordenVenceHoy } from "@/lib/ordenes/vencimiento"
 import { ListaAnimada } from "@/components/ui/lista-animada"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import type { TextosEquipo } from "@/lib/textos-equipo"
+import { minusculaInicial } from "@/lib/terminologia"
+import { getRubro } from "@/lib/rubros"
+import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 
 // Fetcher para SWR
 const fetcher = (url: string) => fetch(url).then(res => res.json())
@@ -73,15 +78,20 @@ const estadoOptions = ESTADOS_ORDEN.map((estado) => ({
 const ESTADOS_NO_MASIVOS = ["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION", "ENTREGADO_SIN_COBRO"]
 const estadoOptionsBulk = estadoOptions.filter((opt) => !ESTADOS_NO_MASIVOS.includes(opt.value))
 
-// Placeholder rotativo para el buscador de órdenes
-const SEARCH_PLACEHOLDERS = [
-  "Buscar por número: CEL040...",
-  "Buscar por cliente: Diego Alanis...",
-  "Buscar por dispositivo: Galaxy A55...",
-  "Buscar por teléfono: 351789...",
-  "Buscar por IMEI: 358273...",
-  "Buscar por N° de serie: SN12345...",
-]
+/** Ejemplos que rotan en el buscador, con las palabras y los modelos del rubro. */
+function ejemplosBusqueda(te: TextosEquipo, serie: string, rubro: string | null | undefined): string[] {
+  const esElectronica = getRubro(rubro).id === "electronica"
+  // "Ej: Fiesta, Gol Trend" -> "Fiesta". Sin ejemplo propio del rubro no se inventa uno.
+  const ejemplo = ejemplosEquipo("", rubro).modelo.match(/^Ej: ([^,]+)/)?.[1]
+  return [
+    `Buscar por número: ${esElectronica ? "CEL040" : "040"}...`,
+    "Buscar por cliente: Diego Alanis...",
+    `Buscar por ${te.equipo}${ejemplo ? `: ${ejemplo}` : ""}...`,
+    "Buscar por teléfono: 351789...",
+    ...(esElectronica ? ["Buscar por IMEI: 358273..."] : []),
+    `Buscar por ${minusculaInicial(serie)}...`,
+  ]
+}
 
 type QuickFilterKey = FiltroRapido
 
@@ -101,7 +111,9 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   const router = useRouter()
   const searchParams = useSearchParams()
   const pathname = usePathname()
-  const { formatPrice, formatDate, timezone } = useCurrency()
+  const { formatPrice, formatDate, timezone, rubro } = useCurrency()
+  const te = useTextosEquipo()
+  const term = useTerminologia()
   // Vencimiento por día en la zona de la organización (no por instante: la fecha
   // prometida se guarda a las 9:00 de Argentina).
   const isUrgente = (orden: OrdenServicio) => ordenVencida(orden.fechaPrometida, orden.estado, timezone)
@@ -109,6 +121,9 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   const { data: session } = useSession()
   // Quien no ve teléfonos tampoco busca por teléfono: no se le sugiere.
   const telefonoOculto = useTelefonoClienteOculto()
+  const placeholders = ejemplosBusqueda(te, term("serie"), rubro).filter(
+    (p) => !telefonoOculto || !p.includes("teléfono")
+  )
   const isTecnico = session?.user?.role === "TECNICO"
   const isAdmin = session?.user?.role === "ADMIN"
   const puedeCobrar = usePuedeCobrar()
@@ -141,7 +156,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   const [placeholderIdx, setPlaceholderIdx] = useState(0)
   useEffect(() => {
     const interval = setInterval(() => {
-      setPlaceholderIdx((prev) => (prev + 1) % SEARCH_PLACEHOLDERS.length)
+      setPlaceholderIdx((prev) => (prev + 1) % 60)
     }, 3000)
     return () => clearInterval(interval)
   }, [])
@@ -604,7 +619,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
     },
     {
       key: "dispositivo",
-      header: "Dispositivo",
+      header: te.Equipo,
       sortable: true,
       className: "min-w-[150px]",
       render: (orden) => (
@@ -729,9 +744,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder={
-                telefonoOculto && SEARCH_PLACEHOLDERS[placeholderIdx].includes("teléfono")
-                  ? SEARCH_PLACEHOLDERS[0]
-                  : SEARCH_PLACEHOLDERS[placeholderIdx]
+                placeholders[placeholderIdx % placeholders.length]
               }
               value={search}
               onChange={(e) => handleSearchChange(e.target.value)}
@@ -774,7 +787,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                   <Button asChild variant="ghost" className="w-full justify-start">
                     <Link href="/ordenes/recepcion">
                       <Layers className="h-4 w-4 mr-2" />
-                      Recibir varios equipos
+                      Recibir {te.g("varios", "varias")} {te.equipos}
                     </Link>
                   </Button>
                 )}
@@ -833,7 +846,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
             <Button asChild variant="outline" size="sm" className="gap-1.5 max-sm:hidden">
               <Link href="/ordenes/recepcion">
                 <Layers className="h-4 w-4" />
-                Recibir varios equipos
+                Recibir {te.g("varios", "varias")} {te.equipos}
               </Link>
             </Button>
           )}
@@ -1261,7 +1274,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                   <Button asChild variant="outline" size="sm" className="gap-1.5">
                     <Link href="/ordenes/recepcion">
                       <Layers className="h-4 w-4" />
-                      Recibir varios equipos
+                      Recibir {te.g("varios", "varias")} {te.equipos}
                     </Link>
                   </Button>
                 )}

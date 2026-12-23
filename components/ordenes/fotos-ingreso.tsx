@@ -10,6 +10,7 @@ import { SOLO_PC, useZonaArchivos } from "@/components/fotos/use-zona-archivos"
 import { FotoCelularDialog } from "@/components/fotos/foto-celular-dialog"
 import { isNativePlatform } from "@/lib/capacitor"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 export interface FotoPreview {
   id: string
@@ -39,6 +40,7 @@ export function FotosIngreso({
   onRemove,
   onDescripcionChange,
 }: FotosIngresoProps) {
+  const te = useTextosEquipo()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const cameraInputRef = useRef<HTMLInputElement>(null)
   const { arrastrando, zonaProps } = useZonaArchivos({ onFiles, deshabilitada: comprimiendo })
@@ -166,7 +168,7 @@ export function FotosIngreso({
             )}
           >
             <ImagePlus className={cn("h-6 w-6 mb-1", SOLO_PC)} aria-hidden="true" />
-            <p>Agregar fotos del estado inicial del equipo</p>
+            <p>Agregar fotos del estado inicial {te.del}</p>
             <p className={cn("text-xs", SOLO_PC)}>
               {arrastrando
                 ? "Soltá las imágenes para agregarlas"

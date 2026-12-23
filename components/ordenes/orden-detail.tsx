@@ -53,6 +53,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import Link from "next/link"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
+import { etiquetaIdentificadorCorta } from "@/lib/textos-equipo"
 import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { generateWhatsAppUrl } from "@/lib/notifications/whatsapp-templates"
 import { monedaDelPresupuestoOrigen } from "@/lib/currency/presupuesto-divisa"
@@ -113,6 +114,7 @@ import { cn } from "@/lib/utils"
 import { AppTitleSync } from "@/components/layout/app-title"
 import { MobileSectionTabs, mobileSectionClass, type MobileSection } from "@/components/ui/mobile-section-tabs"
 import { CotizacionOrden } from "./cotizacion-orden"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 /** Estados en los que se puede cambiar la cotización (los mismos que recotizar_orden, 443). */
 const ESTADOS_RECOTIZABLES: string[] = ["RECIBIDO", "EN_DIAGNOSTICO", "PRESUPUESTADO", "APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO", "REPARADO"]
@@ -147,6 +149,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
   const { data: session } = useSession()
   const { confirm, alert } = useModal()
   const term = useTerminologia()
+  const te = useTextosEquipo()
   const { formatPrice, formatDate, currency, timezone, pais, rubro } = useCurrency()
   const [orden, setOrden] = useState<OrdenServicio | null>(null)
   const [tecnicosDe, setTecnicosDe] = useState<{ para: string; lista: UserType[] } | null>(null)
@@ -318,7 +321,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
         config?.plantillasWhatsapp ?? null,
       )
     } catch {
-      message = `Hola ${orden.cliente?.nombre}, desde acá podés seguir el estado de tu equipo (Orden ${codigoDisplay}):\n${seguimientoUrl}`
+      message = `Hola ${orden.cliente?.nombre}, desde acá podés seguir el estado de tu ${te.equipo} (Orden ${codigoDisplay}):\n${seguimientoUrl}`
     }
 
     window.open(generateWhatsAppUrl(contactPhone, message, pais), "_blank")
@@ -956,13 +959,14 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                 clienteNombre: orden.cliente?.nombre || "",
                 telefono: orden.telefonoContacto || orden.cliente?.telefono,
                 imei: orden.imei,
+                identificadorLabel: etiquetaIdentificadorCorta(orden.tipoDispositivo, term("serie")),
                 problemaReportado: orden.problemaReportado,
                 fechaIngreso: fecha,
                 organizationName: (orden as any).organizationName || undefined,
                 logoUrl: (orden as any).organizationLogoUrl ?? null,
               }, etiquetaOpts)
             }}
-            title="Imprimir etiqueta para el equipo"
+            title={`Imprimir etiqueta para ${te.el}`}
           >
             <Tag className="h-4 w-4 mr-2" />
             Etiqueta
@@ -981,6 +985,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                   clienteNombre: orden.cliente?.nombre || "",
                   telefono: orden.telefonoContacto || orden.cliente?.telefono,
                   imei: orden.imei,
+                  identificadorLabel: etiquetaIdentificadorCorta(orden.tipoDispositivo, term("serie")),
                   problemaReportado: orden.problemaReportado,
                   fechaIngreso: fechaRep,
                   organizationName: (orden as any).organizationName || undefined,
@@ -989,7 +994,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                   fechaReparacion: fechaRep,
                 }, etiquetaOpts)
               }}
-              title="Imprimir etiqueta de reparado para pegar en el equipo"
+              title={`Imprimir etiqueta de reparado para pegar en ${te.el}`}
             >
               <BadgeCheck className="h-4 w-4 mr-2" />
               Etiqueta reparado
@@ -1046,14 +1051,14 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
       {/* Banner de retiro sin reparación */}
       {isRetiro && (
         <StatusBanner tone="warning" icon={Package}>
-          Retirado sin reparación: el cliente retiró el equipo sin reparar.
+          Retirado sin reparación: el cliente retiró {te.el} sin reparar.
         </StatusBanner>
       )}
 
       {/* Banner de entrega sin cobro */}
       {isSinCobro && (
         <StatusBanner tone="success" icon={HandCoins}>
-          Entregado sin cobro — El equipo fue entregado al cliente sin cargo.
+          Entregado al cliente sin cobro.
           {orden.motivoSinCobro &&
             ` Motivo: ${MOTIVO_SIN_COBRO_LABELS[orden.motivoSinCobro as MotivoSinCobro] || orden.motivoSinCobro}.`}
         </StatusBanner>
@@ -1302,7 +1307,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                     label="Diagnóstico"
                     value={orden.diagnostico || ""}
                     onSave={handleSaveDiagnostico}
-                    placeholder="Describí el diagnóstico del equipo..."
+                    placeholder={`Describí el diagnóstico ${te.del}...`}
                     emptyHint="Sin diagnóstico aún. Usá el lápiz para agregar."
                   />
                 </div>
@@ -1327,7 +1332,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                   label="Observaciones"
                   value={orden.observaciones || ""}
                   onSave={handleSaveObservaciones}
-                  placeholder="Estado del equipo al ingresar, golpes, rayones..."
+                  placeholder={`Estado ${te.del} al ingresar, golpes, rayones...`}
                   emptyHint="Sin observaciones."
                 />
               </div>
@@ -1344,7 +1349,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                   }
                   value={orden.notasInternas || ""}
                   onSave={handleSaveNotasInternas}
-                  placeholder="Notas privadas del equipo (no se muestran al cliente)..."
+                  placeholder="Notas privadas (no se muestran al cliente)..."
                   emptyHint="Sin notas internas. Usá el lápiz para agregar."
                   textareaClassName="bg-amber-50/40 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900"
                   valueClassName="bg-amber-50/40 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-md p-2"
@@ -1666,6 +1671,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
             clienteNombre: orden.cliente?.nombre,
             telefono: orden.telefonoContacto || orden.cliente?.telefono,
             imei: orden.imei,
+            tipoDispositivo: orden.tipoDispositivo,
             problemaReportado: orden.problemaReportado,
             logoUrl: (orden as any).organizationLogoUrl ?? null,
             organizationName: (orden as any).organizationName ?? null,

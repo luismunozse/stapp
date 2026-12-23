@@ -272,7 +272,7 @@ function RecepcionReceiptPreview({ data, ancho }: { data: RecepcionReceiptData; 
             {[equipo.tipoDispositivo, equipo.marca, equipo.dispositivo].filter(Boolean).join(" - ")}
           </div>
           {equipo.imei && (
-            <div className="whitespace-pre-wrap break-words">IMEI/Serie: {equipo.imei}</div>
+            <div className="whitespace-pre-wrap break-words">{term("serie")}: {equipo.imei}</div>
           )}
           <div className="whitespace-pre-wrap break-words">Problema: {equipo.problemaReportado}</div>
           {equipo.accesorios && (

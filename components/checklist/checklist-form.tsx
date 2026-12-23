@@ -245,7 +245,7 @@ export function ChecklistForm({
               id="notas"
               value={notas}
               onChange={(e) => setNotas(e.target.value)}
-              placeholder="Notas adicionales sobre el estado del equipo..."
+              placeholder="Notas adicionales sobre el estado al ingresar..."
               rows={3}
               disabled={loading}
               className="mt-1"

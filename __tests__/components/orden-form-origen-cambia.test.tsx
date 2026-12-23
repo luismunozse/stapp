@@ -203,7 +203,7 @@ describe("OrdenForm — el origen cambia sin remontar el formulario", () => {
 
     // Se carga el equipo de Beta y se crea la orden.
     fireEvent.click(screen.getByRole("button", { name: "Celular" }))
-    fireEvent.change(screen.getByPlaceholderText("Modelo o descripción del equipo"), {
+    fireEvent.change(screen.getByLabelText(/^Modelo o descripción/), {
       target: { value: "Moto G de Beta" },
     })
     fireEvent.change(screen.getByPlaceholderText("Describí el problema del equipo..."), {

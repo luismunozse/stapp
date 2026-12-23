@@ -23,9 +23,9 @@ export default async function RecepcionDetailPage({
       <div className="py-8 px-4">
         <FeatureLockedView
           featureName="Recepción múltiple"
-          description="Gestioná lotes de equipos con precio mayorista"
+          description="Gestioná lotes con precio mayorista"
           benefits={[
-            "Carga N equipos en una sola recepción",
+            "Varias órdenes en una sola recepción",
             "Descuento sobre el total del lote",
             "Entrega y cobro del lote en una sola operación",
           ]}

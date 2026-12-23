@@ -38,6 +38,7 @@ import {
 import { round2 } from "@/lib/precios"
 import { orderBaseBreakdown } from "@/lib/commissions/breakdown"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface Item {
   clave: string
@@ -140,6 +141,7 @@ interface Props {
 
 export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault, readOnly = false }: Props) {
   const { formatPrice, formatDate } = useCurrency()
+  const te = useTextosEquipo()
   const { confirm } = useModal()
 
   const [preset, setPreset] = useState<Preset>("mes")
@@ -263,7 +265,7 @@ export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault,
 
   const exportCSV = () => {
     const headers = [
-      "Orden", "Rol", "Dispositivo", "Fecha completado",
+      "Orden", "Rol", te.Equipo, "Fecha completado",
       "Costo final", "Desc./NC", "Repuestos", "Base",
       "% Comisión", "Comisión", "Estado pago", "Fecha pago",
     ]
