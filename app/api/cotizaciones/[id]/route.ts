@@ -359,13 +359,20 @@ async function vencimientoPorDefecto(organizationId: string): Promise<string> {
   return vencimiento.toISOString()
 }
 
+async function quitarItems(cotizacionId: string, ids: string[]) {
+  if (ids.length === 0) return { error: null }
+  return supabaseAdmin.from("items_cotizacion").delete().eq("cotizacion_id", cotizacionId).in("id", ids)
+}
+
 // Vuelve a dejar los items como estaban (mismos ids: items_factura los
-// referencia). Best effort: si falla, queda en el log para arreglarlo a mano.
-async function restaurarItems(cotizacionId: string, items: Record<string, unknown>[]) {
-  const { error: delErr } = await supabaseAdmin.from("items_cotizacion").delete().eq("cotizacion_id", cotizacionId)
-  const { error: insErr } = items.length
-    ? await supabaseAdmin.from("items_cotizacion").insert(items)
+// referencia) y saca los que habían entrado en su lugar. Repone antes de sacar:
+// si algo falla, sobran items, nunca faltan. Best effort: queda en el log para
+// arreglarlo a mano.
+async function restaurarItems(cotizacionId: string, anteriores: Record<string, unknown>[], idsNuevos: string[]) {
+  const { error: insErr } = anteriores.length
+    ? await supabaseAdmin.from("items_cotizacion").insert(anteriores)
     : { error: null }
+  const { error: delErr } = insErr ? { error: null } : await quitarItems(cotizacionId, idsNuevos)
   if (delErr || insErr) {
     console.error(`[cotizaciones] MANUAL ATTENTION: no se pudieron restaurar los items de ${cotizacionId}`, delErr ?? insErr)
   }
@@ -627,6 +634,9 @@ export async function PUT(
         { status: 400 }
       )
     }
+
+    // Deshace el cambio de items si después no se puede guardar la cotización.
+    let deshacerItems: (() => Promise<void>) | null = null
 
     // If updating items, recalculate totals with discounts/IVA
     if (data.items) {
@@ -925,17 +935,6 @@ export async function PUT(
       updateData.iva = iva
       updateData.total = total
 
-      // Items actuales, para restaurarlos si la reserva de los nuevos falla.
-      let itemsAnteriores: Record<string, unknown>[] = []
-      if (modoAceptada === "MANTENER") {
-        const { data: previos, error: previosErr } = await supabaseAdmin
-          .from("items_cotizacion")
-          .select("*")
-          .eq("cotizacion_id", id)
-        if (previosErr) throw previosErr
-        itemsAnteriores = previos || []
-      }
-
       if (modoAceptada === "PEDIR_FIRMA") {
         // Primero se reclama la transición, condicionada a que siga ACEPTADA:
         // si en el medio se convirtió en venta o se rechazó, no se toca nada.
@@ -983,15 +982,32 @@ export async function PUT(
         }
       }
 
-      // Delete existing items
-      const { error: deleteItemsErr } = await supabaseAdmin
+      // Los items que se reemplazan. Se leen de nuevo, justo antes: los de arriba
+      // pueden ser de antes de otro guardado (doble click), y quedarían los dos.
+      const { data: previos, error: previosErr } = await supabaseAdmin
         .from("items_cotizacion")
-        .delete()
+        .select("*")
         .eq("cotizacion_id", id)
-      if (deleteItemsErr && editaAceptada) throw deleteItemsErr
+      if (previosErr) throw previosErr
+      const itemsAnteriores = (previos || []) as Array<Record<string, unknown> & { id: string }>
 
-      // Create new items
-      const { error: insertItemsErr } = await supabaseAdmin
+      const respuestaItemsNoGuardados = (err: unknown) => {
+        console.error("Error guardando los items de la cotización:", err)
+        return NextResponse.json(
+          {
+            error: modoAceptada === "PEDIR_FIRMA"
+              ? "No se pudieron guardar los ítems. Quedaron los anteriores, pero el cliente tiene que firmar de nuevo."
+              : "No se pudieron guardar los ítems. El presupuesto quedó como estaba.",
+          },
+          { status: 500 }
+        )
+      }
+
+      // Primero entran los nuevos y después salen los anteriores: si falla
+      // cualquiera de los dos pasos, el presupuesto no se queda sin items.
+      const { data: insertados, error: insertItemsErr } = items.length === 0
+        ? { data: [], error: null }
+        : await supabaseAdmin
         .from("items_cotizacion")
         .insert(
           items.map((item: any, i: number) => ({
@@ -1024,10 +1040,19 @@ export async function PUT(
             ...columnasDivisa(lineasDivisa[i], cotizacionDivisa?.tipoCambio ?? null),
           }))
         )
-      if (insertItemsErr && editaAceptada) {
-        if (modoAceptada === "MANTENER") await restaurarItems(id, itemsAnteriores)
-        throw insertItemsErr
+        .select("id")
+      if (insertItemsErr) return respuestaItemsNoGuardados(insertItemsErr)
+      const idsNuevos = (insertados || []).map((r) => r.id as string)
+
+      const { error: deleteItemsErr } = await quitarItems(id, itemsAnteriores.map((r) => r.id))
+      if (deleteItemsErr) {
+        const { error: limpiezaErr } = await quitarItems(id, idsNuevos)
+        if (limpiezaErr) {
+          console.error(`[cotizaciones] MANUAL ATTENTION: quedaron items duplicados en ${id}`, limpiezaErr)
+        }
+        return respuestaItemsNoGuardados(deleteItemsErr)
       }
+      deshacerItems = () => restaurarItems(id, itemsAnteriores, idsNuevos)
 
       // Sigue ACEPTADA: la reserva tiene que describir los items nuevos.
       if (modoAceptada === "MANTENER" && existing.tipo !== "PRESUPUESTO") {
@@ -1036,7 +1061,7 @@ export async function PUT(
           p_user_id: userId || "system",
         })
         if (reserveErr) {
-          await restaurarItems(id, itemsAnteriores)
+          await deshacerItems()
           const sinStock =
             reserveErr.code === "P0003" || (reserveErr.message ?? "").toLowerCase().includes("stock insuficiente")
           return NextResponse.json(
@@ -1047,6 +1072,17 @@ export async function PUT(
             },
             { status: sinStock ? 409 : 500 }
           )
+        }
+        deshacerItems = async () => {
+          await restaurarItems(id, itemsAnteriores, idsNuevos)
+          // La reserva vuelve a describir los items de antes.
+          const { error: volverErr } = await supabaseAdmin.rpc("reservar_items_cotizacion", {
+            p_cotizacion_id: id,
+            p_user_id: userId || "system",
+          })
+          if (volverErr) {
+            console.error(`[cotizaciones] MANUAL ATTENTION: la reserva de ${id} no coincide con sus items`, volverErr)
+          }
         }
       }
     }
@@ -1063,9 +1099,11 @@ export async function PUT(
       : await updateQuery
 
     if (updateError) {
+      await deshacerItems?.()
       throw updateError
     }
     if (cambiaEstado && Array.isArray(filasActualizadas) && filasActualizadas.length === 0) {
+      await deshacerItems?.()
       return NextResponse.json(
         { error: "La cotización cambió de estado mientras se guardaba. Recargá para ver su estado actual." },
         { status: 409 }
