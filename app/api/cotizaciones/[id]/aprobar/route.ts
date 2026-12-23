@@ -158,7 +158,7 @@ export async function POST(
       // Sin el conteo real, `itemsCount || 0` disfrazaria un error de DB de
       // "cero items" y el guard de abajo rechazaria una cotizacion normal.
       console.error("[aprobar] Error counting items_cotizacion:", itemsCountError)
-      return NextResponse.json({ error: "Error al aprobar cotizacion" }, { status: 500 })
+      return NextResponse.json({ error: "Error al aprobar cotización" }, { status: 500 })
     }
 
     // Un informe tecnico se emite, no se aprueba. Hay tres caminos de
@@ -234,7 +234,7 @@ export async function POST(
         return NextResponse.json({ error: rpcMsg }, { status: 409 })
       }
       console.error("[aprobar] Unexpected RPC error:", rpcError)
-      return NextResponse.json({ error: "Error al aprobar cotizacion" }, { status: 500 })
+      return NextResponse.json({ error: "Error al aprobar cotización" }, { status: 500 })
     }
 
     // --- Hardened JS fallback (pre-migration 246) ---
@@ -322,6 +322,6 @@ export async function POST(
       return NextResponse.json({ error: error.issues[0].message }, { status: 400 })
     }
     console.error("Error approving cotizacion:", error)
-    return NextResponse.json({ error: "Error al aprobar cotizacion" }, { status: 500 })
+    return NextResponse.json({ error: "Error al aprobar cotización" }, { status: 500 })
   }
 }

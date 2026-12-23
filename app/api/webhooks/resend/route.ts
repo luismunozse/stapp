@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     evento = JSON.parse(raw) as EventoResend
   } catch (err) {
     console.error("webhook resend: firma invalida", err instanceof Error ? err.message : err)
-    return NextResponse.json({ error: "firma invalida" }, { status: 401 })
+    return NextResponse.json({ error: "firma inválida" }, { status: 401 })
   }
 
   const ahora = new Date().toISOString()

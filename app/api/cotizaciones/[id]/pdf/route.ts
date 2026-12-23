@@ -43,7 +43,7 @@ export async function GET(
 
     if (fetchError || !cotizacion || !cotizacionEnAlcance(alcance, cotizacion)) {
       return NextResponse.json(
-        { error: "Cotizacion no encontrada" },
+        { error: "Cotización no encontrada" },
         { status: 404 }
       )
     }

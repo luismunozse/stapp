@@ -350,7 +350,7 @@ export function TicketsListSuperadmin() {
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
                 <span className="text-sm text-muted-foreground">
-                  Pagina {page} de {Math.ceil(total / pageSize)}
+                  Página {page} de {Math.ceil(total / pageSize)}
                 </span>
                 <Button aria-label="Página siguiente"
                   variant="outline"

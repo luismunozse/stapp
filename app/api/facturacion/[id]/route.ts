@@ -347,7 +347,7 @@ async function anularFacturaJsFallback(opts: {
         p_referencia_tipo: "FACTURA",
         p_referencia_id: id,
         p_usuario_id: userId,
-        p_observaciones: `Anulacion remito ${(factura as any).numero_factura}`,
+        p_observaciones: `Anulación remito ${(factura as any).numero_factura}`,
         // Derived from the parent orden's sucursal_id, not the current
         // operator's active cookie.
         p_sucursal_id: sucursalId,
@@ -532,7 +532,7 @@ async function eliminarFacturaJsFallback(opts: {
         p_referencia_tipo: "FACTURA",
         p_referencia_id: id,
         p_usuario_id: userId,
-        p_observaciones: `Eliminacion remito ${factura.numero_factura}`,
+        p_observaciones: `Eliminación remito ${factura.numero_factura}`,
         // Derived from the parent orden's sucursal_id, not the current
         // operator's active cookie.
         p_sucursal_id: sucursalId,

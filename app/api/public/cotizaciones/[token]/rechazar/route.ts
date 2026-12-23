@@ -13,7 +13,7 @@ export async function POST(
 
     if (!token || token.length !== 32) {
       return NextResponse.json(
-        { error: "Token invalido" },
+        { error: "Token inválido" },
         { status: 400 }
       )
     }
@@ -39,7 +39,7 @@ export async function POST(
 
     if (fetchError || !cotizacion) {
       return NextResponse.json(
-        { error: "Cotizacion no encontrada" },
+        { error: "Cotización no encontrada" },
         { status: 404 }
       )
     }
@@ -118,11 +118,11 @@ export async function POST(
       }
     }
 
-    return NextResponse.json({ message: "Cotizacion rechazada" })
+    return NextResponse.json({ message: "Cotización rechazada" })
   } catch (error) {
     console.error("Error rejecting cotizacion:", error)
     return NextResponse.json(
-      { error: "Error al rechazar cotizacion" },
+      { error: "Error al rechazar cotización" },
       { status: 500 }
     )
   }

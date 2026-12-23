@@ -3396,7 +3396,7 @@ export async function generateGarantiaVentaPDF(data: GarantiaVentaPDFData): Prom
   } else {
     const condiciones = [
       "Esta garantía cubre defectos de fabricación del producto.",
-      "No cubre danos por mal uso, caidas, liquidos o manipulacion inadecuada.",
+      "No cubre daños por mal uso, caídas, líquidos o manipulación inadecuada.",
       "Para hacer efectiva la garantía, presentá este certificado y el producto.",
       "La garantía no es transferible. El producto será reparado o reemplazado según disponibilidad.",
     ]

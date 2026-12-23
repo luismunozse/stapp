@@ -29,7 +29,7 @@ export const TIMEZONE_OPTIONS: TimezoneOption[] = [
   // Bolivia
   { value: "America/La_Paz", label: "Bolivia (La Paz)", offset: "UTC-4" },
   // Paraguay
-  { value: "America/Asuncion", label: "Paraguay (Asuncion)", offset: "UTC-4" },
+  { value: "America/Asuncion", label: "Paraguay (Asunción)", offset: "UTC-4" },
   // Venezuela
   { value: "America/Caracas", label: "Venezuela (Caracas)", offset: "UTC-4" },
   // Ecuador
