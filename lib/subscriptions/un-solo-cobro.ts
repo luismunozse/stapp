@@ -1,13 +1,16 @@
 import { supabaseAdmin } from "@/lib/supabase"
-import { darDeBajaEnCreem, darDeBajaEnMercadoPago } from "@/lib/account-deletion/cancel-subscriptions"
+import { cortarEnCreem, darDeBajaEnMercadoPago } from "@/lib/account-deletion/cancel-subscriptions"
 
 /**
- * Deja a la organización con un solo proveedor debitando.
+ * Deja a la organización con un solo cobro activo.
  *
  * `payment_provider` es el medio que el taller eligió último. Si además quedó
  * guardada la adhesión de MercadoPago (pagando por Creem) o la suscripción de
  * Creem (pagando por MercadoPago), esa todavía puede cobrar: se da de baja y se
  * deja de guardar.
+ *
+ * `creemDeMas` es otra suscripción de Creem que hay que cortar: contratar de
+ * nuevo crea una aparte y la fila guarda una sola, así que la pasa el webhook.
  *
  * Lo llaman los webhooks DESPUÉS de registrar el pago nuevo y nunca lanza: un
  * fallo acá no puede hacer que se pierda ni que se rechace el evento. Si la baja
@@ -15,8 +18,13 @@ import { darDeBajaEnCreem, darDeBajaEnMercadoPago } from "@/lib/account-deletion
  *
  * Devuelve false cuando hay que revisarlo a mano.
  */
-export async function dejarUnSoloCobro(organizationId: string): Promise<boolean> {
+export async function dejarUnSoloCobro(
+  organizationId: string,
+  creemDeMas?: string | null
+): Promise<boolean> {
   try {
+    const cortada = !creemDeMas || (await cortarEnCreem(creemDeMas)) || avisar(organizationId, "Creem", creemDeMas)
+
     const { data: sub, error } = await supabaseAdmin
       .from("subscriptions")
       .select("payment_provider, mercadopago_preapproval_id, creem_subscription_id")
@@ -38,7 +46,7 @@ export async function dejarUnSoloCobro(organizationId: string): Promise<boolean>
 
     if (sub?.payment_provider === "MERCADOPAGO" && sub.creem_subscription_id) {
       const id: string = sub.creem_subscription_id
-      if (!(await darDeBajaEnCreem(id))) return avisar(organizationId, "Creem", id)
+      if (!(await cortarEnCreem(id))) return avisar(organizationId, "Creem", id)
       const { error: limpiarError } = await supabaseAdmin
         .from("subscriptions")
         .update({ creem_subscription_id: null })
@@ -47,7 +55,7 @@ export async function dejarUnSoloCobro(organizationId: string): Promise<boolean>
       if (limpiarError) console.error(`[suscripciones] no se pudo borrar la suscripción ${id}:`, limpiarError)
     }
 
-    return true
+    return cortada
   } catch (err) {
     console.error(`[suscripciones] REVISAR A MANO: no se pudo comprobar si la org ${organizationId} tiene dos cobros activos:`, err)
     return false
@@ -57,7 +65,7 @@ export async function dejarUnSoloCobro(organizationId: string): Promise<boolean>
 function avisar(organizationId: string, proveedor: string, id: string): false {
   console.error(
     `[suscripciones] REVISAR A MANO: ${id} de la org ${organizationId} sigue activa en ${proveedor} ` +
-      `y el taller ya paga por otro medio: puede cobrarle dos veces.`
+      `y el taller ya tiene otro cobro activo: puede cobrarle dos veces.`
   )
   return false
 }

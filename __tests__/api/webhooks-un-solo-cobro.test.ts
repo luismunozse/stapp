@@ -215,7 +215,7 @@ describe("de Creem a MercadoPago", () => {
     const r = await handlePreApprovalNotification("pre-1")
 
     expect(r.status).toBe("PROCESSED")
-    expect(creem.cancelCreemSubscription).toHaveBeenCalledWith("sub_creem")
+    expect(creem.cancelCreemSubscription).toHaveBeenCalledWith("sub_creem", "immediate")
     expect(mem.sub()).toMatchObject({
       payment_provider: "MERCADOPAGO",
       mercadopago_preapproval_id: "pre-1",
@@ -229,7 +229,7 @@ describe("de Creem a MercadoPago", () => {
 
     await handlePaymentNotification("999")
 
-    expect(creem.cancelCreemSubscription).toHaveBeenCalledWith("sub_creem")
+    expect(creem.cancelCreemSubscription).toHaveBeenCalledWith("sub_creem", "immediate")
     expect(mem.sub()).toMatchObject({ payment_provider: "MERCADOPAGO", creem_subscription_id: null })
   })
 
