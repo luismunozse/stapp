@@ -225,7 +225,7 @@ describe("EntregaLoteDialog", () => {
     await waitFor(() => expect(onSuccess).toHaveBeenCalled())
     expect(toast.warning).toHaveBeenCalledWith(
       "Se entregó la orden 1, pero no se pudo descontar el stock de sus repuestos.",
-      { duration: 10000 }
+      { duration: Infinity }
     )
   })
 

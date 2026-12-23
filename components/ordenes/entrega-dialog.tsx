@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label"
 import { SignaturePad } from "@/components/firma/signature-pad"
 import { Input } from "@/components/ui/input"
 import { PackageCheck, PackageX, AlertTriangle, Shield, HandCoins } from "lucide-react"
-import { toast } from "sonner"
+import { avisoParaLeer } from "@/components/shared/aviso-para-leer"
 import { ALCANCE_GARANTIA_LABELS, esAlcanceGarantia } from "@/lib/garantias/condiciones"
 import { esAlcanceCubierto, exclusionesConocidas, type AlcanceCubierto, type ExclusionGarantia } from "@/lib/garantias/cobertura"
 import { CoberturaCampos } from "@/components/garantias/cobertura-campos"
@@ -242,13 +242,8 @@ export function EntregaDialog({
       // La entrega pudo completarse con el descuento de stock fallado: el
       // servidor lo devuelve como `warning` en vez de fallar la operacion.
       // Mostrarlo es lo unico que evita que el desajuste pase inadvertido.
-      if (data.warning) {
-        toast.warning(data.warning, { duration: 10000 })
-      }
       // Igual con la garantía: la entrega quedó hecha pero la garantía no.
-      if (data.garantiaWarning) {
-        toast.warning(data.garantiaWarning, { duration: 10000 })
-      }
+      avisoParaLeer(...[data.warning, data.garantiaWarning].filter(Boolean))
 
       onSuccess(typeof data.pendienteCobro === "number" ? data.pendienteCobro : undefined)
       onClose()

@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import { useSession } from "next-auth/react"
 import { useForm, type FieldErrors } from "react-hook-form"
 import { toast } from "sonner"
+import { avisoParaLeer } from "@/components/shared/aviso-para-leer"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { Button } from "@/components/ui/button"
@@ -1388,7 +1389,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         toast.warning("La orden se creó, pero el estado físico no se pudo guardar")
       }
       if (nuevaOrden.senaNoRegistrada) {
-        toast.warning("La orden se creó, pero la seña no se pudo registrar. Cobrala desde la orden.", { duration: 10000 })
+        avisoParaLeer("La orden se creó, pero la seña no se pudo registrar. Cobrala desde la orden.")
       }
       // El borrador se da de baja siempre, incluso cuando el checklist se queda
       // afuera (ver mas abajo): la orden YA existe, asi que conservarlo dejaria
