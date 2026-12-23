@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import Anthropic from "@anthropic-ai/sdk"
-import { requireAuth, puedeVerDeudaClientes } from "@/lib/auth-utils"
+import { requireAuth, puedeVerDeudaClientes, soloVeSusVentas } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { canUseAsistente } from "@/lib/asistente/access"
 import { checkAsistenteRateLimit } from "@/lib/asistente/rate-limit"
@@ -107,7 +107,7 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json({
-      sugerencias: sugerenciasPara(herramientas, verDeuda),
+      sugerencias: sugerenciasPara(herramientas, verDeuda, soloVeSusVentas(role)),
       restantes: Math.max(DAILY_LIMIT_PER_ORG - usadosHoy, 0),
       limiteDiario: DAILY_LIMIT_PER_ORG,
       conversacion,

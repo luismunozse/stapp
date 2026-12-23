@@ -303,7 +303,7 @@ export function AsistentePanel({ open, onClose }: AsistentePanelProps) {
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-sm leading-tight">Asistente de STApp</p>
           <p className="text-xs text-muted-foreground leading-tight truncate">
-            Tus órdenes, tus clientes y cómo usar el sistema
+            Los datos de tu taller y cómo usar el sistema
           </p>
         </div>
         {messages.length > 0 && (
@@ -333,7 +333,7 @@ export function AsistentePanel({ open, onClose }: AsistentePanelProps) {
               <div>
                 <p className="font-semibold">¡Hola! ¿En qué te ayudo?</p>
                 <p className="text-sm text-muted-foreground mt-1 max-w-xs">
-                  Puedo consultar tus órdenes y tus clientes, y explicarte cómo usar STApp.
+                  Puedo consultar los datos de tu taller y explicarte cómo usar STApp.
                 </p>
               </div>
             </div>
