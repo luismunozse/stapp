@@ -288,10 +288,6 @@ export default function CajaPage() {
           open={cierreOpen}
           onOpenChange={setCierreOpen}
           sesionId={sesionActual.id}
-          saldoInicial={sesionActual.saldoInicial}
-          totalIngresosEfectivo={data?.totalIngresosEfectivo || 0}
-          totalEgresosEfectivo={data?.totalEgresosEfectivo || 0}
-          totalCostosFinancieros={data?.totalCostosFinancieros || 0}
           onSuccess={handleSessionChange}
         />
       )}

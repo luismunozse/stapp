@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -15,39 +15,61 @@ import { TrendingUp, TrendingDown, Minus } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { MoneyInput } from "@/components/ui/money-input"
 import { round2 } from "@/lib/ventas/totales"
-import { efectivoEsperado } from "@/lib/caja/efectivo-esperado"
+import { formatDateTimeValue } from "@/lib/timezone"
+import { AroCarga } from "@/components/ui/spinner"
+
+/** Lo que devuelve GET /api/caja/sesiones/[id]/cerrar. */
+interface Arqueo {
+  openedAt: string
+  saldoInicial: number
+  totalIngresosEfectivo: number
+  totalEgresosEfectivo: number
+  totalCostosFinancieros: number
+  esperado: number
+}
 
 interface CierreDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   sesionId: string
-  saldoInicial: number
-  totalIngresosEfectivo: number
-  totalEgresosEfectivo: number
-  totalCostosFinancieros?: number
   onSuccess: () => void
 }
 
-export function CierreDialog({
-  open,
-  onOpenChange,
-  sesionId,
-  saldoInicial,
-  totalIngresosEfectivo,
-  totalEgresosEfectivo,
-  totalCostosFinancieros = 0,
-  onSuccess,
-}: CierreDialogProps) {
-  const { formatPrice } = useCurrency()
+/**
+ * Arqueo y cierre. El efectivo esperado lo calcula el servidor desde la apertura
+ * de la caja, con la misma cuenta que guarda al cerrar: los totales de la
+ * pantalla son del día elegido (y de los filtros puestos), que es otro período.
+ */
+export function CierreDialog({ open, onOpenChange, sesionId, onSuccess }: CierreDialogProps) {
+  const { formatPrice, timezone } = useCurrency()
+  const [arqueo, setArqueo] = useState<Arqueo | null>(null)
+  const [arqueoFallo, setArqueoFallo] = useState(false)
   const [conteoFisico, setConteoFisico] = useState<number | null>(null)
   const [conteoInvalido, setConteoInvalido] = useState(false)
   const [observaciones, setObservaciones] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
 
+  // Solo vale la respuesta del último pedido (la ventana se puede cerrar y reabrir).
+  const pedidoRef = useRef(0)
+  const cargarArqueo = useCallback(async () => {
+    const pedido = ++pedidoRef.current
+    setArqueo(null)
+    setArqueoFallo(false)
+    try {
+      const res = await fetch(`/api/caja/sesiones/${sesionId}/cerrar`, { cache: "no-store" })
+      if (!res.ok) throw new Error(`arqueo ${res.status}`)
+      const json = await res.json()
+      if (pedido === pedidoRef.current) setArqueo(json)
+    } catch (err) {
+      console.error("Error cargando el arqueo:", err)
+      if (pedido === pedidoRef.current) setArqueoFallo(true)
+    }
+  }, [sesionId])
+
   // Redondeo a centavos: el ruido de float (0.1 + 0.2) no puede pintar
   // "Faltante $ 0,00" con la caja cuadrada. Mismo cálculo que el endpoint de cierre.
-  const esperado = efectivoEsperado(saldoInicial, { totalIngresosEfectivo, totalEgresosEfectivo })
+  const esperado = arqueo?.esperado ?? 0
   const conteo = conteoFisico ?? 0
   const diferencia = round2(conteo - esperado)
   const cuadrada = Math.abs(diferencia) < 0.005
@@ -58,8 +80,9 @@ export function CierreDialog({
       setConteoInvalido(false)
       setObservaciones("")
       setError("")
+      cargarArqueo()
     }
-  }, [open])
+  }, [open, cargarArqueo])
 
   const handleSubmit = async () => {
     setError("")
@@ -98,36 +121,55 @@ export function CierreDialog({
         </DialogHeader>
         <div className="space-y-4">
           {/* Resumen de efectivo */}
+          {!arqueo ? (
+            <div className="flex min-h-36 flex-col items-center justify-center gap-3 rounded-lg bg-muted p-4 text-sm text-muted-foreground">
+              {arqueoFallo ? (
+                <>
+                  <p role="alert" className="text-center">No pudimos calcular el efectivo de la caja.</p>
+                  <Button variant="outline" size="sm" onClick={cargarArqueo}>Reintentar</Button>
+                </>
+              ) : (
+                <span role="status" className="flex items-center gap-2">
+                  <AroCarga className="h-4 w-4" />
+                  Calculando el efectivo...
+                </span>
+              )}
+            </div>
+          ) : (
           <div className="space-y-2 p-4 bg-muted rounded-lg">
+            <p className="text-xs text-muted-foreground">
+              Desde la apertura: {formatDateTimeValue(arqueo.openedAt, timezone)}
+            </p>
             <div className="flex justify-between text-sm">
               <span>Saldo inicial</span>
-              <span className="font-medium">{formatPrice(saldoInicial)}</span>
+              <span className="font-medium">{formatPrice(arqueo.saldoInicial)}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-success-600">+ Ingresos efectivo</span>
-              <span className="font-medium text-success-600">{formatPrice(totalIngresosEfectivo)}</span>
+              <span className="font-medium text-success-600">{formatPrice(arqueo.totalIngresosEfectivo)}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-destructive-text">- Egresos efectivo</span>
-              <span className="font-medium text-destructive-text">{formatPrice(totalEgresosEfectivo)}</span>
+              <span className="font-medium text-destructive-text">{formatPrice(arqueo.totalEgresosEfectivo)}</span>
             </div>
             <div className="border-t pt-2 flex justify-between font-bold">
               <span>Efectivo esperado</span>
               <span>{formatPrice(esperado)}</span>
             </div>
-            {totalCostosFinancieros > 0 && (
+            {arqueo.totalCostosFinancieros > 0 && (
               <div className="border-t pt-2 mt-2">
                 <div className="flex justify-between text-sm">
                   <span className="text-destructive-text">Costo terminales (tarjetas)</span>
-                  <span className="font-medium text-destructive-text">-{formatPrice(totalCostosFinancieros)}</span>
+                  <span className="font-medium text-destructive-text">-{formatPrice(arqueo.totalCostosFinancieros)}</span>
                 </div>
                 <div className="flex justify-between text-sm mt-1">
-                  <span className="font-medium">Ingreso real del día</span>
-                  <span className="font-bold">{formatPrice(esperado - totalCostosFinancieros)}</span>
+                  <span className="font-medium">Ingreso real del turno</span>
+                  <span className="font-bold">{formatPrice(esperado - arqueo.totalCostosFinancieros)}</span>
                 </div>
               </div>
             )}
           </div>
+          )}
 
           {/* Conteo físico */}
           <div>
@@ -145,7 +187,7 @@ export function CierreDialog({
           </div>
 
           {/* Diferencia */}
-          {conteoFisico !== null && (
+          {arqueo && conteoFisico !== null && (
             <div
               className={`flex items-center justify-between p-3 rounded-lg border-2 ${
                 cuadrada
@@ -203,7 +245,7 @@ export function CierreDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
             Cancelar
           </Button>
-          <Button onClick={handleSubmit} loading={loading}>
+          <Button onClick={handleSubmit} loading={loading} disabled={!arqueo}>
             Cerrar caja
           </Button>
         </DialogFooter>
