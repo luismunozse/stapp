@@ -513,6 +513,16 @@ describe("POST /api/recepciones/[id]/entregar — entrega y cobro de lote", () =
     expect(body.warnings[0]).toMatch(/stock/i)
   })
 
+  it("avisa qué repuestos del presupuesto no se cargaron en cada orden (463)", async () => {
+    mockRpc({ consumo: { data: { success: true, itemsPendientes: [], presupuestoSinCargar: [{ nombre: "Pin de carga", cantidad: 1 }] }, error: null } })
+
+    const res = await POST(entregarRequest({ ordenes: ordenesBody, metodoPago: "EFECTIVO" }), createParams("rec-1"))
+    const { body } = await parseResponse(res)
+
+    expect(body.warnings).toHaveLength(3)
+    expect(body.warnings[0]).toMatch(/no se cargaron en la orden: Pin de carga \(x1\)/)
+  })
+
   it("consumo parcial (431): avisa qué repuestos de la orden quedaron sin descontar", async () => {
     mockRpc({
       consumo: {

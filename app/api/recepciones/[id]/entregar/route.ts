@@ -6,7 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
 import { calcularTotalLote, prorratearLote, round2, type DescuentoTipo } from "@/lib/lote-utils"
 import { esEstadoEntregado, esEstadoExcluidoDeLote, liquidarEntregadosPrevios } from "@/lib/lote-estados"
-import { detalleRepuestosSinDescontar } from "@/lib/ordenes/consumo-stock"
+import { detallePresupuestoSinCargar, detalleRepuestosSinDescontar } from "@/lib/ordenes/consumo-stock"
 
 const FEATURE_KEY = "recepcion_multiple"
 
@@ -16,6 +16,9 @@ const MENSAJE_LOTE_YA_ENTREGADO = "Este lote ya fue entregado"
 
 const WARNING_STOCK = (numero: string) =>
   `Se entregó la orden ${numero}, pero no se pudo descontar el stock de sus repuestos. Revisá el inventario.`
+
+const WARNING_PRESUPUESTO = (numero: string, detalle: string) =>
+  `Orden ${numero}: el presupuesto incluía repuestos que no se cargaron en la orden: ${detalle}. El stock no se descontó: si los usaste, cargalos en la orden.`
 
 const WARNING_STOCK_PARCIAL = (numero: string, detalle: string) =>
   `Se entregó la orden ${numero}, pero no se pudo descontar el stock de: ${detalle}. El resto de sus repuestos se descontó. Revisá el inventario.`
@@ -240,6 +243,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
               consumoResult,
             )
           }
+          const sinCargar = detallePresupuestoSinCargar(consumoResult)
+          if (sinCargar) warnings.push(WARNING_PRESUPUESTO(numero, sinCargar))
         }
       } catch (consumeErr) {
         warnings.push(WARNING_STOCK(numero))
