@@ -46,6 +46,24 @@ type RoundMode = "none" | "0" | "10" | "100"
 
 const fetcher = (url: string) => fetch(url).then(r => r.json())
 
+const POR_PAGINA = 100
+
+/**
+ * Todos los productos del proveedor. La API da como mucho 100 por pedido: con
+ * una sola página, el resto quedaba con el precio viejo sin que nadie avisara.
+ */
+export async function traerProductosDelProveedor(url: string): Promise<InventarioItem[]> {
+  const porId = new Map<string, InventarioItem>()
+  for (let pagina = 1; ; pagina++) {
+    const res = await fetch(`${url}&page=${pagina}&limit=${POR_PAGINA}`, { cache: "no-store" })
+    const json = await res.json().catch(() => null)
+    if (!res.ok || !json) throw new Error(json?.error || "No se pudieron cargar los productos")
+    const lote = (json.data ?? []) as InventarioItem[]
+    for (const item of lote) porId.set(item.id, item)
+    if (lote.length < POR_PAGINA) return [...porId.values()]
+  }
+}
+
 /** The rounding mode only applies to local items: a foreign-currency price always rounds to cents. */
 function round(value: number, mode: RoundMode, moneda: MonedaCatalogo = null): number {
   if (mode === "none" || moneda !== null) return Math.round(value * 100) / 100
@@ -77,12 +95,12 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
     { revalidateOnFocus: false }
   )
 
-  const { data: invResp, isLoading } = useSWR<{ data: InventarioItem[] } | InventarioItem[]>(
-    `/api/inventario?proveedorId=${proveedorId}&limit=1000`,
-    fetcher,
+  const { data: productos, error: errorProductos, isLoading } = useSWR<InventarioItem[]>(
+    `/api/inventario?proveedorId=${proveedorId}`,
+    traerProductosDelProveedor,
     { revalidateOnFocus: false }
   )
-  const items: InventarioItem[] = Array.isArray(invResp) ? invResp : invResp?.data || []
+  const items: InventarioItem[] = productos ?? []
 
   const [pctCompra, setPctCompra] = useState<string>("")
   const [pctVenta, setPctVenta] = useState<string>("")
@@ -297,6 +315,12 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
               <Skeleton className="h-8 w-full" />
               <Skeleton className="h-8 w-full" />
             </div>
+          ) : errorProductos && items.length === 0 ? (
+            <EmptyState
+              icon={Package}
+              title="No se pudieron cargar los productos"
+              description="Revisá la conexión y volvé a entrar a esta pantalla."
+            />
           ) : items.length === 0 ? (
             <EmptyState
               icon={Package}

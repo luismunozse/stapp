@@ -5,6 +5,10 @@ import { formatCliente } from "@/lib/db-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { enforcePlanLimit, isPlanLimitError, planLimitErrorResponse } from "@/lib/plan-limits"
 import { conIdempotenciaDeAlta } from "@/lib/idempotencia-alta"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import { escapeOrIlikeTerm } from "@/lib/pg-search"
+import { dayRangeUtc } from "@/lib/timezone"
+import { zonaHorariaDeOrganizacion } from "@/lib/notas-credito/listado"
 import { z } from "zod"
 
 const clienteSchema = z.object({
@@ -35,11 +39,19 @@ export async function GET(request: Request) {
     const verTelefono = await puedeVerTelefonoClientes(role, organizationId!)
 
     const { searchParams } = new URL(request.url)
-    const search = searchParams.get("search") || ""
+    // Una coma o un paréntesis ("Pérez, Juan") rompían el .or() y la búsqueda daba error.
+    const search = escapeOrIlikeTerm(searchParams.get("search") || "")
     const tipoCliente = searchParams.get("tipoCliente") || ""
     const conDeuda = verDeuda && searchParams.get("conDeuda") === "true"
-    const fechaDesde = searchParams.get("fechaDesde") || ""
-    const fechaHasta = searchParams.get("fechaHasta") || ""
+    const esFecha = (valor: string | null): valor is string => /^\d{4}-\d{2}-\d{2}$/.test(valor ?? "")
+    const fechaDesde = searchParams.get("fechaDesde")
+    const fechaHasta = searchParams.get("fechaHasta")
+    // Días calendario de la organización, no de UTC. La zona se lee solo si hace falta.
+    const zonaHoraria = esFecha(fechaDesde) || esFecha(fechaHasta)
+      ? await zonaHorariaDeOrganizacion(organizationId!)
+      : undefined
+    const altaDesde = esFecha(fechaDesde) ? dayRangeUtc(fechaDesde, zonaHoraria).desde : null
+    const altaHasta = esFecha(fechaHasta) ? dayRangeUtc(fechaHasta, zonaHoraria).hasta : null
     const aceptaWhatsappParam = searchParams.get("aceptaWhatsapp")
 
     const page = parseInt(searchParams.get("page") || "1")
@@ -71,8 +83,8 @@ export async function GET(request: Request) {
       }
       if (tipoCliente) query = query.eq("tipo_cliente", tipoCliente)
       if (conDeuda) query = query.gt("deuda_pendiente", 0)
-      if (fechaDesde) query = query.gte("created_at", `${fechaDesde}T00:00:00`)
-      if (fechaHasta) query = query.lte("created_at", `${fechaHasta}T23:59:59`)
+      if (altaDesde) query = query.gte("created_at", altaDesde)
+      if (altaHasta) query = query.lte("created_at", altaHasta)
       if (aceptaWhatsappParam === "true") query = query.eq("acepta_whatsapp", true)
       if (aceptaWhatsappParam === "false") query = query.eq("acepta_whatsapp", false)
       return query
@@ -91,10 +103,10 @@ export async function GET(request: Request) {
     // Total adeudado del set filtrado (sin paginar)
     let totalDeuda = 0
     if (verDeuda) try {
-      const { data: deudaRows } = await applyFilters(
-        supabaseAdmin.from("v_clientes_resumen").select("deuda_pendiente")
+      const deudaRows = await traerTodasOFallar(() =>
+        applyFilters(supabaseAdmin.from("v_clientes_resumen").select("deuda_pendiente")).order("id")
       )
-      totalDeuda = (deudaRows || []).reduce(
+      totalDeuda = deudaRows.reduce(
         (acc: number, r: any) => acc + parseFloat(r.deuda_pendiente || "0"),
         0
       )

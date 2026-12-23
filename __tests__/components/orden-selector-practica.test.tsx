@@ -34,4 +34,21 @@ describe("OrdenSelector — practice orders", () => {
     expect(screen.getByText(/iPhone Real/)).toBeInTheDocument()
     expect(screen.queryByText(/Equipo de práctica/)).not.toBeInTheDocument()
   })
+
+  it("no ofrece una orden ya entregada sin cobro", async () => {
+    const ENTREGADA = { ...REAL, id: "o-ent", numeroOrden: 9, dispositivo: "Moto entregada", estado: "ENTREGADO_SIN_COBRO" }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [ENTREGADA, REAL] }) }))
+    )
+    render(<OrdenSelector value={null} onChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "1" } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400)
+    })
+
+    expect(screen.getByText(/iPhone Real/)).toBeInTheDocument()
+    expect(screen.queryByText(/Moto entregada/)).not.toBeInTheDocument()
+  })
 })

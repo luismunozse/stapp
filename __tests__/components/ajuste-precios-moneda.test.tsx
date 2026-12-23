@@ -24,7 +24,7 @@ vi.mock("@/contexts/currency-context", () => ({
 vi.mock("swr", () => ({
   default: (key: string) =>
     key.startsWith("/api/inventario")
-      ? { data: { data: swrData.items }, isLoading: false }
+      ? { data: swrData.items, isLoading: false }
       : { data: { id: "p1", nombre: "Proveedor X" }, isLoading: false },
 }))
 

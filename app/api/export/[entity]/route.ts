@@ -9,7 +9,9 @@ import {
 } from "@/lib/auth-utils"
 import { puedeVerTelefonoClientes, sinTelefonoCliente } from "@/lib/telefono-cliente"
 import { traerTodas } from "@/lib/supabase-paginar"
-import { DEFAULT_TIMEZONE, dayRangeUtc } from "@/lib/timezone"
+import { dayRangeUtc, todayInTimeZone } from "@/lib/timezone"
+import { zonaHorariaDeOrganizacion } from "@/lib/notas-credito/listado"
+import { escapeOrIlikeTerm } from "@/lib/pg-search"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura, type ResultadoLectura } from "@/lib/sucursal"
 import { aplicarAlcanceOrdenes, resolverAlcanceOrdenes, type AlcanceOrdenes } from "@/lib/ordenes/alcance-lectura"
@@ -149,12 +151,15 @@ async function runExport(entity: string, filters: Record<string, string>) {
     })
 
     // Teléfono del cliente: un TECNICO no lo exporta si la organización apagó el permiso (416).
-    const verTelefono = await puedeVerTelefonoClientes(role, organizationId!)
+    const [verTelefono, zonaHoraria] = await Promise.all([
+      puedeVerTelefonoClientes(role, organizationId!),
+      zonaHorariaDeOrganizacion(organizationId!),
+    ])
 
     let payload: ExportPayload
     switch (entity as EntityType) {
       case "ordenes":
-        payload = await exportOrdenes(organizationId!, filters, alcanceOrdenes)
+        payload = await exportOrdenes(organizationId!, filters, alcanceOrdenes, zonaHoraria)
         break
       case "ventas": {
         // Las mismas reglas que el listado de ventas: un TECNICO sin acceso al
@@ -164,6 +169,7 @@ async function runExport(entity: string, filters: Record<string, string>) {
         if (pos.error) return pos.error
         payload = await exportVentas(organizationId!, filters, lectura, {
           soloVendedor: soloVeSusVentas(role) ? userId! : null,
+          zonaHoraria,
         })
         break
       }
@@ -205,21 +211,21 @@ async function runExport(entity: string, filters: Record<string, string>) {
     const basename = filters.preset === "pedido" ? "pedido" : entity
 
     if (format === "xlsx") {
-      const buffer = await arrayToXLSX(payload.data, payload.columns)
+      const buffer = await arrayToXLSX(payload.data, payload.columns, zonaHoraria)
       return new NextResponse(new Uint8Array(buffer), {
         headers: {
           "Content-Type":
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          "Content-Disposition": `attachment; filename="${basename}_${formatDateFilename()}.xlsx"`,
+          "Content-Disposition": `attachment; filename="${basename}_${formatDateFilename(zonaHoraria)}.xlsx"`,
         },
       })
     }
 
-    const csvContent = arrayToCSV(payload.data, payload.columns)
+    const csvContent = arrayToCSV(payload.data, payload.columns, zonaHoraria)
     return new NextResponse(csvContent, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${basename}_${formatDateFilename()}.csv"`,
+        "Content-Disposition": `attachment; filename="${basename}_${formatDateFilename(zonaHoraria)}.csv"`,
       },
     })
   } catch (error) {
@@ -231,16 +237,31 @@ async function runExport(entity: string, filters: Record<string, string>) {
   }
 }
 
-function formatDateFilename(): string {
-  const now = new Date()
-  return now.toISOString().split("T")[0].replace(/-/g, "")
+function formatDateFilename(zonaHoraria: string): string {
+  return todayInTimeZone(zonaHoraria).replace(/-/g, "")
+}
+
+/**
+ * desde/hasta son días ("YYYY-MM-DD") de la organización: `lte(hasta)` a secas
+ * comparaba contra las 00:00 UTC y dejaba afuera todo el último día.
+ */
+function rangoDeDias(filters: Record<string, string>, zonaHoraria: string): { desde?: string; hasta?: string } {
+  const dia = (f: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(f) ? dayRangeUtc(f, zonaHoraria) : { desde: f, hasta: f }
+  return {
+    ...(filters.desde ? { desde: dia(filters.desde).desde } : {}),
+    ...(filters.hasta ? { hasta: dia(filters.hasta).hasta } : {}),
+  }
 }
 
 async function exportOrdenes(
   organizationId: string,
   filters: Record<string, string>,
-  alcance: AlcanceOrdenes
+  alcance: AlcanceOrdenes,
+  zonaHoraria: string
 ): Promise<ExportPayload> {
+  const rango = rangoDeDias(filters, zonaHoraria)
+
   const armar = () => {
     let query = supabaseAdmin
       .from("ordenes_servicio")
@@ -259,8 +280,13 @@ async function exportOrdenes(
     query = aplicarAlcanceOrdenes(query, alcance)
 
     if (filters.estado) query = query.eq("estado", filters.estado)
-    if (filters.desde) query = query.gte("fecha_ingreso", filters.desde)
-    if (filters.hasta) query = query.lte("fecha_ingreso", filters.hasta)
+    // Los mismos filtros que la lista (app/api/ordenes): el archivo trae lo que se ve.
+    if (filters.tecnicoId) query = query.eq("tecnico_id", filters.tecnicoId)
+    if (filters.tipoDispositivo) query = query.eq("tipo_dispositivo", filters.tipoDispositivo)
+    if (filters.marca) query = query.ilike("marca", `%${filters.marca}%`)
+    if (filters.estadoCobro) query = query.eq("estado_cobro", filters.estadoCobro)
+    if (rango.desde) query = query.gte("fecha_ingreso", rango.desde)
+    if (rango.hasta) query = query.lte("fecha_ingreso", rango.hasta)
     return query
   }
 
@@ -273,24 +299,9 @@ async function exportVentas(
   organizationId: string,
   filters: Record<string, string>,
   lectura: ResultadoLectura,
-  opts: { soloVendedor: string | null }
+  opts: { soloVendedor: string | null; zonaHoraria: string }
 ): Promise<ExportPayload> {
-  // desde/hasta son días ("YYYY-MM-DD") de la organización: `lte(hasta)` a
-  // secas comparaba contra las 00:00 UTC y dejaba afuera todo el último día.
-  let rango: { desde?: string; hasta?: string } = {}
-  if (filters.desde || filters.hasta) {
-    const { data: org } = await supabaseAdmin
-      .from("organizations")
-      .select("zona_horaria")
-      .eq("id", organizationId)
-      .single()
-    const tz: string = org?.zona_horaria || DEFAULT_TIMEZONE
-    const dia = (f: string) => (/^\d{4}-\d{2}-\d{2}$/.test(f) ? dayRangeUtc(f, tz) : { desde: f, hasta: f })
-    rango = {
-      ...(filters.desde ? { desde: dia(filters.desde).desde } : {}),
-      ...(filters.hasta ? { hasta: dia(filters.hasta).hasta } : {}),
-    }
-  }
+  const rango = rangoDeDias(filters, opts.zonaHoraria)
 
   const armar = () => {
     let query = supabaseAdmin
@@ -325,6 +336,8 @@ async function exportClientes(
   filters: Record<string, string>,
   verTelefono: boolean
 ): Promise<ExportPayload> {
+  const busqueda = escapeOrIlikeTerm(filters.search || "")
+
   const armar = () => {
     let query = supabaseAdmin
       .from("clientes")
@@ -333,12 +346,12 @@ async function exportClientes(
       .order("created_at", { ascending: false })
       .order("id")
 
-    if (filters.search) {
+    if (busqueda) {
       // Quien no ve teléfonos no filtra por teléfono: probar dígitos lo iría revelando.
       query = query.or(
         verTelefono
-          ? `nombre.ilike.%${filters.search}%,telefono.ilike.%${filters.search}%,email.ilike.%${filters.search}%`
-          : `nombre.ilike.%${filters.search}%,email.ilike.%${filters.search}%`
+          ? `nombre.ilike.%${busqueda}%,telefono.ilike.%${busqueda}%,email.ilike.%${busqueda}%`
+          : `nombre.ilike.%${busqueda}%,email.ilike.%${busqueda}%`
       )
     }
     return query

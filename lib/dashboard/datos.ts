@@ -2,6 +2,8 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { aplicarAlcanceOrdenes, type AlcanceOrdenes } from "@/lib/ordenes/alcance-lectura"
 import { contarReclamosAbiertos, resumenGarantiasPorVencer } from "@/lib/garantias/listado"
 import { ordenesYaCobradas, type FacturaDeOrden } from "@/lib/reportes/facturas-sin-cobro"
+import { traerTodas } from "@/lib/supabase-paginar"
+import { ESTADOS_ORDEN } from "@/lib/estado-orden-ui"
 import {
   DEFAULT_TIMEZONE,
   dayRangeUtc,
@@ -54,6 +56,18 @@ export function remitosSinCobro<T extends { orden_id: string }>(
   return (remitos ?? []).filter((r) => !cobradas.has(r.orden_id))
 }
 
+const ESTADOS_EN_CURSO = ["RECIBIDO", "EN_DIAGNOSTICO", "PRESUPUESTADO", "APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO"]
+const ESTADOS_TERMINADOS = ["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION", "ENTREGADO_SIN_COBRO"]
+
+async function contar(consulta: any): Promise<number> {
+  const { count, error } = await consulta
+  if (error) console.error("Dashboard: no se pudieron contar las órdenes:", error)
+  return count ?? 0
+}
+
+/** La página cuenta filas: se arma una por orden contada, sin traerlas de la base. */
+const repetir = <T>(cantidad: number, fila: T): T[] => Array.from({ length: cantidad }, () => fila)
+
 export async function consultarDatosDashboard(
   organizationId: string,
   alcance: AlcanceOrdenes,
@@ -83,6 +97,39 @@ export async function consultarDatosDashboard(
             .select(`${columnas}, ordenes_servicio!inner(id)` as any)
             .eq("organization_id", organizationId)
         )
+  // Estas dos miran todo el historial: se cuentan en la base. Trayendo las filas,
+  // PostgREST cortaba en 1000 y paginarlas haría esperar al dashboard.
+  const contarOrdenes = (): any => ordenesQ("id", { count: "exact", head: true })
+  const ordenesPorEstadoQ = async () => {
+    const porEstado = await Promise.all(
+      ESTADOS_ORDEN.map(async (estado) =>
+        repetir(await contar(contarOrdenes().eq("estado", estado)), { estado: estado as string })
+      )
+    )
+    return { data: porEstado.flat() }
+  }
+  const ordenesPorTecnicoQ = async () => {
+    // Todos los usuarios, también los dados de baja: sus órdenes siguen contando.
+    const { data: usuarios, error } = await traerTodas<{ id: string; nombre: string | null }>(() =>
+      supabaseAdmin.from("users").select("id, nombre").eq("organization_id", organizationId).order("id")
+    )
+    if (error) console.error("Dashboard: no se pudieron leer los técnicos:", error)
+    const porTecnico = await Promise.all(
+      usuarios.map(async ({ id, nombre }) => {
+        const [enCurso, terminadas] = await Promise.all(
+          [ESTADOS_EN_CURSO, ESTADOS_TERMINADOS].map((estados) =>
+            contar(contarOrdenes().eq("tecnico_id", id).in("estado", estados))
+          )
+        )
+        const fila = { tecnico_id: id, users: { nombre } }
+        return [
+          ...repetir(enCurso, { ...fila, estado: "RECIBIDO" }),
+          ...repetir(terminadas, { ...fila, estado: "ENTREGADO" }),
+        ]
+      })
+    )
+    return { data: porTecnico.flat() }
+  }
   // "Hoy", "este mes" y "últimos 7 días" son días calendario de la organización.
   // Con la hora del servidor (UTC) el día cambiaba a las 21:00 de Argentina y el
   // mes arrancaba a la hora en que se abría el dashboard, no a las 00:00 del 1.
@@ -115,14 +162,14 @@ export async function consultarDatosDashboard(
     )
       .eq("estado_pago", "PAGADO")
       .gte("fecha", desde.toISOString())
-  // Promise.resolve: un builder de supabase-js consulta de nuevo en cada await.
-  const facturasMesQ: Promise<any> = Promise.resolve(facturasQ("total", primerDiaMes))
-  const facturas7DiasQ: Promise<any> = Promise.resolve(
-    facturasQ("total, fecha", hace7Dias).order("fecha", { ascending: true })
+  // Paginado: PostgREST corta en 1000 filas.
+  const facturasMesQ = traerTodas<any>(() => facturasQ("total", primerDiaMes).order("id"))
+  const facturas7DiasQ = traerTodas<any>(() =>
+    facturasQ("total, fecha", hace7Dias).order("fecha", { ascending: true }).order("id")
   )
-  const facturasHoyQ: Promise<any> = Promise.resolve(facturasQ("total", inicioHoy))
-  const facturasMesAnteriorQ: Promise<any> = Promise.resolve(
-    facturasQ("total", primerDiaMesAnterior).lte("fecha", ultimoDiaMesAnterior.toISOString())
+  const facturasHoyQ = traerTodas<any>(() => facturasQ("total", inicioHoy).order("id"))
+  const facturasMesAnteriorQ = traerTodas<any>(() =>
+    facturasQ("total", primerDiaMesAnterior).lte("fecha", ultimoDiaMesAnterior.toISOString()).order("id")
   )
   const ordenesYaCobradasQ = Promise.all([facturasMesQ, facturas7DiasQ, facturasHoyQ, facturasMesAnteriorQ])
     .then((rs) => ordenesYaCobradas(organizationId, rs.flatMap((r) => (r.data ?? []) as FacturaDeOrden[])))
@@ -170,7 +217,9 @@ export async function consultarDatosDashboard(
       .from("inventario")
       .select("id", { count: "exact", head: true })
       .eq("organization_id", organizationId)
-      .lt("stock", 5),
+      // El mismo criterio que "Bajo stock" en /inventario (campo calculado, migración 441).
+      .is("deleted_at", null)
+      .eq("bajo_stock", true),
     facturasMesQ,
     // Garantías por vencer (reparación + venta): la misma consulta que la
     // pestaña "Por vencer" de /garantias, así el número coincide con la lista.
@@ -179,7 +228,7 @@ export async function consultarDatosDashboard(
       console.error("Dashboard: no se pudieron contar las garantías por vencer:", err)
       return { total: 0, primeras: [] }
     }),
-    ordenesQ("estado"),
+    ordenesPorEstadoQ(),
     facturas7DiasQ,
     ordenesQ(`
         id, numero_orden, codigo_orden, dispositivo, estado, fecha_ingreso,
@@ -188,68 +237,87 @@ export async function consultarDatosDashboard(
       .order("fecha_ingreso", { ascending: false })
       .limit(5),
     // Ventas de hoy
-    supabaseAdmin
-      .from("ventas")
-      .select("id, total")
-      .eq("organization_id", organizationId)
-      .eq("estado", "COMPLETADA")
-      .gte("created_at", inicioHoy.toISOString()),
+    traerTodas(() =>
+      supabaseAdmin
+        .from("ventas")
+        .select("id, total")
+        .eq("organization_id", organizationId)
+        .eq("estado", "COMPLETADA")
+        .gte("created_at", inicioHoy.toISOString())
+        .order("id")
+    ),
     // Facturas pagadas hoy
     facturasHoyQ,
     // Cobros directos a órdenes de hoy
-    cobrosQ("monto, orden_id")
-      .neq("anulado", true)
-      .gte("created_at", inicioHoy.toISOString()),
+    traerTodas(() =>
+      cobrosQ("monto, orden_id")
+        .neq("anulado", true)
+        .gte("created_at", inicioHoy.toISOString())
+        .order("id")
+    ),
 
     // Ventas del mes
-    supabaseAdmin
-      .from("ventas")
-      .select("id, total")
-      .eq("organization_id", organizationId)
-      .eq("estado", "COMPLETADA")
-      .gte("created_at", primerDiaMes.toISOString()),
+    traerTodas(() =>
+      supabaseAdmin
+        .from("ventas")
+        .select("id, total")
+        .eq("organization_id", organizationId)
+        .eq("estado", "COMPLETADA")
+        .gte("created_at", primerDiaMes.toISOString())
+        .order("id")
+    ),
 
     // Ventas últimos 7 días (para gráfica de ingresos)
-    supabaseAdmin
-      .from("ventas")
-      .select("total, created_at")
-      .eq("organization_id", organizationId)
-      .eq("estado", "COMPLETADA")
-      .gte("created_at", hace7Dias.toISOString())
-      .order("created_at", { ascending: true }),
+    traerTodas(() =>
+      supabaseAdmin
+        .from("ventas")
+        .select("total, created_at")
+        .eq("organization_id", organizationId)
+        .eq("estado", "COMPLETADA")
+        .gte("created_at", hace7Dias.toISOString())
+        .order("created_at", { ascending: true })
+        .order("id")
+    ),
 
-    ordenesQ(`
-        tecnico_id, estado,
-        users!ordenes_servicio_tecnico_id_fkey (nombre)
-      `)
-      .not("tecnico_id", "is", null)
-      .in("estado", ["RECIBIDO", "EN_DIAGNOSTICO", "PRESUPUESTADO", "APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO", "REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION", "ENTREGADO_SIN_COBRO"]),
+    ordenesPorTecnicoQ(),
     // Órdenes con cobro pendiente (para antigüedad de deuda)
-    ordenesQ(`
-        id, numero_orden, codigo_orden, costo_final, total_cobrado, descuento_cobro,
-        estado_cobro, fecha_ingreso, estado,
-        clientes (nombre)
-      `)
-      .in("estado_cobro", ["PENDIENTE", "PARCIAL"])
-      .in("estado", ["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION"])
-      .gt("costo_final", 0),
+    traerTodas(() =>
+      ordenesQ(`
+          id, numero_orden, codigo_orden, costo_final, total_cobrado, descuento_cobro,
+          estado_cobro, fecha_ingreso, estado,
+          clientes (nombre)
+        `)
+        .in("estado_cobro", ["PENDIENTE", "PARCIAL"])
+        .in("estado", ["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION"])
+        .gt("costo_final", 0)
+        .order("id")
+    ),
     // Órdenes con fecha prometida vencida
-    ordenesQ(`
-        id, numero_orden, codigo_orden, dispositivo, estado, fecha_prometida,
-        clientes (nombre)
-      `)
-      .in("estado", ["RECIBIDO", "EN_DIAGNOSTICO", "PRESUPUESTADO", "APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO"])
-      .lt("fecha_prometida", inicioHoy.toISOString())
-      .not("fecha_prometida", "is", null),
+    traerTodas(() =>
+      ordenesQ(`
+          id, numero_orden, codigo_orden, dispositivo, estado, fecha_prometida,
+          clientes (nombre)
+        `)
+        .in("estado", ["RECIBIDO", "EN_DIAGNOSTICO", "PRESUPUESTADO", "APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO"])
+        .lt("fecha_prometida", inicioHoy.toISOString())
+        .not("fecha_prometida", "is", null)
+        .order("id")
+    ),
     // Cobros directos a órdenes (sin factura) del mes actual
-    cobrosQ("monto, orden_id")
-      .neq("anulado", true)
-      .gte("created_at", primerDiaMes.toISOString()),
+    traerTodas(() =>
+      cobrosQ("monto, orden_id")
+        .neq("anulado", true)
+        .gte("created_at", primerDiaMes.toISOString())
+        .order("id")
+    ),
     // Cobros directos a órdenes últimos 7 días (para gráfica)
-    cobrosQ("monto, orden_id, created_at")
-      .neq("anulado", true)
-      .gte("created_at", hace7Dias.toISOString())
-      .order("created_at", { ascending: true }),
+    traerTodas(() =>
+      cobrosQ("monto, orden_id, created_at")
+        .neq("anulado", true)
+        .gte("created_at", hace7Dias.toISOString())
+        .order("created_at", { ascending: true })
+        .order("id")
+    ),
     // --- Datos del mes anterior (para comparativa) ---
     // Órdenes pendientes mes anterior
     ordenesQ("id", { count: "exact", head: true })
@@ -258,18 +326,24 @@ export async function consultarDatosDashboard(
     // Ingresos facturas mes anterior
     facturasMesAnteriorQ,
     // Ventas mes anterior
-    supabaseAdmin
-      .from("ventas")
-      .select("id, total")
-      .eq("organization_id", organizationId)
-      .eq("estado", "COMPLETADA")
-      .gte("created_at", primerDiaMesAnterior.toISOString())
-      .lte("created_at", ultimoDiaMesAnterior.toISOString()),
+    traerTodas(() =>
+      supabaseAdmin
+        .from("ventas")
+        .select("id, total")
+        .eq("organization_id", organizationId)
+        .eq("estado", "COMPLETADA")
+        .gte("created_at", primerDiaMesAnterior.toISOString())
+        .lte("created_at", ultimoDiaMesAnterior.toISOString())
+        .order("id")
+    ),
     // Cobros directos mes anterior
-    cobrosQ("monto, orden_id")
-      .neq("anulado", true)
-      .gte("created_at", primerDiaMesAnterior.toISOString())
-      .lte("created_at", ultimoDiaMesAnterior.toISOString()),
+    traerTodas(() =>
+      cobrosQ("monto, orden_id")
+        .neq("anulado", true)
+        .gte("created_at", primerDiaMesAnterior.toISOString())
+        .lte("created_at", ultimoDiaMesAnterior.toISOString())
+        .order("id")
+    ),
     // Clientes mes anterior
     supabaseAdmin
       .from("clientes")

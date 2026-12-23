@@ -6,6 +6,8 @@ import {
 } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { reingresosPorTecnicoOriginal } from "@/lib/tecnicos/reingresos"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import { ESTADOS_SIN_VENCIMIENTO } from "@/lib/ordenes/vencimiento"
 
 interface TopRepuesto {
   nombre: string
@@ -40,20 +42,21 @@ export async function GET(
     if (!tec) return NextResponse.json({ error: "Técnico no encontrado" }, { status: 404 })
 
     // Órdenes del técnico (recientes)
-    const { data: ordenes } = await supabaseAdmin
-      .from("ordenes_servicio")
-      .select(`
-        id, numero_orden, codigo_orden, dispositivo, tipo_dispositivo, marca, estado,
-        fecha_ingreso, fecha_completado, fecha_prometida,
-        costo_final, es_reingreso,
-        repuestos_orden (cantidad, precio_unitario, inventario_id, nombre, inventario:inventario_id (id, nombre))
-      `)
-      .eq("tecnico_id", id)
-      .eq("organization_id", organizationId!)
-      .gte("fecha_ingreso", desdeISO)
-      .order("fecha_ingreso", { ascending: false })
-
-    const ords = ordenes || []
+    const ords = await traerTodasOFallar(() =>
+      supabaseAdmin
+        .from("ordenes_servicio")
+        .select(`
+          id, numero_orden, codigo_orden, dispositivo, tipo_dispositivo, marca, estado,
+          fecha_ingreso, fecha_completado, fecha_prometida,
+          costo_final, es_reingreso,
+          repuestos_orden (cantidad, precio_unitario, inventario_id, nombre, inventario:inventario_id (id, nombre))
+        `)
+        .eq("tecnico_id", id)
+        .eq("organization_id", organizationId!)
+        .gte("fecha_ingreso", desdeISO)
+        .order("fecha_ingreso", { ascending: false })
+        .order("id")
+    )
 
     const completadas = ords.filter((o: any) => ["REPARADO", "ENTREGADO"].includes(o.estado))
     // Re-ingresos de SUS reparaciones (técnico de la orden original), no los
@@ -62,7 +65,7 @@ export async function GET(
       (await reingresosPorTecnicoOriginal({ organizationId: organizationId!, desdeISO, tecnicoId: id })).get(id) ?? 0
     const sinReparacion = ords.filter((o: any) => o.estado === "SIN_REPARACION").length
     const activas = ords.filter((o: any) =>
-      !["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION", "CANCELADO", "SIN_REPARACION"].includes(o.estado)
+      o.estado !== "REPARADO" && !(ESTADOS_SIN_VENCIMIENTO as readonly string[]).includes(o.estado)
     )
     const esperandoRepuesto = ords.filter((o: any) => o.estado === "ESPERANDO_REPUESTO")
 

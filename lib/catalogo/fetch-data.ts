@@ -9,6 +9,7 @@
  */
 
 import { supabaseAdmin } from "@/lib/supabase"
+import { traerTodas } from "@/lib/supabase-paginar"
 import { SLUG_REGEX } from "@/lib/catalogo-validators"
 import { catalogoRecibePedidos } from "./recibe-pedidos"
 import { stockDisponibleCatalogo } from "./stock-disponible"
@@ -50,18 +51,22 @@ export async function fetchCatalogoBaseData(slug: string): Promise<CatalogoPubli
       .eq("organization_id", config.organization_id)
       .eq("activo", true)
       .order("orden", { ascending: true }),
-    supabaseAdmin
-      .from("catalogo_items")
-      .select(`
-        id, tipo, nombre, descripcion, categoria_id, precio, precio_hasta, precio_lista,
-        imagen_url, imagenes, etiquetas, stock, destacado, inventario_id, orden,
-        inventario:inventario(stock, stock_reservado, deleted_at),
-        variantes:catalogo_variantes(id, etiqueta, sku, precio, stock, imagen_url, activo, orden)
-      `)
-      .eq("organization_id", config.organization_id)
-      .eq("activo", true)
-      .order("destacado", { ascending: false })
-      .order("orden", { ascending: true }),
+    // Paginado: con más de 1000 publicados, el resto no aparecía en la tienda.
+    traerTodas(() =>
+      supabaseAdmin
+        .from("catalogo_items")
+        .select(`
+          id, tipo, nombre, descripcion, categoria_id, precio, precio_hasta, precio_lista,
+          imagen_url, imagenes, etiquetas, stock, destacado, inventario_id, orden,
+          inventario:inventario(stock, stock_reservado, deleted_at),
+          variantes:catalogo_variantes(id, etiqueta, sku, precio, stock, imagen_url, activo, orden)
+        `)
+        .eq("organization_id", config.organization_id)
+        .eq("activo", true)
+        .order("destacado", { ascending: false })
+        .order("orden", { ascending: true })
+        .order("id")
+    ),
     supabaseAdmin
       .from("catalogo_views")
       .select("item_id, visitor_hash")

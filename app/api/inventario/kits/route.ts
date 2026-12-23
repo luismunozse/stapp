@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAuth, hasInventarioAccess, resolveVendedoresHabilitados } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { escapeOrIlikeTerm } from "@/lib/pg-search"
 import { cargarConfigMoneda, resolverTipoCambio } from "@/lib/currency/tipo-cambio.server"
 import { costoKitLocal, type MonedaCatalogo } from "@/lib/currency/catalogo"
 import type { ConfigMoneda } from "@/lib/currency/config-moneda"
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     const canViewCost = hasInventarioAccess(role, vendedoresHabilitados)
 
     const { searchParams } = new URL(request.url)
-    const search = searchParams.get("search")?.trim() ?? ""
+    const search = escapeOrIlikeTerm(searchParams.get("search") ?? "")
     const tipoKit = searchParams.get("tipoKit") // "ENSAMBLADO" | "VIRTUAL" | null
 
     let query = supabaseAdmin
@@ -38,8 +39,7 @@ export async function GET(request: Request) {
     }
 
     if (search.length > 0) {
-      const safe = search.replace(/[,()\\]/g, "\\$&")
-      query = query.or(`nombre.ilike.%${safe}%,codigo.ilike.%${safe}%`)
+      query = query.or(`nombre.ilike.%${search}%,codigo.ilike.%${search}%`)
     }
 
     const { data: kits, error: dbErr, count } = await query
