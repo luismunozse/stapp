@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { PackageCheck } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
-import { toast } from "sonner"
+import { avisoParaLeer } from "@/components/shared/aviso-para-leer"
 import { calcularTotalLote, round2, type DescuentoTipo } from "@/lib/lote-utils"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
@@ -163,9 +163,7 @@ export function EntregaLoteDialog({
       // la operacion. Mostrarlos es lo unico que evita que el desajuste de
       // inventario pase inadvertido (mismo criterio que entrega-dialog.tsx).
       if (Array.isArray(data.warnings)) {
-        for (const warning of data.warnings as string[]) {
-          toast.warning(warning, { duration: 10000 })
-        }
+        avisoParaLeer(...(data.warnings as string[]))
       }
 
       onSuccess()
