@@ -20,6 +20,8 @@ import {
 import { useModal } from "@/contexts/modal-context"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
 import { AroCarga } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
+import { esPreguntaDeFabrica } from "@/lib/ordenes/checklist-obligatorio"
 
 interface TemplateItem {
   id: string
@@ -70,6 +72,7 @@ export function TemplateEditor() {
   const [newTemplateName, setNewTemplateName] = useState("")
   const [newTemplateDeviceType, setNewTemplateDeviceType] = useState<string>("")
   const [creatingTemplate, setCreatingTemplate] = useState(false)
+  const [guardandoItemId, setGuardandoItemId] = useState<string | null>(null)
 
   const fetchTemplates = async () => {
     try {
@@ -232,6 +235,41 @@ export function TemplateEditor() {
       )
     } catch (error) {
       console.error("Error:", error)
+    }
+  }
+
+  const aplicarRequerido = (templateId: string, itemId: string, requerido: boolean) => {
+    const conCambio = (t: Template): Template =>
+      t.id === templateId
+        ? { ...t, items: t.items.map((i) => (i.id === itemId ? { ...i, requerido } : i)) }
+        : t
+    setSelectedTemplate((prev) => (prev ? conCambio(prev) : null))
+    setTemplates((prev) => prev.map(conCambio))
+  }
+
+  const handleToggleRequerido = async (itemId: string, requerido: boolean) => {
+    if (!selectedTemplate) return
+    const templateId = selectedTemplate.id
+
+    setGuardandoItemId(itemId)
+    aplicarRequerido(templateId, itemId, requerido)
+    try {
+      const res = await fetch(`/api/checklist-templates/${templateId}/items`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemId, requerido }),
+      })
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}))
+        aplicarRequerido(templateId, itemId, !requerido)
+        await showError(error.error || "No se pudo guardar el cambio")
+      }
+    } catch (error) {
+      console.error("Error:", error)
+      aplicarRequerido(templateId, itemId, !requerido)
+      await showError("No se pudo guardar el cambio. Revisá la conexión.")
+    } finally {
+      setGuardandoItemId(null)
     }
   }
 
@@ -493,12 +531,21 @@ export function TemplateEditor() {
                             {categoriaOptions.find((c) => c.value === item.categoria)
                               ?.label}
                           </Badge>
-                          {item.requerido && (
-                            <Badge className="bg-red-100 text-red-800 text-xs">
-                              Requerido
-                            </Badge>
-                          )}
                         </div>
+                        <label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-sm">
+                          <Switch
+                            checked={item.requerido}
+                            onCheckedChange={(v) => handleToggleRequerido(item.id, v)}
+                            disabled={guardandoItemId === item.id}
+                            aria-label={`${item.label}: obligatorio`}
+                          />
+                          {item.requerido ? "Obligatorio" : "Opcional"}
+                        </label>
+                        {item.requerido && !selectedTemplate.tipoDispositivoId && esPreguntaDeFabrica(item.label) && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Solo frena la orden en celulares, tablets y computadoras.
+                          </p>
+                        )}
                       </div>
                       <IconButton
                         label="Eliminar ítem"
@@ -592,7 +639,7 @@ export function TemplateEditor() {
                     className="h-4 w-4"
                   />
                   <Label htmlFor="requerido" className="cursor-pointer">
-                    Campo requerido
+                    Obligatorio
                   </Label>
                 </div>
               </div>

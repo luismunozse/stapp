@@ -1069,8 +1069,10 @@ export const manualSections: ManualSection[] = [
           "Andá a Configuración > Checklist",
           "Creá una nueva plantilla o editá una existente",
           "Agregá los items a verificar (pantalla, batería, botones, etc.)",
+          "Con el interruptor de cada ítem elegí si es obligatorio u opcional: los obligatorios hay que completarlos para poder crear la orden",
           "Asigná la plantilla a un tipo de equipo",
         ],
+        tip: "Si recibís equipos muy distintos entre sí (por ejemplo celulares y herramientas), creá una plantilla para cada tipo: así cada uno pide solo lo que corresponde.",
       },
       {
         subtitle: "Tipos de equipo",
