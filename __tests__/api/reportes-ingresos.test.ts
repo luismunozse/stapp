@@ -38,6 +38,7 @@ describe("F3 — ingresos-unificados: facturas filtered by estado_pago=PAGADO", 
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: notasCreditoChain,
+      devoluciones_venta: createChainMock([]),
     })
 
     const { GET } = await import("@/app/api/reportes/ingresos-unificados/route")
@@ -63,6 +64,7 @@ describe("F3 — ingresos-unificados: facturas filtered by estado_pago=PAGADO", 
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: notasCreditoChain,
+      devoluciones_venta: createChainMock([]),
     })
 
     const { GET } = await import("@/app/api/reportes/ingresos-unificados/route")
@@ -102,6 +104,7 @@ describe("F1/5 — ingresos-unificados: notas_credito deducted from totalGeneral
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: notasCreditoChain,
+      devoluciones_venta: createChainMock([]),
     })
 
     const { GET } = await import("@/app/api/reportes/ingresos-unificados/route")
@@ -128,6 +131,7 @@ describe("F1/5 — ingresos-unificados: notas_credito deducted from totalGeneral
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: notasCreditoChain,
+      devoluciones_venta: createChainMock([]),
     })
 
     const { GET } = await import("@/app/api/reportes/ingresos-unificados/route")

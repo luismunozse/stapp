@@ -88,6 +88,14 @@ describe("GarantiaCard", () => {
     expect(screen.queryByText(/Alcance: Solo repuesto/)).not.toBeInTheDocument()
   })
 
+  it("la cobertura aparece una sola vez, también con el detalle cargado", async () => {
+    respond([{ ...base, alcance: "REPUESTO", exclusiones: [] }], [detalle()])
+    render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" />)
+    expect(await screen.findByText("Vigencia")).toBeInTheDocument()
+    expect(screen.getAllByText("Qué cubre")).toHaveLength(1)
+    expect(screen.getAllByText("No cubre")).toHaveLength(1)
+  })
+
   it("sin garantía: solo ADMIN ve Crear garantía", async () => {
     respond([])
     const { unmount } = render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" />)

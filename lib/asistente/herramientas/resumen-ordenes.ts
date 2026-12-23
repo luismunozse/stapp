@@ -4,6 +4,7 @@ import { combinarOr } from "@/lib/sucursal-ordenes"
 import { fetchAllRows } from "@/lib/fetch-all-rows"
 import { COBRO_PENDIENTE_ESTADOS_COBRO, COBRO_PENDIENTE_ESTADOS_ORDEN } from "@/lib/ordenes/filtros-url"
 import { NOTAS_CREDITO_APLICADO_EMBED } from "@/lib/ordenes/pendiente"
+import { ordenVencida } from "@/lib/ordenes/vencimiento"
 import { ESTADO_LABELS } from "@/lib/orden-state-machine"
 import { dayRangeUtc, todayInTimeZone } from "@/lib/timezone"
 import type { EstadoOrden } from "@/types"
@@ -83,7 +84,7 @@ export const resumenOrdenes: Herramienta = {
       const etiqueta = ESTADO_LABELS[o.estado] ?? o.estado
       porEstado[etiqueta] = (porEstado[etiqueta] ?? 0) + 1
     }
-    const atrasadas = abiertas.filter((o) => o.fecha_prometida && new Date(o.fecha_prometida) < ahora).length
+    const atrasadas = abiertas.filter((o) => ordenVencida(o.fecha_prometida, o.estado, ctx.zonaHoraria, ahora)).length
     const facturado = entregadas.reduce((s, o) => s + Number(o.costo_final ?? 0), 0)
     const saldos = conDeuda.map((o) => saldoDeOrden(o) ?? 0).filter((s) => s > 0)
 

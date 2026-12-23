@@ -37,6 +37,8 @@ interface ResumenData {
     totalIngresos: number
     totalServicios: number
     totalVentas: number
+    /** Notas de crédito de órdenes y devoluciones de ventas, ya restadas del total. */
+    totalNotasCredito?: number
     cantidadServicios: number
     cantidadVentas: number
   }
@@ -214,6 +216,11 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
           tone="default"
         />
       </div>
+      )}
+      {(data.resumen.totalNotasCredito ?? 0) > 0 && (
+        <p className="text-xs text-muted-foreground">
+          El total ya descuenta {formatPrice(data.resumen.totalNotasCredito!)} en notas de crédito y devoluciones del período.
+        </p>
       )}
 
       {/* Monthly Chart - Stacked by source */}

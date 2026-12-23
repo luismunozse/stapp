@@ -2,6 +2,9 @@ import { NextResponse } from "next/server"
 import { requireIngresosAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura } from "@/lib/sucursal"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import { facturasSinCobro } from "@/lib/reportes/facturas-sin-cobro"
+import { leerDevolucionesPeriodo } from "@/lib/reportes/devoluciones-periodo"
 
 export async function GET(request: Request) {
   try {
@@ -26,27 +29,27 @@ export async function GET(request: Request) {
       fechaDesde.setDate(fechaDesde.getDate() - 30)
     }
 
+    // Lecturas paginadas y que tiran si fallan: PostgREST corta en 1000 filas
+    // sin avisar, y un error dejaba esa fuente en 0.
+    const desdeISO = fechaDesde.toISOString()
+    const hastaISO = fechaHasta?.toISOString() ?? null
+
     // Obtener ventas POS completadas (branch-filtered directly)
     let ventasData: any[] = []
     if (!tipo || tipo === "VENTA") {
-      let ventasQuery = supabaseAdmin
-        .from("ventas")
-        .select("id, numero_venta, cliente_nombre, total, iva_neto, iva_monto, descuento, metodo_pago, estado, created_at")
-        .eq("organization_id", organizationId!)
-        .eq("estado", "COMPLETADA")
-        .gte("created_at", fechaDesde.toISOString())
-        .order("created_at", { ascending: false })
-
-      if (!filtro.verTodas && filtro.sucursalId) {
-        ventasQuery = ventasQuery.eq("sucursal_id", filtro.sucursalId)
-      }
-
-      if (fechaHasta) {
-        ventasQuery = ventasQuery.lte("created_at", fechaHasta.toISOString())
-      }
-
-      const { data } = await ventasQuery
-      ventasData = (data || []).map((v) => ({
+      const ventas = await traerTodasOFallar<any>(() => {
+        let q = supabaseAdmin
+          .from("ventas")
+          .select("id, numero_venta, cliente_nombre, total, iva_neto, iva_monto, descuento, metodo_pago, estado, created_at")
+          .eq("organization_id", organizationId!)
+          .eq("estado", "COMPLETADA")
+          .gte("created_at", desdeISO)
+          .order("id")
+        if (!filtro.verTodas && filtro.sucursalId) q = q.eq("sucursal_id", filtro.sucursalId)
+        if (hastaISO) q = q.lte("created_at", hastaISO)
+        return q
+      })
+      ventasData = ventas.map((v) => ({
         id: v.id,
         tipoIngreso: "VENTA" as const,
         numero: String(v.numero_venta),
@@ -66,60 +69,48 @@ export async function GET(request: Request) {
     let facturasData: any[] = []
     let cobrosData: any[] = []
     if (!tipo || tipo === "SERVICIO") {
-      let facturasQuery = supabaseAdmin
-        .from("facturas")
-        .select(`
-          id, numero_factura, total, subtotal, iva, estado_pago, fecha, orden_id,
-          ordenes_servicio!inner (
-            id, organization_id, sucursal_id,
-            clientes (nombre)
-          )
-        `)
-        .eq("ordenes_servicio.organization_id", organizationId!)
-        .eq("estado_pago", "PAGADO")
-        .gte("fecha", fechaDesde.toISOString())
-        .order("fecha", { ascending: false })
+      const [facturasDelPeriodo, cobros] = await Promise.all([
+        traerTodasOFallar<any>(() => {
+          let q = supabaseAdmin
+            .from("facturas")
+            .select(`
+              id, numero_factura, total, subtotal, iva, estado_pago, fecha, orden_id,
+              pagos_parciales (monto),
+              ordenes_servicio!inner (
+                id, organization_id, sucursal_id,
+                clientes (nombre)
+              )
+            `)
+            .eq("ordenes_servicio.organization_id", organizationId!)
+            .eq("estado_pago", "PAGADO")
+            .gte("fecha", desdeISO)
+            .order("id")
+          if (!filtro.verTodas && filtro.sucursalId) q = q.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
+          if (hastaISO) q = q.lte("fecha", hastaISO)
+          return q
+        }),
+        traerTodasOFallar<any>(() => {
+          let q = supabaseAdmin
+            .from("cobros_orden")
+            .select(`
+              id, monto, created_at, orden_id, metodo_pago,
+              ordenes_servicio!inner (
+                id, organization_id, sucursal_id, numero_orden, codigo_orden,
+                clientes (nombre)
+              )
+            `)
+            .eq("organization_id", organizationId!)
+            .eq("ordenes_servicio.organization_id", organizationId!)
+            .neq("anulado", true)
+            .gte("created_at", desdeISO)
+            .order("id")
+          if (!filtro.verTodas && filtro.sucursalId) q = q.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
+          if (hastaISO) q = q.lte("created_at", hastaISO)
+          return q
+        }),
+      ])
 
-      if (!filtro.verTodas && filtro.sucursalId) {
-        facturasQuery = facturasQuery.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
-      }
-
-      if (fechaHasta) {
-        facturasQuery = facturasQuery.lte("fecha", fechaHasta.toISOString())
-      }
-
-      let cobrosQuery = supabaseAdmin
-        .from("cobros_orden")
-        .select(`
-          id, monto, created_at, orden_id, metodo_pago,
-          ordenes_servicio!inner (
-            id, organization_id, sucursal_id, numero_orden, codigo_orden,
-            clientes (nombre)
-          )
-        `)
-        .eq("organization_id", organizationId!)
-        .eq("ordenes_servicio.organization_id", organizationId!)
-        .neq("anulado", true)
-        .gte("created_at", fechaDesde.toISOString())
-        .order("created_at", { ascending: false })
-
-      if (!filtro.verTodas && filtro.sucursalId) {
-        cobrosQuery = cobrosQuery.eq("ordenes_servicio.sucursal_id", filtro.sucursalId)
-      }
-
-      if (fechaHasta) {
-        cobrosQuery = cobrosQuery.lte("created_at", fechaHasta.toISOString())
-      }
-
-      const [facturasR, cobrosR] = await Promise.all([facturasQuery, cobrosQuery])
-      const facturasRaw = (facturasR.data || []) as any[]
-      const cobrosRaw = (cobrosR.data || []) as any[]
-
-      // Dedupe: si una orden tiene cobro directo en el período, no contar su factura
-      const ordenesConCobro = new Set(cobrosRaw.map((c) => c.orden_id))
-
-      facturasData = facturasRaw
-        .filter((f) => !ordenesConCobro.has(f.orden_id))
+      facturasData = (await facturasSinCobro(organizationId!, facturasDelPeriodo, cobros))
         .map((f) => ({
           id: f.id,
           tipoIngreso: "SERVICIO" as const,
@@ -134,7 +125,7 @@ export async function GET(request: Request) {
           fecha: f.fecha,
         }))
 
-      cobrosData = cobrosRaw.map((c) => ({
+      cobrosData = cobros.map((c) => ({
         id: c.id,
         tipoIngreso: "SERVICIO" as const,
         numero: c.ordenes_servicio?.codigo_orden || String(c.ordenes_servicio?.numero_orden || ""),
@@ -165,31 +156,30 @@ export async function GET(request: Request) {
     const totalIvaFacturas = facturasData.reduce((sum, f) => sum + (f.montoIva || 0), 0)
     const totalIva = totalIvaVentas + totalIvaFacturas
 
-    // Notas de crédito — restan ingresos (mismo período + org + sucursal)
-    let notasCreditoQuery = supabaseAdmin
-      .from("notas_credito")
-      .select("monto")
-      .eq("organization_id", organizationId!)
-      .eq("anulada", false)
-      .gte("fecha", fechaDesde.toISOString())
-
-    if (!filtro.verTodas && filtro.sucursalId) {
-      notasCreditoQuery = notasCreditoQuery.eq("sucursal_id", filtro.sucursalId)
-    }
-    if (fechaHasta) {
-      notasCreditoQuery = notasCreditoQuery.lte("fecha", fechaHasta.toISOString())
-    }
-
-    const { data: notasCredito } = await notasCreditoQuery
-    const totalNotasCredito = (notasCredito || []).reduce(
-      (sum: number, n: any) => sum + parseFloat(n.monto || "0"),
-      0
-    )
+    // Notas de crédito de órdenes y devoluciones de ventas — restan ingresos
+    // (mismo período + org + sucursal)
+    const notasCredito = await traerTodasOFallar<{ monto: string | number | null }>(() => {
+      let q = supabaseAdmin
+        .from("notas_credito")
+        .select("monto")
+        .eq("organization_id", organizationId!)
+        .eq("anulada", false)
+        .gte("fecha", desdeISO)
+        .order("id")
+      if (!filtro.verTodas && filtro.sucursalId) q = q.eq("sucursal_id", filtro.sucursalId)
+      if (hastaISO) q = q.lte("fecha", hastaISO)
+      return q
+    })
+    // Solo servicios: las ventas no están en el total, sus devoluciones tampoco.
+    const devoluciones = tipo === "SERVICIO"
+      ? []
+      : await leerDevolucionesPeriodo({ organizationId: organizationId!, desdeISO, hastaISO, filtro })
+    const totalNotasCredito = [...notasCredito, ...devoluciones].reduce((sum, n) => sum + Number(n.monto || 0), 0)
 
     return NextResponse.json({
       data: ingresos,
       resumen: {
-        // NET income (base imponible) after notas de crédito
+        // NET income (base imponible) after notas de crédito y devoluciones
         totalGeneral: totalVentas + totalServicios - totalNotasCredito,
         totalVentas,
         totalServicios,

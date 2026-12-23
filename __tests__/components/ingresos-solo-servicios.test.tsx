@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, fireEvent } from "@testing-library/react"
+import { cleanup, render, screen, fireEvent } from "@testing-library/react"
 
 let ingresosSoloServicios = false
 vi.mock("@/contexts/currency-context", () => ({
@@ -33,6 +33,14 @@ describe("ResumenIngresos", () => {
     await montar()
     expect(screen.getByText("Total de ingresos")).toBeInTheDocument()
     expect(screen.queryByText("Ingresos por servicios")).not.toBeInTheDocument()
+  })
+
+  it("avisa cuánto descontó en notas de crédito y devoluciones, y nada si no hubo", async () => {
+    await montar({ resumen: { ...BASE.resumen, totalNotasCredito: 600 } })
+    expect(screen.getByText(/ya descuenta \$600 en notas de crédito y devoluciones/)).toBeInTheDocument()
+    cleanup()
+    await montar()
+    expect(screen.queryByText(/ya descuenta/)).not.toBeInTheDocument()
   })
 
   it("encendida: servicios primero, ganancia aparte, repuestos cobrados y aviso de costos", async () => {

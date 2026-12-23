@@ -241,7 +241,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       resumen: {
-        // NET income (base imponible) after notas de crédito
+        // NET income (base imponible) after notas de crédito y devoluciones
         totalIngresos,
         totalServicios,
         totalVentas,

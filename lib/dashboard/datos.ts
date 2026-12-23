@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/lib/supabase"
 import { aplicarAlcanceOrdenes, type AlcanceOrdenes } from "@/lib/ordenes/alcance-lectura"
 import { contarReclamosAbiertos, resumenGarantiasPorVencer } from "@/lib/garantias/listado"
+import { ordenesYaCobradas, type FacturaDeOrden } from "@/lib/reportes/facturas-sin-cobro"
 import {
   DEFAULT_TIMEZONE,
   dayRangeUtc,
@@ -38,6 +39,19 @@ export function ultimos7Dias(timeZone: string = DEFAULT_TIMEZONE, now: Date = ne
 export function diaDeLaOrg(valor: string, timeZone: string = DEFAULT_TIMEZONE): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(valor)) return valor
   return todayInTimeZone(timeZone, new Date(valor))
+}
+
+/**
+ * Los remitos cuya plata no está ya en un cobro de la orden, sea del
+ * período o de otro (`ordenesCobradas`): son el mismo servicio.
+ */
+export function remitosSinCobro<T extends { orden_id: string }>(
+  remitos: T[] | null | undefined,
+  cobrosDelPeriodo: Array<{ orden_id: string }>,
+  ordenesCobradas: string[] | null | undefined
+): T[] {
+  const cobradas = new Set([...(ordenesCobradas ?? []), ...cobrosDelPeriodo.map((c) => c.orden_id)])
+  return (remitos ?? []).filter((r) => !cobradas.has(r.orden_id))
 }
 
 export async function consultarDatosDashboard(
@@ -89,6 +103,35 @@ export async function consultarDatosDashboard(
     return 0
   })
 
+  // Remitos pagados de cada período. Salen antes que el resto porque de ellos
+  // depende una consulta más (qué órdenes ya tienen la plata en un cobro, de
+  // cualquier fecha): una sola para los cuatro, en paralelo con las demás.
+  const facturasQ = (columnas: string, desde: Date): any =>
+    viaOrden(
+      supabaseAdmin
+        .from("facturas")
+        .select(`${columnas}, orden_id, pagos_parciales(monto), ordenes_servicio!inner(organization_id)` as any)
+        .eq("ordenes_servicio.organization_id", organizationId)
+    )
+      .eq("estado_pago", "PAGADO")
+      .gte("fecha", desde.toISOString())
+  // Promise.resolve: un builder de supabase-js consulta de nuevo en cada await.
+  const facturasMesQ: Promise<any> = Promise.resolve(facturasQ("total", primerDiaMes))
+  const facturas7DiasQ: Promise<any> = Promise.resolve(
+    facturasQ("total, fecha", hace7Dias).order("fecha", { ascending: true })
+  )
+  const facturasHoyQ: Promise<any> = Promise.resolve(facturasQ("total", inicioHoy))
+  const facturasMesAnteriorQ: Promise<any> = Promise.resolve(
+    facturasQ("total", primerDiaMesAnterior).lte("fecha", ultimoDiaMesAnterior.toISOString())
+  )
+  const ordenesYaCobradasQ = Promise.all([facturasMesQ, facturas7DiasQ, facturasHoyQ, facturasMesAnteriorQ])
+    .then((rs) => ordenesYaCobradas(organizationId, rs.flatMap((r) => (r.data ?? []) as FacturaDeOrden[])))
+    .catch((err) => {
+      // La página igual descarta las que tienen un cobro en el mismo período.
+      console.error("Dashboard: no se pudieron leer los cobros de los remitos:", err)
+      return new Set<string>()
+    })
+
   const [
     totalOrdenesResult,
     ordenesPendientesResult,
@@ -128,9 +171,7 @@ export async function consultarDatosDashboard(
       .select("id", { count: "exact", head: true })
       .eq("organization_id", organizationId)
       .lt("stock", 5),
-    viaOrden(supabaseAdmin.from("facturas").select("total, orden_id, ordenes_servicio!inner(organization_id)").eq("ordenes_servicio.organization_id", organizationId))
-      .eq("estado_pago", "PAGADO")
-      .gte("fecha", primerDiaMes.toISOString()),
+    facturasMesQ,
     // Garantías por vencer (reparación + venta): la misma consulta que la
     // pestaña "Por vencer" de /garantias, así el número coincide con la lista.
     // Una falla no tumba el dashboard: las otras lecturas tampoco lanzan.
@@ -139,10 +180,7 @@ export async function consultarDatosDashboard(
       return { total: 0, primeras: [] }
     }),
     ordenesQ("estado"),
-    viaOrden(supabaseAdmin.from("facturas").select("total, fecha, orden_id, ordenes_servicio!inner(organization_id)").eq("ordenes_servicio.organization_id", organizationId))
-      .eq("estado_pago", "PAGADO")
-      .gte("fecha", hace7Dias.toISOString())
-      .order("fecha", { ascending: true }),
+    facturas7DiasQ,
     ordenesQ(`
         id, numero_orden, codigo_orden, dispositivo, estado, fecha_ingreso,
         clientes (nombre)
@@ -157,9 +195,7 @@ export async function consultarDatosDashboard(
       .eq("estado", "COMPLETADA")
       .gte("created_at", inicioHoy.toISOString()),
     // Facturas pagadas hoy
-    viaOrden(supabaseAdmin.from("facturas").select("total, orden_id, ordenes_servicio!inner(organization_id)").eq("ordenes_servicio.organization_id", organizationId))
-      .eq("estado_pago", "PAGADO")
-      .gte("fecha", inicioHoy.toISOString()),
+    facturasHoyQ,
     // Cobros directos a órdenes de hoy
     cobrosQ("monto, orden_id")
       .neq("anulado", true)
@@ -220,10 +256,7 @@ export async function consultarDatosDashboard(
       .gte("fecha_ingreso", primerDiaMesAnterior.toISOString())
       .lte("fecha_ingreso", ultimoDiaMesAnterior.toISOString()),
     // Ingresos facturas mes anterior
-    viaOrden(supabaseAdmin.from("facturas").select("total, orden_id, ordenes_servicio!inner(organization_id)").eq("ordenes_servicio.organization_id", organizationId))
-      .eq("estado_pago", "PAGADO")
-      .gte("fecha", primerDiaMesAnterior.toISOString())
-      .lte("fecha", ultimoDiaMesAnterior.toISOString()),
+    facturasMesAnteriorQ,
     // Ventas mes anterior
     supabaseAdmin
       .from("ventas")
@@ -245,6 +278,7 @@ export async function consultarDatosDashboard(
       .lte("created_at", ultimoDiaMesAnterior.toISOString()),
   ])
   const reclamosAbiertos = await reclamosAbiertosQ
+  const ordenesCobradas = await ordenesYaCobradasQ
 
   return {
     totalOrdenesResult,
@@ -272,6 +306,8 @@ export async function consultarDatosDashboard(
     ventasMesAnteriorResult,
     cobrosMesAnteriorResult,
     clientesMesAnteriorResult,
+    // Lista y no Set: la página guarda este resultado en caché (JSON).
+    ordenesCobradas: [...ordenesCobradas],
     hace7Dias: hace7Dias.toISOString(),
   }
 }

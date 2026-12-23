@@ -20,7 +20,7 @@ import {
 import { WhatsNewModal } from "@/components/whats-new-modal"
 import { NpsSurvey } from "@/components/nps-survey"
 import { unstable_cache } from "next/cache"
-import { consultarDatosDashboard, diaDeLaOrg, ultimos7Dias } from "@/lib/dashboard/datos"
+import { consultarDatosDashboard, diaDeLaOrg, remitosSinCobro, ultimos7Dias } from "@/lib/dashboard/datos"
 import { diasParaVencer } from "@/lib/ordenes/vencimiento"
 import { DEFAULT_TIMEZONE, dayRangeUtc, getZonedParts, monthRangeUtc, todayInTimeZone } from "@/lib/timezone"
 import { textoVencimiento } from "@/lib/garantias/estado"
@@ -265,6 +265,7 @@ export default async function DashboardPage() {
     ventasMesAnteriorResult,
     cobrosMesAnteriorResult,
     clientesMesAnteriorResult,
+    ordenesCobradas,
     hace7Dias,
   } = await getDashboardData(organizationId, alcanceOrdenes, zonaHoraria)
 
@@ -273,14 +274,12 @@ export default async function DashboardPage() {
   const ordenesPendientes = ordenesPendientesResult.count || 0
   const totalClientes = totalClientesResult.count || 0
   const itemsBajoStock = itemsBajoStockResult.count || 0
-  // Dedupe: si una orden ya tiene cobros directos en el período, no contar
-  // su factura (representan el mismo servicio). cobros_orden es la fuente
+  // Dedupe: si una orden ya tiene cobros directos (en el período o en otro), no
+  // contar su factura (representan el mismo servicio). cobros_orden es la fuente
   // de verdad porque refleja dinero efectivamente recibido.
   const cobrosOrdenMesData = (cobrosOrdenMesResult.data as { monto: number; orden_id: string }[] | null) || []
-  const ordenesConCobroMes = new Set(cobrosOrdenMesData.map((c) => c.orden_id))
   const facturasData = ingresosMensualesResult.data as { total: number; orden_id: string }[] | null
-  const ingresosFacturas = (facturasData || [])
-    .filter((f) => !ordenesConCobroMes.has(f.orden_id))
+  const ingresosFacturas = remitosSinCobro(facturasData, cobrosOrdenMesData, ordenesCobradas)
     .reduce((sum, f) => sum + Number(f.total || 0), 0)
   const ingresosVentasMes = (ventasMesResult.data as { total: number }[] | null)?.reduce((sum, v) => sum + Number(v.total || 0), 0) || 0
   const ingresosCobrosOrdenMes = cobrosOrdenMesData.reduce((sum, c) => sum + Number(c.monto || 0), 0)
@@ -291,9 +290,7 @@ export default async function DashboardPage() {
   const clientesMesAnterior = clientesMesAnteriorResult.count || 0
   const ingresosMesAnteriorData = ingresosMesAnteriorResult.data as { total: number; orden_id: string }[] | null
   const cobrosMesAnteriorData = (cobrosMesAnteriorResult.data as { monto: number; orden_id: string }[] | null) || []
-  const ordenesConCobroMesAnt = new Set(cobrosMesAnteriorData.map((c) => c.orden_id))
-  const ingresosFacturasAnt = (ingresosMesAnteriorData || [])
-    .filter((f) => !ordenesConCobroMesAnt.has(f.orden_id))
+  const ingresosFacturasAnt = remitosSinCobro(ingresosMesAnteriorData, cobrosMesAnteriorData, ordenesCobradas)
     .reduce((sum, f) => sum + Number(f.total || 0), 0)
   const ingresosVentasAnt = (ventasMesAnteriorResult.data as { total: number }[] | null)?.reduce((sum, v) => sum + Number(v.total || 0), 0) || 0
   const ingresosCobrosAnt = cobrosMesAnteriorData.reduce((sum, c) => sum + Number(c.monto || 0), 0)
@@ -328,12 +325,10 @@ export default async function DashboardPage() {
   for (const key of ultimos7Dias(zonaHoraria)) {
     ingresosMap[key] = 0
   }
-  // Dedupe igual que arriba: ordenes con cobro directo en los últimos 7 días
   const cobros7d = (cobrosOrdenUltimos7DiasResult.data as { monto: number; orden_id: string; created_at: string }[] | null) || []
-  const ordenesConCobro7d = new Set(cobros7d.map((c) => c.orden_id))
   // Sumar los ingresos de facturas (excluyendo las que ya tienen cobro directo)
-  ingresosUltimos7DiasResult.data?.forEach((factura: { total: number; fecha: string; orden_id: string }) => {
-    if (ordenesConCobro7d.has(factura.orden_id)) return
+  const facturas7d = ingresosUltimos7DiasResult.data as { total: number; fecha: string; orden_id: string }[] | null
+  remitosSinCobro(facturas7d, cobros7d, ordenesCobradas).forEach((factura) => {
     const key = diaDeLaOrg(factura.fecha, zonaHoraria)
     if (key in ingresosMap) {
       ingresosMap[key] += Number(factura.total || 0)
@@ -422,10 +417,8 @@ export default async function DashboardPage() {
   const ventasHoyData = ventasHoyResult.data as { total: number }[] | null
   const ventasHoyTotal = ventasHoyData?.reduce((sum, v) => sum + (v.total || 0), 0) || 0
   const cobrosOrdenHoyData = (cobrosOrdenHoyResult.data as { monto: number; orden_id: string }[] | null) || []
-  const ordenesConCobroHoy = new Set(cobrosOrdenHoyData.map((c) => c.orden_id))
   const facturasHoyData = facturasHoyResult.data as { total: number; orden_id: string }[] | null
-  const ingresosFacturasHoy = (facturasHoyData || [])
-    .filter((f) => !ordenesConCobroHoy.has(f.orden_id))
+  const ingresosFacturasHoy = remitosSinCobro(facturasHoyData, cobrosOrdenHoyData, ordenesCobradas)
     .reduce((sum, f) => sum + Number(f.total || 0), 0)
   const ingresosCobrosOrdenHoy = cobrosOrdenHoyData.reduce((sum, c) => sum + Number(c.monto || 0), 0)
   const ingresosHoyTotal = ventasHoyTotal + ingresosFacturasHoy + ingresosCobrosOrdenHoy

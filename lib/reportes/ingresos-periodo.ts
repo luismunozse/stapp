@@ -8,17 +8,20 @@
 import { supabaseAdmin } from "@/lib/supabase"
 import { traerTodasOFallar } from "@/lib/supabase-paginar"
 import type { ResultadoLectura } from "@/lib/sucursal"
+import { facturasSinCobro } from "@/lib/reportes/facturas-sin-cobro"
+import { leerDevolucionesPeriodo } from "@/lib/reportes/devoluciones-periodo"
 
 export interface IngresosPeriodo {
   /** Sin las de órdenes que ya tienen cobro directo: se contarían dos veces. */
   facturas: any[]
   ventas: any[]
   cobros: any[]
+  /** Notas de crédito de órdenes y devoluciones de ventas (estas con `items` y `costoDevuelto`). */
   notasCredito: any[]
   totalServicios: number
   totalVentas: number
   totalNotasCredito: number
-  /** Servicios + ventas − notas de crédito. */
+  /** Servicios + ventas − notas de crédito y devoluciones. */
   totalIngresos: number
 }
 
@@ -98,12 +101,10 @@ export async function leerIngresosPeriodo({
     return q
   })
 
-  // Set de órdenes con cobro directo — para excluir factura duplicada
-  const ordenesConCobro = new Set(cobros.map((c: any) => c.orden_id))
-  const facturas = todasLasFacturas.filter((f: any) => !ordenesConCobro.has(f.orden_id))
+  const facturas = await facturasSinCobro(organizationId, todasLasFacturas, cobros)
 
-  // Notas de crédito: restan del total del período.
-  const notasCredito = await traerTodasOFallar<any>(() => {
+  // Notas de crédito de órdenes y devoluciones de ventas: restan del total del período.
+  const notasDeOrdenes = await traerTodasOFallar<any>(() => {
     let q = supabaseAdmin
       .from("notas_credito")
       .select("id, monto, venta_id, orden_id")
@@ -117,6 +118,8 @@ export async function leerIngresosPeriodo({
     }
     return q
   })
+  const devoluciones = await leerDevolucionesPeriodo({ organizationId, desdeISO, hastaISO, filtro })
+  const notasCredito = [...notasDeOrdenes, ...devoluciones]
 
   // NET totals (IVA collected is a fiscal liability, not income)
   const suma = (filas: any[], monto: (f: any) => unknown) => filas.reduce((s, f) => s + Number(monto(f) || 0), 0)
