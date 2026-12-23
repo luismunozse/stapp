@@ -112,7 +112,7 @@ describe("CotizacionForm — sector de la orden y 'hoy' de la organización", ()
       <ModalProvider>
         <CotizacionForm
           ordenId="orden-1"
-          initialData={{ items: [{ descripcion: "Pantalla", cantidad: 1, precioUnitario: 1000, subtotal: 1000, repuestoOrdenId: "r1" } as any] }}
+          initialData={{ id: "", items: [{ descripcion: "Pantalla", cantidad: 1, precioUnitario: 1000, subtotal: 1000, repuestoOrdenId: "r1" } as any] }}
           onClose={vi.fn()}
           onSuccess={vi.fn()}
         />
