@@ -27,10 +27,10 @@ function createParams(id: string) {
  * Orden en REPARADO lista para entregar. El update devuelve la fila ya
  * entregada para que la ruta siga hasta el final.
  */
-function mockOrdenEntregable() {
+function mockOrdenEntregable(estado = "REPARADO") {
   const orden = {
     id: "o1",
-    estado: "REPARADO",
+    estado,
     organization_id: "org-1",
     sucursal_id: "suc-1",
     cliente_id: "c1",
@@ -146,6 +146,35 @@ describe("POST /api/ordenes/[id]/entregar — el fallo del consumo de reservas n
     const { status, body } = await parseResponse(res)
 
     expect(status).toBe(200)
+    expect(body.warning).toBeUndefined()
+  })
+
+  it("avisa qué repuestos del presupuesto no se cargaron en la orden (463)", async () => {
+    mockAuthSuccess()
+    mockOrdenEntregable()
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+      data: { success: true, itemsConsumidos: 0, itemsPendientes: [], presupuestoSinCargar: [{ nombre: "Batería", cantidad: 1 }] },
+      error: null,
+    } as any)
+
+    const { status, body } = await parseResponse(await POST(createPostRequest({}), createParams("o1")))
+
+    expect(status).toBe(200)
+    expect(body.warning).toMatch(/no se cargaron en la orden: Batería \(x1\)/)
+  })
+
+  it("en un retiro sin reparar no avisa: no se usaron", async () => {
+    mockAuthSuccess()
+    mockOrdenEntregable("SIN_REPARACION")
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+      data: { success: true, itemsPendientes: [], presupuestoSinCargar: [{ nombre: "Batería", cantidad: 1 }] },
+      error: null,
+    } as any)
+
+    const { body } = await parseResponse(await POST(createPostRequest({}), createParams("o1")))
+
+    const ordenes = supabaseAdmin.from("ordenes_servicio") as any
+    expect(ordenes.update).toHaveBeenCalledWith(expect.objectContaining({ estado: "ENTREGADO_SIN_REPARACION" }))
     expect(body.warning).toBeUndefined()
   })
 })

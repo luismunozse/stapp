@@ -15,7 +15,7 @@ import { notificarGarantiaCreada } from "@/lib/garantias/notificar"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
 import { pendienteOrden, aplicadoNotasCreditoDeOrden, montoSaldadoDeOrden, NOTAS_CREDITO_APLICADO_EMBED } from "@/lib/ordenes/pendiente"
 import { registrarCambioTotal } from "@/lib/ordenes/cambio-total"
-import { detalleRepuestosSinDescontar } from "@/lib/ordenes/consumo-stock"
+import { detallePresupuestoSinCargar, detalleRepuestosSinDescontar } from "@/lib/ordenes/consumo-stock"
 import { cotizacionesVigentesDeOrden } from "@/lib/cotizacion-presupuesto"
 
 const entregarSchema = z.object({
@@ -410,6 +410,13 @@ export async function POST(
             `[entregar] consumir_reservas_orden dejó repuestos sin descontar en la orden ${id}:`,
             consumoResult
           )
+        }
+        // En un retiro sin reparar es lo esperado: no se usaron.
+        const sinCargar = esRetiro ? null : detallePresupuestoSinCargar(consumoResult)
+        if (sinCargar) {
+          stockWarning = [stockWarning, `El presupuesto incluía repuestos que no se cargaron en la orden: ${sinCargar}. El stock no se descontó: si los usaste, cargalos en la orden.`]
+            .filter(Boolean)
+            .join(" ")
         }
       }
     } catch (consumeErr) {
