@@ -346,6 +346,7 @@ export function PosCart({
                 ref={clienteInputRef}
                 value={clienteQuery}
                 onChange={(e) => setClienteQuery(e.target.value)}
+                aria-label="Buscar cliente"
                 placeholder="Buscar cliente..."
                 className="pl-8 h-8 text-sm"
                 onKeyDown={(e) => {
@@ -358,12 +359,14 @@ export function PosCart({
             {!clienteQuery.trim() && (
               <div className="grid grid-cols-2 gap-2">
                 <Input
+                  aria-label="Nombre del cliente"
                   placeholder="Nombre"
                   className="h-8 text-sm"
                   value={cliente.nombre && !cliente.id ? cliente.nombre : ""}
                   onChange={(e) => onSetCliente({ id: null, nombre: e.target.value, telefono: cliente.telefono })}
                 />
                 <Input
+                  aria-label="Teléfono del cliente"
                   placeholder="Teléfono"
                   className="h-8 text-sm"
                   value={cliente.telefono && !cliente.id ? cliente.telefono : ""}
@@ -461,6 +464,7 @@ export function PosCart({
                       {editingQtyId === item.lineId ? (
                         <input
                           type="number"
+                          aria-label={`Cantidad de ${item.nombre}`}
                           className="w-10 text-center text-sm font-semibold tabular-nums border rounded h-7 focus:outline-none focus:ring-1 focus:ring-primary bg-background"
                           value={editingQtyValue}
                           autoFocus
@@ -491,7 +495,7 @@ export function PosCart({
                             setEditingQtyId(item.lineId)
                             setEditingQtyValue(String(item.cantidad))
                           }}
-                          title="Tap to edit quantity"
+                          title="Tocá para cambiar la cantidad"
                         >
                           {item.cantidad}
                         </button>
@@ -764,6 +768,7 @@ export function PosCart({
             <Input
               value={descuentoMotivo}
               onChange={(e) => onSetDescuentoMotivo(e.target.value)}
+              aria-label="Motivo del descuento"
               placeholder="Motivo del descuento (opcional)"
               className={cn("h-7 text-xs", !descuentoGlobal && !descuentoMotivo && "max-lg:hidden")}
             />
@@ -775,12 +780,13 @@ export function PosCart({
           <div className="px-4 pt-2 space-y-1">
             {(() => {
               const t = computeVentaTotals(items, descuentoGlobal, fiscal)
+              const unidades = items.reduce((s, i) => s + i.cantidad, 0)
               return (
                 <>
                   {/* Mobile: subtotal only when something sits between it and the total */}
                   <div className={cn(t.descuentoTotal === 0 && t.iva === 0 && "max-lg:hidden")}>
                     <TotalRow
-                      label={`Subtotal (${items.reduce((s, i) => s + i.cantidad, 0)} items)`}
+                      label={`Subtotal (${unidades} ${unidades === 1 ? "producto" : "productos"})`}
                       amount={formatPrice(t.subtotal)}
                     />
                   </div>
@@ -850,7 +856,7 @@ export function PosCart({
             </Button>
           </div>
           {checkoutDisabledReason && (
-            <p className="flex items-center justify-center gap-1.5 text-xs font-medium text-warning-700 dark:text-warning-text">
+            <p className="flex items-center justify-center gap-1.5 text-xs font-medium text-warning-text">
               <WifiOff className="h-3.5 w-3.5 shrink-0" />
               {checkoutDisabledReason}
             </p>

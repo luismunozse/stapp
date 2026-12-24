@@ -212,9 +212,9 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
 
             {/* Método de pago */}
             <div>
-              <label className="text-sm font-medium">Método de pago</label>
+              <label htmlFor="movimiento-metodo" className="text-sm font-medium">Método de pago</label>
               <Select value={metodoPago} onValueChange={setMetodoPago}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger id="movimiento-metodo" className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -227,9 +227,9 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
 
             {/* Concepto */}
             <div>
-              <label className="text-sm font-medium">Concepto</label>
+              <label htmlFor="movimiento-concepto" className="text-sm font-medium">Concepto</label>
               <Select value={concepto} onValueChange={setConcepto}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger id="movimiento-concepto" className="mt-1">
                   <SelectValue placeholder="Seleccionar concepto" />
                 </SelectTrigger>
                 <SelectContent>
@@ -241,6 +241,7 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
               </Select>
               {concepto === "_custom" && (
                 <Input
+                  aria-label="Descripción del concepto"
                   placeholder="Describir concepto..."
                   value={conceptoCustom}
                   onChange={(e) => setConceptoCustom(e.target.value)}
@@ -253,12 +254,12 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
           {/* Categoría de gasto - solo para EGRESO */}
           {tipo === "EGRESO" && (
             <div>
-              <label className="text-sm font-medium">
+              <label htmlFor="movimiento-categoria" className="text-sm font-medium">
                 Categoría de gasto
                 <span className="text-muted-foreground font-normal ml-1">(opcional, recomendado)</span>
               </label>
               <Select value={categoriaId || "_none"} onValueChange={(v) => setCategoriaId(v === "_none" ? "" : v)}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger id="movimiento-categoria" className="mt-1">
                   <SelectValue placeholder="Sin categorizar" />
                 </SelectTrigger>
                 <SelectContent>
@@ -374,8 +375,9 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
 
           {/* Observaciones */}
           <div>
-            <label className="text-sm font-medium">Observaciones (opcional)</label>
+            <label htmlFor="movimiento-observaciones" className="text-sm font-medium">Observaciones (opcional)</label>
             <Textarea
+              id="movimiento-observaciones"
               placeholder="Notas adicionales..."
               value={observaciones}
               onChange={(e) => setObservaciones(e.target.value)}
@@ -384,7 +386,7 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
             />
           </div>
 
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-sm text-destructive-text">{error}</p>}
 
           <Button type="submit" className="w-full sm:w-auto" loading={loading}>
             <Plus className="mr-2 h-4 w-4" />

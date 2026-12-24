@@ -180,12 +180,12 @@ export function CambiarMetodoDialog({ movimiento, onOpenChange, onSuccess }: Cam
             </>
           ) : (
             <div>
-              <label className="text-sm font-medium">Método de pago</label>
+              <label htmlFor="cambiar-metodo" className="text-sm font-medium">Método de pago</label>
               <Select
                 value={metodo}
                 onValueChange={(value) => setLinea((l) => ({ ...l, metodo: value as MetodoPagoValue }))}
               >
-                <SelectTrigger className="mt-1">
+                <SelectTrigger id="cambiar-metodo" className="mt-1">
                   <SelectValue placeholder="Elegí un método" />
                 </SelectTrigger>
                 <SelectContent>

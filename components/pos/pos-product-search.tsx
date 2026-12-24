@@ -569,6 +569,7 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
                     ref={manualNameRef}
                     value={manualNombre}
                     onChange={(e) => setManualNombre(e.target.value)}
+                    aria-label="Descripción del producto"
                     placeholder="Descripción del producto"
                     className="h-11"
                     onKeyDown={(e) => {

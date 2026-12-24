@@ -255,7 +255,7 @@ export function PosCheckoutDialog({
         // la alerta no reentra.
         setLoading(false)
         await showError(
-          `El total de pagos (${formatPrice(totalPagosBase)}) no coincide con el total a cobrar (${formatPrice(totalEfectivo)}). Active "Pago parcial" para dejar saldo pendiente.`
+          `El total de pagos (${formatPrice(totalPagosBase)}) no coincide con el total a cobrar (${formatPrice(totalEfectivo)}). Activá "Pago parcial" para dejar saldo pendiente.`
         )
         return
       }
@@ -293,7 +293,7 @@ export function PosCheckoutDialog({
       if (itemSinSeries) {
         setLoading(false)
         await showError(
-          `Seleccioná ${itemSinSeries.cantidad} serie(s) para "${itemSinSeries.nombre}" antes de cobrar`
+          `Seleccioná ${itemSinSeries.cantidad} ${itemSinSeries.cantidad === 1 ? "número" : "números"} de serie para "${itemSinSeries.nombre}" antes de cobrar`
         )
         return
       }
@@ -734,8 +734,9 @@ export function PosCheckoutDialog({
 
           {/* Observaciones */}
           <div>
-            <Label className="text-xs">Observaciones (opcional)</Label>
+            <Label htmlFor="checkout-observaciones" className="text-xs">Observaciones (opcional)</Label>
             <Textarea
+              id="checkout-observaciones"
               value={observaciones}
               onChange={(e) => setObservaciones(e.target.value)}
               placeholder="Notas de la venta..."

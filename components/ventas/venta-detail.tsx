@@ -962,7 +962,7 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
                     </div>
                   )}
                   <div className="text-xs text-muted-foreground">
-                    {formatDate(dev.createdAt)} — {dev.items.length} item(s) devueltos
+                    {formatDate(dev.createdAt)} — {dev.items.length === 1 ? "1 producto devuelto" : `${dev.items.length} productos devueltos`}
                   </div>
                   <NotaCreditoAcciones id={dev.id} />
                 </div>

@@ -120,7 +120,7 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
     if (unlinked.length > 0) {
       const ok = await confirm({
         title: "Hay ítems sin vincular",
-        description: `${unlinked.length} ítem(s) no están vinculados a un producto del inventario, así que su stock no se va a actualizar. ¿Querés recibir igual?`,
+        description: `${unlinked.length === 1 ? "1 ítem no está vinculado" : `${unlinked.length} ítems no están vinculados`} a un producto del inventario, así que su stock no se va a actualizar. ¿Querés recibir igual?`,
         confirmText: "Recibir igual",
         cancelText: "Volver",
         variant: "warning",
@@ -225,6 +225,7 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
                         <td className="px-3 py-2">
                           <Input
                             type="number"
+                            aria-label={`Cantidad que recibís de ${item.descripcion || item.inventario?.nombre || "este ítem"}`}
                             min={0}
                             max={pendiente}
                             value={quantities[item.id] || 0}

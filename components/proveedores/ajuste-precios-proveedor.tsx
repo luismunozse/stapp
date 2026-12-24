@@ -267,9 +267,9 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
               />
             </div>
             <div>
-              <Label>Redondeo</Label>
+              <Label htmlFor="ajuste-redondeo">Redondeo</Label>
               <Select value={roundMode} onValueChange={(v) => setRoundMode(v as RoundMode)}>
-                <SelectTrigger>
+                <SelectTrigger id="ajuste-redondeo">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -311,14 +311,15 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
         <CardHeader className="flex flex-row items-center justify-between gap-2">
           <div>
             <CardTitle className="text-base">
-              Items {items.length > 0 && `(${items.length})`}
+              Productos {items.length > 0 && `(${items.length})`}
             </CardTitle>
             <p className="text-xs text-muted-foreground mt-1">
               {cambiosCount} cambio{cambiosCount === 1 ? "" : "s"} a aplicar
             </p>
           </div>
           <Input
-            placeholder="Buscar..."
+            aria-label="Buscar producto"
+            placeholder="Buscar producto..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="max-w-xs"
@@ -368,6 +369,7 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
                               type="checkbox"
                               checked={!isExcluded}
                               onChange={() => toggleExclude(item.id)}
+                              aria-label={`Incluir ${item.nombre} en el ajuste`}
                               title="Incluir en el ajuste"
                             />
                           ) : null}

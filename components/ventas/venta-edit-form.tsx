@@ -380,6 +380,7 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
                         <div className="relative">
                           <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                           <Input
+                            aria-label="Buscar cliente registrado"
                             placeholder="Buscar cliente registrado..."
                             className="pl-8"
                             value={searchCliente}
@@ -473,6 +474,7 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
             <div className="relative">
               <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
+                aria-label="Buscar producto para agregar"
                 placeholder="Buscar producto del inventario para agregar..."
                 className="pl-8"
                 value={searchProducto}

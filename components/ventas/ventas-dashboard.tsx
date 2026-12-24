@@ -271,7 +271,7 @@ export function VentasDashboard() {
                       <div key={i} className="flex items-center justify-between text-sm">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className={`text-xs font-bold w-5 text-center ${
-                            i === 0 ? "text-warning-text" : i === 1 ? "text-muted-foreground" : i === 2 ? "text-warning-700" : "text-muted-foreground"
+                            i === 0 || i === 2 ? "text-warning-text" : "text-muted-foreground"
                           }`}>
                             {i + 1}
                           </span>
@@ -279,7 +279,7 @@ export function VentasDashboard() {
                         </div>
                         <div className="flex items-center gap-2 shrink-0 sm:gap-3">
                           {/* Phones: plain "64 u." leaves the product name room to breathe */}
-                          <span className="text-xs text-muted-foreground tabular-nums sm:hidden">{p.cantidad} u.</span>
+                          <span className="text-xs text-muted-foreground tabular-nums sm:hidden">{p.cantidad} uds</span>
                           <Badge variant="secondary" className="text-xs max-sm:hidden">{p.cantidad} uds</Badge>
                           <span className="font-medium text-right text-xs sm:text-sm">{formatPrice(p.totalVentas)}</span>
                         </div>
@@ -303,7 +303,7 @@ export function VentasDashboard() {
                       <div key={i} className="flex items-center justify-between text-sm">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className={`text-xs font-bold w-5 text-center ${
-                            i === 0 ? "text-warning-text" : i === 1 ? "text-muted-foreground" : i === 2 ? "text-warning-700" : "text-muted-foreground"
+                            i === 0 || i === 2 ? "text-warning-text" : "text-muted-foreground"
                           }`}>
                             {i + 1}
                           </span>

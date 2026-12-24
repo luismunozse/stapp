@@ -186,7 +186,7 @@ describe("proveedores", () => {
       },
     })
     await mostrar(<ProveedorCatalogoTab proveedorId="p1" />)
-    await tocar(await screen.findByRole("button", { name: "Eliminar item" }))
+    await tocar(await screen.findByRole("button", { name: "Eliminar producto" }))
     expect(toastError).toHaveBeenCalledWith(FALLO)
   })
 

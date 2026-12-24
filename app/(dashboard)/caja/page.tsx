@@ -168,6 +168,7 @@ export default function CajaPage() {
         </IconButton>
         <Input
           type="date"
+          aria-label="Día de la caja"
           value={fecha}
           onChange={(e) => setFecha(e.target.value)}
           className="min-w-0 flex-1 sm:w-auto sm:flex-none"

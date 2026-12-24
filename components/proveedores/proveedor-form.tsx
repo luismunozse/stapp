@@ -414,12 +414,12 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
                 />
               </div>
               <div className="space-y-2">
-                <Label>Condición IVA</Label>
+                <Label htmlFor="condicionIva">Condición IVA</Label>
                 <Select
                   value={condicionIva || NONE}
                   onValueChange={(v) => setValue("condicionIva", v === NONE ? "" : v)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="condicionIva">
                     <SelectValue placeholder="Sin especificar" />
                   </SelectTrigger>
                   <SelectContent>
@@ -439,12 +439,12 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
                 />
               </div>
               <div className="space-y-2">
-                <Label>Condición de pago</Label>
+                <Label htmlFor="condicionPago">Condición de pago</Label>
                 <Select
                   value={condicionPago || NONE}
                   onValueChange={(v) => setValue("condicionPago", v === NONE ? "" : v)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="condicionPago">
                     <SelectValue placeholder="Sin especificar" />
                   </SelectTrigger>
                   <SelectContent>
@@ -505,7 +505,7 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
             </div>
 
             <div className="space-y-2">
-              <Label>Rating interno</Label>
+              <Label>Calificación interna</Label>
               <div className="flex items-center gap-1">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
@@ -514,6 +514,8 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
                     onClick={() => setRating(rating === n ? null : n)}
                     className="p-0.5"
                     title={`${n} estrella${n === 1 ? "" : "s"}`}
+                    aria-label={`${n} estrella${n === 1 ? "" : "s"}`}
+                    aria-pressed={rating === n}
                   >
                     <Star
                       className={`h-6 w-6 transition-colors ${
@@ -537,7 +539,7 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
             </div>
 
             <div className="space-y-2">
-              <Label>Tags / etiquetas</Label>
+              <Label htmlFor="proveedor-etiquetas">Etiquetas</Label>
               <div className="flex flex-wrap gap-1.5">
                 {tags.map((t) => (
                   <Badge key={t} variant="secondary" className="gap-1 pr-1">
@@ -554,6 +556,7 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
                 ))}
               </div>
               <Input
+                id="proveedor-etiquetas"
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 onKeyDown={(e) => {

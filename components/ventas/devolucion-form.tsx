@@ -401,8 +401,9 @@ export function DevolucionForm({
                       <div className="mt-3 ml-7 grid gap-4 sm:grid-cols-2">
                         {/* Cantidad a devolver */}
                         <div className="space-y-1">
-                          <Label className="text-xs">Cantidad a devolver</Label>
+                          <Label htmlFor={`devolver-cantidad-${item.id}`} className="text-xs">Cantidad a devolver</Label>
                           <Input
+                            id={`devolver-cantidad-${item.id}`}
                             type="number"
                             min={1}
                             max={state.disponible}
@@ -419,9 +420,10 @@ export function DevolucionForm({
 
                         {/* Restaurar stock */}
                         <div className="space-y-1">
-                          <Label className="text-xs">Restaurar stock</Label>
+                          <Label htmlFor={`devolver-stock-${item.id}`} className="text-xs">Restaurar stock</Label>
                           <div className="flex items-center gap-2 pt-1">
                             <Switch
+                              id={`devolver-stock-${item.id}`}
                               checked={state.restaurarStock}
                               onCheckedChange={() => toggleRestaurarStock(item.id)}
                               disabled={!item.inventarioId}

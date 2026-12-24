@@ -243,7 +243,7 @@ export function VentasList() {
     },
     {
       key: "items",
-      header: "Items",
+      header: "Productos",
       hideOnMobile: true,
       render: (venta) => {
         // Buscando un producto, se muestra cuál de la venta coincidió.
@@ -398,6 +398,7 @@ export function VentasList() {
         <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            aria-label="Buscar ventas"
             placeholder={telefonoOculto ? "Buscar por cliente, producto, nro de venta..." : "Buscar por cliente, producto, teléfono, nro de venta..."}
             className="pl-9"
             value={search}
@@ -640,7 +641,7 @@ export function VentasList() {
 
       {/* Lo que falta cobrar: a la vista, con un atajo al filtro. */}
       {cobro ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning-50 px-3 py-2 text-sm text-warning-text dark:bg-warning/10">
           <span>
             Mostrando ventas {cobroOptions.find((o) => o.value === cobro)?.label.toLowerCase()}
             {cobro === "pendiente" && pendientes && pendientes.saldo > 0 && (
@@ -654,7 +655,7 @@ export function VentasList() {
         </div>
       ) : (
         pendientes && pendientes.cantidad > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning-50 px-3 py-2 text-sm text-warning-text dark:bg-warning/10">
             <span className="flex items-center gap-2">
               <HandCoins className="h-4 w-4 shrink-0" />
               <span>
@@ -663,7 +664,7 @@ export function VentasList() {
                 <span className="font-semibold">{formatPrice(pendientes.saldo)}</span>
               </span>
             </span>
-            <Button variant="outline" size="sm" className="h-7 border-amber-300 bg-transparent dark:border-amber-800" onClick={verPendientes}>
+            <Button variant="outline" size="sm" className="h-7 border-warning/40 bg-transparent" onClick={verPendientes}>
               Ver {pendientes.cantidad === 1 ? "la venta" : "las ventas"}
             </Button>
           </div>

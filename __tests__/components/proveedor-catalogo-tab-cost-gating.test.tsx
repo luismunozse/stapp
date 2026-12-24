@@ -106,7 +106,7 @@ describe("ProveedorCatalogoTab — precio de referencia gateado", () => {
     renderTab()
 
     await waitFor(() => expect(screen.getByText("Pantalla iPhone 12")).toBeInTheDocument())
-    fireEvent.click(screen.getByLabelText("Editar item"))
+    fireEvent.click(screen.getByLabelText("Editar producto"))
 
     await waitFor(() => expect(screen.getByLabelText("Nombre *")).toBeInTheDocument())
     expect(screen.queryByLabelText("Precio referencia")).not.toBeInTheDocument()
@@ -117,7 +117,7 @@ describe("ProveedorCatalogoTab — precio de referencia gateado", () => {
     renderTab()
 
     await waitFor(() => expect(screen.getByText("Pantalla iPhone 12")).toBeInTheDocument())
-    fireEvent.click(screen.getByLabelText("Editar item"))
+    fireEvent.click(screen.getByLabelText("Editar producto"))
     await waitFor(() => expect(screen.getByLabelText("Nombre *")).toBeInTheDocument())
     fireEvent.click(screen.getByRole("button", { name: /Guardar/i }))
 
@@ -137,7 +137,7 @@ describe("ProveedorCatalogoTab — precio de referencia gateado", () => {
     renderTab()
 
     await waitFor(() => expect(screen.getByText("Pantalla iPhone 12")).toBeInTheDocument())
-    fireEvent.click(screen.getByLabelText("Editar item"))
+    fireEvent.click(screen.getByLabelText("Editar producto"))
     await waitFor(() => expect(screen.getByLabelText("Precio referencia")).toBeInTheDocument())
     fireEvent.click(screen.getByRole("button", { name: /Guardar/i }))
 

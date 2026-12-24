@@ -1394,7 +1394,7 @@ export function PosTerminal() {
 
       {/* Caja cerrada: las ventas no entran en ningún arqueo */}
       {cajaAbierta === false && (
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-warning/30 bg-warning-50 px-3 py-2 text-sm font-medium text-warning-700 dark:bg-warning/10 dark:text-warning-500">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-warning/30 bg-warning-50 px-3 py-2 text-sm font-medium text-warning-text dark:bg-warning/10">
           <span className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
@@ -1411,7 +1411,7 @@ export function PosTerminal() {
             asChild
             size="sm"
             variant="outline"
-            className="h-8 shrink-0 border-warning/40 text-warning-700 hover:bg-warning-100 dark:text-warning-500 dark:hover:bg-warning/15"
+            className="h-8 shrink-0 border-warning/40 text-warning-text hover:bg-warning-100 dark:hover:bg-warning/15"
           >
             <Link
               href="/caja"

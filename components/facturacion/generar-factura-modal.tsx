@@ -127,6 +127,7 @@ export function GenerarFacturaModal({ open, onOpenChange, onSuccess }: GenerarFa
           <div className="relative mt-3">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Buscar orden o venta"
               placeholder={`Buscar por cliente, ${te.equipo} o número...`}
               value={search}
               onChange={(e) => setSearch(e.target.value)}

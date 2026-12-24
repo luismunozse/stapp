@@ -124,6 +124,7 @@ export function BuscadorInventario({
       <div className="relative">
         <Input
           autoFocus={autoFocus}
+          aria-label="Buscar o escribir el artículo"
           placeholder={placeholder ?? ejemplosTextos(rubro).compra}
           value={valor}
           onChange={(e) => {

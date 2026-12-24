@@ -159,7 +159,7 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
         toast.error(data.error || "Error al guardar")
         return
       }
-      toast.success(editingId ? "Item actualizado" : "Item agregado")
+      toast.success(editingId ? "Producto actualizado" : "Producto agregado")
       cancel()
       mutate()
     } finally {
@@ -181,7 +181,7 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
         { method: "DELETE" },
         "No se pudo eliminar del catálogo."
       )
-      toast.success("Item eliminado")
+      toast.success("Producto eliminado")
       mutate()
     } catch (err) {
       toast.error(mensajeDeError(err, "No se pudo eliminar del catálogo."))
@@ -194,14 +194,15 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Buscar item..."
+            aria-label="Buscar en el catálogo"
+            placeholder="Buscar producto..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-8"
           />
         </div>
         <div className="flex-1 text-sm text-muted-foreground">
-          {items.length} item{items.length === 1 ? "" : "s"} en catálogo
+          {items.length} producto{items.length === 1 ? "" : "s"} en el catálogo
         </div>
         <Button size="sm" onClick={startAdd}>
           <Plus className="h-4 w-4 mr-1" />Nuevo
@@ -226,7 +227,7 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
                   id="catalogo-codigo"
                   value={draft.codigoProveedor}
                   onChange={(e) => setDraft({ ...draft, codigoProveedor: e.target.value })}
-                  placeholder="SKU del proveedor"
+                  placeholder="El código que usa el proveedor"
                 />
               </div>
               <div className="space-y-1">
@@ -256,7 +257,7 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
                   id="catalogo-inventario"
                   value={draft.inventarioId}
                   onChange={(e) => setDraft({ ...draft, inventarioId: e.target.value })}
-                  placeholder="ID del item de inventario (opcional)"
+                  placeholder="ID del producto en tu inventario (opcional)"
                 />
               </div>
               <div className="space-y-1 sm:col-span-2">
@@ -289,7 +290,7 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
       ) : items.length === 0 && !adding ? (
         <EmptyState
           icon={Link2}
-          title="Sin items en catálogo"
+          title="Sin productos en el catálogo"
           description="Cargá los productos que ofrece el proveedor con su precio de referencia."
         />
       ) : (
@@ -325,11 +326,11 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
                           </td>
                         )}
                         <td className="px-3 py-2 whitespace-nowrap">
-                          <span className={stale ? "text-warning-600" : ""}>
+                          <span className={stale ? "text-warning-text" : ""}>
                             {fmtDate(i.precioActualizadoAt, timezone)}
                           </span>
                           {stale && (
-                            <span className="ml-1 inline-flex items-center text-xs text-warning-600">
+                            <span className="ml-1 inline-flex items-center text-xs text-warning-text">
                               <AlertCircle className="h-3 w-3 mr-0.5" />
                               {dias}d
                             </span>
@@ -351,7 +352,7 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
                               variant="ghost"
                               size="icon"
                               className="h-7 w-7"
-                              aria-label="Editar item"
+                              aria-label="Editar producto"
                               onClick={() => startEdit(i)}
                             >
                               <Edit className="h-3.5 w-3.5" />
@@ -360,7 +361,7 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
                               variant="ghost"
                               size="icon"
                               className="h-7 w-7"
-                              aria-label="Eliminar item"
+                              aria-label="Eliminar producto"
                               onClick={() => remove(i)}
                             >
                               <Trash2 className="h-3.5 w-3.5 text-destructive-text" />

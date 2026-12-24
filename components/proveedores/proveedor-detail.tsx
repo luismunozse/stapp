@@ -295,7 +295,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <Button variant="ghost" size="icon" asChild>
-            <Link href="/proveedores"><ArrowLeft className="h-4 w-4" /></Link>
+            <Link href="/proveedores" aria-label="Volver a proveedores"><ArrowLeft className="h-4 w-4" /></Link>
           </Button>
           <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-md border bg-muted/30 flex items-center justify-center overflow-hidden shrink-0">
             {proveedor.logoUrl ? (
@@ -369,7 +369,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
           value={stats?.productosCount.toLocaleString("es-AR") ?? "—"}
           sub={
             stats && (stats.itemsSinStock > 0 || stats.itemsBajoStock > 0) ? (
-              <span className="flex items-center gap-1 text-warning-600 text-xs">
+              <span className="flex items-center gap-1 text-warning-text text-xs">
                 <AlertTriangle className="h-3 w-3" />
                 {stats.itemsSinStock > 0 && `${stats.itemsSinStock} sin stock`}
                 {stats.itemsSinStock > 0 && stats.itemsBajoStock > 0 && " · "}
@@ -432,8 +432,8 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
                     icon={WhatsAppIcon}
                     href={`https://wa.me/${proveedor.whatsapp}`}
                     external
-                    iconClassName="text-green-600"
-                    className="text-sm text-green-600 hover:text-green-700"
+                    iconClassName="text-success-text"
+                    className="text-sm text-success-text hover:underline"
                   >
                     {proveedor.whatsapp}
                     <ExternalLink className="h-3 w-3" />
@@ -536,7 +536,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
                 </div>
                 <div>
                   <div className="text-muted-foreground text-xs uppercase tracking-wide">A venta</div>
-                  <div className="font-semibold text-success-600">{stats ? formatPrice(stats.valorVentaStock) : "—"}</div>
+                  <div className="font-semibold text-success-text">{stats ? formatPrice(stats.valorVentaStock) : "—"}</div>
                 </div>
               </div>
             </CardContent>
@@ -680,7 +680,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                Match por código de inventario. Sólo items presentes en ≥2 proveedores.
+                Se comparan por el código de inventario. Solo aparecen los productos que tenés con más de un proveedor.
               </p>
             </CardContent>
           </Card>
@@ -720,7 +720,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
                             <td className="px-3 py-2 max-w-[240px] truncate" title={c.nombre}>{c.nombre}</td>
                             <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
                               {c.mine?.precioCompra != null ? (
-                                <span className={cheapest ? "text-success-600 font-semibold" : ""}>
+                                <span className={cheapest ? "text-success-text font-semibold" : ""}>
                                   {formatPrice(c.mine.precioCompra)}
                                 </span>
                               ) : (
@@ -755,7 +755,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
                                 ))}
                               </div>
                             </td>
-                            <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap font-semibold text-success-700 dark:text-success-500">
+                            <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap font-semibold text-success-text">
                               {c.minPrecioCompra != null ? formatPrice(c.minPrecioCompra) : "—"}
                             </td>
                           </tr>
