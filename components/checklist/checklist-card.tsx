@@ -6,7 +6,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ClipboardCheck, Plus } from "lucide-react"
 import { ChecklistForm } from "./checklist-form"
 import { ChecklistView } from "./checklist-view"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { AroCarga } from "@/components/ui/spinner"
+import { leerApi } from "@/lib/pedir-api"
 
 interface TemplateItem {
   id: string
@@ -49,15 +51,12 @@ export function ChecklistCard({ ordenId, soloLectura = false }: ChecklistCardPro
   const [template, setTemplate] = useState<Template | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
 
   const fetchChecklist = async () => {
     try {
-      const res = await fetch(`/api/ordenes/${ordenId}/checklist`)
-      if (!res.ok) {
-        console.error("Error fetching checklist")
-        return
-      }
-      const data = await res.json()
+      const data = await leerApi(`/api/ordenes/${ordenId}/checklist`)
+      setErrorCarga(null)
       // Merge template into checklist so ChecklistView can access checklist.template
       if (data.checklist && data.template) {
         setChecklist({ ...data.checklist, template: data.template })
@@ -66,7 +65,7 @@ export function ChecklistCard({ ordenId, soloLectura = false }: ChecklistCardPro
       }
       setTemplate(data.template)
     } catch (error) {
-      console.error("Error:", error)
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -97,6 +96,17 @@ export function ChecklistCard({ ordenId, soloLectura = false }: ChecklistCardPro
       <Card>
         <CardContent className="py-6 flex items-center justify-center">
           <AroCarga className="h-5 w-5 text-muted-foreground" />
+        </CardContent>
+      </Card>
+    )
+  }
+
+  // Sin esto, una falla de red se leía como "no se completó el checklist".
+  if (errorCarga && !checklist) {
+    return (
+      <Card>
+        <CardContent className="py-2">
+          <ErrorDeCarga que="el checklist" error={errorCarga} onReintentar={fetchChecklist} />
         </CardContent>
       </Card>
     )

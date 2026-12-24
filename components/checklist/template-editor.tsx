@@ -19,10 +19,11 @@ import {
 } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { AroCarga } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { esPreguntaDeFabrica } from "@/lib/ordenes/checklist-obligatorio"
-import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface TemplateItem {
   id: string
@@ -75,17 +76,18 @@ export function TemplateEditor() {
   const [creatingTemplate, setCreatingTemplate] = useState(false)
   const [guardandoItemId, setGuardandoItemId] = useState<string | null>(null)
 
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
+
   const fetchTemplates = async () => {
     try {
-      const res = await fetch("/api/checklist-templates")
-      if (!res.ok) throw new Error("Error fetching templates")
-      const data = await res.json()
+      const data = await leerApi("/api/checklist-templates")
+      setErrorCarga(null)
       setTemplates(data)
       if (data.length > 0 && !selectedTemplate) {
         setSelectedTemplate(data[0])
       }
     } catch (error) {
-      console.error("Error:", error)
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -370,6 +372,17 @@ export function TemplateEditor() {
     )
   }
 
+  // Sin las plantillas reales no se ofrece crear otra: parecería que no hay ninguna.
+  if (errorCarga && templates.length === 0) {
+    return (
+      <Card>
+        <CardContent className="py-2">
+          <ErrorDeCarga que="las plantillas" error={errorCarga} onReintentar={fetchTemplates} />
+        </CardContent>
+      </Card>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <Card>
@@ -564,7 +577,7 @@ export function TemplateEditor() {
                         label="Eliminar ítem"
                         variant="ghost"
                         onClick={() => handleDeleteItem(item.id)}
-                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        className="text-destructive-text hover:bg-destructive/10"
                       >
                         <Trash2 className="h-4 w-4" />
                       </IconButton>

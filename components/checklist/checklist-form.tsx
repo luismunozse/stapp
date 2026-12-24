@@ -143,7 +143,7 @@ export function ChecklistForm({
               className="cursor-pointer flex items-center gap-2"
             >
               {item.label}
-              {item.requerido && <span className="text-red-500">*</span>}
+              {item.requerido && <span className="text-destructive-text">*</span>}
             </Label>
             <div className="flex gap-2">
               <Button
@@ -173,7 +173,7 @@ export function ChecklistForm({
           <div key={item.id} className="py-2">
             <Label htmlFor={item.id}>
               {item.label}
-              {item.requerido && <span className="text-red-500">*</span>}
+              {item.requerido && <span className="text-destructive-text">*</span>}
             </Label>
             <Input
               id={item.id}
@@ -191,7 +191,7 @@ export function ChecklistForm({
           <div key={item.id} className="py-2">
             <Label htmlFor={item.id}>
               {item.label}
-              {item.requerido && <span className="text-red-500">*</span>}
+              {item.requerido && <span className="text-destructive-text">*</span>}
             </Label>
             <Select
               value={(value as string) || "none"}
