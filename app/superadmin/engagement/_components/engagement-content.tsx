@@ -215,23 +215,23 @@ function daysUntil(isoDate: string): number {
 }
 
 function engagementColor(score: number): string {
-  if (score >= 60) return "text-green-600 dark:text-green-400"
-  if (score >= 30) return "text-amber-600 dark:text-amber-400"
-  return "text-red-600 dark:text-red-400"
+  if (score >= 60) return "text-success-text"
+  if (score >= 30) return "text-warning-text"
+  return "text-destructive-text"
 }
 
 function npsClassification(nps: number): { label: string; color: string } {
   if (nps > 70) return { label: "Excelente", color: "text-blue-600 dark:text-blue-400" }
-  if (nps >= 30) return { label: "Bueno", color: "text-green-600 dark:text-green-400" }
-  if (nps >= 0) return { label: "Regular", color: "text-amber-600 dark:text-amber-400" }
-  return { label: "Malo", color: "text-red-600 dark:text-red-400" }
+  if (nps >= 30) return { label: "Bueno", color: "text-success-text" }
+  if (nps >= 0) return { label: "Regular", color: "text-warning-text" }
+  return { label: "Malo", color: "text-destructive-text" }
 }
 
 function npsColor(nps: number): string {
   if (nps > 70) return "text-blue-600 dark:text-blue-400"
-  if (nps >= 30) return "text-green-600 dark:text-green-400"
-  if (nps >= 0) return "text-amber-600 dark:text-amber-400"
-  return "text-red-600 dark:text-red-400"
+  if (nps >= 30) return "text-success-text"
+  if (nps >= 0) return "text-warning-text"
+  return "text-destructive-text"
 }
 
 // ---------------------------------------------------------------------------
@@ -402,7 +402,7 @@ export function EngagementContent() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between flex-wrap gap-3">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <AlertTriangle className="h-5 w-5 text-red-600 shrink-0" />
+                  <AlertTriangle className="h-5 w-5 text-destructive-text shrink-0" />
                   <span className="font-medium text-sm">
                     {highRisk} orgs en riesgo alto ({totalClients > 0 ? Math.round((highRisk / totalClients) * 100) : 0}%)
                     {" · "}
@@ -464,10 +464,10 @@ export function EngagementContent() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">Riesgo alto</CardTitle>
-                <div className="p-2 rounded-lg bg-red-100 dark:bg-red-950"><AlertTriangle className="h-4 w-4 text-red-600" /></div>
+                <div className="p-2 rounded-lg bg-red-100 dark:bg-red-950"><AlertTriangle className="h-4 w-4 text-destructive-text" /></div>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-red-600">{highRisk} / {totalClients}</div>
+                <div className="text-2xl font-bold text-destructive-text">{highRisk} / {totalClients}</div>
                 <Progress value={highRisk} max={totalClients || 1} className="mt-2 h-1.5 [&>div]:bg-red-500" />
                 <p className="text-xs text-muted-foreground mt-1">{totalClients > 0 ? Math.round((highRisk / totalClients) * 100) : 0}% del total</p>
               </CardContent>
@@ -477,10 +477,10 @@ export function EngagementContent() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">Saludables</CardTitle>
-                <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-950"><Heart className="h-4 w-4 text-emerald-600" /></div>
+                <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-950"><Heart className="h-4 w-4 text-success-text" /></div>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-emerald-600">{healthy} / {totalClients}</div>
+                <div className="text-2xl font-bold text-success-text">{healthy} / {totalClients}</div>
                 <Progress value={healthy} max={totalClients || 1} className="mt-2 h-1.5 [&>div]:bg-emerald-500" />
                 <p className="text-xs text-muted-foreground mt-1">{totalClients > 0 ? Math.round((healthy / totalClients) * 100) : 0}% del total</p>
               </CardContent>
@@ -500,7 +500,7 @@ export function EngagementContent() {
                     <p>Promedio últimos 7 días · Escala 0-100. Basado en órdenes, ventas, clientes y actividad reciente.</p>
                   </TooltipContent>
                 </Tooltip>
-                <div className="p-2 rounded-lg bg-green-100 dark:bg-green-950"><Activity className="h-4 w-4 text-green-600" /></div>
+                <div className="p-2 rounded-lg bg-green-100 dark:bg-green-950"><Activity className="h-4 w-4 text-success-text" /></div>
               </CardHeader>
               <CardContent>
                 <div className={`text-2xl font-bold ${engagementColor(data.summary.avgEngagement)}`}>
@@ -520,7 +520,7 @@ export function EngagementContent() {
                 <div className="text-2xl font-bold">{data.summary.churnRate}%</div>
                 <p className="text-xs text-muted-foreground mt-1">{data.summary.churnedThisMonth} cancelaciones formales</p>
                 {data.summary.churnRate === 0 && (
-                  <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">No refleja inactividad</p>
+                  <p className="text-xs text-warning-text mt-0.5">No refleja inactividad</p>
                 )}
               </CardContent>
             </Card>
@@ -720,7 +720,7 @@ export function EngagementContent() {
                             {isDuplicate && (
                               <Tooltip>
                                 <TooltipTrigger asChild>
-                                  <span className="text-amber-500 shrink-0 cursor-help">
+                                  <span className="text-warning-text shrink-0 cursor-help">
                                     <AlertTriangle className="h-3.5 w-3.5" />
                                   </span>
                                 </TooltipTrigger>
@@ -733,19 +733,19 @@ export function EngagementContent() {
                           <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground flex-wrap">
                             <span>Score: <span className={`font-medium ${engagementColor(org.avgEngagement7d)}`}>{org.avgEngagement7d}/100</span></span>
                             {org.subscriptionStatus === "TRIALING" && trialDaysLeft !== null && (
-                              <span className={trialDaysLeft <= 3 ? "text-red-600 dark:text-red-400 font-medium" : ""}>
+                              <span className={trialDaysLeft <= 3 ? "text-destructive-text font-medium" : ""}>
                                 Trial · {trialDaysLeft > 0 ? `${trialDaysLeft}d restantes` : "Vencido"}
                               </span>
                             )}
                             {org.subscriptionStatus === "ACTIVE" && (
-                              <span className="text-green-600 dark:text-green-400">Activa</span>
+                              <span className="text-success-text">Activa</span>
                             )}
                             <span>Registrada hace {orgAge}d</span>
                             {org.ultimaActividad && (
                               <span>Último acceso: {timeAgo(org.ultimaActividad)}</span>
                             )}
                             {!org.ultimaActividad && (
-                              <span className="text-red-500">Sin actividad</span>
+                              <span className="text-destructive-text">Sin actividad</span>
                             )}
                           </div>
                         </div>
@@ -869,13 +869,13 @@ export function EngagementContent() {
                           )}
                         </div>
                         <div className="flex justify-between text-xs text-muted-foreground mt-1">
-                          <span className="text-green-600">
+                          <span className="text-success-text">
                             Promotores {Math.round((npsAllTime.promotores / npsAllTime.total) * 100)}%
                           </span>
-                          <span className="text-amber-600">
+                          <span className="text-warning-text">
                             Pasivos {Math.round((npsAllTime.pasivos / npsAllTime.total) * 100)}%
                           </span>
-                          <span className="text-red-600">
+                          <span className="text-destructive-text">
                             Detractores {Math.round((npsAllTime.detractores / npsAllTime.total) * 100)}%
                           </span>
                         </div>
@@ -885,24 +885,24 @@ export function EngagementContent() {
                       <div className="space-y-2">
                         <div className="flex items-center justify-between text-sm">
                           <div className="flex items-center gap-1.5">
-                            <ThumbsUp className="h-3.5 w-3.5 text-green-600" />
+                            <ThumbsUp className="h-3.5 w-3.5 text-success-text" />
                             <span>Promotores (9-10)</span>
                           </div>
-                          <span className="font-medium text-green-600">{npsAllTime.promotores}</span>
+                          <span className="font-medium text-success-text">{npsAllTime.promotores}</span>
                         </div>
                         <div className="flex items-center justify-between text-sm">
                           <div className="flex items-center gap-1.5">
-                            <Minus className="h-3.5 w-3.5 text-amber-600" />
+                            <Minus className="h-3.5 w-3.5 text-warning-text" />
                             <span>Pasivos (7-8)</span>
                           </div>
-                          <span className="font-medium text-amber-600">{npsAllTime.pasivos}</span>
+                          <span className="font-medium text-warning-text">{npsAllTime.pasivos}</span>
                         </div>
                         <div className="flex items-center justify-between text-sm">
                           <div className="flex items-center gap-1.5">
-                            <ThumbsDown className="h-3.5 w-3.5 text-red-600" />
+                            <ThumbsDown className="h-3.5 w-3.5 text-destructive-text" />
                             <span>Detractores (0-6)</span>
                           </div>
-                          <span className="font-medium text-red-600">{npsAllTime.detractores}</span>
+                          <span className="font-medium text-destructive-text">{npsAllTime.detractores}</span>
                         </div>
                       </div>
 
@@ -1018,7 +1018,7 @@ export function EngagementContent() {
                     data.churned.map(c => (
                       <div key={c.organizationId} className="flex items-center justify-between py-2 border-b last:border-0">
                         <div className="flex items-center gap-2">
-                          <XCircle className="h-4 w-4 text-red-500" />
+                          <XCircle className="h-4 w-4 text-destructive-text" />
                           <span className="text-sm font-medium">{c.nombre}</span>
                         </div>
                         <span className="text-xs text-muted-foreground">
@@ -1027,7 +1027,7 @@ export function EngagementContent() {
                       </div>
                     ))
                   ) : (
-                    <div className="flex items-center gap-2 text-sm text-green-600 dark:text-green-400">
+                    <div className="flex items-center gap-2 text-sm text-success-text">
                       <CheckCircle2 className="h-4 w-4" />
                       0 cancelaciones de suscripciones pagas
                     </div>
@@ -1036,7 +1036,7 @@ export function EngagementContent() {
                   {/* Trials vencidos sin conversión */}
                   {data && data.trialsExpiredWithoutConversion > 0 && (
                     <div className="pt-3 border-t">
-                      <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400">
+                      <div className="flex items-center gap-2 text-sm text-warning-text">
                         <AlertTriangle className="h-4 w-4" />
                         <span>
                           Churn real: {data.trialsExpiredWithoutConversion} trials vencidos sin pagar

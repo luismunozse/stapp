@@ -616,7 +616,7 @@ export function TecnicosList() {
                     {/* Alertas */}
                     {alertas.length > 0 && (
                       <div className="flex items-start gap-1.5 p-1.5 rounded bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900">
-                        <AlertTriangle className="h-3 w-3 text-amber-700 dark:text-amber-500 shrink-0 mt-0.5" />
+                        <AlertTriangle className="h-3 w-3 text-warning-text shrink-0 mt-0.5" />
                         <div className="text-xs text-amber-900 dark:text-amber-200 leading-tight">
                           {alertas.join(" · ")}
                         </div>

@@ -16,13 +16,13 @@ export function AuditTimeline({ auditLogs }: AuditTimelineProps) {
   const getActionIcon = (action: string) => {
     switch (action) {
       case "CREATE":
-        return <Plus className="h-5 w-5 text-green-600" />
+        return <Plus className="h-5 w-5 text-success-text" />
       case "UPDATE":
         return <Edit className="h-5 w-5 text-blue-600" />
       case "ENABLE":
-        return <CheckCircle2 className="h-5 w-5 text-green-600" />
+        return <CheckCircle2 className="h-5 w-5 text-success-text" />
       case "DISABLE":
-        return <XCircle className="h-5 w-5 text-red-600" />
+        return <XCircle className="h-5 w-5 text-destructive-text" />
       default:
         return <Edit className="h-5 w-5 text-muted-foreground" />
     }

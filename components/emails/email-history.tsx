@@ -112,9 +112,9 @@ export function EmailHistory() {
                     onClick={() => setExpanded(expanded === email.id ? null : email.id)}
                   >
                     {email.estado === "ENVIADO" ? (
-                      <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
+                      <CheckCircle2 className="h-4 w-4 text-success-text shrink-0" />
                     ) : (
-                      <AlertCircle className="h-4 w-4 text-red-500 shrink-0" />
+                      <AlertCircle className="h-4 w-4 text-destructive-text shrink-0" />
                     )}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
@@ -149,7 +149,7 @@ export function EmailHistory() {
                           {email.contenido}
                         </div>
                         {email.estado === "ERROR" && email.error_message && (
-                          <div className="p-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-sm text-red-600 dark:text-red-400">
+                          <div className="p-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-sm text-destructive-text">
                             Error: {email.error_message}
                           </div>
                         )}

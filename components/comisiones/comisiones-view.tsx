@@ -26,6 +26,7 @@ import { orderBaseBreakdown, type BreakdownLine } from "@/lib/commissions/breakd
 import { round2 } from "@/lib/precios"
 import { AroCarga } from "@/components/ui/spinner"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface Item {
   clave: string
@@ -213,7 +214,7 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
       description:
         totalSeleccionado < 0
           ? `El total es negativo (${formatPrice(totalSeleccionado)}): se registra como descuento a favor del taller. ¿Confirmás?`
-          : `¿Marcar ${selectedItems.length} comisión(es) como pagadas? Total: ${formatPrice(totalSeleccionado)}`,
+          : `¿Marcar como ${selectedItems.length === 1 ? "pagada" : "pagadas"} ${cuantos(selectedItems.length, "comisión", "comisiones")}? Total: ${formatPrice(totalSeleccionado)}`,
       confirmText: "Confirmar pago",
       variant: "info",
     })
@@ -367,7 +368,7 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
       {selectedItems.length > 0 && (
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 p-3 rounded-md bg-info-50 border border-info/30">
           <div className="text-sm text-info-text">
-            <strong>{selectedItems.length}</strong> seleccionada(s) ·{" "}
+            <strong>{selectedItems.length}</strong> {selectedItems.length === 1 ? "seleccionada" : "seleccionadas"} ·{" "}
             Total: <strong>{formatPrice(totalSeleccionado)}</strong>
             {mixedPeople && (
               <div className="text-xs mt-0.5">

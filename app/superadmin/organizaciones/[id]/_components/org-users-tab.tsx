@@ -235,7 +235,7 @@ export function OrgUsersTab({ users: initialUsers, onUpdated }: OrgUsersTabProps
                             title="Bloquear acceso"
                             aria-label={`Bloquear acceso de ${user.nombre}`}
                           >
-                            <UserX className="h-4 w-4 text-red-500" />
+                            <UserX className="h-4 w-4 text-destructive-text" />
                           </Button>
                         ) : (
                           <Button
@@ -246,7 +246,7 @@ export function OrgUsersTab({ users: initialUsers, onUpdated }: OrgUsersTabProps
                             title="Habilitar acceso"
                             aria-label={`Habilitar acceso de ${user.nombre}`}
                           >
-                            <UserCheck className="h-4 w-4 text-green-500" />
+                            <UserCheck className="h-4 w-4 text-success-text" />
                           </Button>
                         )}
                       </div>

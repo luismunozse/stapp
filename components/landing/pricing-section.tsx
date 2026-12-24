@@ -258,7 +258,7 @@ export function PricingSection({ prices, allPlans, showComparisonLink = true }: 
                     <ul className="space-y-2.5">
                       {plan.features.map((feature) => (
                         <li key={feature.text} className="flex items-start gap-2 text-sm">
-                          <Check className="w-4 h-4 flex-shrink-0 text-success-600 mt-0.5" aria-hidden="true" />
+                          <Check className="w-4 h-4 flex-shrink-0 text-success-text mt-0.5" aria-hidden="true" />
                           <span>{feature.text}</span>
                           {feature.highlight && (
                             <span className="text-xs font-semibold text-primary bg-primary/5 px-1.5 py-0.5 rounded-full ml-auto flex-shrink-0">

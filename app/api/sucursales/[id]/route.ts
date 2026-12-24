@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { z } from "zod"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 const updateSchema = z.object({
   nombre: z.string().trim().min(1).max(100).optional(),
@@ -170,7 +171,7 @@ export async function DELETE(
       if ((conStock ?? 0) > 0) {
         return NextResponse.json(
           {
-            error: `Los depósitos de la sucursal tienen stock en ${conStock} artículo(s). Transferí el stock a otra sucursal antes de archivarla.`,
+            error: `Los depósitos de la sucursal tienen stock en ${cuantos(conStock ?? 0, "artículo", "artículos")}. Transferí el stock a otra sucursal antes de archivarla.`,
             code: "HAS_STOCK",
           },
           { status: 409 }

@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { despromoverPrincipalDeSucursal } from "@/lib/depositos"
 import { z } from "zod"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 const updateSchema = z.object({
   nombre: z.string().trim().min(1).max(100).optional(),
@@ -47,7 +48,7 @@ async function bloqueoPorStock(
   if ((stockCount ?? 0) > 0) {
     return NextResponse.json(
       {
-        error: `El depósito tiene stock en ${stockCount} item(s). Transferí el stock antes de ${accion}.`,
+        error: `El depósito tiene stock en ${cuantos(stockCount ?? 0, "ítem", "ítems")}. Transferí el stock antes de ${accion}.`,
         code: "HAS_STOCK",
       },
       { status: 409 }

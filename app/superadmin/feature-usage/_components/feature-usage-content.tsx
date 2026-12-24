@@ -65,9 +65,9 @@ interface FeatureUsageData {
 }
 
 const adoptionColor = (score: number) => {
-  if (score >= 70) return "text-green-600"
-  if (score >= 30) return "text-amber-600"
-  return "text-red-600"
+  if (score >= 70) return "text-success-text"
+  if (score >= 30) return "text-warning-text"
+  return "text-destructive-text"
 }
 
 const adoptionBg = (score: number) => {
@@ -154,7 +154,7 @@ export function FeatureUsageContent() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Adopción promedio</CardTitle>
-              <div className="p-2 rounded-lg bg-green-100 dark:bg-green-950"><TrendingUp className="h-4 w-4 text-green-600" /></div>
+              <div className="p-2 rounded-lg bg-green-100 dark:bg-green-950"><TrendingUp className="h-4 w-4 text-success-text" /></div>
             </CardHeader>
             <CardContent>
               <div className={`text-2xl font-bold ${adoptionColor(data.summary.avgAdoption)}`}>
@@ -166,30 +166,30 @@ export function FeatureUsageContent() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Alta adopción</CardTitle>
-              <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-950"><Zap className="h-4 w-4 text-emerald-600" /></div>
+              <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-950"><Zap className="h-4 w-4 text-success-text" /></div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-emerald-600">{data.summary.highAdoption}</div>
+              <div className="text-2xl font-bold text-success-text">{data.summary.highAdoption}</div>
               <p className="text-xs text-muted-foreground">≥ 70% features</p>
             </CardContent>
           </Card>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Adopción media</CardTitle>
-              <div className="p-2 rounded-lg bg-amber-100 dark:bg-amber-950"><BarChart3 className="h-4 w-4 text-amber-600" /></div>
+              <div className="p-2 rounded-lg bg-amber-100 dark:bg-amber-950"><BarChart3 className="h-4 w-4 text-warning-text" /></div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-amber-600">{data.summary.midAdoption}</div>
+              <div className="text-2xl font-bold text-warning-text">{data.summary.midAdoption}</div>
               <p className="text-xs text-muted-foreground">30 – 69% features</p>
             </CardContent>
           </Card>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Baja adopción</CardTitle>
-              <div className="p-2 rounded-lg bg-red-100 dark:bg-red-950"><AlertTriangle className="h-4 w-4 text-red-600" /></div>
+              <div className="p-2 rounded-lg bg-red-100 dark:bg-red-950"><AlertTriangle className="h-4 w-4 text-destructive-text" /></div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-red-600">{data.summary.lowAdoption}</div>
+              <div className="text-2xl font-bold text-destructive-text">{data.summary.lowAdoption}</div>
               <p className="text-xs text-muted-foreground">
                 &lt; 30% features
                 {data.summary.zeroAdoption > 0 && (
@@ -305,7 +305,7 @@ export function FeatureUsageContent() {
                             return (
                               <div key={key} className="flex items-center gap-1.5 text-sm">
                                 {active ? (
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-green-600 shrink-0" />
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-success-text shrink-0" />
                                 ) : (
                                   <XCircle className="h-3.5 w-3.5 text-muted-foreground/40 shrink-0" />
                                 )}

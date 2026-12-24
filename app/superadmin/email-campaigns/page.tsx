@@ -545,9 +545,9 @@ export default function EmailCampaignsPage() {
                       <p className="text-sm font-medium truncate">{campaign.subject}</p>
                       <div className="flex items-center justify-between text-xs text-muted-foreground">
                         <div className="flex items-center gap-2">
-                          <span className="text-green-600">{campaign.totalSent} enviados</span>
+                          <span className="text-success-text">{campaign.totalSent} enviados</span>
                           {campaign.totalFailed > 0 && (
-                            <span className="text-red-500">{campaign.totalFailed} fallidos</span>
+                            <span className="text-destructive-text">{campaign.totalFailed} fallidos</span>
                           )}
                         </div>
                         <span>{new Date(campaign.sentAt).toLocaleDateString("es-AR", { timeZone: DEFAULT_TIMEZONE })}</span>

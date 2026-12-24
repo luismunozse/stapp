@@ -36,7 +36,7 @@ export function NewsletterForm() {
 
   if (status === "success") {
     return (
-      <div className="flex items-center justify-center gap-2 text-green-600 dark:text-green-400 py-3">
+      <div className="flex items-center justify-center gap-2 text-success-text py-3">
         <CheckCircle className="w-5 h-5" />
         <span className="font-medium">¡Listo! Te suscribiste correctamente.</span>
       </div>

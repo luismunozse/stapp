@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { calcularCambio, etiquetaRango, rangoDeComparacion } from "@/components/finanzas/comparacion-periodo"
+import { calcularCambio, etiquetaRango, rangoDeComparacion } from "@/lib/finanzas/comparacion-periodo"
 
 // Un mes en curso contra el mes anterior entero mostraba siempre una caída falsa
 // (auditoría impeccable 2026-12-23, 1.10).

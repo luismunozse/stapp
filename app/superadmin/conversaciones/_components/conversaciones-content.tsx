@@ -259,7 +259,7 @@ export function ConversacionesContent() {
                   <div className={cn(
                     "w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0",
                     conv.lead_capturado
-                      ? "bg-green-500/10 text-green-600"
+                      ? "bg-green-500/10 text-success-text"
                       : "bg-muted text-muted-foreground"
                   )}>
                     {conv.lead_capturado ? <UserCheck className="w-4 h-4" /> : <Bot className="w-4 h-4" />}

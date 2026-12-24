@@ -257,9 +257,9 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
   // Fetch configurable stock threshold
   useEffect(() => {
     fetch("/api/configuracion", { cache: "no-store" })
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data.umbralStockBajo != null) setUmbralStockBajo(data.umbralStockBajo)
+        if (data?.umbralStockBajo != null) setUmbralStockBajo(data.umbralStockBajo)
       })
       .catch(() => {})
   }, [])
@@ -1377,6 +1377,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               data={items}
               columns={listColumns}
               keyExtractor={(item) => item.id}
+              rowLabel={(item) => item.nombre}
               compact
               sortKey={sortBy}
               sortDirection={sortOrder}

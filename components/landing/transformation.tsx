@@ -69,7 +69,7 @@ export function Transformation() {
                 </div>
                 <div className="flex items-start gap-3">
                   <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success-50 dark:bg-success/15">
-                    <Check className="h-3.5 w-3.5 text-success-600" />
+                    <Check className="h-3.5 w-3.5 text-success-text" />
                   </span>
                   <p className="text-base font-medium text-foreground sm:text-lg">
                     {par.resultado}

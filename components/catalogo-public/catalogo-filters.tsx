@@ -14,6 +14,7 @@ import {
 import { Slider } from "@/components/ui/slider"
 import { useState } from "react"
 import { CatalogoImagePlaceholder } from "./catalogo-image-placeholder"
+import { fondoDeMarca } from "@/lib/catalogo/brand"
 
 export type SortOption = "recomendados" | "precio_asc" | "precio_desc" | "nombre_asc"
 
@@ -88,7 +89,7 @@ export function CatalogoFilters({
     (sort !== "recomendados" ? 1 : 0)
 
   return (
-    <div className="sticky top-0 z-30 bg-background/95 backdrop-blur border-b shadow-sm">
+    <div className="sticky top-0 z-30 border-b border-cat-border bg-cat-bg/95 backdrop-blur shadow-sm">
       <div className="container mx-auto max-w-5xl px-4 py-3 space-y-2">
         <div className="flex gap-2">
           <div className="relative flex-1">
@@ -135,7 +136,7 @@ export function CatalogoFilters({
             {activeAdvancedCount > 0 && (
               <span
                 className="absolute -top-1 -right-1 h-5 min-w-5 px-1 inline-flex items-center justify-center rounded-full bg-rose-500 text-white text-xs font-bold leading-none"
-                style={{ backgroundColor: brandColor }}
+                style={fondoDeMarca(brandColor)}
               >
                 {activeAdvancedCount}
               </span>
@@ -270,8 +271,8 @@ export function CatalogoFilters({
               Filtros
               {activeAdvancedCount > 0 && (
                 <span
-                  className="inline-flex items-center justify-center h-5 min-w-5 px-1.5 rounded-full text-xs font-bold text-white"
-                  style={{ backgroundColor: brandColor }}
+                  className="inline-flex items-center justify-center h-5 min-w-5 px-1.5 rounded-full text-xs font-bold"
+                  style={fondoDeMarca(brandColor)}
                 >
                   {activeAdvancedCount}
                 </span>
@@ -307,8 +308,8 @@ export function CatalogoFilters({
               )}
               <Button
                 onClick={() => setHojaAbierta(false)}
-                className="flex-1 text-white"
-                style={{ backgroundColor: brandColor }}
+                className="flex-1"
+                style={fondoDeMarca(brandColor)}
               >
                 Ver resultados
               </Button>
@@ -416,10 +417,10 @@ function FiltrosAvanzadosContent({
                   aria-pressed={active}
                   className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all border active:scale-95 ${
                     active
-                      ? "text-white shadow-sm"
+                      ? "shadow-sm"
                       : "bg-background hover:bg-muted hover:border-foreground/20"
                   }`}
-                  style={active ? { backgroundColor: brandColor, borderColor: brandColor } : undefined}
+                  style={active ? { ...fondoDeMarca(brandColor), borderColor: brandColor } : undefined}
                 >
                   {tag}
                 </button>

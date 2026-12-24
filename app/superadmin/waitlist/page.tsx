@@ -160,7 +160,7 @@ export default function WaitlistPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="text-red-600 border-red-600 hover:bg-red-50"
+                  className="text-destructive-text border-red-600 hover:bg-red-50"
                   onClick={() => setShowBulkDeleteConfirm(true)}
                   disabled={bulkDeleting}
                 >

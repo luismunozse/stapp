@@ -29,28 +29,28 @@ function getNotificationIcon(type: string) {
     case "CAMBIO_ESTADO":
       return <ClipboardList className="h-4 w-4 text-blue-500" />
     case "PRESUPUESTO_DEFINIDO":
-      return <Receipt className="h-4 w-4 text-green-500" />
+      return <Receipt className="h-4 w-4 text-success-text" />
     case "GARANTIA_CREADA":
       return <Shield className="h-4 w-4 text-purple-500" />
     case "RECORDATORIO_RETIRO":
-      return <Clock className="h-4 w-4 text-orange-500" />
+      return <Clock className="h-4 w-4 text-warning-text" />
     case "ORDEN_ASIGNADA":
       return <ClipboardList className="h-4 w-4 text-cyan-500" />
     case "INVENTARIO_BAJO":
-      return <Package className="h-4 w-4 text-red-500" />
+      return <Package className="h-4 w-4 text-destructive-text" />
     case "NUEVO_RECLAMO":
-      return <AlertTriangle className="h-4 w-4 text-yellow-500" />
+      return <AlertTriangle className="h-4 w-4 text-warning-text" />
     case "BROADCAST":
       return <Megaphone className="h-4 w-4 text-primary" />
     case "ALERTA_DIARIA":
     case "FECHA_VENCIDA":
-      return <CalendarClock className="h-4 w-4 text-red-500" />
+      return <CalendarClock className="h-4 w-4 text-destructive-text" />
     case "PAGO_INFORMADO":
-      return <Wallet className="h-4 w-4 text-green-500" />
+      return <Wallet className="h-4 w-4 text-success-text" />
     case "DEUDA_PENDIENTE":
-      return <DollarSign className="h-4 w-4 text-orange-500" />
+      return <DollarSign className="h-4 w-4 text-warning-text" />
     case "WHATSAPP_DESCONECTADO":
-      return <MessageCircleOff className="h-4 w-4 text-red-500" />
+      return <MessageCircleOff className="h-4 w-4 text-destructive-text" />
     default:
       return <Bell className="h-4 w-4 text-muted-foreground" />
   }

@@ -72,7 +72,7 @@ function FloatingCobroCard({ reduceMotion }: { reduceMotion: boolean | null }) {
       }
     >
       <div className="flex items-center gap-2.5">
-        <CheckCircle2 className="h-7 w-7 shrink-0 text-success-600" />
+        <CheckCircle2 className="h-7 w-7 shrink-0 text-success-text" />
         <div>
           <p className="text-xs font-semibold text-foreground">Cobro registrado</p>
           <p className="text-xs text-muted-foreground">

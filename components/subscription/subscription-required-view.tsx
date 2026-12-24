@@ -25,19 +25,19 @@ const reasonMessages = {
     icon: Clock,
     title: "Tu período de prueba ha terminado",
     description: "Han pasado 30 días desde que comenzaste a usar STApp. Elegí un plan para continuar.",
-    color: "text-yellow-500",
+    color: "text-warning-text",
   },
   canceled: {
     icon: AlertTriangle,
     title: "Tu suscripción fue cancelada",
     description: "Tu suscripción ha sido cancelada. Para volver a acceder a STApp, elegí un plan.",
-    color: "text-red-500",
+    color: "text-destructive-text",
   },
   past_due: {
     icon: CreditCard,
     title: "Pago pendiente",
     description: "No pudimos procesar tu último pago. Elegí un plan para continuar.",
-    color: "text-orange-500",
+    color: "text-warning-text",
   },
 }
 
@@ -176,7 +176,7 @@ export function SubscriptionRequiredView({
       <main className="flex-1 container max-w-6xl mx-auto py-8 px-4">
         {hasAccess ? (
           <div className="text-center mb-8">
-            <div className="inline-flex p-4 rounded-full bg-green-100 dark:bg-green-950 mb-4 text-green-600">
+            <div className="inline-flex p-4 rounded-full bg-green-100 dark:bg-green-950 mb-4 text-success-text">
               <CheckCircle2 className="h-12 w-12" />
             </div>
             <h1 className="text-3xl font-bold mb-2">¡Tu cuenta está activa!</h1>
@@ -268,7 +268,7 @@ export function SubscriptionRequiredView({
                         )}
                       >
                         {feature.included ? (
-                          <Check className="w-4 h-4 flex-shrink-0 text-green-500 mt-0.5" />
+                          <Check className="w-4 h-4 flex-shrink-0 text-success-text mt-0.5" />
                         ) : (
                           <X className="w-4 h-4 flex-shrink-0 text-muted-foreground/40 mt-0.5" />
                         )}

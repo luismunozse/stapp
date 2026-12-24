@@ -4,6 +4,7 @@ import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useVolverElFoco } from "@/components/ui/foco-previo"
 // Reutilizamos Header/Footer/Title/Description del Dialog estándar: misma API.
 import {
   DialogHeader,
@@ -64,8 +65,9 @@ const ResponsiveDialogContent = React.forwardRef<
     /** Oculta la barra de arrastre (grab handle) en móvil. */
     hideHandle?: boolean
   }
->(({ className, children, hideHandle, onCloseAutoFocus, ...props }, ref) => {
+>(({ className, children, hideHandle, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
   useUnstickBodyPointerEvents()
+  const foco = useVolverElFoco({ onOpenAutoFocus, onCloseAutoFocus })
   return (
     <ResponsiveDialogPortal>
       <ResponsiveDialogOverlay />
@@ -81,8 +83,9 @@ const ResponsiveDialogContent = React.forwardRef<
           "sm:data-[state=open]:animate-in sm:data-[state=closed]:animate-out sm:data-[state=closed]:fade-out-0 sm:data-[state=open]:fade-in-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95",
           className
         )}
+        onOpenAutoFocus={foco.onOpenAutoFocus}
         onCloseAutoFocus={(e) => {
-          onCloseAutoFocus?.(e)
+          foco.onCloseAutoFocus(e)
           if (typeof document !== "undefined" && document.body.style.pointerEvents === "none") {
             document.body.style.pointerEvents = ""
           }

@@ -49,7 +49,7 @@ export const STATUS_TONE_CLASSES: Record<
     dot: "bg-warning-500",
   },
   danger: {
-    text: "text-red-700 dark:text-red-300",
+    text: "text-destructive-text",
     bg: "bg-red-50 dark:bg-red-500/15",
     border: "border-red-200 dark:border-red-500/30",
     dot: "bg-red-500",
@@ -61,7 +61,7 @@ export const STATUS_TONE_CLASSES: Record<
     dot: "bg-violet-500",
   },
   orange: {
-    text: "text-orange-700 dark:text-orange-300",
+    text: "text-warning-text",
     bg: "bg-orange-50 dark:bg-orange-500/15",
     border: "border-orange-200 dark:border-orange-500/30",
     dot: "bg-orange-500",
@@ -85,7 +85,7 @@ export const STATUS_TONE_CLASSES: Record<
     dot: "bg-teal-500",
   },
   emerald: {
-    text: "text-emerald-700 dark:text-emerald-300",
+    text: "text-success-text",
     bg: "bg-emerald-50 dark:bg-emerald-500/15",
     border: "border-emerald-200 dark:border-emerald-500/30",
     dot: "bg-emerald-500",

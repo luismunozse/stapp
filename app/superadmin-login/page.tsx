@@ -163,8 +163,8 @@ function LoginForm() {
         </CardHeader>
         <CardContent>
           <div className="mb-4 p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg flex items-start gap-2">
-            <AlertTriangle className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
-            <p className="text-sm text-amber-700 dark:text-amber-400">
+            <AlertTriangle className="h-5 w-5 text-warning-text flex-shrink-0 mt-0.5" />
+            <p className="text-sm text-warning-text">
               Este panel es solo para administradores autorizados del sistema.
               El acceso no autorizado será registrado.
             </p>

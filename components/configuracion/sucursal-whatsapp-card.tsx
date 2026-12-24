@@ -117,7 +117,7 @@ export function SucursalWhatsAppCard({ sucursalId }: { sucursalId: string }) {
     <div className="rounded-lg border p-3 space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm font-medium">
-          <WhatsAppIcon className="text-green-600" /> WhatsApp de la sucursal
+          <WhatsAppIcon className="text-success-text" /> WhatsApp de la sucursal
         </div>
         <Badge variant={connected ? "default" : "secondary"} className={connected ? "bg-green-600" : ""}>
           {etiqueta}

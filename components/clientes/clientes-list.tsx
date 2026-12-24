@@ -218,7 +218,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
             cliente.tipoCliente === "EMPRESA" ? "bg-warning/10" : "bg-primary/10"
           }`}>
             {cliente.tipoCliente === "EMPRESA" ? (
-              <Building2 className="h-4 w-4 text-warning-600" />
+              <Building2 className="h-4 w-4 text-warning-text" />
             ) : (
               <User className="h-4 w-4 text-primary" />
             )}
@@ -400,7 +400,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
                   className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors"
                   onClick={(e) => { e.stopPropagation(); setWhatsappCliente(cliente) }}
                 >
-                  <WhatsAppIcon className="h-4 w-4 text-success-600" />
+                  <WhatsAppIcon className="h-4 w-4 text-success-text" />
                   Enviar WhatsApp
                 </button>
               )}
@@ -412,7 +412,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
                       className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors"
                       onClick={(e) => { e.stopPropagation(); setCobrarCliente(cliente) }}
                     >
-                      <DollarSign className="h-4 w-4 text-success-600" />
+                      <DollarSign className="h-4 w-4 text-success-text" />
                       Cobrar órdenes
                     </button>
                   )}
@@ -422,7 +422,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
                       className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors"
                       onClick={(e) => { e.stopPropagation(); setCuentaCorrienteCliente(cliente) }}
                     >
-                      <PiggyBank className="h-4 w-4 text-info-600" />
+                      <PiggyBank className="h-4 w-4 text-info-text" />
                       Cuenta corriente
                     </button>
                   )}

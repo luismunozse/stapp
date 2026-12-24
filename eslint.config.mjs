@@ -37,10 +37,74 @@ const PALABRAS_PROHIBIDAS = [
   { re: /\bDiagnostico\b/, en_su_lugar: "Diagnóstico" },
   { re: /\bNotificacion\b/, en_su_lugar: "Notificación" },
   { re: /\bContrasena\b/, en_su_lugar: "Contraseña" },
+  { re: /\bItems\b/, en_su_lugar: "Ítems" },
 ]
+
+// Campos de plata. `type="number"` lee "15.000" como 15 y no acepta la coma en
+// todos los teléfonos: así se guardaban precios mil veces más chicos.
+const CAMPO_DE_PLATA = /precio|monto|costo|importe|total|se[ñn]a(?:$|[^a-z])|saldo|presupuesto|efectivo/i;
+const NO_ES_PLATA = /porcentaje|pct|percent|cantidad|ocurrencias|dias|meses|cuotas/i;
 
 const stappPlugin = {
   rules: {
+    "montos-con-money-input": {
+      meta: {
+        type: "problem",
+        docs: { description: "Los campos de plata usan <MoneyInput>, no type=\"number\"" },
+        messages: {
+          monto:
+            "Campo de plata con type=\"number\": \"15.000\" se guarda como 15. Usá <MoneyInput> (components/ui/money-input).",
+        },
+        schema: [],
+      },
+      create(context) {
+        const atributo = (node, nombre) => {
+          const a = node.attributes.find((x) => x.type === "JSXAttribute" && x.name.name === nombre);
+          return a?.value ? context.sourceCode.getText(a.value) : "";
+        };
+        return {
+          JSXOpeningElement(node) {
+            if (atributo(node, "type") !== '"number"') return;
+            const nombres = ["id", "name", "aria-label", "value"].map((n) => atributo(node, n)).join(" ");
+            const registro = node.attributes
+              .filter((a) => a.type === "JSXSpreadAttribute")
+              .map((a) => context.sourceCode.getText(a).match(/register\(\s*[`"']([^`"']+)/)?.[1] ?? "")
+              .join(" ");
+            const campo = `${nombres} ${registro}`;
+            if (CAMPO_DE_PLATA.test(campo) && !NO_ES_PLATA.test(campo)) {
+              context.report({ node, messageId: "monto" });
+            }
+          },
+        };
+      },
+    },
+    "respuesta-sin-controlar": {
+      meta: {
+        type: "problem",
+        docs: { description: "Prohíbe leer el cuerpo de un fetch sin mirar si salió bien" },
+        messages: {
+          sinControlar:
+            "fetch() no falla con un 403 o un 500: el cuerpo { error } se toma por los datos y la pantalla dice que no hay nada. Usá leerApi/pedirApi (lib/pedir-api) o mirá res.ok.",
+        },
+        schema: [],
+      },
+      create(context) {
+        // fetch(...).then((res) => res.json())
+        return {
+          CallExpression(node) {
+            const c = node.callee;
+            if (c.type !== "MemberExpression" || c.property.name !== "then") return;
+            if (c.object.type !== "CallExpression" || c.object.callee.name !== "fetch") return;
+            const fn = node.arguments[0];
+            if (fn?.type !== "ArrowFunctionExpression" || fn.body.type !== "CallExpression") return;
+            const lee = fn.body.callee;
+            if (lee.type === "MemberExpression" && lee.property.name === "json" && lee.object.name === fn.params[0]?.name) {
+              context.report({ node: fn, messageId: "sinControlar" });
+            }
+          },
+        };
+      },
+    },
     "palabras-prohibidas": {
       meta: {
         type: "suggestion",
@@ -121,6 +185,8 @@ const eslintConfig = [
     rules: {
       "stapp/texto-minimo-12px": "error",
       "stapp/palabras-prohibidas": "error",
+      "stapp/montos-con-money-input": "error",
+      "stapp/respuesta-sin-controlar": "error",
       // Un solo indicador de carga en todo el sistema.
       "no-restricted-imports": ["error", {
         paths: [{

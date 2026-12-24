@@ -51,6 +51,9 @@ interface KioskToken {
   created_at: string
 }
 
+// La misma que usa la pantalla cuando no hay nada guardado (kiosk-display.tsx).
+const ROTACION_POR_DEFECTO = 15
+
 const DEFAULT_CONFIG: KioskConfig = {
   filter_estados: [],
   auto_refresh_seconds: 30,
@@ -60,7 +63,7 @@ const DEFAULT_CONFIG: KioskConfig = {
   show_dispositivo: true,
   show_marca: false,
   display_mode: "grid",
-  auto_paginate_seconds: 0,
+  auto_paginate_seconds: ROTACION_POR_DEFECTO,
 }
 
 function parseConfig(raw: Record<string, unknown>): KioskConfig {
@@ -73,7 +76,7 @@ function parseConfig(raw: Record<string, unknown>): KioskConfig {
     show_dispositivo: raw.show_dispositivo !== false,
     show_marca: raw.show_marca === true,
     display_mode: (raw.display_mode as "grid" | "grouped") || "grid",
-    auto_paginate_seconds: (raw.auto_paginate_seconds as number) || 0,
+    auto_paginate_seconds: (raw.auto_paginate_seconds as number | undefined) ?? ROTACION_POR_DEFECTO,
   }
 }
 
@@ -296,6 +299,9 @@ export function KioskConfigView() {
           {tokens.map((t) => {
             const isExpanded = expandedId === t.id
             const config = editConfigs[t.id] || parseConfig(t.config as unknown as Record<string, unknown>)
+            // Agrupado siempre rota: si quedó guardado 0, la pantalla usa el valor por defecto.
+            const agrupado = config.display_mode === "grouped"
+            const rotacion = agrupado ? config.auto_paginate_seconds || ROTACION_POR_DEFECTO : config.auto_paginate_seconds
 
             return (
               <Card key={t.id} className={!t.activo ? "opacity-60" : ""}>
@@ -323,7 +329,7 @@ export function KioskConfigView() {
                         title="Copiar link"
                       >
                         {copied === t.token ? (
-                          <CheckCircle2 className="h-4 w-4 text-green-500" />
+                          <CheckCircle2 className="h-4 w-4 text-success-text" />
                         ) : (
                           <Copy className="h-4 w-4" />
                         )}
@@ -448,36 +454,34 @@ export function KioskConfigView() {
                           </SelectContent>
                         </Select>
                         <p className="text-xs text-muted-foreground">
-                          {config.display_mode === "grouped"
+                          {agrupado
                             ? "Las órdenes se agrupan por estado en secciones."
                             : "Las órdenes se muestran en una grilla con paginación automática."}
                         </p>
                       </div>
 
-                      {/* Auto paginate (only for grid mode) */}
-                      {config.display_mode !== "grouped" && (
-                        <div className="space-y-1.5">
-                          <Label>Paginación automática</Label>
-                          <Select
-                            value={String(config.auto_paginate_seconds)}
-                            onValueChange={(v) => updateEditConfig(t.id, { auto_paginate_seconds: Number(v) })}
-                          >
-                            <SelectTrigger className="w-48">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="0">Desactivada</SelectItem>
-                              <SelectItem value="5">Cada 5 segundos</SelectItem>
-                              <SelectItem value="10">Cada 10 segundos</SelectItem>
-                              <SelectItem value="15">Cada 15 segundos</SelectItem>
-                              <SelectItem value="30">Cada 30 segundos</SelectItem>
-                            </SelectContent>
-                          </Select>
-                          <p className="text-xs text-muted-foreground">
-                            Cuando hay muchas órdenes, rota entre páginas automáticamente.
-                          </p>
-                        </div>
-                      )}
+                      {/* Rotación entre páginas */}
+                      <div className="space-y-1.5">
+                        <Label>Paginación automática</Label>
+                        <Select
+                          value={String(rotacion)}
+                          onValueChange={(v) => updateEditConfig(t.id, { auto_paginate_seconds: Number(v) })}
+                        >
+                          <SelectTrigger className="w-48">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {!agrupado && <SelectItem value="0">Desactivada</SelectItem>}
+                            <SelectItem value="5">Cada 5 segundos</SelectItem>
+                            <SelectItem value="10">Cada 10 segundos</SelectItem>
+                            <SelectItem value="15">Cada 15 segundos</SelectItem>
+                            <SelectItem value="30">Cada 30 segundos</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                          Cuando hay muchas órdenes, rota entre páginas automáticamente.
+                        </p>
+                      </div>
 
                       {/* Toggles */}
                       <div className="space-y-3">

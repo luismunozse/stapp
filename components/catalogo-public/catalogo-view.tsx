@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react"
 import dynamic from "next/dynamic"
-import { brandCssVars } from "@/lib/catalogo/brand"
+import { brandCssVars, fondoDeMarca } from "@/lib/catalogo/brand"
 import { CatalogoImagePlaceholder } from "./catalogo-image-placeholder"
 import { motion, AnimatePresence } from "framer-motion"
 import { ShoppingCart } from "lucide-react"
@@ -389,11 +389,11 @@ export function CatalogoView({
                   onClick={() => setSoloFavoritos((v) => !v)}
                   aria-pressed={soloFavoritos}
                   className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-sm font-medium border transition-all active:scale-95 ${
-                    soloFavoritos ? "text-white shadow-sm" : "bg-background hover:bg-muted"
+                    soloFavoritos ? "shadow-sm" : "bg-background hover:bg-muted"
                   }`}
                   style={
                     soloFavoritos
-                      ? { backgroundColor: data.config.color_primary, borderColor: data.config.color_primary }
+                      ? { ...fondoDeMarca(data.config.color_primary), borderColor: data.config.color_primary }
                       : undefined
                   }
                 >
@@ -419,8 +419,8 @@ export function CatalogoView({
                     <Button
                       asChild
                       size="sm"
-                      className="gap-1.5 text-white"
-                      style={{ backgroundColor: data.config.color_primary }}
+                      className="gap-1.5"
+                      style={fondoDeMarca(data.config.color_primary)}
                     >
                       <a
                         href={catalogoWhatsAppUrl(
@@ -506,7 +506,7 @@ export function CatalogoView({
               onClick={() => setCartOpen(true)}
               size="lg"
               className="w-full justify-between gap-3 h-12"
-              style={{ backgroundColor: data.config.color_primary }}
+              style={fondoDeMarca(data.config.color_primary)}
             >
               <span className="flex items-center gap-2">
                 <ShoppingCart className="h-5 w-5" />

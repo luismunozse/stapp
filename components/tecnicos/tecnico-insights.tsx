@@ -183,7 +183,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
             <Card className="border-amber-200 dark:border-amber-900">
               <CardHeader className="p-4 pb-2">
                 <CardTitle className="text-sm flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-amber-600" />
+                  <AlertTriangle className="h-4 w-4 text-warning-text" />
                   Vencen pronto o vencidas
                 </CardTitle>
               </CardHeader>
@@ -217,7 +217,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
             <Card className="border-orange-200 dark:border-orange-900">
               <CardHeader className="p-4 pb-2">
                 <CardTitle className="text-sm flex items-center gap-2">
-                  <PackageSearch className="h-4 w-4 text-orange-600" />
+                  <PackageSearch className="h-4 w-4 text-warning-text" />
                   Esperando repuesto
                 </CardTitle>
               </CardHeader>

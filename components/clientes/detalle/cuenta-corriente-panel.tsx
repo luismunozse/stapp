@@ -294,13 +294,13 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
               <div key={mov.id} className="flex items-start justify-between gap-2 p-3 bg-muted/50 rounded-lg">
                 <div className="flex min-w-0 flex-1 items-start gap-2">
                   {mov.monto >= 0 ? (
-                    <ArrowDownCircle className="h-4 w-4 text-success-600 mt-0.5 shrink-0" />
+                    <ArrowDownCircle className="h-4 w-4 text-success-text mt-0.5 shrink-0" />
                   ) : (
                     <ArrowUpCircle className="h-4 w-4 text-destructive-text mt-0.5 shrink-0" />
                   )}
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className={cn("font-medium text-sm", mov.monto >= 0 ? "text-success-600" : "text-destructive-text")}>
+                      <span className={cn("font-medium text-sm", mov.monto >= 0 ? "text-success-text" : "text-destructive-text")}>
                         {mov.monto >= 0 ? "+" : ""}{formatPrice(Math.abs(mov.monto))}
                       </span>
                       <Badge variant="outline" className="text-xs px-1.5 py-0">

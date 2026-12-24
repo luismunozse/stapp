@@ -3,6 +3,7 @@ import { generateOrdenPDF, OrdenPDFData } from "@/lib/pdf"
 import { getOrderByPublicToken } from "@/lib/public-token"
 import { getDeviceTypeLabel } from "@/lib/device-types"
 import { supabaseAdmin } from "@/lib/supabase"
+import { contactoPublico } from "@/lib/contacto-publico"
 import { cargarAvancesVisibles } from "@/lib/ordenes/avances-server"
 import { headers } from "next/headers"
 import { getTerminologia } from "@/lib/terminologia-server"
@@ -25,7 +26,8 @@ export async function GET(
         ),
         sectores_cliente (
           nombre
-        )
+        ),
+        sucursales:sucursal_id ( telefono, direccion, deleted_at )
       `)
     if (error) return error
 
@@ -82,6 +84,8 @@ export async function GET(
 
     const cliente = orden.clientes as any
     const org = orden.organizations as any
+    // El mismo contacto que muestra la página de seguimiento: el de la sucursal de la orden.
+    const contacto = contactoPublico(org, orden.sucursales as any)
     const entregadoPorUser = orden.users as any
     const sectorObj = orden.sectores_cliente as any
     const tipoDisp = orden.tipos_dispositivo as any
@@ -144,8 +148,8 @@ export async function GET(
       trabajoARealizar: orden.trabajo_a_realizar ?? null,
       observaciones: orden.observaciones,
       nombreEmpresa: org?.nombre_mostrar || org?.nombre,
-      telefonoEmpresa: org?.telefono,
-      direccionEmpresa: org?.direccion,
+      telefonoEmpresa: contacto.telefono ?? undefined,
+      direccionEmpresa: contacto.direccion ?? undefined,
       ciudadEmpresa: org?.ciudad,
       provinciaEmpresa: org?.provincia,
       codigoPostalEmpresa: org?.codigo_postal,

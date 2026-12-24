@@ -23,6 +23,7 @@ import { unstable_cache } from "next/cache"
 import { consultarDatosDashboard, diaDeLaOrg, remitosSinCobro, ultimos7Dias } from "@/lib/dashboard/datos"
 import { diasParaVencer } from "@/lib/ordenes/vencimiento"
 import { DEFAULT_TIMEZONE, dayRangeUtc, getZonedParts, monthRangeUtc, todayInTimeZone } from "@/lib/timezone"
+import { calcularCambio, etiquetaRango, mismosDiasDelMesAnterior } from "@/lib/finanzas/comparacion-periodo"
 import { textoVencimiento } from "@/lib/garantias/estado"
 import { resolverAlcanceOrdenesDeSesion } from "@/lib/ordenes/alcance-lectura"
 import { countRealOrders } from "@/lib/onboarding/practica"
@@ -286,7 +287,6 @@ export default async function DashboardPage() {
   const ingresos = ingresosFacturas + ingresosVentasMes + ingresosCobrosOrdenMes
 
   // --- Comparativa mes anterior ---
-  const ordenesMesAnterior = ordenesMesAnteriorResult.count || 0
   const clientesMesAnterior = clientesMesAnteriorResult.count || 0
   const ingresosMesAnteriorData = ingresosMesAnteriorResult.data as { total: number; orden_id: string }[] | null
   const cobrosMesAnteriorData = (cobrosMesAnteriorResult.data as { monto: number; orden_id: string }[] | null) || []
@@ -304,7 +304,13 @@ export default async function DashboardPage() {
     return { pct: Math.abs(pct), direction: pct > 0 ? "up" : pct < 0 ? "down" : "neutral" }
   }
 
-  const ingresosChange = pctChange(ingresos, ingresosMesAnterior)
+  // Contra los mismos días del mes anterior, y la pantalla dice cuáles.
+  const hoyOrg = todayInTimeZone(zonaHoraria)
+  const ingresosChange = calcularCambio(
+    ingresos,
+    ingresosMesAnterior,
+    etiquetaRango(mismosDiasDelMesAnterior(hoyOrg), hoyOrg)
+  )
   const clientesChange = pctChange(totalClientes, clientesMesAnterior)
 
   // Procesar órdenes por estado

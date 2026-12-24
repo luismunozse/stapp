@@ -71,12 +71,12 @@ interface NotificationHistoryProps {
 const eventoConfig: Record<string, { label: string; icon: typeof Clock; color: string }> = {
   CAMBIO_ESTADO: { label: "Cambio de estado", icon: ArrowRight, color: "text-blue-600" },
   PRESUPUESTO_DEFINIDO: { label: "Presupuesto definido", icon: FileText, color: "text-purple-600" },
-  PRESUPUESTO_APROBADO: { label: "Presupuesto aprobado", icon: CheckCircle, color: "text-green-600" },
-  PRESUPUESTO_RECHAZADO: { label: "Presupuesto rechazado", icon: XCircle, color: "text-red-600" },
+  PRESUPUESTO_APROBADO: { label: "Presupuesto aprobado", icon: CheckCircle, color: "text-success-text" },
+  PRESUPUESTO_RECHAZADO: { label: "Presupuesto rechazado", icon: XCircle, color: "text-destructive-text" },
   NOTA: { label: "Diagnóstico", icon: MessageSquare, color: "text-gray-600" },
-  REPUESTO_AGREGADO: { label: "Repuesto agregado", icon: Package, color: "text-orange-600" },
+  REPUESTO_AGREGADO: { label: "Repuesto agregado", icon: Package, color: "text-warning-text" },
   FOTO_AGREGADA: { label: "Foto agregada", icon: Camera, color: "text-indigo-600" },
-  REPARACION: { label: "Reparación", icon: Wrench, color: "text-amber-600" },
+  REPARACION: { label: "Reparación", icon: Wrench, color: "text-warning-text" },
   AVANCE: { label: "Avance", icon: Wrench, color: "text-teal-600" },
   TOTAL_MODIFICADO: { label: "Total modificado", icon: DollarSign, color: "text-amber-700" },
   COTIZACION_CAMBIADA: { label: "Cotización cambiada", icon: DollarSign, color: "text-amber-700" },
@@ -266,7 +266,7 @@ function NotificacionEntry({
         {entry.canal === "EMAIL" ? (
           <Mail className="h-3.5 w-3.5 text-blue-600" />
         ) : (
-          <WhatsAppIcon className="h-3.5 w-3.5 text-green-600" />
+          <WhatsAppIcon className="h-3.5 w-3.5 text-success-text" />
         )}
         <span className="font-medium text-sm">
           Notificación {entry.canal === "EMAIL" ? "por email" : "por WhatsApp"}
@@ -275,8 +275,8 @@ function NotificacionEntry({
           variant="outline"
           className={`text-xs ${
             entry.estadoEnvio === "ENVIADO"
-              ? "text-green-700 dark:text-green-400 border-green-300 dark:border-green-700"
-              : "text-red-700 dark:text-red-400 border-red-300 dark:border-red-700"
+              ? "text-success-text border-green-300 dark:border-green-700"
+              : "text-destructive-text border-red-300 dark:border-red-700"
           }`}
         >
           {entry.estadoEnvio === "ENVIADO" ? (

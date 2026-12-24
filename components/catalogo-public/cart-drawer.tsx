@@ -21,6 +21,7 @@ import { construirMensajePedidoWhatsApp, NOTAS_PEDIDO_MAX } from "@/lib/catalogo
 import { AroCarga } from "@/components/ui/spinner"
 import { useFocusTrap } from "@/hooks/use-focus-trap"
 import { useEscapeKey } from "@/hooks/use-escape-key"
+import { fondoDeMarca } from "@/lib/catalogo/brand"
 
 interface Props {
   open: boolean
@@ -334,8 +335,8 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                 <ol className="px-4 pb-3 flex items-center gap-2 text-xs">
                   <li className="flex items-center gap-1.5 font-semibold" style={{ color: brandColor }}>
                     <span
-                      className="inline-flex h-5 w-5 items-center justify-center rounded-full text-white text-xs font-bold"
-                      style={{ backgroundColor: brandColor }}
+                      className="inline-flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold"
+                      style={fondoDeMarca(brandColor)}
                     >
                       {step === "cart" ? "1" : <CheckCircle2 className="h-3 w-3" />}
                     </span>
@@ -353,9 +354,9 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                   >
                     <span
                       className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold ${
-                        step === "checkout" ? "text-white" : "bg-muted text-muted-foreground"
+                        step === "checkout" ? "" : "bg-muted text-muted-foreground"
                       }`}
-                      style={step === "checkout" ? { backgroundColor: brandColor } : undefined}
+                      style={step === "checkout" ? fondoDeMarca(brandColor) : undefined}
                     >
                       2
                     </span>
@@ -373,7 +374,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                   <p className="text-sm text-muted-foreground">
                     Enviá el mensaje desde WhatsApp. Si no se abrió, tocá el botón. Tu carrito sigue acá hasta que confirmes.
                   </p>
-                  <Button asChild className="w-full h-12" style={{ backgroundColor: brandColor }}>
+                  <Button asChild className="w-full h-12" style={fondoDeMarca(brandColor)}>
                     <a href={waEnviado} target="_blank" rel="noopener noreferrer">Volver a abrir WhatsApp</a>
                   </Button>
                   <Button variant="outline" onClick={confirmarEnvio} className="w-full h-12">
@@ -394,7 +395,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                     <Button
                       onClick={onClose}
                       className="gap-1.5"
-                      style={{ backgroundColor: brandColor }}
+                      style={fondoDeMarca(brandColor)}
                     >
                       Volver al catálogo
                     </Button>
@@ -760,7 +761,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                     <Button
                       onClick={soloWhatsapp && !sinCanalDePedido ? handleEnviarWhatsApp : () => setStep("checkout")}
                       className="w-full h-12 text-base font-semibold gap-1.5 shadow-md hover:shadow-lg transition-shadow"
-                      style={{ backgroundColor: brandColor }}
+                      style={fondoDeMarca(brandColor)}
                       disabled={!!uploadingItem || sinCanalDePedido}
                     >
                       {soloWhatsapp && !sinCanalDePedido ? "Enviar pedido por WhatsApp" : "Continuar"}
@@ -794,7 +795,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                       onClick={handleSubmit}
                       disabled={submitting || faltantes.length > 0}
                       className="flex-1 h-12 gap-1.5 text-base font-semibold shadow-md hover:shadow-lg transition-shadow"
-                      style={{ backgroundColor: brandColor }}
+                      style={fondoDeMarca(brandColor)}
                     >
                       {submitting && <AroCarga className="h-4 w-4" />}
                       {soloWhatsapp ? "Enviar pedido por WhatsApp" : "Enviar solicitud"}

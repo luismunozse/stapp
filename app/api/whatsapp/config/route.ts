@@ -10,11 +10,13 @@ export async function GET() {
     const { error, organizationId } = await requireAdmin()
     if (error) return error
 
-    const { data } = await supabaseAdmin
+    const { data, error: dbError } = await supabaseAdmin
       .from("whatsapp_config")
       .select("*")
       .eq("organization_id", organizationId!)
-      .single()
+      .maybeSingle()
+    // Sin esto, un corte de la base se mostraba como "WhatsApp sin configurar".
+    if (dbError) throw dbError
 
     if (!data) {
       return NextResponse.json({

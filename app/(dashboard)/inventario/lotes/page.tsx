@@ -24,6 +24,7 @@ import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { leerApi } from "@/lib/pedir-api"
+import { useModal } from "@/contexts/modal-context"
 
 interface LoteVencer {
   lote_id: string
@@ -53,6 +54,7 @@ export default function LotesPage() {
   const [error, setError] = useState("")
   const [okMsg, setOkMsg] = useState("")
 
+  const { confirm } = useModal()
   const { data, error: errorCarga, isLoading, mutate } = useSWR<{ data: LoteVencer[] }>(
     `/api/inventario/lotes/proximos-vencer?dias=${dias}`,
     leerApi
@@ -70,6 +72,13 @@ export default function LotesPage() {
   }, [lotes])
 
   const handleMarcarVencidos = async () => {
+    const ok = await confirm({
+      title: "Dar de baja los lotes vencidos",
+      description: `${stats.vencidos === 1 ? "Se marca 1 lote como vencido y sus unidades se descuentan" : `Se marcan ${stats.vencidos} lotes como vencidos y sus unidades se descuentan`} del stock.`,
+      confirmText: "Dar de baja",
+      variant: "danger",
+    })
+    if (!ok) return
     setError("")
     setOkMsg("")
     setMarking(true)

@@ -396,7 +396,7 @@ export function TiposDispositivoEditor() {
                         aria-label={`${tipo.activo ? "Desactivar" : "Activar"} ${tipo.nombre}`}
                       >
                         {tipo.activo ? (
-                          <Power className="h-4 w-4 text-success-600" />
+                          <Power className="h-4 w-4 text-success-text" />
                         ) : (
                           <PowerOff className="h-4 w-4 text-muted-foreground" />
                         )}

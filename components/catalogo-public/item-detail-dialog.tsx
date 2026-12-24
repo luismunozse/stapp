@@ -15,6 +15,7 @@ import { useItemBundle } from "./use-item-bundle"
 import { CatalogoImagePlaceholder } from "./catalogo-image-placeholder"
 import { VariantPicker, type Variante } from "./variant-picker"
 import { catalogoWhatsAppUrl } from "@/lib/catalogo/whatsapp"
+import { fondoDeMarca } from "@/lib/catalogo/brand"
 
 interface Item {
   id: string
@@ -374,7 +375,7 @@ export function ItemDetailDialog({
                   {item.tipo === "PRODUCTO" ? "Producto" : "Servicio"}
                 </Badge>
                 {item.destacado && (
-                  <Badge className="gap-1 border-0 text-white" style={{ backgroundColor: brandColor }}>
+                  <Badge className="gap-1 border-0" style={fondoDeMarca(brandColor)}>
                     <Star className="h-3 w-3 fill-current" />
                     Destacado
                   </Badge>
@@ -476,7 +477,7 @@ export function ItemDetailDialog({
               <Button
                 onClick={handleAdd}
                 className="flex-1 gap-2 h-12 text-base font-semibold shadow-md hover:shadow-lg transition-shadow"
-                style={{ backgroundColor: brandColor }}
+                style={fondoDeMarca(brandColor)}
               >
                 <ShoppingCart className="h-5 w-5" />
                 Agregar al carrito
@@ -490,7 +491,7 @@ export function ItemDetailDialog({
                 </p>
               )}
               {whatsappLink ? (
-                <Button asChild className="gap-2 w-full h-12 text-base font-semibold" style={{ backgroundColor: brandColor }}>
+                <Button asChild className="gap-2 w-full h-12 text-base font-semibold" style={fondoDeMarca(brandColor)}>
                   <a href={whatsappLink} target="_blank" rel="noreferrer">
                     <WhatsAppIcon className="h-5 w-5" />
                     Consultar por WhatsApp

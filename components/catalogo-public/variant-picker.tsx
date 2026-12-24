@@ -1,6 +1,7 @@
 "use client"
 
 import { Star } from "lucide-react"
+import { fondoDeMarca } from "@/lib/catalogo/brand"
 
 export interface Variante {
   id: string
@@ -40,12 +41,12 @@ export function VariantPicker({ variantes, varianteId, onSelect, topVarianteId, 
               aria-pressed={active}
               className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-lg text-xs font-medium border transition-all active:scale-95 ${
                 active
-                  ? "text-white shadow-sm"
+                  ? "shadow-sm"
                   : sinStock
                     ? "bg-muted text-muted-foreground line-through"
                     : "bg-background hover:bg-muted hover:border-foreground/20"
               }`}
-              style={active ? { backgroundColor: brandColor, borderColor: brandColor } : undefined}
+              style={active ? { ...fondoDeMarca(brandColor), borderColor: brandColor } : undefined}
               title={sinStock ? "Sin stock" : esTop ? "La más elegida" : undefined}
             >
               <span>{v.etiqueta}</span>
@@ -53,7 +54,7 @@ export function VariantPicker({ variantes, varianteId, onSelect, topVarianteId, 
                 <span
                   className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-bold leading-none ${
                     active
-                      ? "bg-white/25 text-white"
+                      ? "bg-white/25"
                       : "bg-success-100 text-success-text"
                   }`}
                   aria-label="La más elegida"

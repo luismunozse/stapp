@@ -25,7 +25,7 @@ export function UsageStats({ usage, limits, planType }: UsageStatsProps) {
       current: usage.tecnicos,
       limit: limits.tecnicos,
       icon: UserCog,
-      color: "text-green-500",
+      color: "text-success-text",
     },
     {
       name: "Clientes",
@@ -39,7 +39,7 @@ export function UsageStats({ usage, limits, planType }: UsageStatsProps) {
       current: usage.storageMb,
       limit: limits.storageMb,
       icon: HardDrive,
-      color: "text-orange-500",
+      color: "text-warning-text",
       format: (value: number) => `${value.toFixed(1)} MB`,
     },
   ]

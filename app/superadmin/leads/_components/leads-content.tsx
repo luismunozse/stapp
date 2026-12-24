@@ -58,15 +58,15 @@ interface Lead {
 }
 
 const urgenciaColors: Record<string, string> = {
-  alta: "bg-red-500/10 text-red-700 dark:text-red-400 border-red-200",
-  media: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200",
+  alta: "bg-red-500/10 text-destructive-text border-red-200",
+  media: "bg-amber-500/10 text-warning-text border-amber-200",
   baja: "bg-muted text-muted-foreground border-border",
 }
 
 function scoreBadgeClass(score: number): string {
-  if (score >= 80) return "bg-red-500/10 text-red-700 dark:text-red-400 border-red-200"
-  if (score >= 60) return "bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-200"
-  if (score >= 40) return "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-200"
+  if (score >= 80) return "bg-red-500/10 text-destructive-text border-red-200"
+  if (score >= 60) return "bg-orange-500/10 text-warning-text border-orange-200"
+  if (score >= 40) return "bg-yellow-500/10 text-warning-text border-yellow-200"
   return "bg-muted text-muted-foreground border-border"
 }
 
@@ -77,9 +77,9 @@ interface LeadsResponse {
 
 const estadoColors: Record<string, string> = {
   NUEVO: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
-  CONTACTADO: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400",
+  CONTACTADO: "bg-yellow-500/10 text-warning-text",
   CALIFICADO: "bg-purple-500/10 text-purple-700 dark:text-purple-400",
-  CONVERTIDO: "bg-green-500/10 text-green-700 dark:text-green-400",
+  CONVERTIDO: "bg-green-500/10 text-success-text",
   DESCARTADO: "bg-muted text-muted-foreground",
 }
 
@@ -149,7 +149,7 @@ export function LeadsContent() {
           <CardContent className="pt-4 pb-3">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-red-500/10">
-                <Flame className="w-4 h-4 text-red-500" />
+                <Flame className="w-4 h-4 text-destructive-text" />
               </div>
               <div>
                 <p className="text-2xl font-bold">{stats.calientes}</p>
@@ -175,7 +175,7 @@ export function LeadsContent() {
           <CardContent className="pt-4 pb-3">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-green-500/10">
-                <UserCheck className="w-4 h-4 text-green-500" />
+                <UserCheck className="w-4 h-4 text-success-text" />
               </div>
               <div>
                 <p className="text-2xl font-bold">{stats.convertidos}</p>

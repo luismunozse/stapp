@@ -143,7 +143,7 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
           <div
             className={`px-3 sm:px-4 py-2 sm:py-3 rounded text-xs sm:text-sm ${
               message.type === "success"
-                ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-600 dark:text-success-500"
+                ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-text"
                 : "bg-destructive/10 dark:bg-destructive/15 border border-destructive/30 text-destructive-text"
             }`}
           >
@@ -153,7 +153,7 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
 
         <div className="flex items-center justify-between p-3 sm:p-4 border rounded-lg gap-3">
           <div className="flex items-start gap-2 sm:gap-3 min-w-0">
-            <Mail className="h-4 w-4 sm:h-5 sm:w-5 text-info-600 mt-0.5 shrink-0" />
+            <Mail className="h-4 w-4 sm:h-5 sm:w-5 text-info-text mt-0.5 shrink-0" />
             <div className="min-w-0">
               <Label htmlFor="aviso-email" className="text-sm sm:text-base">Email</Label>
               <p className="text-xs sm:text-sm text-muted-foreground">
@@ -178,7 +178,7 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
 
         <div className="flex items-center justify-between p-3 sm:p-4 border rounded-lg gap-3">
           <div className="flex items-start gap-2 sm:gap-3 min-w-0">
-            <WhatsAppIcon className="h-4 w-4 sm:h-5 sm:w-5 text-green-600 mt-0.5 shrink-0" />
+            <WhatsAppIcon className="h-4 w-4 sm:h-5 sm:w-5 text-success-text mt-0.5 shrink-0" />
             <div className="min-w-0">
               <Label htmlFor="aviso-whatsapp" className="text-sm sm:text-base">WhatsApp</Label>
               <p className="text-xs sm:text-sm text-muted-foreground">
@@ -295,7 +295,7 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
           className="flex items-center justify-between p-3 sm:p-4 border rounded-lg hover:bg-muted/50 transition-colors gap-3"
         >
           <div className="flex items-start gap-2 sm:gap-3 min-w-0">
-            <WhatsAppIcon className="h-4 w-4 sm:h-5 sm:w-5 text-green-600 mt-0.5 shrink-0" />
+            <WhatsAppIcon className="h-4 w-4 sm:h-5 sm:w-5 text-success-text mt-0.5 shrink-0" />
             <div className="min-w-0">
               <p className="text-sm sm:text-base font-medium leading-none">Plantillas de WhatsApp</p>
               <p className="text-xs sm:text-sm text-muted-foreground">

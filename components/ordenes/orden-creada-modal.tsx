@@ -350,7 +350,7 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
           {/* Mensaje para WhatsApp */}
           <div>
             <Label htmlFor="orden-creada-mensaje" className="flex items-center gap-2 mb-2">
-              <WhatsAppIcon className="h-4 w-4 text-green-600" />
+              <WhatsAppIcon className="h-4 w-4 text-success-text" />
               Mensaje para WhatsApp
             </Label>
             <Textarea

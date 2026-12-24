@@ -128,7 +128,7 @@ export function DashboardContent() {
           value: data.totalUsers,
           icon: Users,
           description: "En todas las organizaciones",
-          color: "text-green-600",
+          color: "text-success-text",
           bgColor: "bg-green-100 dark:bg-green-950",
           href: "/superadmin/organizaciones",
           tooltip: undefined as string | undefined,
@@ -150,7 +150,7 @@ export function DashboardContent() {
           description: sinIngresos && data.premiumSubscriptions > 0
             ? "Sin pagos registrados este mes"
             : "Pagos procesados",
-          color: "text-amber-600",
+          color: "text-warning-text",
           bgColor: "bg-amber-100 dark:bg-amber-950",
           href: "/superadmin/pagos",
           tooltip: sinIngresos && data.premiumSubscriptions > 0

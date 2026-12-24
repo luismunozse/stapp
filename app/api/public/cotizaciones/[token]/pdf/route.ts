@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { supabaseAdmin } from "@/lib/supabase"
 import { generateCotizacionPDF } from "@/lib/pdf"
 import { buildCotizacionPdfExtras } from "@/lib/cotizacion-pdf"
+import { contactoPublico } from "@/lib/contacto-publico"
 
 export async function GET(
   request: Request,
@@ -24,7 +25,8 @@ export async function GET(
         ordenes_servicio!cotizaciones_orden_id_fkey (
           id, numero_orden, dispositivo, problema_reportado, organization_id,
           clientes (*),
-          organizations (id, nombre_mostrar, telefono, direccion, logo_url, moneda, zona_horaria)
+          organizations (id, nombre_mostrar, telefono, direccion, logo_url, moneda, zona_horaria),
+          sucursales:sucursal_id ( telefono, direccion, deleted_at )
         ),
         clientes (*),
         sectores_cliente (id, nombre),
@@ -53,6 +55,9 @@ export async function GET(
         .single()
       org = orgData
     }
+
+    // El mismo contacto que muestra la página del presupuesto: el de la sucursal de la orden.
+    const contacto = contactoPublico(org, orden?.sucursales)
 
     const pdfExtras = await buildCotizacionPdfExtras(cotizacion)
 
@@ -85,8 +90,8 @@ export async function GET(
       descuentoGlobalValor: cotizacion.descuento_global_valor,
       ivaPorcentaje: cotizacion.iva_porcentaje,
       nombreEmpresa: org?.nombre_mostrar || "STApp",
-      telefonoEmpresa: org?.telefono,
-      direccionEmpresa: org?.direccion,
+      telefonoEmpresa: contacto.telefono ?? undefined,
+      direccionEmpresa: contacto.direccion ?? undefined,
       logoUrl: org?.logo_url,
       firmaAprobacion: cotizacion.firma_aprobacion,
       firmaMime: cotizacion.firma_mime,

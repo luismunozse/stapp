@@ -52,8 +52,8 @@ interface ChangelogEntry {
 
 const tipoConfig: Record<string, { icon: typeof Sparkles; label: string; color: string }> = {
   NUEVA_FUNCION: { icon: Sparkles, label: "Nueva función", color: "text-blue-600" },
-  MEJORA: { icon: Zap, label: "Mejora", color: "text-amber-600" },
-  CORRECCION: { icon: Wrench, label: "Corrección", color: "text-green-600" },
+  MEJORA: { icon: Zap, label: "Mejora", color: "text-warning-text" },
+  CORRECCION: { icon: Wrench, label: "Corrección", color: "text-success-text" },
 }
 
 export function ChangelogContent() {
@@ -134,7 +134,7 @@ export function ChangelogContent() {
             <CardTitle className="text-sm text-muted-foreground">Publicadas</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">{data?.filter(e => e.publicado).length || 0}</div>
+            <div className="text-2xl font-bold text-success-text">{data?.filter(e => e.publicado).length || 0}</div>
           </CardContent>
         </Card>
         <Card>
@@ -142,7 +142,7 @@ export function ChangelogContent() {
             <CardTitle className="text-sm text-muted-foreground">Borradores</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-amber-600">{data?.filter(e => !e.publicado).length || 0}</div>
+            <div className="text-2xl font-bold text-warning-text">{data?.filter(e => !e.publicado).length || 0}</div>
           </CardContent>
         </Card>
       </div>

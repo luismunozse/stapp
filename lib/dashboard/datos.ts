@@ -4,6 +4,7 @@ import { contarReclamosAbiertos, resumenGarantiasPorVencer } from "@/lib/garanti
 import { ordenesYaCobradas, type FacturaDeOrden } from "@/lib/reportes/facturas-sin-cobro"
 import { traerTodas } from "@/lib/supabase-paginar"
 import { ESTADOS_ORDEN } from "@/lib/estado-orden-ui"
+import { mismosDiasDelMesAnterior } from "@/lib/finanzas/comparacion-periodo"
 import {
   DEFAULT_TIMEZONE,
   dayRangeUtc,
@@ -142,6 +143,9 @@ export async function consultarDatosDashboard(
   const hace7Dias = new Date(dayRangeUtc(restarDias(hoyStr, 6), timeZone).desde)
   // Mes anterior (para comparativa)
   const { desde: primerDiaMesAnterior, hasta: ultimoDiaMesAnterior } = monthRangeUtc(anio, mes - 1, timeZone)
+  // Los ingresos del mes en curso se comparan con los mismos días del anterior:
+  // contra el mes entero, hasta fin de mes siempre parecía una caída.
+  const corteMesAnterior = dayRangeUtc(mismosDiasDelMesAnterior(hoyStr).hasta, timeZone).hasta
 
   // "Reclamos abiertos" del strip del ADMIN: el total de la pestaña Reclamos
   // abiertos de /garantias (misma consulta). Arranca ya y se espera al final.
@@ -169,7 +173,7 @@ export async function consultarDatosDashboard(
   )
   const facturasHoyQ = traerTodas<any>(() => facturasQ("total", inicioHoy).order("id"))
   const facturasMesAnteriorQ = traerTodas<any>(() =>
-    facturasQ("total", primerDiaMesAnterior).lte("fecha", ultimoDiaMesAnterior.toISOString()).order("id")
+    facturasQ("total", primerDiaMesAnterior).lte("fecha", corteMesAnterior).order("id")
   )
   const ordenesYaCobradasQ = Promise.all([facturasMesQ, facturas7DiasQ, facturasHoyQ, facturasMesAnteriorQ])
     .then((rs) => ordenesYaCobradas(organizationId, rs.flatMap((r) => (r.data ?? []) as FacturaDeOrden[])))
@@ -333,7 +337,7 @@ export async function consultarDatosDashboard(
         .eq("organization_id", organizationId)
         .eq("estado", "COMPLETADA")
         .gte("created_at", primerDiaMesAnterior.toISOString())
-        .lte("created_at", ultimoDiaMesAnterior.toISOString())
+        .lte("created_at", corteMesAnterior)
         .order("id")
     ),
     // Cobros directos mes anterior
@@ -341,7 +345,7 @@ export async function consultarDatosDashboard(
       cobrosQ("monto, orden_id")
         .neq("anulado", true)
         .gte("created_at", primerDiaMesAnterior.toISOString())
-        .lte("created_at", ultimoDiaMesAnterior.toISOString())
+        .lte("created_at", corteMesAnterior)
         .order("id")
     ),
     // Clientes mes anterior

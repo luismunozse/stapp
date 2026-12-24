@@ -24,6 +24,7 @@ import { AroCarga } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { esPreguntaDeFabrica } from "@/lib/ordenes/checklist-obligatorio"
 import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface TemplateItem {
   id: string
@@ -501,7 +502,7 @@ export function TemplateEditor() {
                 <CardDescription>
                   {selectedTemplate.items.length} ítems configurados
                   {selectedTemplate._count?.checklists
-                    ? ` - Usado en ${selectedTemplate._count.checklists} orden(es)`
+                    ? ` - Usado en ${cuantos(selectedTemplate._count.checklists, "orden", "órdenes")}`
                     : ""}
                 </CardDescription>
               </div>

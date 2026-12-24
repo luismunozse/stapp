@@ -96,9 +96,9 @@ function formatPct(n: number | null) {
 }
 
 function Medalist({ pos }: { pos: number }) {
-  if (pos === 1) return <Trophy className="h-4 w-4 text-amber-500" />
+  if (pos === 1) return <Trophy className="h-4 w-4 text-warning-text" />
   if (pos === 2) return <Medal className="h-4 w-4 text-slate-400" />
-  if (pos === 3) return <Medal className="h-4 w-4 text-orange-600" />
+  if (pos === 3) return <Medal className="h-4 w-4 text-warning-text" />
   return <span className="text-xs text-muted-foreground tabular-nums w-4 text-center">{pos}</span>
 }
 

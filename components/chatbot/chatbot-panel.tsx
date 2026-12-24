@@ -283,7 +283,7 @@ export function ChatbotPanel({ isOpen, onClose }: ChatbotPanelProps) {
             href={`https://wa.me/${WHATSAPP_NUMBER}?text=${WHATSAPP_MESSAGE}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1 text-xs text-green-600 hover:text-green-700 font-medium transition-colors"
+            className="flex items-center gap-1 text-xs text-success-text hover:text-green-700 font-medium transition-colors"
           >
             <WhatsAppIcon className="w-3.5 h-3.5" />
             Hablar con una persona

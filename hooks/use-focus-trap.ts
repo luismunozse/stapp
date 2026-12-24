@@ -34,7 +34,14 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     const getFocusableElements = () => {
       return Array.from(
         element.querySelectorAll<HTMLElement>(focusableSelector)
-      ).filter((el) => !el.hasAttribute("disabled") && !el.getAttribute("aria-hidden"))
+      ).filter(
+        (el) =>
+          !el.hasAttribute("disabled") &&
+          !el.getAttribute("aria-hidden") &&
+          // Un campo oculto (el de subir archivos) no recibe foco: si era el
+          // primero o el último, el Tab se escapaba de la ventana.
+          (el.checkVisibility?.() ?? true)
+      )
     }
 
     const handleTabKey = (e: KeyboardEvent) => {

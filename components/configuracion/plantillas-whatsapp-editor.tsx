@@ -60,10 +60,10 @@ const CATEGORY_ICONS: Record<PlantillaCategory, React.ComponentType<{ className?
 
 const CATEGORY_COLORS: Record<PlantillaCategory, string> = {
   ordenes: "text-blue-600 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900",
-  ventas: "text-green-600 bg-green-50 dark:bg-green-950/40 border-green-200 dark:border-green-900",
+  ventas: "text-success-text bg-green-50 dark:bg-green-950/40 border-green-200 dark:border-green-900",
   turnos: "text-purple-600 bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-900",
-  cobranza: "text-amber-600 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900",
-  operativo: "text-orange-600 bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-900",
+  cobranza: "text-warning-text bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900",
+  operativo: "text-warning-text bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-900",
   marketing: "text-pink-600 bg-pink-50 dark:bg-pink-950/40 border-pink-200 dark:border-pink-900",
 }
 
@@ -282,7 +282,7 @@ function PlantillaEditor({
               </Badge>
             )}
             {isDirty && (
-              <Badge className="text-xs font-normal h-5 bg-warning hover:bg-warning text-white">
+              <Badge className="text-xs font-normal h-5 bg-warning hover:bg-warning text-warning-foreground">
                 Sin guardar
               </Badge>
             )}
@@ -686,7 +686,7 @@ export function PlantillasWhatsappEditor() {
             className={cn(
               "px-4 py-3 rounded-lg text-sm flex items-center gap-2 ease-snappy animate-in slide-in-from-top-2",
               message.type === "success"
-                ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-600 dark:text-success-500"
+                ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-text"
                 : "bg-destructive/10 dark:bg-destructive/15 border border-destructive/30 text-destructive-text",
             )}
           >
@@ -703,7 +703,7 @@ export function PlantillasWhatsappEditor() {
         <div className="border rounded-lg p-3 sm:p-4 bg-muted/30 flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-3">
             <div className="bg-success-100 dark:bg-success/15 rounded-full p-2">
-              <WhatsAppIcon className="h-4 w-4 text-success-600" />
+              <WhatsAppIcon className="h-4 w-4 text-success-text" />
             </div>
             <div>
               <div className="text-sm font-semibold">
@@ -832,7 +832,7 @@ export function PlantillasWhatsappEditor() {
                           {CATEGORIES[cat].label}
                         </span>
                         {dirtyInCat > 0 && (
-                          <span className="text-xs bg-warning text-white px-1.5 py-0.5 rounded-full font-medium">
+                          <span className="text-xs bg-warning text-warning-foreground px-1.5 py-0.5 rounded-full font-medium">
                             {dirtyInCat}
                           </span>
                         )}

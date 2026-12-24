@@ -136,7 +136,7 @@ export function ExportButton({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {error && <p className="text-sm text-red-500 mt-1">{error}</p>}
+      {error && <p className="text-sm text-destructive-text mt-1">{error}</p>}
     </>
   )
 }

@@ -252,7 +252,7 @@ export function TopClientes() {
                     <Badge variant="secondary" className="text-xs">
                       {cliente.totalOrdenes} {cliente.totalOrdenes === 1 ? "orden" : "órdenes"}
                     </Badge>
-                    <Badge variant="default" className="bg-success text-white text-xs">
+                    <Badge variant="success">
                       {formatPrice(cliente.totalGastado)}
                     </Badge>
                     {cliente.ultimaVisita && (

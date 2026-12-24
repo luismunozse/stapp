@@ -48,8 +48,8 @@ const FILTROS: { valor: Filtro; etiqueta: string }[] = [
 ]
 
 const estadoColors: Record<BetaEstado, string> = {
-  PENDIENTE: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400",
-  AGREGADO: "bg-green-500/10 text-green-700 dark:text-green-400",
+  PENDIENTE: "bg-yellow-500/10 text-warning-text",
+  AGREGADO: "bg-green-500/10 text-success-text",
   DESCARTADO: "bg-muted text-muted-foreground",
 }
 
