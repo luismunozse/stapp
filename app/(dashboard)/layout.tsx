@@ -1,6 +1,7 @@
 import { Navbar } from "@/components/layout/navbar"
 import { SidebarProvider } from "@/components/layout/sidebar-context"
 import { SidebarMain } from "@/components/layout/sidebar-main"
+import { GuardiaDeCambios } from "@/components/layout/guardia-de-cambios"
 import { TrialBanner } from "@/components/subscription/trial-banner"
 import { TrialCountdownBanner } from "@/components/billing/trial-countdown-banner"
 import { UsageWarningBanner } from "@/components/subscription/usage-warning-banner"
@@ -177,6 +178,8 @@ export default async function DashboardLayout({
           <SyncStatusIndicator />
           {/* Handler del botón "Atrás" hardware (Android/Capacitor) */}
           <CapacitorBackButtonHandler />
+          {/* Pregunta antes de salir de una pantalla con cambios sin guardar */}
+          <GuardiaDeCambios />
         </div>
         </AsistenteProvider>
       </OfflineProvider>
