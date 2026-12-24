@@ -51,7 +51,7 @@ describe("orden_formato_papel migration: the column", () => {
     expect(collapse(migRaw())).not.toMatch(/\bCOMMIT\b/i)
   })
 
-  it("adds exactly one column, idempotently: TEXT NOT NULL DEFAULT 'A4' with a CHECK on the three sizes", () => {
+  it("adds exactly one column, idempotently: TEXT NOT NULL DEFAULT 'A4' with a CHECK on the three original sizes", () => {
     const alters = statements(migRaw()).filter((s) => /^ALTER TABLE/i.test(s))
     expect(alters).toEqual([ADD_COLUMN])
   })
@@ -65,12 +65,8 @@ describe("orden_formato_papel migration: the column", () => {
     expect(collapse(migRaw())).not.toMatch(/\b(INSERT|UPDATE|DELETE|CREATE|DROP|TRUNCATE|GRANT|REVOKE)\b/i)
   })
 
-  it("the sizes the database accepts are exactly the ones the app offers, and the default is the app's default", () => {
-    const sql = collapse(migRaw())
-    const inList = /orden_formato_papel IN \(([^)]*)\)/.exec(sql)?.[1] ?? ""
-    const sizes = [...inList.matchAll(/'([^']+)'/g)].map((m) => m[1])
-    expect(sizes).toEqual(ORDEN_PAPEL_OPCIONES.map((o) => o.value))
-    expect(/DEFAULT '([^']+)'/.exec(sql)?.[1]).toBe(ORDEN_PAPEL_DEFAULT)
+  it("the default is the app's default", () => {
+    expect(/DEFAULT '([^']+)'/.exec(collapse(migRaw()))?.[1]).toBe(ORDEN_PAPEL_DEFAULT)
   })
 
   it("documents the column with a COMMENT that is more than a placeholder", () => {
@@ -170,5 +166,32 @@ describe("orden_formato_papel probes file", () => {
     const after = collapse(raw.slice(raw.indexOf(END_MARK)))
     expect(after).toMatch(/column_name = 'orden_formato_papel'/)
     expect(after).toMatch(/count\(\*\) FROM organizations/)
+  })
+})
+
+describe("orden_papel_dos_hojas migration: the CHECK takes the two-sheet A4", () => {
+  const raw = () => readBySuffix("_orden_papel_dos_hojas.sql")
+  const back = () => readByMarker("rollback", "Rollback of orden_papel_dos_hojas")
+  const sizes = (sql: string) =>
+    [...(/orden_formato_papel IN \(([^)]*)\)/.exec(collapse(sql))?.[1] ?? "").matchAll(/'([^']+)'/g)].map((m) => m[1])
+
+  it("the sizes the database accepts are exactly the ones the app offers", () => {
+    expect(sizes(raw())).toEqual(ORDEN_PAPEL_OPCIONES.map((o) => o.value))
+  })
+
+  it("only swaps the CHECK and the COMMENT: it touches no row and opens no transaction", () => {
+    const s = statements(raw())
+    expect(s[0]).toBe("SET LOCAL lock_timeout = '3s'")
+    expect(s[1]).toBe("ALTER TABLE organizations DROP CONSTRAINT IF EXISTS organizations_orden_formato_papel_check")
+    expect(s[2]).toMatch(/^ALTER TABLE organizations ADD CONSTRAINT organizations_orden_formato_papel_check CHECK /)
+    expect(s[3]).toMatch(/^COMMENT ON COLUMN organizations\.orden_formato_papel IS /)
+    expect(s).toHaveLength(4)
+  })
+
+  it("the rollback moves the two-sheet organizations to A4 before narrowing the CHECK", () => {
+    const s = statements(back())
+    expect(s[0]).toBe("SET LOCAL lock_timeout = '3s'")
+    expect(s[1]).toBe("UPDATE organizations SET orden_formato_papel = 'A4' WHERE orden_formato_papel = 'A4X2'")
+    expect(sizes(back())).toEqual(["A4", "A5", "A6"])
   })
 })

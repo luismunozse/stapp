@@ -22,7 +22,7 @@ import {
 } from "lucide-react"
 import { printDeviceLabel } from "./print-label"
 import { ThermalPrintOrden } from "./thermal-print-orden"
-import { OrdenPapelSelect, useOrdenPapel } from "./orden-papel-select"
+import { OrdenPapelAviso, OrdenPapelSelect, useOrdenPapel } from "./orden-papel-select"
 import { generateWhatsAppUrl, formatPhoneForWhatsApp } from "@/lib/notifications/whatsapp-templates"
 import { resolvePlantilla } from "@/lib/whatsapp/plantillas-catalog"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
@@ -332,7 +332,7 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
               onChange={ordenPapel.setPapel}
               orgDefault={ordenPapel.orgDefault}
               disabled={downloading || printing}
-              className="h-10 rounded-md border bg-background px-2 text-sm min-w-[110px]"
+              className="h-10 rounded-md border bg-background px-2 text-sm min-w-[110px] max-w-full"
             />
             <Button
               variant="outline"
@@ -345,6 +345,7 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
             <div className="flex-1 min-w-[110px] [&>button]:w-full [&>button]:h-10">
               <ThermalPrintOrden orden={buildThermalOrden(orden)} />
             </div>
+            <OrdenPapelAviso papel={ordenPapel.papel} className="basis-full" />
           </div>
 
           {/* Mensaje para WhatsApp */}

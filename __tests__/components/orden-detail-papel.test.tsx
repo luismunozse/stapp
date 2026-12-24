@@ -113,6 +113,7 @@ describe("OrdenDetail: paper size of this print", () => {
     expect(select.value).toBe("A5")
     expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
       "A4 (hoja entera)",
+      "A4 en 2 hojas (cliente y taller)",
       "A5 (media hoja) · la del taller",
       "A6 (un cuarto de hoja)",
     ])

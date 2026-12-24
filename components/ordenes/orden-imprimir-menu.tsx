@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { LABEL_SIZE_OPTIONS, printDeviceLabel, type LabelSize } from "@/components/ordenes/print-label"
-import { OrdenPapelSelect, useOrdenPapel } from "@/components/ordenes/orden-papel-select"
+import { OrdenPapelAviso, OrdenPapelSelect, useOrdenPapel } from "@/components/ordenes/orden-papel-select"
 import { ThermalPrintOrden } from "@/components/ordenes/thermal-print-orden"
 import { useEtiquetaSize } from "@/components/ordenes/use-etiqueta-size"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
@@ -117,6 +117,7 @@ export function OrdenImprimirMenu({ orden, estadoFisico, className }: OrdenImpri
               orgDefault={ordenPapel.orgDefault}
               className={SELECTOR}
             />
+            <OrdenPapelAviso papel={ordenPapel.papel} className="mt-1.5" />
           </div>
           <DropdownMenuSeparator />
           <DropdownMenuItem

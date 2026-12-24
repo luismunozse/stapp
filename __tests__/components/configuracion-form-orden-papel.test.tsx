@@ -68,12 +68,13 @@ describe("ConfiguracionForm: tamaño de hoja para las órdenes", () => {
     mockFetch.mockResolvedValue({ ok: true, json: async () => configResponse() })
   })
 
-  it("is a native select with exactly A4, A5 and A6", async () => {
+  it("is a native select with exactly A4, A4 on two sheets, A5 and A6", async () => {
     const select = await renderForm()
     expect(select.tagName).toBe("SELECT")
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(["A4", "A5", "A6"])
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(["A4", "A4X2", "A5", "A6"])
     expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
       "A4 (hoja entera)",
+      "A4 en 2 hojas (cliente y taller)",
       "A5 (media hoja)",
       "A6 (un cuarto de hoja)",
     ])
@@ -99,6 +100,16 @@ describe("ConfiguracionForm: tamaño de hoja para las órdenes", () => {
   it("says in one line, in plain words, that A6 is a quarter of an A4", async () => {
     await renderForm()
     expect(screen.getByText(/A6 es un cuarto de una hoja A4/i)).toBeInTheDocument()
+  })
+
+  it("explains the two-sheet A4 and saves it", async () => {
+    const select = await renderForm()
+    expect(screen.getByText(/una hoja para el cliente, con los términos completos/i)).toHaveTextContent("una sola cara")
+
+    fireEvent.change(select, { target: { value: "A4X2" } })
+    await guardar()
+
+    expect(putBody().ordenFormatoPapel).toBe("A4X2")
   })
 
   it("choosing a size and saving sends it in the PUT", async () => {

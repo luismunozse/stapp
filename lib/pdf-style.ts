@@ -107,15 +107,14 @@ export function isPatternLockCode(code: string): boolean {
 /**
  * Draws the 3x3 unlock-pattern grid for `code` ("Patrón: 1-2-5-8-9", dots numbered 1-9 row by row):
  * the visited dots in ink, joined in order, the rest in hairline grey. `centerX` is the middle
- * column, `topY` the top row.
+ * column, `topY` the top row, `cellSize` the distance between dots.
  */
-export function drawPatternLock(page: PDFPage, code: string, centerX: number, topY: number): void {
+export function drawPatternLock(page: PDFPage, code: string, centerX: number, topY: number, cellSize = 11): void {
   const match = code.match(/[\d-]+$/);
   const numbers = match
     ? match[0].split("-").map((n) => parseInt(n.trim(), 10)).filter((n) => n >= 1 && n <= 9)
     : [];
-  const cellSize = 11;
-  const dotR = 2.2;
+  const dotR = cellSize * 0.2;
   const pos = (num: number) => ({ x: centerX + (((num - 1) % 3) - 1) * cellSize, y: topY - Math.floor((num - 1) / 3) * cellSize });
   for (let i = 0; i < numbers.length - 1; i++) {
     page.drawLine({ start: pos(numbers[i]), end: pos(numbers[i + 1]), thickness: 1, color: MONO.ink });
