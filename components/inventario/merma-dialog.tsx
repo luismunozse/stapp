@@ -104,9 +104,9 @@ export function MermaDialog({
             <strong>{itemNombre}</strong> · Stock actual: {currentStock}
           </div>
           <div>
-            <Label className="text-xs">Tipo</Label>
+            <Label htmlFor="merma-tipo" className="text-xs">Tipo</Label>
             <Select value={tipo} onValueChange={setTipo} disabled={pending}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="merma-tipo"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {TIPOS.map((t) => (
                   <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
@@ -119,6 +119,7 @@ export function MermaDialog({
               type="button"
               size="sm"
               variant={direccion === "SALIDA" ? "default" : "outline"}
+              aria-pressed={direccion === "SALIDA"}
               onClick={() => setDireccion("SALIDA")}
               disabled={pending}
               className="flex-1"
@@ -129,6 +130,7 @@ export function MermaDialog({
               type="button"
               size="sm"
               variant={direccion === "ENTRADA" ? "default" : "outline"}
+              aria-pressed={direccion === "ENTRADA"}
               onClick={() => setDireccion("ENTRADA")}
               disabled={pending}
               className="flex-1"
@@ -137,8 +139,9 @@ export function MermaDialog({
             </Button>
           </div>
           <div>
-            <Label className="text-xs">Cantidad</Label>
+            <Label htmlFor="merma-cantidad" className="text-xs">Cantidad</Label>
             <Input
+              id="merma-cantidad"
               type="number"
               min={1}
               value={cantidad}
@@ -147,8 +150,9 @@ export function MermaDialog({
             />
           </div>
           <div>
-            <Label className="text-xs">Motivo (opcional)</Label>
+            <Label htmlFor="merma-motivo" className="text-xs">Motivo (opcional)</Label>
             <Textarea
+              id="merma-motivo"
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
               placeholder="Ej: vencido / roto al manipular / faltante en conteo..."

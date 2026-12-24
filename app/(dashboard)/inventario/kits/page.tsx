@@ -1,10 +1,11 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useId, useState } from "react"
 import Link from "next/link"
 import useSWR from "swr"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -96,8 +97,8 @@ export default function KitsPage() {
 
   return (
     <PageShell
-      title="Kits / Combos"
-      description="Items compuestos por otros items. Ensamblá para producir kit ENSAMBLADO o usá VIRTUAL para vender componentes en grupo."
+      title="Kits y combos"
+      description="Ítems que se arman con otros. Ensamblado: tiene stock propio. Virtual: solo agrupa sus componentes."
       icon={Package}
       backHref="/inventario"
       actions={
@@ -112,13 +113,14 @@ export default function KitsPage() {
           <Search className="absolute left-2 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             placeholder="Buscar por nombre o código..."
+            aria-label="Buscar kit"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-8 h-9"
           />
         </div>
         <Select value={tipoKit} onValueChange={setTipoKit}>
-          <SelectTrigger className="w-40 h-9">
+          <SelectTrigger className="w-40 h-9" aria-label="Tipo de kit">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -129,6 +131,7 @@ export default function KitsPage() {
         </Select>
       </div>
 
+      {error && data && <ErrorDeCarga que="los kits" error={error} conDatos onReintentar={() => mutate()} />}
       {isLoading ? (
         <div className="flex items-center justify-center py-12">
           <AroCarga className="h-6 w-6 text-muted-foreground" />
@@ -139,9 +142,9 @@ export default function KitsPage() {
         <Card>
           <CardContent className="py-12 text-center text-sm text-muted-foreground space-y-2">
             <Package className="h-8 w-8 mx-auto text-muted-foreground/50" />
-            <div>No hay kits definidos.</div>
+            <div>{debouncedSearch || tipoKit !== "todos" ? "Ningún kit coincide con la búsqueda." : "Todavía no hay kits."}</div>
             <div className="text-xs">
-              Creá uno nuevo o convertí un item existente en kit desde su detalle.
+              Creá uno nuevo, o editá un ítem y marcalo como kit.
             </div>
           </CardContent>
         </Card>
@@ -254,7 +257,7 @@ export default function KitsPage() {
   )
 }
 
-// Modal mínimo para crear un nuevo item-kit en una operación.
+// Modal mínimo para crear un ítem kit en una operación.
 function NuevoKitDialog({
   open,
   onOpenChange,
@@ -264,10 +267,12 @@ function NuevoKitDialog({
   onOpenChange: (v: boolean) => void
   onCreated: (id: string, nombre: string) => void
 }) {
+  const id = useId()
   const [codigo, setCodigo] = useState("")
   const [nombre, setNombre] = useState("")
   const [tipoKit, setTipoKit] = useState<"ENSAMBLADO" | "VIRTUAL">("ENSAMBLADO")
-  const [precioVenta, setPrecioVenta] = useState("0")
+  const [precioVenta, setPrecioVenta] = useState<number | null>(null)
+  const [precioInvalido, setPrecioInvalido] = useState(false)
   const [categoria, setCategoria] = useState("Kit")
   const [tipoDispositivo, setTipoDispositivo] = useState("Kit")
   const [submitting, setSubmitting] = useState(false)
@@ -278,14 +283,19 @@ function NuevoKitDialog({
       setCodigo("")
       setNombre("")
       setTipoKit("ENSAMBLADO")
-      setPrecioVenta("0")
+      setPrecioVenta(null)
+      setPrecioInvalido(false)
       setError("")
     }
   }, [open])
 
   const handleCreate = async () => {
     if (!codigo.trim() || !nombre.trim()) {
-      setError("Código y nombre son requeridos")
+      setError("Completá el código y el nombre")
+      return
+    }
+    if (precioInvalido) {
+      setError("Revisá el precio de venta: no se entiende el importe")
       return
     }
     setSubmitting(true)
@@ -302,13 +312,13 @@ function NuevoKitDialog({
           tipoDispositivo: tipoDispositivo || "Kit",
           stock: 0,
           precioCompra: 0,
-          precioVenta: Number(precioVenta) || 0,
+          precioVenta: precioVenta ?? 0,
           moneda: null,
         }),
       })
       if (!createRes.ok) {
         const j = await createRes.json().catch(() => ({}))
-        throw new Error(j.error || "Error al crear item")
+        throw new Error(j.error || "No pudimos crear el ítem")
       }
       const item = await createRes.json()
       const newId = item.id
@@ -321,11 +331,11 @@ function NuevoKitDialog({
       })
       if (!flagRes.ok) {
         const j = await flagRes.json().catch(() => ({}))
-        throw new Error(j.error || "Error al marcar como kit")
+        throw new Error(j.error || "No pudimos marcar el ítem como kit")
       }
       onCreated(newId, item.nombre || nombre.trim())
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error al crear kit")
+      setError(e instanceof Error ? e.message : "No pudimos crear el kit")
     } finally {
       setSubmitting(false)
     }
@@ -342,8 +352,9 @@ function NuevoKitDialog({
         <div className="space-y-3 py-2">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <Label className="text-xs">Código *</Label>
+              <Label htmlFor={`${id}-codigo`} className="text-xs">Código *</Label>
               <Input
+                id={`${id}-codigo`}
                 value={codigo}
                 onChange={(e) => setCodigo(e.target.value)}
                 className="mt-1 h-9"
@@ -352,14 +363,14 @@ function NuevoKitDialog({
               />
             </div>
             <div>
-              <Label className="text-xs">Tipo</Label>
+              <Label htmlFor={`${id}-tipo`} className="text-xs">Tipo</Label>
               <Select
                 value={tipoKit}
                 onValueChange={(v) =>
                   setTipoKit(v as "ENSAMBLADO" | "VIRTUAL")
                 }
               >
-                <SelectTrigger className="mt-1 h-9">
+                <SelectTrigger id={`${id}-tipo`} className="mt-1 h-9">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -370,8 +381,9 @@ function NuevoKitDialog({
             </div>
           </div>
           <div>
-            <Label className="text-xs">Nombre *</Label>
+            <Label htmlFor={`${id}-nombre`} className="text-xs">Nombre *</Label>
             <Input
+              id={`${id}-nombre`}
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
               className="mt-1 h-9"
@@ -381,19 +393,21 @@ function NuevoKitDialog({
           </div>
           <div className="grid grid-cols-3 gap-2">
             <div>
-              <Label className="text-xs">Precio venta</Label>
-              <Input
-                type="number"
-                min={0}
-                step={0.01}
+              <Label htmlFor={`${id}-precio`} className="text-xs">Precio de venta</Label>
+              <MoneyInput
+                id={`${id}-precio`}
                 value={precioVenta}
-                onChange={(e) => setPrecioVenta(e.target.value)}
+                onValueChange={(monto, { invalido }) => {
+                  setPrecioVenta(monto)
+                  setPrecioInvalido(invalido)
+                }}
                 className="mt-1 h-9"
               />
             </div>
             <div>
-              <Label className="text-xs">Categoría</Label>
+              <Label htmlFor={`${id}-categoria`} className="text-xs">Categoría</Label>
               <Input
+                id={`${id}-categoria`}
                 value={categoria}
                 onChange={(e) => setCategoria(e.target.value)}
                 className="mt-1 h-9"
@@ -401,8 +415,9 @@ function NuevoKitDialog({
               />
             </div>
             <div>
-              <Label className="text-xs">Tipo disp.</Label>
+              <Label htmlFor={`${id}-equipo`} className="text-xs">Tipo de equipo</Label>
               <Input
+                id={`${id}-equipo`}
                 value={tipoDispositivo}
                 onChange={(e) => setTipoDispositivo(e.target.value)}
                 className="mt-1 h-9"
@@ -410,10 +425,10 @@ function NuevoKitDialog({
               />
             </div>
           </div>
-          {error && <p className="text-sm text-destructive-text">{error}</p>}
+          {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
           <p className="text-xs text-muted-foreground">
-            Se crea el item con stock 0. Después agregás los componentes en la
-            receta y, si es ENSAMBLADO, ensamblás para generar stock.
+            Se crea el ítem con stock 0. Después agregás los componentes y, si
+            es ensamblado, lo ensamblás para tener stock.
           </p>
         </div>
         <DialogFooter>

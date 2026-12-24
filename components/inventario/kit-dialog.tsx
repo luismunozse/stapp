@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import {
   Dialog,
   DialogContent,
@@ -37,6 +37,9 @@ import { useCurrency } from "@/contexts/currency-context"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import type { MonedaCatalogo } from "@/lib/currency/catalogo"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { AvisoNoCargo } from "@/components/inventario/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
 
 interface Componente {
   id: string // id del row inventario_kit_items
@@ -133,20 +136,25 @@ export function KitDialog({
   onSuccess,
 }: Props) {
   const { formatPrice } = useCurrency()
+  const id = useId()
   const [tab, setTab] = useState<Tab>("receta")
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [data, setData] = useState<KitData | null>(null)
   const [error, setError] = useState("")
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
 
   // Búsqueda
   const [searchTerm, setSearchTerm] = useState("")
   const [searchResults, setSearchResults] = useState<SearchResultItem[]>([])
   const [searching, setSearching] = useState(false)
+  const [errorBusqueda, setErrorBusqueda] = useState(false)
+  const [intentoBusqueda, setIntentoBusqueda] = useState(0)
   const searchDebounce = useRef<number | null>(null)
 
   // Ensamblar / desensamblar
   const [depositos, setDepositos] = useState<DepositoOpt[]>([])
+  const [errorDepositos, setErrorDepositos] = useState(false)
   const [depositoId, setDepositoId] = useState<string>("")
   const [cantidadEnsamblar, setCantidadEnsamblar] = useState<string>("1")
   const [motivo, setMotivo] = useState("")
@@ -156,18 +164,13 @@ export function KitDialog({
       setLoading(true)
       setError("")
       try {
-        const url = `/api/inventario/${inventarioId}/kit${
-          explosionar ? "?explosionar=true" : ""
-        }`
-        const res = await fetch(url)
-        if (!res.ok) {
-          const j = await res.json().catch(() => ({}))
-          throw new Error(j.error || "Error al cargar kit")
-        }
-        const j: KitData = await res.json()
+        const j: KitData = await leerApi(
+          `/api/inventario/${inventarioId}/kit${explosionar ? "?explosionar=true" : ""}`
+        )
         setData(j)
+        setErrorCarga(null)
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Error al cargar kit")
+        setErrorCarga(e)
       } finally {
         setLoading(false)
       }
@@ -182,11 +185,11 @@ export function KitDialog({
     setSearchResults([])
     setCantidadEnsamblar("1")
     setMotivo("")
-    setError("")
+    setData(null)
     cargar(false)
     // Cargar depósitos para el panel de ensamblar
-    fetch("/api/depositos")
-      .then((r) => (r.ok ? r.json() : { data: [] }))
+    setErrorDepositos(false)
+    leerApi("/api/depositos")
       .then((j) => {
         const rows = (j.data || j || []) as Array<{
           id: string
@@ -209,7 +212,10 @@ export function KitDialog({
         const inicial = activos.find((d) => d.sugerido) ?? activos.find((d) => d.principal)
         if (inicial) setDepositoId(inicial.id)
       })
-      .catch(() => setDepositos([]))
+      .catch(() => {
+        setDepositos([])
+        setErrorDepositos(true)
+      })
   }, [open, cargar])
 
   // Búsqueda con debounce
@@ -223,11 +229,11 @@ export function KitDialog({
     }
     searchDebounce.current = window.setTimeout(async () => {
       setSearching(true)
+      setErrorBusqueda(false)
       try {
-        const res = await fetch(
+        const j = await leerApi(
           `/api/inventario?search=${encodeURIComponent(searchTerm.trim())}&limit=10`
         )
-        const j = await res.json()
         const rows = (j.data || []) as Array<{
           id: string
           codigo: string
@@ -258,6 +264,7 @@ export function KitDialog({
         )
       } catch {
         setSearchResults([])
+        setErrorBusqueda(true)
       } finally {
         setSearching(false)
       }
@@ -265,7 +272,7 @@ export function KitDialog({
     return () => {
       if (searchDebounce.current) window.clearTimeout(searchDebounce.current)
     }
-  }, [searchTerm, inventarioId, data])
+  }, [searchTerm, inventarioId, data, intentoBusqueda])
 
   const agregarComponente = async (componenteId: string) => {
     setSubmitting(true)
@@ -359,7 +366,7 @@ export function KitDialog({
   const ensamblar = async (modo: "ENSAMBLAR" | "DESENSAMBLAR") => {
     const cant = Number(cantidadEnsamblar)
     if (!Number.isFinite(cant) || cant <= 0 || !Number.isInteger(cant)) {
-      setError("Cantidad inválida")
+      setError("La cantidad tiene que ser un número entero mayor a 0")
       return
     }
     setSubmitting(true)
@@ -398,16 +405,16 @@ export function KitDialog({
   const validacionEnsamblar = useMemo(() => {
     if (!data || !esEnsamblado) return { puede: false, razon: "" }
     if (!Number.isFinite(cantEnsamblarNum) || cantEnsamblarNum <= 0)
-      return { puede: false, razon: "Cantidad inválida" }
+      return { puede: false, razon: "Ingresá una cantidad mayor a 0" }
     if (data.componentes.length === 0)
-      return { puede: false, razon: "Sin receta definida" }
+      return { puede: false, razon: "El kit todavía no tiene componentes" }
     for (const c of data.componentes) {
       if (!c.componente) continue
       const req = c.cantidad * cantEnsamblarNum
       if (c.componente.disponible < req) {
         return {
           puede: false,
-          razon: `Falta stock de "${c.componente.nombre}" (req. ${req}, disp. ${c.componente.disponible})`,
+          razon: `Falta stock de "${c.componente.nombre}" (se necesitan ${req}, hay ${c.componente.disponible})`,
         }
       }
     }
@@ -420,7 +427,7 @@ export function KitDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Package className="h-4 w-4" />
-            Kit / Combo
+            Kit o combo
           </DialogTitle>
           <p className="text-xs text-muted-foreground truncate">
             {inventarioNombre}
@@ -432,23 +439,24 @@ export function KitDialog({
             <AroCarga className="h-6 w-6 text-muted-foreground" />
           </div>
         ) : !data ? (
-          <div className="py-8 text-center text-sm text-destructive-text">
-            {error || "Error al cargar el kit"}
-          </div>
+          <ErrorDeCarga que="el kit" error={errorCarga} onReintentar={() => cargar(false)} />
         ) : (
           <div className="flex flex-col gap-3 overflow-hidden">
+            {errorCarga != null && tab !== "explosionado" && (
+              <ErrorDeCarga que="el kit" error={errorCarga} conDatos onReintentar={() => cargar(false)} />
+            )}
             {/* Header con tipo + costo */}
             <div className="flex items-center justify-between gap-3 flex-wrap rounded-md border bg-muted/30 p-3">
               <div className="flex items-center gap-3 flex-wrap">
                 <div className="flex items-center gap-2">
-                  <Label className="text-xs whitespace-nowrap">Tipo</Label>
+                  <Label htmlFor={`${id}-tipo`} className="text-xs whitespace-nowrap">Tipo</Label>
                   <Select
                     value={tipoKit ?? "ENSAMBLADO"}
                     onValueChange={(v) =>
                       cambiarTipoKit(v as "ENSAMBLADO" | "VIRTUAL")
                     }
                   >
-                    <SelectTrigger className="h-8 w-40">
+                    <SelectTrigger id={`${id}-tipo`} className="h-8 w-40">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -468,7 +476,7 @@ export function KitDialog({
                   </Select>
                 </div>
                 <Badge variant="secondary" className="text-xs">
-                  Stock kit: {data.kit.stock}
+                  Stock del kit: {data.kit.stock}
                 </Badge>
                 {data.kit.stockReservado > 0 && (
                   <Badge variant="outline" className="text-xs">
@@ -479,7 +487,7 @@ export function KitDialog({
               {data.costoCalculado !== null && (
                 <div className="text-right">
                   <div className="text-xs uppercase text-muted-foreground">
-                    Costo total receta
+                    Costo total de la receta
                   </div>
                   <div className="text-lg font-bold">
                     {formatPrice(data.costoCalculado)}
@@ -497,8 +505,8 @@ export function KitDialog({
 
             <p className="text-xs text-muted-foreground">
               {esEnsamblado
-                ? "ENSAMBLADO: el kit tiene stock propio. Al ensamblar, descuenta componentes y aumenta el stock del kit."
-                : "VIRTUAL: el kit no tiene stock propio. Al venderlo, se descuentan los componentes directamente (fase 2 — venta automática)."}
+                ? "Ensamblado: el kit tiene stock propio. Al ensamblar se descuentan los componentes y sube el stock del kit."
+                : "Virtual: el kit no tiene stock propio. Por ahora la venta no descuenta los componentes: ajustá su stock a mano."}
             </p>
 
             <Tabs value={tab} onValueChange={(v) => {
@@ -512,18 +520,19 @@ export function KitDialog({
                 <TabsTrigger value="ensamblar" disabled={!esEnsamblado}>
                   Ensamblar
                 </TabsTrigger>
-                <TabsTrigger value="explosionado">Explosionado</TabsTrigger>
+                <TabsTrigger value="explosionado">Desglose</TabsTrigger>
               </TabsList>
 
               {/* TAB: RECETA */}
               <TabsContent value="receta" className="space-y-3 overflow-y-auto max-h-[55vh] pr-1">
                 {/* Buscador */}
                 <div className="space-y-2">
-                  <Label className="text-xs">Agregar componente</Label>
+                  <Label htmlFor={`${id}-buscar`} className="text-xs">Agregar componente</Label>
                   <div className="relative">
                     <Search className="absolute left-2 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
                     <Input
-                      placeholder="Buscar item por nombre o código..."
+                      id={`${id}-buscar`}
+                      placeholder="Buscar ítem por nombre o código..."
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       className="pl-8 h-9"
@@ -535,9 +544,11 @@ export function KitDialog({
                         <div className="flex items-center justify-center py-3">
                           <AroCarga className="h-4 w-4 text-muted-foreground" />
                         </div>
+                      ) : errorBusqueda ? (
+                        <AvisoNoCargo que="los ítems" className="border-0" onReintentar={() => setIntentoBusqueda((n) => n + 1)} />
                       ) : searchResults.length === 0 ? (
                         <div className="text-xs text-muted-foreground p-3 text-center">
-                          Sin resultados disponibles
+                          No hay ítems que coincidan
                         </div>
                       ) : (
                         searchResults.map((r) => (
@@ -571,7 +582,7 @@ export function KitDialog({
                 {/* Lista componentes */}
                 {data.componentes.length === 0 ? (
                   <div className="text-sm text-muted-foreground text-center py-6 border rounded-md">
-                    Sin componentes. Agregá items desde el buscador.
+                    Sin componentes. Agregá ítems desde el buscador.
                   </div>
                 ) : (
                   <div className="border rounded-md divide-y">
@@ -625,6 +636,7 @@ export function KitDialog({
                               type="number"
                               min={1}
                               step={1}
+                              aria-label={`Cantidad de ${c.componente.nombre}`}
                               defaultValue={c.cantidad}
                               key={`${c.id}-${c.cantidad}`}
                               onBlur={(e) => {
@@ -652,10 +664,10 @@ export function KitDialog({
                               onCheckedChange={(v) =>
                                 actualizarComponente(c.id, { esObligatorio: v })
                               }
-                              aria-label="Obligatorio"
+                              aria-label={`${c.componente.nombre}: obligatorio`}
                             />
                             <IconButton
-                              label="Quitar componente"
+                              label={`Quitar ${c.componente.nombre}`}
                               variant="ghost"
                               className="h-7 w-7"
                               onClick={() => eliminarComponente(c.id)}
@@ -674,14 +686,15 @@ export function KitDialog({
               <TabsContent value="ensamblar" className="space-y-3 overflow-y-auto max-h-[55vh] pr-1">
                 {!esEnsamblado ? (
                   <div className="text-sm text-muted-foreground text-center py-6">
-                    Sólo kits ENSAMBLADO pueden ensamblarse.
+                    Solo los kits ensamblados se pueden ensamblar.
                   </div>
                 ) : (
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <Label className="text-xs">Cantidad</Label>
+                        <Label htmlFor={`${id}-cantidad`} className="text-xs">Cantidad</Label>
                         <Input
+                          id={`${id}-cantidad`}
                           type="number"
                           min={1}
                           step={1}
@@ -691,12 +704,12 @@ export function KitDialog({
                         />
                       </div>
                       <div>
-                        <Label className="text-xs">Depósito (opcional)</Label>
+                        <Label htmlFor={`${id}-deposito`} className="text-xs">Depósito (opcional)</Label>
                         <Select
                           value={depositoId}
                           onValueChange={setDepositoId}
                         >
-                          <SelectTrigger className="mt-1 h-9">
+                          <SelectTrigger id={`${id}-deposito`} className="mt-1 h-9">
                             <SelectValue placeholder="Total" />
                           </SelectTrigger>
                           <SelectContent>
@@ -708,12 +721,16 @@ export function KitDialog({
                             ))}
                           </SelectContent>
                         </Select>
+                        {errorDepositos && (
+                          <p role="alert" className="mt-1 text-xs text-destructive-text">No pudimos cargar los depósitos.</p>
+                        )}
                       </div>
                     </div>
 
                     <div>
-                      <Label className="text-xs">Motivo (opcional)</Label>
+                      <Label htmlFor={`${id}-motivo`} className="text-xs">Motivo (opcional)</Label>
                       <Input
+                        id={`${id}-motivo`}
                         value={motivo}
                         onChange={(e) => setMotivo(e.target.value)}
                         placeholder="Producción, reposición, etc."
@@ -722,11 +739,11 @@ export function KitDialog({
                       />
                     </div>
 
-                    {/* Preview de consumo */}
+                    {/* Vista previa del consumo */}
                     {cantEnsamblarNum > 0 && data.componentes.length > 0 && (
                       <div className="border rounded-md">
                         <div className="text-xs font-medium uppercase text-muted-foreground px-2 py-1 border-b bg-muted/30">
-                          Preview: se consumirá
+                          Se van a descontar
                         </div>
                         <div className="divide-y text-xs">
                           {data.componentes.map((c) => {
@@ -758,7 +775,7 @@ export function KitDialog({
                     )}
 
                     {!validacionEnsamblar.puede && validacionEnsamblar.razon && (
-                      <div className="flex items-start gap-2 text-xs rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-200 text-amber-900 p-2">
+                      <div className="flex items-start gap-2 text-xs rounded-md border border-warning/40 bg-warning/10 p-2 text-warning-text">
                         <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                         <span>{validacionEnsamblar.razon}</span>
                       </div>
@@ -772,7 +789,7 @@ export function KitDialog({
                         loading={submitting}
                       >
                         <Hammer className="h-4 w-4 mr-1" />
-                        Ensamblar {cantEnsamblarNum > 0 ? cantEnsamblarNum : ""} kits
+                        Ensamblar{cantEnsamblarNum > 0 ? ` ${cantEnsamblarNum} ${cantEnsamblarNum === 1 ? "kit" : "kits"}` : ""}
                       </Button>
                       <Button
                         variant="outline"
@@ -794,13 +811,12 @@ export function KitDialog({
 
               {/* TAB: EXPLOSIONADO */}
               <TabsContent value="explosionado" className="space-y-3 overflow-y-auto max-h-[55vh] pr-1">
-                {data.explosionado === null ? (
-                  <div className="flex items-center justify-center py-6">
-                    <AroCarga className="h-4 w-4 text-muted-foreground" />
-                  </div>
+                {data.explosionado == null ? (
+                  // Mientras se pide, la ventana entera muestra el aro: llegar acá es que no vino.
+                  <ErrorDeCarga que="el desglose" error={errorCarga} onReintentar={() => cargar(true)} />
                 ) : data.explosionado.length === 0 ? (
                   <div className="text-sm text-muted-foreground text-center py-6">
-                    Sin componentes explosionados.
+                    El kit todavía no tiene componentes.
                   </div>
                 ) : (
                   <div className="border rounded-md divide-y text-sm">
@@ -841,7 +857,7 @@ export function KitDialog({
             </Tabs>
 
             {error && (
-              <p className="text-sm text-destructive-text flex items-center gap-1">
+              <p role="alert" className="text-sm text-destructive-text flex items-center gap-1">
                 <AlertTriangle className="h-3.5 w-3.5" />
                 {error}
               </p>

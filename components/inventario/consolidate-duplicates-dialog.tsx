@@ -77,12 +77,12 @@ export function ConsolidateDuplicatesDialog({
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm flex items-start gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+          <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-warning-text" />
             <div>
-              <p className="font-medium">Elegí el item que querés mantener.</p>
+              <p className="font-medium">Elegí el ítem que querés mantener.</p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                El stock de los otros se sumará al elegido y se archivarán automáticamente. Los movimientos quedan registrados como <span className="font-mono">CONSOLIDACION</span>.
+                El stock de los otros se sumará al elegido y se van a archivar. El traspaso queda en los movimientos.
               </p>
             </div>
           </div>
@@ -95,6 +95,7 @@ export function ConsolidateDuplicatesDialog({
                   key={c.id}
                   type="button"
                   onClick={() => setTargetId(c.id)}
+                  aria-pressed={selected}
                   disabled={loading}
                   className={`w-full text-left rounded-md border p-3 transition-colors flex items-start gap-3 ${
                     selected
@@ -135,7 +136,7 @@ export function ConsolidateDuplicatesDialog({
                 Resumen <ArrowRight className="h-3.5 w-3.5" />
               </div>
               <div>
-                Se van a archivar <b>{sources.length}</b> item{sources.length > 1 ? "s" : ""} y sumar <b>{totalStockToMove}</b> unidad{totalStockToMove === 1 ? "" : "es"} al stock de <b className="font-mono">{target.codigo}</b> (queda en <b>{(target.stock || 0) + totalStockToMove}</b>).
+                Se van a archivar <b>{sources.length}</b> ítem{sources.length > 1 ? "s" : ""} y sumar <b>{totalStockToMove}</b> unidad{totalStockToMove === 1 ? "" : "es"} al stock de <b className="font-mono">{target.codigo}</b> (queda en <b>{(target.stock || 0) + totalStockToMove}</b>).
               </div>
             </div>
           )}
