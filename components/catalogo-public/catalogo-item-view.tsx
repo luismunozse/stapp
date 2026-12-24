@@ -226,7 +226,7 @@ export function CatalogoItemView({ data }: { data: Data }) {
                     rel="noreferrer"
                     className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-sm hover:bg-muted transition-colors"
                   >
-                    <WhatsAppIcon className="h-4 w-4 text-green-600" />
+                    <WhatsAppIcon className="h-4 w-4 text-success-text" />
                     WhatsApp
                   </a>
                   <button
@@ -302,7 +302,7 @@ export function CatalogoItemView({ data }: { data: Data }) {
                       <span className="text-base text-muted-foreground line-through">
                         {formatPrecio(Number(item.precio_lista))}
                       </span>
-                      <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded">
+                      <span className="text-xs font-semibold text-success-text bg-success-50 px-2 py-0.5 rounded">
                         -{Math.round((1 - precioEfectivo! / Number(item.precio_lista)) * 100)}%
                       </span>
                     </>
@@ -341,9 +341,9 @@ export function CatalogoItemView({ data }: { data: Data }) {
                 {agotado ? (
                   <Badge variant="secondary">Sin stock</Badge>
                 ) : stockEfectivo != null && stockEfectivo <= 5 ? (
-                  <span className="text-orange-600 font-medium">Quedan {stockEfectivo} unidades</span>
+                  <span className="text-warning-text font-medium">Quedan {stockEfectivo} unidades</span>
                 ) : (
-                  <span className="text-green-600 font-medium">Stock disponible</span>
+                  <span className="text-success-text font-medium">Stock disponible</span>
                 )}
               </div>
             )}

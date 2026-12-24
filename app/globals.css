@@ -601,14 +601,74 @@ a,
 /* ── Catalog storefront tokens (warm commercial v2) ─────────────────────────
    Fixed light theme: values are constants on purpose — the public storefront
    does not follow the dashboard's dark mode. Brand vars (--brand*) are set
-   per view via brandCssVars(). See docs/superpowers/specs/2026-07-13-catalogo-redesign-design.md */
+   per view via brandCssVars(). See docs/superpowers/specs/2026-07-13-catalogo-redesign-design.md
+
+   También fija los tokens del panel en sus valores claros: los botones, campos
+   y tarjetas del catálogo los usan, y con el teléfono en modo oscuro salían
+   negros sobre el fondo crema. Si cambian en :root, cambiarlos acá. Lo que va
+   por portal al body lo cubre components/catalogo-public/tema-claro.tsx. */
 .catalogo-storefront {
+  color-scheme: light;
+
   --cat-bg: #f7f1e8;
   --cat-surface: #fffdf9;
   --cat-border: #e8decf;
   --cat-chip: #f1ebe2;
   --cat-ink: #221c14;
-  --cat-muted: #95877a;
+  /* 4,5:1 o más sobre --cat-bg, --cat-chip y --cat-surface. */
+  --cat-muted: #6f6358;
+
+  --background: 214 24% 97%;
+  --foreground: 222.2 84% 4.9%;
+  --card: 0 0% 100%;
+  --card-foreground: 222.2 84% 4.9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222.2 84% 4.9%;
+  --primary: 221.2 83.2% 53.3%;
+  --primary-foreground: 210 40% 98%;
+  --secondary: 214 22% 93%;
+  --secondary-foreground: 222.2 47.4% 11.2%;
+  --muted: 214 20% 94%;
+  --muted-foreground: 215 19% 41%;
+  --accent: 214 95% 95%;
+  --accent-foreground: 222.2 47.4% 11.2%;
+  --border: 214 25% 88%;
+  --input: 214 25% 88%;
+  --ring: 221.2 83.2% 53.3%;
+
+  --destructive: 0 72% 47%;
+  --destructive-foreground: 210 40% 98%;
+  --destructive-text: 0 74% 42%;
+
+  --success: 142 74% 27%;
+  --success-foreground: 0 0% 100%;
+  --success-text: 142 72% 27%;
+  --success-50: 138 76% 97%;
+  --success-100: 141 84% 93%;
+  --success-200: 141 79% 85%;
+  --success-500: 142 71% 45%;
+  --success-600: 142 76% 36%;
+  --success-700: 142 72% 29%;
+
+  --warning: 38 92% 50%;
+  --warning-foreground: 0 0% 0%;
+  --warning-text: 26 90% 34%;
+  --warning-50: 48 100% 96%;
+  --warning-100: 48 96% 89%;
+  --warning-200: 48 96% 77%;
+  --warning-500: 38 92% 50%;
+  --warning-600: 32 95% 44%;
+  --warning-700: 26 90% 37%;
+
+  --info: 201 96% 32%;
+  --info-foreground: 0 0% 100%;
+  --info-text: 201 96% 32%;
+  --info-50: 204 100% 97%;
+  --info-100: 204 94% 94%;
+  --info-200: 204 94% 86%;
+  --info-500: 199 89% 48%;
+  --info-600: 200 98% 39%;
+  --info-700: 201 96% 32%;
 }
 
 /* Espera corta antes de mostrar el spinner de pantalla: si abre rápido, no parpadea. */

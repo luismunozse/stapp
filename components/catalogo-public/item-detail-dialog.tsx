@@ -316,7 +316,7 @@ export function ItemDetailDialog({
                   rel="noreferrer"
                   className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-sm hover:bg-muted transition-colors"
                 >
-                  <WhatsAppIcon className="h-4 w-4 text-green-600" />
+                  <WhatsAppIcon className="h-4 w-4 text-success-text" />
                   WhatsApp
                 </a>
                 <button
@@ -403,7 +403,7 @@ export function ItemDetailDialog({
                   </div>
                   <div className="flex items-center justify-end gap-2 mt-1">
                     {item.precio_lista != null && Number(item.precio_lista) > precioEfectivo! && (
-                      <span className="text-xs font-bold text-white bg-emerald-600 px-2 py-0.5 rounded">
+                      <span className="text-xs font-bold bg-success text-success-foreground px-2 py-0.5 rounded">
                         -{Math.round((1 - precioEfectivo! / Number(item.precio_lista)) * 100)}% OFF
                       </span>
                     )}
@@ -443,9 +443,9 @@ export function ItemDetailDialog({
               {agotado ? (
                 <Badge variant="secondary">Sin stock</Badge>
               ) : stockEfectivo != null && stockEfectivo <= 5 ? (
-                <span className="text-orange-600">Quedan {stockEfectivo} unidades</span>
+                <span className="text-warning-text">Quedan {stockEfectivo} unidades</span>
               ) : (
-                <span className="text-green-600">Stock disponible</span>
+                <span className="text-success-text">Stock disponible</span>
               )}
             </div>
           )}

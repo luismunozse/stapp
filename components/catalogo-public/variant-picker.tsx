@@ -37,7 +37,8 @@ export function VariantPicker({ variantes, varianteId, onSelect, topVarianteId, 
               type="button"
               onClick={() => !sinStock && onSelect(v.id)}
               disabled={sinStock}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg text-xs font-medium border transition-all active:scale-95 ${
+              aria-pressed={active}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-lg text-xs font-medium border transition-all active:scale-95 ${
                 active
                   ? "text-white shadow-sm"
                   : sinStock
@@ -53,7 +54,7 @@ export function VariantPicker({ variantes, varianteId, onSelect, topVarianteId, 
                   className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-bold leading-none ${
                     active
                       ? "bg-white/25 text-white"
-                      : "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300"
+                      : "bg-success-100 text-success-text"
                   }`}
                   aria-label="La más elegida"
                 >
