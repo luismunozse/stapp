@@ -92,7 +92,7 @@ export default async function DashboardLayout({
   // Verificar si tiene datos de ejemplo
   const { data: orgData } = await supabaseAdmin
     .from("organizations")
-    .select("has_sample_data, onboarding_completed, created_at")
+    .select("has_sample_data, onboarding_completed, created_at, zona_horaria")
     .eq("id", organizationId)
     .single()
 
@@ -138,7 +138,7 @@ export default async function DashboardLayout({
             <ImpersonationBanner viewingAs={session.user.name || session.user.email || "tenant"} />
           )}
           <OfflineBanner />
-          <Navbar />
+          <Navbar zonaHoraria={orgData?.zona_horaria} />
           {/* Banner de mantenimiento (gestionado por superadmin) */}
           {showMaintenanceBanner && maintenanceBanner && (
             <MaintenanceBanner
