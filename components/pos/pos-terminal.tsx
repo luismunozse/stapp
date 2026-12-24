@@ -54,7 +54,16 @@ import type {
   DescuentoConfig,
   FiscalConfig,
   CobroMostrador,
+  ClaveCobro,
 } from "./pos-types"
+import { firmaVenta } from "./pos-payload"
+import {
+  borrarCarrito,
+  claveDeCarrito,
+  guardarCarrito,
+  leerCarrito,
+  ventaRegistradaCon,
+} from "./pos-carrito-guardado"
 import { EMPTY_CLIENT, nextLineId, computeVentaTotals, resolveDiasGarantia } from "./pos-types"
 import { lineasPedidoACarrito, type LineaPedido, type PedidoEnCobro } from "./pos-pedido"
 import { Input } from "@/components/ui/input"
@@ -103,7 +112,7 @@ export function PosTerminal() {
   const { formatPrice, pais, timezone } = useCurrency()
   const { confirm, showSuccess, showError } = useModal()
   const { isOnline } = useOffline()
-  const { data: session } = useSession()
+  const { data: session, status: estadoSesion } = useSession()
   // Las devoluciones son solo de ADMIN en la API: a otros roles el botón les
   // terminaba en un 403.
   const isAdmin = session?.user?.role === "ADMIN"
@@ -133,6 +142,11 @@ export function PosTerminal() {
   const [cliente, setCliente] = useState<PosCliente>({ ...EMPTY_CLIENT })
   // Pedido del catálogo que se está cobrando (llega como /pos?pedido=<id>).
   const [pedidoEnCobro, setPedidoEnCobro] = useState<PedidoEnCobro | null>(null)
+  const [claveCobro, setClaveCobro] = useState<ClaveCobro | null>(null)
+  // Hasta que no se leyó lo guardado no se escribe: el carrito vacío del montaje lo borraría.
+  const claveGuardado = claveDeCarrito(session?.user)
+  const [carritoListo, setCarritoListo] = useState(false)
+  const carritoAsalvo = useRef(false)
 
   // Multimoneda: la cotización en uso del carrito (`tcCarrito`) arranca con la del hook y se
   // reemplaza cuando el hook trae otra o el servidor responde 409 COTIZACION_CAMBIO. Cada cambio
@@ -334,54 +348,6 @@ export function PosTerminal() {
   // Mobile tab state
   const [mobileTab, setMobileTab] = useState<MobileTab>("products")
 
-  // /pos?pedido=<id>: arma el carrito con un pedido del catálogo. Espera a que
-  // carguen la moneda (las líneas en divisa se convierten) y la configuración
-  // (garantía por defecto de la org), y corre una sola vez.
-  const pedidoCargado = useRef(false)
-  useEffect(() => {
-    if (pedidoCargado.current || monedaCargando || configEstado === "cargando") return
-    const pedidoId = new URLSearchParams(window.location.search).get("pedido")
-    if (!pedidoId) return
-    pedidoCargado.current = true
-    // Sacar el parámetro: recargar la página no tiene que volver a cargar el pedido.
-    const url = new URL(window.location.href)
-    url.searchParams.delete("pedido")
-    window.history.replaceState(null, "", url.pathname + url.search)
-    void (async () => {
-      try {
-        const res = await fetch(`/api/catalogo/pedidos/${encodeURIComponent(pedidoId)}/carrito`)
-        const data = await res.json().catch(() => null)
-        if (!res.ok || !data) {
-          await showError(data?.error || "No se pudo cargar el pedido")
-          return
-        }
-        if (cartItemsRef.current.length > 0) {
-          await showError("El carrito ya tiene productos. Vaciálo y volvé a tocar Cobrar en el pedido.")
-          return
-        }
-        const { items, avisos } = lineasPedidoACarrito(
-          data.lineas as LineaPedido[],
-          monedaRef.current,
-          orgGarantiaDefault,
-        )
-        setCartItems(items)
-        setCliente(
-          data.cliente
-            ? { id: data.cliente.id, nombre: data.cliente.nombre, telefono: data.cliente.telefono ?? "" }
-            : { ...EMPTY_CLIENT }
-        )
-        setPedidoEnCobro({ id: data.pedido.id, numero: data.pedido.numero, clienteNombre: data.cliente?.nombre ?? null })
-        const descuentoPedido = (data.descuentoGlobal as DescuentoConfig | null) ?? null
-        setDescuentoGlobal(descuentoPedido)
-        setDescuentoMotivo(descuentoPedido && data.cuponCodigo ? `Cupón ${data.cuponCodigo}` : "")
-        setMobileTab("cart")
-        if (avisos.length > 0) await showError(avisos.join("\n"))
-      } catch {
-        await showError("No se pudo cargar el pedido")
-      }
-    })()
-  }, [monedaCargando, configEstado, orgGarantiaDefault, showError])
-
   // Thermal printer
   const printer = useThermalPrinter()
   const [printing, setPrinting] = useState(false)
@@ -529,6 +495,7 @@ export function PosTerminal() {
     setDescuentoGlobal(null)
     setDescuentoMotivo("")
   }
+  if (claveCobro && cartItems.length === 0) setClaveCobro(null)
 
   const setGarantia = useCallback((lineId: string, dias: number) => {
     setCartItems((prev) =>
@@ -637,6 +604,7 @@ export function PosTerminal() {
       descuentoGlobal,
       descuentoMotivo,
       pedido: pedidoEnCobro,
+      claveCobro,
     }
     const updated = [...heldSales, held]
     setHeldSales(updated)
@@ -648,12 +616,15 @@ export function PosTerminal() {
     setDescuentoGlobal(null)
     setDescuentoMotivo("")
     setMobileTab("products")
-  }, [cartItems, cliente, heldSales, descuentoGlobal, descuentoMotivo, pedidoEnCobro])
+  }, [cartItems, cliente, heldSales, descuentoGlobal, descuentoMotivo, pedidoEnCobro, claveCobro])
 
   // Una venta apartada guarda los precios y el stock de cuando se apartó. Al
   // recuperarla se avisa qué cambió desde entonces (no se pisa nada: el
   // cajero pudo haber ajustado un precio a mano).
-  const avisarCambiosApartada = useCallback(async (items: PosCartItem[]) => {
+  const avisarCambiosApartada = useCallback(async (
+    items: PosCartItem[],
+    { titulo, antes } = { titulo: "Cambios desde que se apartó la venta:", antes: "en la venta apartada" }
+  ) => {
     const deInventario = items.filter((i) => i.inventarioId)
     if (deInventario.length === 0) return
     try {
@@ -670,20 +641,20 @@ export function PosTerminal() {
         const moneda = it.moneda ?? null
         if (id in monedas && (monedas[id] ?? null) !== moneda) {
           const nombreMoneda = (m: string | null) => m ?? "moneda local"
-          cambios.push(`${it.nombre}: ahora tiene precio en ${nombreMoneda(monedas[id] ?? null)} (en la venta apartada: ${nombreMoneda(moneda)}). Quitala y volvé a agregarla.`)
+          cambios.push(`${it.nombre}: ahora tiene precio en ${nombreMoneda(monedas[id] ?? null)} (${antes}: ${nombreMoneda(moneda)}). Quitala y volvé a agregarla.`)
         } else if (moneda) {
           if (id in precios && precios[id] !== it.precioOrigen) {
-            cambios.push(`${it.nombre}: precio de lista actual ${formatDivisa(precios[id], moneda)} (en la venta apartada: ${formatDivisa(it.precioOrigen ?? 0, moneda)})`)
+            cambios.push(`${it.nombre}: precio de lista actual ${formatDivisa(precios[id], moneda)} (${antes}: ${formatDivisa(it.precioOrigen ?? 0, moneda)})`)
           }
         } else if (id in precios && precios[id] !== it.precioUnitario) {
-          cambios.push(`${it.nombre}: precio de lista actual ${formatPrice(precios[id])} (en la venta apartada: ${formatPrice(it.precioUnitario)})`)
+          cambios.push(`${it.nombre}: precio de lista actual ${formatPrice(precios[id])} (${antes}: ${formatPrice(it.precioUnitario)})`)
         }
         if (id in stock && stock[id] < it.cantidad) {
           cambios.push(`${it.nombre}: hay ${stock[id]} en stock y la venta tiene ${it.cantidad}`)
         }
       }
       if (cambios.length > 0) {
-        await showError(`Cambios desde que se apartó la venta:\n${cambios.join("\n")}`)
+        await showError(`${titulo}\n${cambios.join("\n")}`)
       }
     } catch {
       // Sin red el aviso no es crítico: la venta igual se valida al cobrar
@@ -712,6 +683,7 @@ export function PosTerminal() {
           descuentoGlobal,
           descuentoMotivo,
           pedido: pedidoEnCobro,
+          claveCobro,
         }
         const withCurrent = [...heldSales, currentHeld]
         const withoutRecalled = withCurrent.filter((s) => s.id !== id)
@@ -723,9 +695,10 @@ export function PosTerminal() {
         saveHeldSales(updated)
       }
 
-      // Clear stale serieIds on serialized items so cashier picks fresh available series
+      // Clear stale serieIds on serialized items so cashier picks fresh available series.
+      // Con un cobro sin respuesta se dejan: son parte de lo que identifica esa venta.
       const sinSeries = sale.items.map((item) =>
-        item.trackeaSeries ? { ...item, serieIds: [] } : item
+        item.trackeaSeries && !sale.claveCobro ? { ...item, serieIds: [] } : item
       )
       // Las líneas en divisa se reconvierten con la cotización en uso; las que ya no se pueden
       // vender se quitan y se avisa por cada una.
@@ -735,6 +708,7 @@ export function PosTerminal() {
       setCartItems(restoredItems)
       setCliente(sale.cliente)
       setPedidoEnCobro(sale.pedido ?? null)
+      setClaveCobro(sale.claveCobro ?? null)
       setDescuentoGlobal(sale.descuentoGlobal ?? null)
       setDescuentoMotivo(sale.descuentoMotivo ?? "")
       setMobileTab("cart")
@@ -743,10 +717,178 @@ export function PosTerminal() {
         await avisarCambiosApartada(restoredItems)
       })()
     },
-    [heldSales, cartItems, cliente, descuentoGlobal, descuentoMotivo, pedidoEnCobro, avisarCambiosApartada, configMoneda, tipoCambio, tipoCambioCargando, tcCarrito, tcHook, unidadConversion, showError]
+    [heldSales, cartItems, cliente, descuentoGlobal, descuentoMotivo, pedidoEnCobro, claveCobro, avisarCambiosApartada, configMoneda, tipoCambio, tipoCambioCargando, tcCarrito, tcHook, unidadConversion, showError]
   )
 
 
+
+  // --- Carrito guardado: sobrevive a Salir, Abrir caja y recargar ---
+  const restaurando = useRef(false)
+  useEffect(() => {
+    if (carritoListo || restaurando.current || estadoSesion === "loading") return
+    const guardado = claveGuardado ? leerCarrito(claveGuardado) : null
+    if (!claveGuardado || !guardado) {
+      setCarritoListo(true)
+      return
+    }
+    // Las líneas en divisa se reconvierten a la cotización del momento.
+    if (guardado.items.some((i) => i.moneda) && monedaCargando) return
+    restaurando.current = true
+    void (async () => {
+      const { claveCobro: cobro, cliente: clienteGuardado } = guardado
+      // Se recargó con un cobro en vuelo: puede haber entrado aunque acá no llegó la respuesta.
+      const registrada = cobro ? await ventaRegistradaCon(cobro.clave).catch(() => null) : null
+      const esLaMisma =
+        cobro !== null &&
+        cobro.firma ===
+          firmaVenta({
+            items: guardado.items,
+            cliente: { ...clienteGuardado, telefono: "" },
+            descuentoGlobal: guardado.descuentoGlobal,
+            cotizacionId: guardado.pedido?.id ?? null,
+          })
+      if (registrada && esLaMisma) {
+        borrarCarrito(claveGuardado)
+        setSuccessData(registrada)
+        setLastSaleData(registrada)
+        setCarritoListo(true)
+        return
+      }
+
+      const { items, avisos } = configMoneda
+        ? reconvertirApartada(guardado.items, configMoneda, tipoCambio, tcCarrito ?? tcHook, unidadConversion)
+        : { items: guardado.items, avisos: [] }
+      setCartItems((actuales) => [...items, ...actuales])
+      setCliente({ ...clienteGuardado, telefono: "" })
+      setPedidoEnCobro(guardado.pedido)
+      setDescuentoGlobal(guardado.descuentoGlobal)
+      setDescuentoMotivo(guardado.descuentoMotivo)
+      setClaveCobro(registrada ? null : cobro)
+      setCarritoListo(true)
+
+      if (clienteGuardado.id && guardado.teniaTelefono) {
+        fetch(`/api/clientes/${clienteGuardado.id}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((c) => {
+            if (!c?.telefono) return
+            setCliente((actual) => (actual.id === clienteGuardado.id ? { ...actual, telefono: c.telefono } : actual))
+          })
+          .catch(() => {})
+      }
+      toast.info("Recuperamos la venta que tenías sin cobrar", {
+        description:
+          !clienteGuardado.id && guardado.teniaTelefono
+            ? "El teléfono del cliente no se guarda: cargalo de nuevo si lo necesitás."
+            : undefined,
+      })
+      if (registrada) {
+        await showError(
+          `La venta #${registrada.numeroVenta} ya había quedado registrada con parte de estos productos. Revisala en Ventas antes de cobrar esta.`
+        )
+      }
+      if (avisos.length > 0) await showError(avisos.join("\n"))
+      await avisarCambiosApartada(items, { titulo: "Cambios desde que dejaste esta venta:", antes: "en el carrito" })
+    })()
+  }, [
+    carritoListo, estadoSesion, claveGuardado, monedaCargando, configMoneda, tipoCambio, tcCarrito, tcHook,
+    unidadConversion, avisarCambiosApartada, showError,
+  ])
+
+  useEffect(() => {
+    if (!carritoListo || !claveGuardado) return
+    if (cartItems.length === 0) {
+      borrarCarrito(claveGuardado)
+      return
+    }
+    carritoAsalvo.current = guardarCarrito(claveGuardado, {
+      items: cartItems,
+      cliente: { id: cliente.id, nombre: cliente.nombre },
+      teniaTelefono: !!cliente.telefono,
+      descuentoGlobal,
+      descuentoMotivo,
+      pedido: pedidoEnCobro,
+      claveCobro,
+    })
+  }, [carritoListo, claveGuardado, cartItems, cliente, descuentoGlobal, descuentoMotivo, pedidoEnCobro, claveCobro])
+
+  // Solo si no se pudo guardar hay algo que perder: ahí se pregunta antes de salir.
+  const hayAlgoQuePerder = () => cartItemsRef.current.length > 0 && !carritoAsalvo.current
+  useEffect(() => {
+    const alSalir = (e: BeforeUnloadEvent) => {
+      if (cartItemsRef.current.length > 0 && !carritoAsalvo.current) e.preventDefault()
+    }
+    window.addEventListener("beforeunload", alSalir)
+    return () => window.removeEventListener("beforeunload", alSalir)
+  }, [])
+  const irA = async (destino: string) => {
+    if (hayAlgoQuePerder()) {
+      const ok = await confirm({
+        title: "Salir del punto de venta",
+        description: "Hay productos en el carrito y no los pudimos guardar en este navegador. Si salís, se pierden.",
+        confirmText: "Salir igual",
+        cancelText: "Seguir con la venta",
+        variant: "danger",
+      })
+      if (!ok) return
+    }
+    router.push(destino)
+  }
+
+  // /pos?pedido=<id>: arma el carrito con un pedido del catálogo. Espera a que
+  // carguen la moneda (las líneas en divisa se convierten) y la configuración
+  // (garantía por defecto de la org), y corre una sola vez.
+  const pedidoCargado = useRef(false)
+  useEffect(() => {
+    if (pedidoCargado.current || !carritoListo || monedaCargando || configEstado === "cargando") return
+    const pedidoId = new URLSearchParams(window.location.search).get("pedido")
+    if (!pedidoId) return
+    pedidoCargado.current = true
+    // Sacar el parámetro: recargar la página no tiene que volver a cargar el pedido.
+    const url = new URL(window.location.href)
+    url.searchParams.delete("pedido")
+    window.history.replaceState(null, "", url.pathname + url.search)
+    // Ese pedido ya estaba en el carrito que se recuperó.
+    if (pedidoEnCobro?.id === pedidoId) return
+    if (cartItemsRef.current.length > 0) {
+      confirmHoldSale("")
+      toast.info("Apartamos la venta que tenías sin cobrar", {
+        description: "La recuperás con F6 o con el botón Recuperar.",
+      })
+    }
+    void (async () => {
+      try {
+        const res = await fetch(`/api/catalogo/pedidos/${encodeURIComponent(pedidoId)}/carrito`)
+        const data = await res.json().catch(() => null)
+        if (!res.ok || !data) {
+          await showError(data?.error || "No se pudo cargar el pedido")
+          return
+        }
+        if (cartItemsRef.current.length > 0) {
+          await showError("El carrito ya tiene productos. Vaciálo y volvé a tocar Cobrar en el pedido.")
+          return
+        }
+        const { items, avisos } = lineasPedidoACarrito(
+          data.lineas as LineaPedido[],
+          monedaRef.current,
+          orgGarantiaDefault,
+        )
+        setCartItems(items)
+        setCliente(
+          data.cliente
+            ? { id: data.cliente.id, nombre: data.cliente.nombre, telefono: data.cliente.telefono ?? "" }
+            : { ...EMPTY_CLIENT }
+        )
+        setPedidoEnCobro({ id: data.pedido.id, numero: data.pedido.numero, clienteNombre: data.cliente?.nombre ?? null })
+        const descuentoPedido = (data.descuentoGlobal as DescuentoConfig | null) ?? null
+        setDescuentoGlobal(descuentoPedido)
+        setDescuentoMotivo(descuentoPedido && data.cuponCodigo ? `Cupón ${data.cuponCodigo}` : "")
+        setMobileTab("cart")
+        if (avisos.length > 0) await showError(avisos.join("\n"))
+      } catch {
+        await showError("No se pudo cargar el pedido")
+      }
+    })()
+  }, [carritoListo, monedaCargando, configEstado, orgGarantiaDefault, pedidoEnCobro?.id, confirmHoldSale, showError])
 
   const deleteHeldSale = useCallback(
     (id: string) => {
@@ -1063,7 +1205,7 @@ export function PosTerminal() {
             className="h-8 gap-1.5"
             // Al panel, no a Ventas: el POS tapa toda la pantalla (incluido el menú),
             // así que este botón es la única salida, y desde el panel se llega a todo.
-            onClick={() => router.push("/dashboard")}
+            onClick={() => void irA("/dashboard")}
             aria-label="Salir"
             title="Volver al panel"
           >
@@ -1260,7 +1402,16 @@ export function PosTerminal() {
             variant="outline"
             className="h-8 shrink-0 border-warning/40 text-warning-700 hover:bg-warning-100 dark:text-warning-500 dark:hover:bg-warning/15"
           >
-            <Link href="/caja">Abrir caja</Link>
+            <Link
+              href="/caja"
+              onClick={(e) => {
+                if (!hayAlgoQuePerder()) return
+                e.preventDefault()
+                void irA("/caja")
+              }}
+            >
+              Abrir caja
+            </Link>
           </Button>
         </div>
       )}
@@ -1443,6 +1594,8 @@ export function PosTerminal() {
         tipoCambio={tcCarrito}
         onCotizacionCambiada={onCotizacionCambiada}
         cotizacionId={pedidoEnCobro?.id ?? null}
+        claveCobro={claveCobro}
+        onClaveCobro={setClaveCobro}
       />
 
       <PosHeldSales

@@ -65,6 +65,12 @@ export interface CobroMostrador {
   vuelto: number
 }
 
+/** Clave de idempotencia de un cobro que se mandó, con la firma de lo que se cobraba (firmaVenta). */
+export interface ClaveCobro {
+  firma: string
+  clave: string
+}
+
 export interface PosCliente {
   id: string | null
   nombre: string
@@ -82,6 +88,8 @@ export interface HeldSale {
   descuentoMotivo?: string
   /** Pedido del catálogo que se estaba cobrando (sin esto se cobraba suelta y el pedido quedaba pendiente). */
   pedido?: PedidoEnCobro | null
+  /** Se intentó cobrar y no hubo respuesta: al volver a cobrarla va con la misma clave. */
+  claveCobro?: ClaveCobro | null
 }
 
 export interface InventarioResult {

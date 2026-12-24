@@ -31,11 +31,12 @@ const SIN_CLIENTE: PosCliente = { id: null, nombre: "", telefono: "" }
 
 let claves: string[]
 let respuestaPerdida: boolean
+let stock: number
 
 function stubFetch() {
   claves = []
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.includes("/check-stock")) return { ok: true, json: async () => ({ stock: { inv1: 10 } }) }
+    if (url.includes("/check-stock")) return { ok: true, json: async () => ({ stock: { inv1: stock } }) }
     if (url.includes("/recargos-metodo")) return { ok: true, json: async () => ({ recargos: [] }) }
     if (url.includes("/operadores")) return { ok: true, json: async () => [] }
     if (url === "/api/ventas") {
@@ -56,6 +57,7 @@ describe("PosCheckoutDialog: clave de idempotencia", () => {
     showError.mockClear()
     onComplete.mockClear()
     respuestaPerdida = false
+    stock = 10
     stubFetch()
   })
 
@@ -76,6 +78,20 @@ describe("PosCheckoutDialog: clave de idempotencia", () => {
     await confirmar(2)
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1))
     expect(claves[0]).toBeTruthy()
+    expect(claves[1]).toBe(claves[0])
+  })
+
+  it("era la última unidad y la venta sí entró: el reintento no se frena por stock", async () => {
+    respuestaPerdida = true
+    stock = 1
+    render(dialogo(true, [item()]))
+    await confirmar(1)
+    await waitFor(() => expect(showError).toHaveBeenCalledTimes(1))
+
+    respuestaPerdida = false
+    stock = 0
+    await confirmar(2)
+    await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1))
     expect(claves[1]).toBe(claves[0])
   })
 

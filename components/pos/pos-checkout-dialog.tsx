@@ -34,7 +34,7 @@ import { MoneyInput } from "@/components/ui/money-input"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/pagos/multi-pago-input"
-import type { PosCartItem, PosCliente, DescuentoConfig, FiscalConfig, CobroMostrador } from "./pos-types"
+import type { PosCartItem, PosCliente, DescuentoConfig, FiscalConfig, CobroMostrador, ClaveCobro } from "./pos-types"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
 import { computeVentaTotals } from "./pos-types"
 import {
@@ -65,6 +65,10 @@ interface PosCheckoutDialogProps {
   onCotizacionCambiada?: (nueva: number, resultado: ResultadoTipoCambio) => void
   /** Pedido del catálogo que se cobra con esta venta (el servidor suelta su reserva). */
   cotizacionId?: string | null
+  /** Cobro de este carrito que se mandó y quedó sin respuesta (por ejemplo, se recargó la página). */
+  claveCobro?: ClaveCobro | null
+  /** Avisa la clave antes de mandar la venta, para que sobreviva a una recarga. */
+  onClaveCobro?: (clave: ClaveCobro) => void
 }
 
 export function PosCheckoutDialog({
@@ -79,6 +83,8 @@ export function PosCheckoutDialog({
   tipoCambio = null,
   onCotizacionCambiada,
   cotizacionId = null,
+  claveCobro = null,
+  onClaveCobro,
 }: PosCheckoutDialogProps) {
   const { formatPrice } = useCurrency()
   const { showError } = useModal()
@@ -302,9 +308,15 @@ export function PosCheckoutDialog({
         return
       }
 
-      // Pre-checkout stock re-validation (fail-open: RPC is the real guard)
+      const firma = firmaVenta({ items, cliente, descuentoGlobal, cotizacionId })
+      const claveAnterior =
+        clavesRef.current.get(firma) ?? (claveCobro?.firma === firma ? claveCobro.clave : undefined)
+
+      // Pre-checkout stock re-validation (fail-open: RPC is the real guard).
+      // En un reintento no se frena por stock: si la venta anterior entró, el stock que falta
+      // es el suyo y el servidor devuelve esa venta por la clave.
       const invItems = items.filter((i) => i.inventarioId)
-      if (invItems.length > 0) {
+      if (invItems.length > 0 && !claveAnterior) {
         const ids = invItems.map((i) => i.inventarioId!)
         try {
           // scope=venta: validate against the sucursal/deposito the sale will
@@ -352,9 +364,9 @@ export function PosCheckoutDialog({
         }
       }
 
-      const firma = firmaVenta({ items, cliente, descuentoGlobal, cotizacionId })
-      const idempotencyKey = clavesRef.current.get(firma) ?? crypto.randomUUID()
+      const idempotencyKey = claveAnterior ?? crypto.randomUUID()
       clavesRef.current.set(firma, idempotencyKey)
+      onClaveCobro?.({ firma, clave: idempotencyKey })
 
       const payload = buildVentaPayload({
         items,
