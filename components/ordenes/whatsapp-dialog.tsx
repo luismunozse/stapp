@@ -171,7 +171,7 @@ export function WhatsAppDialog({ context, onClose }: WhatsAppDialogProps) {
     return (
       <Button
         onClick={handleOpen}
-        className="bg-green-600 hover:bg-green-700 text-white"
+        className="bg-green-700 hover:bg-green-800 text-white max-lg:h-11 max-lg:flex-1"
       >
         <WhatsAppIcon className="mr-2 h-4 w-4" />
         WhatsApp
@@ -180,11 +180,11 @@ export function WhatsAppDialog({ context, onClose }: WhatsAppDialogProps) {
   }
 
   return (
-    <Card className="mt-4">
+    <Card className="mt-4 w-full">
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg flex items-center gap-2">
-            <WhatsAppIcon className="h-5 w-5 text-green-600" />
+            <WhatsAppIcon className="h-5 w-5 text-success-text" />
             Enviar WhatsApp a {context.cliente.nombre}
           </CardTitle>
           <IconButton label="Cerrar" variant="ghost" onClick={handleClose}>
@@ -194,7 +194,7 @@ export function WhatsAppDialog({ context, onClose }: WhatsAppDialogProps) {
       </CardHeader>
       <CardContent className="space-y-4">
         <div>
-          <label className="text-sm font-medium">Seleccionar plantilla:</label>
+          <p className="text-sm font-medium">Seleccionar plantilla:</p>
           <div className="flex flex-wrap gap-2 mt-2">
             {templates.map((template) => (
               <Button
@@ -210,8 +210,9 @@ export function WhatsAppDialog({ context, onClose }: WhatsAppDialogProps) {
         </div>
 
         <div>
-          <label className="text-sm font-medium">Mensaje:</label>
+          <label htmlFor="whatsapp-mensaje" className="text-sm font-medium">Mensaje:</label>
           <Textarea
+            id="whatsapp-mensaje"
             value={customMessage}
             onChange={(e) => {
               setCustomMessage(e.target.value)
@@ -227,8 +228,8 @@ export function WhatsAppDialog({ context, onClose }: WhatsAppDialogProps) {
           <div
             className={`p-3 rounded-lg text-sm ${
               apiResult.success
-                ? "bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400"
-                : "bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400"
+                ? "bg-success-50 text-success-text"
+                : "bg-destructive/10 text-destructive-text"
             }`}
           >
             {apiResult.message}
@@ -253,7 +254,7 @@ export function WhatsAppDialog({ context, onClose }: WhatsAppDialogProps) {
           {hasWaApi ? (
             <Button
               onClick={handleSendViaApi}
-              className="flex-1 bg-green-600 hover:bg-green-700"
+              className="flex-1 bg-green-700 hover:bg-green-800 text-white"
               disabled={!customMessage.trim()}
               loading={sendingApi}
             >
@@ -263,7 +264,7 @@ export function WhatsAppDialog({ context, onClose }: WhatsAppDialogProps) {
           ) : (
             <Button
               onClick={handleSend}
-              className="flex-1 bg-green-600 hover:bg-green-700"
+              className="flex-1 bg-green-700 hover:bg-green-800 text-white"
               disabled={!customMessage.trim()}
             >
               <WhatsAppIcon className="mr-2 h-4 w-4" />
