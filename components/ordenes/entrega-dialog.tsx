@@ -20,6 +20,7 @@ import { ALCANCE_GARANTIA_LABELS, esAlcanceGarantia } from "@/lib/garantias/cond
 import { esAlcanceCubierto, exclusionesConocidas, type AlcanceCubierto, type ExclusionGarantia } from "@/lib/garantias/cobertura"
 import { CoberturaCampos } from "@/components/garantias/cobertura-campos"
 import { useCurrency } from "@/contexts/currency-context"
+import { useModal } from "@/contexts/modal-context"
 import { precioVentaRepuesto } from "@/lib/db-utils"
 import {
   defaultMotivoSinCobro,
@@ -118,6 +119,7 @@ export function EntregaDialog({
   // Clave estable: el padre puede pasar un arreglo nuevo en cada render.
   const exclusionesInicialesClave = exclusionesConocidas(garantiaExclusionesDefault).join(",")
   const { formatPrice } = useCurrency()
+  const { confirm } = useModal()
   const te = useTextosEquipo()
   const [loading, setLoading] = useState(false)
   const [firmaCliente, setFirmaCliente] = useState<string | null>(null)
@@ -263,8 +265,28 @@ export function EntregaDialog({
     }
   }
 
-  const handleClose = () => {
+  const hayFirma = !!firmaCliente || !!firmaEncargado
+  const hayDatos =
+    hayFirma ||
+    !!notasEntrega.trim() ||
+    !!notasGarantia.trim() ||
+    diasGarantia !== diasGarantiaInicial ||
+    (mostrarCobro && (totalInvalido || total !== (orden.costoFinal || null)))
+
+  const handleClose = async () => {
     if (!loading) {
+      if (hayDatos) {
+        const cerrar = await confirm({
+          title: "Cerrar sin entregar",
+          description: hayFirma
+            ? "La orden queda sin entregar y se pierden la firma y los datos que cargaste."
+            : "La orden queda sin entregar y se pierden los datos que cargaste.",
+          confirmText: "Cerrar igual",
+          cancelText: "Seguir con la entrega",
+          variant: "warning",
+        })
+        if (!cerrar) return
+      }
       setFirmaCliente(null)
       setFirmaClienteMime(null)
       setFirmaEncargado(null)

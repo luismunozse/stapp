@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { PackageCheck } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { useModal } from "@/contexts/modal-context"
 import { avisoParaLeer } from "@/components/shared/aviso-para-leer"
 import { calcularTotalLote, round2, type DescuentoTipo } from "@/lib/lote-utils"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
@@ -65,6 +66,8 @@ interface EntregaLoteDialogProps {
  */
 const normalizeCosto = (costo: number | null | undefined): number => Math.max(0, round2(costo ?? 0))
 
+const costoInicial = (orden: EntregaLoteOrden): number => normalizeCosto(orden.costoFinal ?? orden.presupuesto)
+
 export function EntregaLoteDialog({
   open,
   onClose,
@@ -77,6 +80,7 @@ export function EntregaLoteDialog({
   yaCobrado = 0,
 }: EntregaLoteDialogProps) {
   const { formatPrice } = useCurrency()
+  const { confirm } = useModal()
   const te = useTextosEquipo()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -91,7 +95,7 @@ export function EntregaLoteDialog({
     if (open) {
       const draft: Record<string, number | null> = {}
       for (const orden of ordenes) {
-        draft[orden.id] = normalizeCosto(orden.costoFinal ?? orden.presupuesto)
+        draft[orden.id] = costoInicial(orden)
       }
       setCostos(draft)
       setCostosInvalidos({})
@@ -166,10 +170,26 @@ export function EntregaLoteDialog({
     }
   }
 
-  const handleClose = () => {
-    if (!loading) {
-      onClose()
+  const hayDatos =
+    hayCostoInvalido ||
+    ordenes.some((orden) => normalizeCosto(costos[orden.id]) !== costoInicial(orden)) ||
+    !!metodoPago ||
+    !!referencia.trim() ||
+    !!observaciones.trim()
+
+  const handleClose = async () => {
+    if (loading) return
+    if (hayDatos) {
+      const cerrar = await confirm({
+        title: "Cerrar sin entregar",
+        description: "El lote queda sin entregar y se pierden los datos que cargaste.",
+        confirmText: "Cerrar igual",
+        cancelText: "Seguir con la entrega",
+        variant: "warning",
+      })
+      if (!cerrar) return
     }
+    onClose()
   }
 
   return (

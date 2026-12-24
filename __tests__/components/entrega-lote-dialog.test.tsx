@@ -8,6 +8,7 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import { EntregaLoteDialog } from "@/components/ordenes/entrega-lote-dialog"
 import { toast } from "sonner"
 
+vi.mock("@/contexts/modal-context", () => ({ useModal: () => ({ confirm: vi.fn() }) }))
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 const ordenes = [
