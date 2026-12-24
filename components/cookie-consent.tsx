@@ -98,17 +98,19 @@ export function CookieConsent() {
 
   return (
     <>
-      {/* Overlay */}
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label="Cerrar"
-        className={`fixed inset-0 bg-black/20 backdrop-blur-sm z-40 transition-opacity duration-300 ${
-          isVisible ? "opacity-100" : "opacity-0"
-        }`}
-        onClick={handleReject}
-        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleReject(); } }}
-      />
+      {/* En los textos legales no va: "Más información" llevaba a una página desenfocada, imposible de leer sin elegir antes. */}
+      {!pathname.startsWith("/legal/") && (
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Cerrar"
+          className={`fixed inset-0 bg-black/20 backdrop-blur-sm z-40 transition-opacity duration-300 ${
+            isVisible ? "opacity-100" : "opacity-0"
+          }`}
+          onClick={handleReject}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleReject(); } }}
+        />
+      )}
 
       {/* Banner */}
       <div
