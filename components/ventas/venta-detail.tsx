@@ -484,6 +484,7 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
             ivaTasa: venta.ivaTasa,
             clienteId: venta.clienteId,
             saldoPendiente,
+            pagos: venta.pagos,
             devoluciones: (venta.devoluciones || []).map((d) => ({
               montoDevolucion: d.montoDevolucion,
               items: d.items.map((i) => ({ itemVentaId: i.itemVentaId, cantidad: i.cantidad })),

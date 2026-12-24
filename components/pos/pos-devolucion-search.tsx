@@ -25,6 +25,7 @@ export interface VentaForDevolucion {
   ivaTasa?: number | null
   clienteId?: string | null
   saldoPendiente?: number
+  pagos?: Array<{ metodoPago: string; monto: number }>
   devoluciones?: Array<{
     montoDevolucion: number
     items: Array<{ itemVentaId: string; cantidad: number }>
@@ -53,6 +54,7 @@ interface VentaFromApi {
   ivaRegimen?: string | null
   ivaTasa?: number | null
   saldoPendiente?: number
+  pagos?: Array<{ metodoPago: string; monto: number }>
   devoluciones?: Array<{
     montoDevolucion: number
     items?: Array<{ itemVentaId: string; cantidad: number }>
@@ -89,6 +91,7 @@ function mapVenta(v: VentaFromApi): VentaForDevolucion {
     // y muestra cuánto va al saldo pendiente y cuánto se reembolsa.
     clienteId: v.clienteId ?? null,
     saldoPendiente: v.saldoPendiente,
+    pagos: v.pagos,
     devoluciones: (v.devoluciones ?? []).map((d) => ({
       montoDevolucion: d.montoDevolucion,
       items: (d.items ?? []).map((i) => ({ itemVentaId: i.itemVentaId, cantidad: i.cantidad })),

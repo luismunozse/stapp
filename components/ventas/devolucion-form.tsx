@@ -38,6 +38,8 @@ interface DevolucionFormProps {
     clienteId?: string | null
     /** Lo que el cliente todavía debe: la devolución lo descuenta primero. */
     saldoPendiente?: number
+    /** Con qué se cobró: si fue un solo medio, el reembolso arranca por ese. */
+    pagos?: Array<{ metodoPago: string; monto: number }>
     /** Devoluciones anteriores: cantidades ya devueltas y lo ya reintegrado. */
     devoluciones?: Array<{
       montoDevolucion: number
@@ -68,6 +70,38 @@ const devolucionSchema = z.object({
 
 type DevolucionFormData = z.infer<typeof devolucionSchema>
 
+// --- Medio del reembolso ---
+
+/** Elección consciente de no devolver plata; no viaja al servidor. */
+const SIN_REEMBOLSO = "SIN_REEMBOLSO"
+
+const REEMBOLSO_POR_COBRO: Record<string, string> = {
+  EFECTIVO: "EFECTIVO",
+  TRANSFERENCIA: "TRANSFERENCIA",
+  TARJETA: "TARJETA",
+  TARJETA_DEBITO: "TARJETA",
+  TARJETA_CREDITO: "TARJETA",
+  CUENTA_CORRIENTE: "CUENTA_CORRIENTE",
+  OTRO: "OTRO",
+}
+
+const EFECTO_REEMBOLSO: Record<string, string> = {
+  EFECTIVO: "Se registra como salida de efectivo de la caja.",
+  TRANSFERENCIA: "No sale efectivo de la caja: la transferencia la hacés vos.",
+  TARJETA: "No sale efectivo de la caja: la devolución en la tarjeta la hacés vos.",
+  CUENTA_CORRIENTE: "No sale plata de la caja: le queda al cliente como saldo a favor.",
+  OTRO: "No sale efectivo de la caja.",
+  [SIN_REEMBOLSO]: "No se le devuelve plata al cliente y no sale nada de la caja. Elegilo solo si es así.",
+}
+
+/** El medio con el que se cobró la venta, o "" si fueron varios o no se sabe: ahí lo elige la persona. */
+function reembolsoSugerido(venta: DevolucionFormProps["venta"]): string {
+  const medios = new Set((venta.pagos ?? []).filter((p) => p.monto > 0).map((p) => p.metodoPago))
+  if (medios.size !== 1) return ""
+  const metodo = REEMBOLSO_POR_COBRO[[...medios][0]] ?? ""
+  return metodo === "CUENTA_CORRIENTE" && !venta.clienteId ? "" : metodo
+}
+
 // --- Item selection state ---
 
 interface ItemSelectionState {
@@ -89,7 +123,9 @@ export function DevolucionForm({
   const { showError, showSuccess } = useModal()
   const { formatPrice } = useCurrency()
   const [loading, setLoading] = useState(false)
-  const [metodoReembolso, setMetodoReembolso] = useState<string>("")
+  const [metodoReembolso, setMetodoReembolso] = useState<string>(() => reembolsoSugerido(venta))
+  const [faltaMetodo, setFaltaMetodo] = useState(false)
+  const metodoRef = useRef<HTMLSelectElement>(null)
   // Un pedido por apertura del diálogo: si el primer POST llegó y la
   // respuesta se perdió, el reintento no registra otra devolución.
   const [idempotencyKey, setIdempotencyKey] = useState("")
@@ -139,7 +175,8 @@ export function DevolucionForm({
     if (!justOpened) return
     setItemStates(buildInitialItemStates(venta.items, devueltas))
     reset({ motivo: "", observaciones: "" })
-    setMetodoReembolso("")
+    setMetodoReembolso(reembolsoSugerido(venta))
+    setFaltaMetodo(false)
     setIdempotencyKey(crypto.randomUUID())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -242,6 +279,11 @@ export function DevolucionForm({
       await showError("Seleccioná al menos un producto para devolver")
       return
     }
+    if (totalReembolso > 0 && !metodoReembolso) {
+      setFaltaMetodo(true)
+      metodoRef.current?.focus()
+      return
+    }
 
     submittingRef.current = true
     setLoading(true)
@@ -249,7 +291,8 @@ export function DevolucionForm({
       const body = {
         motivo: data.motivo,
         observaciones: data.observaciones || undefined,
-        metodoReembolso: (totalReembolso > 0 && metodoReembolso) || undefined,
+        metodoReembolso:
+          totalReembolso > 0 && metodoReembolso !== SIN_REEMBOLSO ? metodoReembolso : undefined,
         idempotencyKey: idempotencyKey || undefined,
         items: selectedItems.map((item) => {
           const state = itemStates[item.id]
@@ -428,20 +471,41 @@ export function DevolucionForm({
 
             {totalReembolso > 0 && (
               <div className="space-y-2">
-                <Label htmlFor="metodoReembolso">Método de reembolso</Label>
+                <Label htmlFor="metodoReembolso">Método de reembolso *</Label>
                 <select
                   id="metodoReembolso"
+                  ref={metodoRef}
                   value={metodoReembolso}
-                  onChange={(e) => setMetodoReembolso(e.target.value)}
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  onChange={(e) => {
+                    setMetodoReembolso(e.target.value)
+                    setFaltaMetodo(false)
+                  }}
+                  aria-invalid={faltaMetodo || undefined}
+                  aria-describedby="metodoReembolso-ayuda"
+                  className={cn(
+                    "flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:h-9",
+                    faltaMetodo && "border-destructive"
+                  )}
                 >
-                  <option value="">Sin reembolso</option>
+                  <option value="" disabled>
+                    Elegí cómo le devolvés la plata
+                  </option>
                   <option value="EFECTIVO">Efectivo</option>
                   <option value="TRANSFERENCIA">Transferencia</option>
                   <option value="TARJETA">Tarjeta</option>
                   {venta.clienteId && <option value="CUENTA_CORRIENTE">Saldo a favor en cuenta corriente</option>}
                   <option value="OTRO">Otro</option>
+                  <option value={SIN_REEMBOLSO}>Sin reembolso (no se devuelve plata)</option>
                 </select>
+                <p
+                  id="metodoReembolso-ayuda"
+                  role={faltaMetodo ? "alert" : undefined}
+                  className={cn("text-sm", faltaMetodo ? "text-destructive-text" : "text-muted-foreground")}
+                >
+                  {faltaMetodo
+                    ? `Elegí cómo le devolvés los ${formatPrice(totalReembolso)} antes de registrar.`
+                    : EFECTO_REEMBOLSO[metodoReembolso]}
+                </p>
               </div>
             )}
           </div>
@@ -484,7 +548,9 @@ export function DevolucionForm({
             )}
             <div className="flex justify-between border-t pt-2 text-lg font-bold">
               <span>Total a reembolsar:</span>
-              <span className="text-primary">{formatPrice(totalReembolso)}</span>
+              <span className="text-primary">
+                {formatPrice(metodoReembolso === SIN_REEMBOLSO ? 0 : totalReembolso)}
+              </span>
             </div>
           </div>
 
