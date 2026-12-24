@@ -34,13 +34,6 @@ function item(id: string, nombre: string, precioCompra: number, precioVenta: num
   }
 }
 
-const grupos = [
-  {
-    clave: "pantalla", etiqueta: "Pantallas", total: 3,
-    variantes: [{ nombre: "Pantallas", cantidad: 2 }, { nombre: "Pantalla", cantidad: 1 }],
-  },
-]
-
 describe("InventarioList — herramientas y stock mínimo", () => {
   beforeEach(() => {
     vi.restoreAllMocks()
@@ -86,11 +79,39 @@ describe("InventarioList — herramientas y stock mínimo", () => {
     )
   }
 
-  it("las pantallas de herramientas van en un menú y no como botones sueltos", async () => {
+  it("importar, exportar, ajustes y herramientas van en el menú Más, no como botones sueltos", async () => {
     renderList()
     await waitFor(() => expect(screen.getAllByText("Cargador").length).toBeGreaterThan(0))
-    expect(screen.getByRole("button", { name: /Herramientas/ })).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /^ABC$/ })).toBeNull()
+    const enElMenu = [
+      "Carga en lista", "Importar productos", "Actualizar precios y stock", "Ajustar precios", "Stock mínimo sugerido",
+      "Conteos", "Reposición", "Análisis ABC", "Lotes", "Series", "Kits", "Exportar", "Vaciar inventario",
+    ]
+    for (const nombre of enElMenu) expect(screen.queryByText(nombre)).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "Más opciones" }))
+    for (const nombre of enElMenu) expect(await screen.findByText(nombre)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /Conteos/ })).toHaveAttribute("href", "/inventario/conteos")
+  })
+
+  it("elegir una opción del menú la abre y cierra el menú", async () => {
+    renderList()
+    fireEvent.click(await screen.findByRole("button", { name: "Más opciones" }))
+    fireEvent.click(await screen.findByRole("button", { name: /Stock mínimo sugerido/ }))
+    expect(await screen.findByRole("dialog", { name: "Stock mínimo sugerido" })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText("Carga en lista")).toBeNull())
+  })
+
+  it("quien no administra el inventario no ve importar ni los ajustes en masa", async () => {
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <InventarioList allowImport={false} />
+      </SWRConfig>,
+    )
+    fireEvent.click(await screen.findByRole("button", { name: "Más opciones" }))
+    expect(await screen.findByText("Conteos")).toBeInTheDocument()
+    for (const nombre of ["Importar productos", "Actualizar precios y stock", "Ajustar precios", "Stock mínimo sugerido"]) {
+      expect(screen.queryByText(nombre)).toBeNull()
+    }
   })
 
   it("con el filtro de bajo stock ofrece ajustar mínimos y muestra la vista previa", async () => {

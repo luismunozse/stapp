@@ -5,6 +5,8 @@ import { Card } from "@/components/ui/card"
 import { Package, Layers, DollarSign, TrendingUp, AlertTriangle } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { AvisoExcluidos, prefijoAprox } from "@/components/inventario/aviso-valuacion"
+import { AvisoNoCargo } from "@/components/inventario/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
 
 interface Summary {
   totalArticulos: number
@@ -31,12 +33,6 @@ interface InventarioProveedorStatsProps {
   refreshKey?: number
 }
 
-const fetcher = (url: string): Promise<Summary> =>
-  fetch(url, { cache: "no-store" }).then((res) => {
-    if (!res.ok) throw new Error("Error al cargar resumen")
-    return res.json()
-  })
-
 export function InventarioProveedorStats({
   proveedorNombre,
   proveedorId,
@@ -53,11 +49,15 @@ export function InventarioProveedorStats({
   if (bajoStock) params.append("bajoStock", "true")
   params.append("_r", refreshKey.toString())
 
-  const { data, isLoading } = useSWR<Summary>(
+  const { data, error, isLoading, mutate } = useSWR<Summary>(
     `/api/inventario/summary?${params.toString()}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
+
+  if (error && !isLoading) {
+    return <AvisoNoCargo que={`las métricas de ${proveedorNombre}`} onReintentar={() => mutate()} />
+  }
 
   if (isLoading || !data) {
     return (
@@ -92,7 +92,7 @@ export function InventarioProveedorStats({
       label: "Valor a venta",
       value: `${prefijoAprox(data.aproximado)}${formatPrice(data.valorVenta)}`,
       icon: <TrendingUp className="h-4 w-4" />,
-      color: "text-emerald-600",
+      color: "text-success-text",
     },
   ]
 
@@ -103,7 +103,7 @@ export function InventarioProveedorStats({
           Métricas de <span className="text-primary">{proveedorNombre}</span>
         </div>
         {(data.itemsSinStock > 0 || data.itemsBajoStock > 0) && (
-          <div className="flex items-center gap-1.5 text-xs text-amber-600">
+          <div className="flex items-center gap-1.5 text-xs text-warning-text">
             <AlertTriangle className="h-3.5 w-3.5" />
             {data.itemsSinStock > 0 && <span>{data.itemsSinStock} sin stock</span>}
             {data.itemsSinStock > 0 && data.itemsBajoStock > 0 && <span>·</span>}
@@ -126,8 +126,8 @@ export function InventarioProveedorStats({
       </div>
       <AvisoExcluidos n={data.excluidosSinCotizacion} className="mt-2" />
       {data.truncated && (
-        <div className="text-xs text-amber-600 mt-2">
-          Mostrando los primeros 10.000 items. Aplicá filtros adicionales para ver el total real.
+        <div className="text-xs text-warning-text mt-2">
+          Mostrando los primeros 10.000 ítems. Aplicá filtros adicionales para ver el total real.
         </div>
       )}
     </Card>
