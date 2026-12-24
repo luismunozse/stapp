@@ -115,6 +115,32 @@ describe("POST /api/emails/send", () => {
     expect(sendCustomer).toHaveBeenCalledTimes(1)
   })
 
+  it("guarda en el historial el correo enviado", async () => {
+    mockAuthSuccess({ role: "ADMIN", organizationId: "org-1" })
+    const historial = mockDb()
+
+    await POST(req(BODY_OK))
+
+    expect(historial.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ organization_id: "org-1", destinatario_email: "cliente@example.com", estado: "ENVIADO" })
+    )
+  })
+
+  it("si el historial no se guarda, el envío sigue OK y queda en los logs", async () => {
+    mockAuthSuccess({ role: "ADMIN", organizationId: "org-1" })
+    mockSupabaseFrom({
+      organizations: createChainMock({ nombre: "Taller" }),
+      admin_emails: createChainMock(null, { message: 'relation "admin_emails" does not exist' }),
+    })
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    const { status } = await parseResponse(await POST(req(BODY_OK)))
+
+    expect(status).toBe(200)
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("historial"), expect.stringContaining("admin_emails"))
+    log.mockRestore()
+  })
+
   it.each([
     ["email inválido", { ...BODY_OK, destinatarioEmail: "no-es-email" }],
     ["asunto vacío", { ...BODY_OK, asunto: "  " }],
