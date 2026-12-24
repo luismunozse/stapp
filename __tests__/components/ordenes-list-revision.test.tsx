@@ -152,4 +152,23 @@ describe("OrdenesList: selección", () => {
     fireEvent.click(await screen.findByRole("option", { name: "En reparación" }))
     await waitFor(() => expect(puts()).toEqual(["/api/ordenes/o-3"]))
   })
+
+  it("cancelar varias: ningún botón dice \"Cancelar\" a secas", async () => {
+    confirm.mockResolvedValue(false)
+    renderList()
+    await marcar("CEL082")
+    await marcar("CEL083")
+    expect(screen.queryByRole("button", { name: "Cancelar" })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("combobox", { name: "Cambiar el estado de las seleccionadas" }))
+    fireEvent.click(await screen.findByRole("option", { name: "Cancelado" }))
+    await waitFor(() => expect(confirm).toHaveBeenCalled())
+    expect(confirm.mock.calls[0][0]).toMatchObject({
+      title: "Cancelar 2 órdenes",
+      confirmText: "Sí, cancelar 2 órdenes",
+      cancelText: "Volver",
+    })
+    expect(puts()).toEqual([])
+    fireEvent.click(screen.getByRole("button", { name: "Quitar selección" }))
+    expect(screen.queryByRole("button", { name: /seleccionada/ })).not.toBeInTheDocument()
+  })
 })

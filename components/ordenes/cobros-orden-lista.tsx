@@ -183,7 +183,7 @@ export function CobrosOrdenLista({ cobros, puedeAnular = false, onAnular, onCorr
                 />
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="ghost" size="sm" onClick={cancelarAnulacion} disabled={enviando}>
-                    Cancelar
+                    Volver
                   </Button>
                   <Button
                     type="button"

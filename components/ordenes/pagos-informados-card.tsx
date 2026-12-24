@@ -158,7 +158,7 @@ export function PagosInformadosCard({ ordenId, onResuelto }: PagosInformadosCard
                     Rechazar
                   </Button>
                   <Button variant="ghost" size="sm" onClick={() => setRechazando(null)}>
-                    Cancelar
+                    Volver
                   </Button>
                 </div>
               </div>

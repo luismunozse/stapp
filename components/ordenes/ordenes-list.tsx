@@ -190,11 +190,15 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
     // cliente: se confirma antes, con la cantidad y el estado a la vista.
     const ids = seleccionadas.map((o) => o.id)
     const n = ids.length
+    const cuantas = `${n} ${n === 1 ? "orden" : "órdenes"}`
+    const cancela = nuevoEstado === "CANCELADO"
     const confirmado = await confirm({
-      title: `Cambiar ${n} ${n === 1 ? "orden" : "órdenes"} a ${getEstadoOrdenLabel(nuevoEstado)}`,
+      title: cancela ? `Cancelar ${cuantas}` : `Cambiar ${cuantas} a ${getEstadoOrdenLabel(nuevoEstado)}`,
       description: `Se va a cambiar el estado de ${n === 1 ? "la orden seleccionada" : `las ${n} órdenes seleccionadas`}. Si tenés los avisos automáticos activos, cada cliente recibe la notificación del cambio.`,
-      confirmText: "Cambiar estado",
-      cancelText: "Cancelar",
+      // "Cancelar" a secas acá no dice si cancela las órdenes o el diálogo.
+      confirmText: cancela ? `Sí, cancelar ${cuantas}` : "Cambiar estado",
+      cancelText: "Volver",
+      ...(cancela ? { variant: "danger" as const } : {}),
     })
     if (!confirmado) return
     setBulkUpdating(true)
@@ -1160,7 +1164,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
               </button>
             )}
             {seleccionadas.length > 0 && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Select
                   value=""
                   onValueChange={(value) => handleBulkEstado(value as EstadoOrden)}
@@ -1197,7 +1201,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                   onClick={() => setSelectedIds(new Set())}
                   className="h-8 text-xs"
                 >
-                  Cancelar
+                  Quitar selección
                 </Button>
               </div>
             )}
