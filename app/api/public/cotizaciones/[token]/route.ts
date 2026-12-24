@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { supabaseAdmin } from "@/lib/supabase"
 import { buildCotizacionPdfExtras } from "@/lib/cotizacion-pdf"
+import { contactoPublico } from "@/lib/contacto-publico"
 
 export async function GET(
   request: Request,
@@ -60,13 +61,14 @@ export async function GET(
           clientes (nombre, telefono, email),
           organizations (
             id, nombre, nombre_mostrar, telefono, direccion, logo_url, moneda, zona_horaria
-          )
+          ),
+          sucursales:sucursal_id ( telefono, direccion, deleted_at )
         ),
         clientes (nombre, telefono, email),
         sectores_cliente (id, nombre),
         items_cotizacion (
           id, descripcion, cantidad, precio_unitario, subtotal,
-          unidad, descuento_tipo, descuento_valor
+          unidad, descuento_tipo, descuento_valor, tipo_repuesto
         )
       `)
       .eq("public_token", token)
@@ -102,6 +104,8 @@ export async function GET(
         .single()
       org = orgData
     }
+
+    const { telefono, direccion } = contactoPublico(org, orden?.sucursales)
 
     // Hidratar equipo + checklist (con labels) usando el mismo helper que el PDF
     const pdfExtras = await buildCotizacionPdfExtras(cotizacion)
@@ -145,8 +149,8 @@ export async function GET(
       zonaHoraria: org?.zona_horaria || "America/Argentina/Buenos_Aires",
       organizacion: {
         nombre: org?.nombre_mostrar || org?.nombre || null,
-        telefono: org?.telefono || null,
-        direccion: org?.direccion || null,
+        telefono,
+        direccion,
         logoUrl: org?.logo_url || null,
       },
       items: cotizacion.items_cotizacion?.map((i: any) => ({
