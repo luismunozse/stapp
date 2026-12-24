@@ -25,6 +25,8 @@ import { LiquidarComisionesDialog } from "@/components/vendedores/liquidar-comis
 import { useModal } from "@/contexts/modal-context"
 import { useCurrency } from "@/contexts/currency-context"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
 
 interface Venta {
   id: string
@@ -80,6 +82,7 @@ export default function VendedorDetallePage({ params }: { params: Promise<{ id: 
   const { timezone } = useCurrency()
   const [vendedor, setVendedor] = useState<VendedorDetalle | null>(null)
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [liquidarOpen, setLiquidarOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -90,16 +93,15 @@ export default function VendedorDetallePage({ params }: { params: Promise<{ id: 
 
   const fetchVendedor = async () => {
     try {
-      const res = await fetch(`/api/vendedores/${id}`)
-      if (!res.ok) {
+      setVendedor(await leerApi(`/api/vendedores/${id}`))
+      setErrorCarga(null)
+    } catch (error) {
+      // Solo se sale si no existe o no se puede ver: un error pasajero deja reintentar.
+      if (error instanceof ErrorDeApi && (error.status === 404 || error.status === 403)) {
         router.push("/vendedores")
         return
       }
-      const data = await res.json()
-      setVendedor(data)
-    } catch (error) {
-      console.error("Error fetching vendedor:", error)
-      router.push("/vendedores")
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -149,6 +151,10 @@ export default function VendedorDetallePage({ params }: { params: Promise<{ id: 
         <STAppSpinner />
       </div>
     )
+  }
+
+  if (!vendedor && errorCarga) {
+    return <ErrorDeCarga que="el vendedor" error={errorCarga} onReintentar={() => void fetchVendedor()} />
   }
 
   if (!vendedor) {

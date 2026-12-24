@@ -43,6 +43,7 @@ import {
 import type { DanoInput } from "@/lib/ordenes/danos"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 import { tipoUnico } from "@/lib/tipo-unico"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
 
 const recepcionFormSchema = z.object({
   clienteId: z.string().min(1, "Elegí el cliente"),
@@ -252,7 +253,7 @@ export function RecepcionForm() {
   const te = useTextosEquipo()
   const { showError, showInfo, confirm } = useModal()
   const { danosRecepcionObligatorio } = useCurrency()
-  const { tipos: tiposDispositivo, loading: tiposLoading } = useTiposDispositivo()
+  const { tipos: tiposDispositivo, loading: tiposLoading, error: errorTipos, refetch: recargarTipos } = useTiposDispositivo()
   const isMobile = useIsMobileViewport()
 
   // Alto REAL de la barra sticky (mobile), medido con ResizeObserver -- no un
@@ -779,6 +780,10 @@ export function RecepcionForm() {
               autoComplete="tel"
             />
           </div>
+
+          {errorTipos && tiposDispositivo.length === 0 && (
+            <AvisoNoCargo que={`los tipos de ${te.equipo}`} onReintentar={() => void recargarTipos()} />
+          )}
 
           <div className="space-y-4">
             {fields.map((field, index) => (

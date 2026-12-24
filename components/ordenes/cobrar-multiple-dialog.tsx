@@ -19,6 +19,9 @@ import { useModal } from "@/contexts/modal-context"
 import { toast } from "sonner"
 import { vibrarConfirmacion } from "@/lib/vibrar"
 import { AroCarga } from "@/components/ui/spinner"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
 
 interface OrdenPendiente {
   id: string
@@ -42,6 +45,8 @@ interface CobrarMultipleDialogProps {
   onSuccess: () => void
 }
 
+const sinPermiso = (error: unknown) => error instanceof ErrorDeApi && error.status === 403
+
 export function CobrarMultipleDialog({
   open,
   onOpenChange,
@@ -62,6 +67,9 @@ export function CobrarMultipleDialog({
   )
   const [observaciones, setObservaciones] = useState("")
   const [saldoCuenta, setSaldoCuenta] = useState(0)
+  const [errorOrdenes, setErrorOrdenes] = useState<unknown>(null)
+  const [saldoNoCargo, setSaldoNoCargo] = useState(false)
+  const [intento, setIntento] = useState(0)
 
   const totalSeleccionado = useMemo(() => {
     return ordenes
@@ -77,26 +85,22 @@ export function CobrarMultipleDialog({
     if (!clienteId) return
     const fetchData = async () => {
       setLoading(true)
-      try {
-        const [ordRes, ccRes] = await Promise.all([
-          fetch(`/api/clientes/${clienteId}/ordenes-pendientes`),
-          fetch(`/api/clientes/${clienteId}/cuenta-corriente`),
-        ])
-        if (ordRes.ok) {
-          const data = await ordRes.json()
-          setOrdenes(data)
-          // Seleccionar todas por defecto
-          setSeleccionadas(new Set(data.map((o: any) => o.id)))
-        }
-        if (ccRes.ok) {
-          const data = await ccRes.json()
-          setSaldoCuenta(data.saldo || 0)
-        }
-      } catch { /* ignore */ }
-      finally { setLoading(false) }
+      const [ordRes, ccRes] = await Promise.allSettled([
+        leerApi(`/api/clientes/${clienteId}/ordenes-pendientes`),
+        leerApi(`/api/clientes/${clienteId}/cuenta-corriente`),
+      ])
+      if (ordRes.status === "fulfilled") {
+        setOrdenes(ordRes.value)
+        // Seleccionar todas por defecto
+        setSeleccionadas(new Set(ordRes.value.map((o: any) => o.id)))
+      }
+      setErrorOrdenes(ordRes.status === "rejected" ? ordRes.reason : null)
+      if (ccRes.status === "fulfilled") setSaldoCuenta(ccRes.value.saldo || 0)
+      setSaldoNoCargo(ccRes.status === "rejected" && !sinPermiso(ccRes.reason))
+      setLoading(false)
     }
     fetchData()
-  }, [open, clienteId, modoPreseleccion])
+  }, [open, clienteId, modoPreseleccion, intento])
 
   // Update pagos amount when selection changes
   useEffect(() => {
@@ -212,7 +216,7 @@ export function CobrarMultipleDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <DollarSign className="h-5 w-5" />
-            {clienteNombre ? `Cobro unificado: ${clienteNombre}` : `Cobro de ${ordenes.length} orden${ordenes.length !== 1 ? "es" : ""}`}
+            {clienteNombre ? `Cobro unificado: ${clienteNombre}` : `Cobro de ${ordenes.length} ${ordenes.length === 1 ? "orden" : "órdenes"}`}
           </DialogTitle>
         </DialogHeader>
 
@@ -220,6 +224,8 @@ export function CobrarMultipleDialog({
           <div className="flex items-center justify-center py-8">
             <AroCarga className="h-6 w-6 text-muted-foreground" />
           </div>
+        ) : errorOrdenes && ordenes.length === 0 ? (
+          <ErrorDeCarga que="las órdenes pendientes" error={errorOrdenes} onReintentar={() => setIntento((n) => n + 1)} />
         ) : ordenes.length === 0 ? (
           <div className="text-center py-8 text-sm text-muted-foreground">
             No hay órdenes con cobro pendiente para este cliente
@@ -251,7 +257,7 @@ export function CobrarMultipleDialog({
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between">
                           <span className="text-sm font-medium">Orden {label}</span>
-                          <span className="text-sm font-medium text-red-600">
+                          <span className="text-sm font-medium tabular-nums text-destructive-text">
                             {formatPrice(orden.pendiente)}
                           </span>
                         </div>
@@ -268,12 +274,16 @@ export function CobrarMultipleDialog({
 
             {/* Total seleccionado */}
             <div className="p-3 bg-muted rounded-lg text-center">
-              <div className="text-xs text-muted-foreground">Total a cobrar ({seleccionadas.size} orden{seleccionadas.size !== 1 ? "es" : ""})</div>
+              <div className="text-xs text-muted-foreground">Total a cobrar ({seleccionadas.size} {seleccionadas.size === 1 ? "orden" : "órdenes"})</div>
               <div className="text-2xl font-bold text-primary">{formatPrice(totalSeleccionado)}</div>
             </div>
 
             {seleccionadas.size > 0 && (
               <>
+                {saldoNoCargo && (
+                  <AvisoNoCargo que="el saldo a favor del cliente" onReintentar={() => setIntento((n) => n + 1)} />
+                )}
+
                 {/* Pagos */}
                 <MultiPagoInput
                   montoPendiente={totalSeleccionado}

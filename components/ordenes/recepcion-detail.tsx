@@ -17,6 +17,8 @@ import { EntregaLoteDialog } from "@/components/ordenes/entrega-lote-dialog"
 import { esEstadoExcluidoDeLote, liquidarEntregadosPrevios } from "@/lib/lote-estados"
 import { round2 } from "@/lib/lote-utils"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
 
 type DescuentoTipo = "porcentaje" | "monto"
 
@@ -75,6 +77,7 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
 
   const [data, setData] = useState<RecepcionDetalleResponse | null>(null)
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [descuentoTipo, setDescuentoTipo] = useState<DescuentoTipo>("porcentaje")
   const [descuentoValor, setDescuentoValor] = useState("")
   const [savingDescuento, setSavingDescuento] = useState(false)
@@ -82,17 +85,13 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
 
   const fetchRecepcion = useCallback(async () => {
     try {
-      const res = await fetch(`/api/recepciones/${recepcionId}`)
-      if (!res.ok) {
-        toast.error("No se pudo cargar la recepción")
-        return
-      }
-      const json: RecepcionDetalleResponse = await res.json()
+      const json: RecepcionDetalleResponse = await leerApi(`/api/recepciones/${recepcionId}`)
       setData(json)
+      setErrorCarga(null)
       setDescuentoTipo(json.recepcion.descuentoTipo ?? "porcentaje")
       setDescuentoValor(json.recepcion.descuentoValor != null ? String(json.recepcion.descuentoValor) : "")
-    } catch {
-      toast.error("No se pudo cargar la recepción")
+    } catch (error) {
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -137,6 +136,11 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
     )
   }
 
+  const noExiste = errorCarga instanceof ErrorDeApi && errorCarga.status === 404
+  if (!data && errorCarga && !noExiste) {
+    return <ErrorDeCarga que="la recepción" error={errorCarga} onReintentar={() => void fetchRecepcion()} />
+  }
+
   if (!data) {
     return <div className="text-center py-8 text-muted-foreground">Recepción no encontrada</div>
   }
@@ -178,6 +182,9 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
 
   return (
     <div className="space-y-6">
+      {!!errorCarga && (
+        <ErrorDeCarga que="la recepción" error={errorCarga} conDatos onReintentar={() => void fetchRecepcion()} />
+      )}
       <div className="flex items-center gap-4">
         <Link href="/ordenes">
           <IconButton label="Volver a órdenes" variant="outline">

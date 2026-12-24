@@ -106,7 +106,7 @@ export function TecnicosList() {
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   )
 
-  const { data: summary } = useSWR<Summary>(
+  const { data: summary, error: errorSummary } = useSWR<Summary>(
     isAdmin ? `/api/tecnicos/summary?dias=${dias}` : null,
     leerApi,
     { revalidateOnFocus: false, dedupingInterval: 10000 }
@@ -288,8 +288,8 @@ export function TecnicosList() {
           <SummaryKpi
             icon={<DollarSign className="h-4 w-4" />}
             label={`Ingresos ${dias}d`}
-            value={formatPrice(totales.ingresosPeriodo)}
-            hint="Cobrado en el período"
+            value={summary ? formatPrice(totales.ingresosPeriodo) : "—"}
+            hint={errorSummary && !summary ? "No pudimos cargarlo" : "Cobrado en el período"}
             accent="success"
           />
           <SummaryKpi

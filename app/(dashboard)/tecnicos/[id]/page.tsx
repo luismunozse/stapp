@@ -32,6 +32,8 @@ import { HorarioLaboralEditor } from "@/components/tecnicos/horario-laboral-edit
 import { useModal } from "@/contexts/modal-context"
 import { useCurrency } from "@/contexts/currency-context"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
 
 interface TecnicoDetalle {
   id: string
@@ -72,6 +74,7 @@ export default function TecnicoDetallePage({ params }: { params: Promise<{ id: s
   const { timezone } = useCurrency()
   const [tecnico, setTecnico] = useState<TecnicoDetalle | null>(null)
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [togglingEstado, setTogglingEstado] = useState(false)
@@ -87,16 +90,15 @@ export default function TecnicoDetallePage({ params }: { params: Promise<{ id: s
 
   const fetchTecnico = async () => {
     try {
-      const res = await fetch(`/api/tecnicos/${id}`)
-      if (!res.ok) {
+      setTecnico(await leerApi(`/api/tecnicos/${id}`))
+      setErrorCarga(null)
+    } catch (error) {
+      // Solo se sale si no existe o no se puede ver: un error pasajero deja reintentar.
+      if (error instanceof ErrorDeApi && (error.status === 404 || error.status === 403)) {
         router.push("/tecnicos")
         return
       }
-      const data = await res.json()
-      setTecnico(data)
-    } catch (error) {
-      console.error("Error fetching tecnico:", error)
-      router.push("/tecnicos")
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -177,6 +179,10 @@ export default function TecnicoDetallePage({ params }: { params: Promise<{ id: s
         <STAppSpinner />
       </div>
     )
+  }
+
+  if (!tecnico && errorCarga) {
+    return <ErrorDeCarga que="el técnico" error={errorCarga} onReintentar={() => void fetchTecnico()} />
   }
 
   if (!tecnico) {

@@ -25,6 +25,8 @@ import { CobrosOrdenLista, type CobroOrden } from "@/components/ordenes/cobros-o
 import { CambiarMetodoDialog } from "@/components/caja/cambiar-metodo-dialog"
 import { parseMoneyInput } from "@/lib/parse-money"
 import { pendienteOrden } from "@/lib/ordenes/pendiente"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
 
 interface CobrarOrdenDialogProps {
   open: boolean
@@ -47,6 +49,8 @@ interface CobrarOrdenDialogProps {
   onSuccess: () => void
 }
 
+const sinPermiso = (error: unknown) => error instanceof ErrorDeApi && error.status === 403
+
 export function CobrarOrdenDialog({
   open,
   onOpenChange,
@@ -67,6 +71,7 @@ export function CobrarOrdenDialog({
   const puedeAnular = esAdmin && !ordenEntregada
   const [descuento, setDescuento] = useState("")
   const [saldoCuenta, setSaldoCuenta] = useState(0)
+  const [noCargo, setNoCargo] = useState({ saldo: false, cuotas: false, cobros: false })
   const [cobrosHistorial, setCobrosHistorial] = useState<CobroOrden[]>([])
   // Corregir un cobro (método, referencia, comentario): misma regla que en Caja,
   // y se puede aunque la orden ya esté entregada. El servidor decide igual.
@@ -118,34 +123,33 @@ export function CobrarOrdenDialog({
   const fetchSaldoCuenta = async () => {
     if (!orden.clienteId) return
     try {
-      const res = await fetch(`/api/clientes/${orden.clienteId}/cuenta-corriente`)
-      if (res.ok) {
-        const data = await res.json()
-        setSaldoCuenta(data.saldo || 0)
-      }
-    } catch { setSaldoCuenta(0) }
+      const data = await leerApi(`/api/clientes/${orden.clienteId}/cuenta-corriente`)
+      setSaldoCuenta(data.saldo || 0)
+      setNoCargo((n) => ({ ...n, saldo: false }))
+    } catch (error) {
+      setSaldoCuenta(0)
+      setNoCargo((n) => ({ ...n, saldo: !sinPermiso(error) }))
+    }
   }
 
   const fetchCuotas = async () => {
     try {
-      const res = await fetch(`/api/ordenes/${orden.id}/cuotas`)
-      if (res.ok) {
-        const data = await res.json()
-        setCuotasPendientes(data.filter((c: any) => !c.pagada))
-      }
-    } catch { /* ignore */ }
+      const data = await leerApi(`/api/ordenes/${orden.id}/cuotas`)
+      setCuotasPendientes(data.filter((c: any) => !c.pagada))
+      setNoCargo((n) => ({ ...n, cuotas: false }))
+    } catch (error) {
+      setNoCargo((n) => ({ ...n, cuotas: !sinPermiso(error) }))
+    }
   }
 
   const fetchHistorial = async () => {
     setLoadingHistorial(true)
     try {
-      const res = await fetch(`/api/ordenes/${orden.id}/cobros`)
-      if (res.ok) {
-        const data = await res.json()
-        setCobrosHistorial(data)
-      }
-    } catch { /* ignore */ }
-    finally { setLoadingHistorial(false) }
+      setCobrosHistorial(await leerApi(`/api/ordenes/${orden.id}/cobros`))
+      setNoCargo((n) => ({ ...n, cobros: false }))
+    } catch {
+      setNoCargo((n) => ({ ...n, cobros: true }))
+    } finally { setLoadingHistorial(false) }
   }
 
   const handleAnular = async (cobroId: string, motivo: string): Promise<boolean> => {
@@ -262,11 +266,11 @@ export function CobrarOrdenDialog({
             </div>
             <div>
               <span className="text-muted-foreground text-xs">Cobrado</span>
-              <div className="font-semibold text-green-600">{formatPrice(orden.totalCobrado)}</div>
+              <div className="font-semibold tabular-nums text-success-text">{formatPrice(orden.totalCobrado)}</div>
             </div>
             <div>
               <span className="text-muted-foreground text-xs">Pendiente</span>
-              <div className="font-semibold text-red-600">{formatPrice(pendiente)}</div>
+              <div className="font-semibold tabular-nums text-destructive-text">{formatPrice(pendiente)}</div>
             </div>
           </div>
           {(orden.descuentoCobro > 0 || descuentoNum > 0) && (
@@ -291,10 +295,14 @@ export function CobrarOrdenDialog({
           <div className="space-y-4">
             {/* Saldo de cuenta corriente visible */}
             {!!orden.clienteId && saldoCuenta > 0 && (
-              <div className="flex items-center justify-between p-2 rounded-md bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-xs">
-                <span className="text-blue-700 dark:text-blue-400">Saldo en cuenta corriente:</span>
-                <span className="font-semibold text-blue-700 dark:text-blue-400">{formatPrice(saldoCuenta)}</span>
+              <div className="flex items-center justify-between p-2 rounded-md border border-info-200 bg-info-50 text-xs">
+                <span className="text-info-text">Saldo en cuenta corriente:</span>
+                <span className="font-semibold tabular-nums text-info-text">{formatPrice(saldoCuenta)}</span>
               </div>
+            )}
+
+            {!!orden.clienteId && noCargo.saldo && (
+              <AvisoNoCargo que="el saldo a favor del cliente" onReintentar={() => void fetchSaldoCuenta()} />
             )}
 
             {/* Pagos */}
@@ -350,18 +358,21 @@ export function CobrarOrdenDialog({
         )}
 
         {/* Cuotas pendientes */}
+        {noCargo.cuotas && cuotasPendientes.length === 0 && (
+          <AvisoNoCargo que="las cuotas pendientes" onReintentar={() => void fetchCuotas()} />
+        )}
         {cuotasPendientes.length > 0 && (
-          <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
-            <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 mb-2">
+          <div className="p-3 rounded-lg bg-warning-50 border border-warning-200">
+            <p className="text-xs font-semibold text-warning-text mb-2">
               Cuotas pendientes ({cuotasPendientes.length})
             </p>
             <div className="space-y-1.5">
               {cuotasPendientes.map((c: any) => (
                 <div key={c.id} className="flex justify-between text-xs">
-                  <span className="text-amber-700 dark:text-amber-400">
+                  <span className="text-warning-text">
                     Cuota {c.numeroCuota}/{c.totalCuotas} — vence {formatDate(c.fechaVencimiento)}
                   </span>
-                  <span className="font-medium text-amber-800 dark:text-amber-300">
+                  <span className="font-medium tabular-nums text-warning-text">
                     {formatPrice(c.monto)}
                   </span>
                 </div>
@@ -372,7 +383,9 @@ export function CobrarOrdenDialog({
 
         {/* Historial de cobros: con la orden ya cobrada es el contenido del
             diálogo y va abierto; mientras se cobra queda plegado para no tapar el formulario. */}
-        {yaCobradoTotal ? (
+        {noCargo.cobros && cobrosHistorial.length === 0 ? (
+          <AvisoNoCargo que="los cobros de esta orden" onReintentar={() => void fetchHistorial()} />
+        ) : yaCobradoTotal ? (
           <div className="space-y-2">
             <p className="text-sm font-medium">
               {vigentes.length === 1 ? "1 cobro" : `${vigentes.length} cobros`}

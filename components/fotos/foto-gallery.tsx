@@ -24,6 +24,8 @@ import { FotoUpload } from "./foto-upload"
 import { useModal } from "@/contexts/modal-context"
 import { useCurrency } from "@/contexts/currency-context"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface Foto {
   id: string
@@ -50,6 +52,7 @@ export function FotoGallery({ ordenId }: FotoGalleryProps) {
   const te = useTextosEquipo()
   const [fotos, setFotos] = useState<Foto[]>([])
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [showUpload, setShowUpload] = useState(false)
   const [selectedFoto, setSelectedFoto] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
@@ -58,11 +61,10 @@ export function FotoGallery({ ordenId }: FotoGalleryProps) {
 
   const fetchFotos = async () => {
     try {
-      const res = await fetch(`/api/ordenes/${ordenId}/fotos`)
-      const data = await res.json()
-      setFotos(data)
+      setFotos(await leerApi(`/api/ordenes/${ordenId}/fotos`))
+      setErrorCarga(null)
     } catch (error) {
-      console.error("Error fetching fotos:", error)
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -157,7 +159,7 @@ export function FotoGallery({ ordenId }: FotoGalleryProps) {
           <div className="flex items-center justify-between">
             <CardTitle className="flex items-center gap-2">
               <Camera className="h-5 w-5" />
-              Fotos {te.del} ({fotos.length})
+              Fotos {te.del}{errorCarga && fotos.length === 0 ? "" : ` (${fotos.length})`}
             </CardTitle>
             {!showUpload && (
               <Button size="sm" onClick={() => setShowUpload(true)}>
@@ -182,6 +184,8 @@ export function FotoGallery({ ordenId }: FotoGalleryProps) {
 
           {loading ? (
             <p className="text-center text-muted-foreground py-4">Cargando...</p>
+          ) : errorCarga && fotos.length === 0 ? (
+            <ErrorDeCarga que="las fotos" error={errorCarga} onReintentar={() => void fetchFotos()} />
           ) : fotos.length === 0 ? (
             <p className="text-center text-muted-foreground py-4">
               No hay fotos registradas para esta orden

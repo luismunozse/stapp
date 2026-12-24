@@ -3,13 +3,16 @@
  * La cuenta corriente decía "$0" y los formularios, que no había nada cargado.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import type { ReactNode } from "react"
+import { Suspense, type ReactNode } from "react"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { SWRConfig } from "swr"
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }))
-vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { role: "ADMIN" } }, status: "authenticated" }) }))
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }))
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/" }))
+vi.mock("@/contexts/offline-context", () => ({ useOffline: () => ({ offlineFetch: vi.fn() }) }))
+const sesion = vi.hoisted(() => ({ data: { user: { role: "ADMIN" } }, status: "authenticated" }))
+vi.mock("next-auth/react", () => ({ useSession: () => sesion }))
 vi.mock("@/contexts/currency-context", () => ({
   useTerminologia: () => (k: string) => k,
   useCurrency: () => ({
@@ -45,6 +48,16 @@ import { ClientesSegmentacion } from "@/components/clientes/clientes-segmentacio
 import { DeadlineCalendar } from "@/components/ordenes/deadline-calendar"
 import { OrdenServiciosTab } from "@/components/ordenes/orden-servicios-tab"
 import { TurnoFormDialog } from "@/components/agenda/turno-form-dialog"
+import { RecepcionDetail } from "@/components/ordenes/recepcion-detail"
+import { OrdenAvances } from "@/components/ordenes/orden-avances"
+import { NotificationHistory } from "@/components/ordenes/notification-history"
+import { PagosInformadosCard } from "@/components/ordenes/pagos-informados-card"
+import { CobrarMultipleDialog } from "@/components/ordenes/cobrar-multiple-dialog"
+import { CobrarOrdenDialog } from "@/components/ordenes/cobrar-orden-dialog"
+import { FotoGallery } from "@/components/fotos/foto-gallery"
+import { TecnicosList } from "@/components/tecnicos/tecnicos-list"
+import TecnicoPage from "@/app/(dashboard)/tecnicos/[id]/page"
+import VendedorPage from "@/app/(dashboard)/vendedores/[id]/page"
 
 const nada = () => {}
 const cliente = { id: "c1", nombre: "Ana", telefono: "1122334455", tipoCliente: "PARTICULAR" } as never
@@ -55,7 +68,9 @@ const respuesta = (status: number, body: unknown) => ({ ok: status < 400, status
 async function mostrar(ui: ReactNode) {
   await act(async () => {
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>{ui}</SWRConfig>
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+        <Suspense fallback={null}>{ui}</Suspense>
+      </SWRConfig>
     )
   })
 }
@@ -78,6 +93,11 @@ const PANTALLAS: Array<[string, () => ReactNode]> = [
   ["las órdenes", () => <ClienteOrdenesHistorial clienteId="c1" />],
   ["los presupuestos", () => <ClienteCotizaciones clienteId="c1" />],
   ["la cuenta corriente", () => <CuentaCorrientePanel cliente={cliente} />],
+  ["la recepción", () => <RecepcionDetail recepcionId="r1" />],
+  ["las fotos", () => <FotoGallery ordenId="o1" />],
+  ["las órdenes pendientes", () => <CobrarMultipleDialog open onOpenChange={nada} clienteId="c1" onSuccess={nada} />],
+  ["el técnico", () => <TecnicoPage params={Promise.resolve({ id: "t1" })} />],
+  ["el vendedor", () => <VendedorPage params={Promise.resolve({ id: "v1" })} />],
   ["la segmentación", () => <ClientesSegmentacion open onOpenChange={nada} />],
 ]
 
@@ -139,6 +159,51 @@ describe("un formulario avisa qué no pudo cargar", () => {
     vi.stubGlobal("fetch", vi.fn(async () => respuesta(200, { servicios: [] })))
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }))
     await waitFor(() => expect(screen.queryByText(/No pudimos cargar los servicios/)).toBeNull())
+  })
+})
+
+describe("la ficha de la orden avisa lo que falta sin tapar el resto", () => {
+  const ordenCobrada = {
+    id: "o1", numeroOrden: 1, clienteId: "c1", costoFinal: 1000, totalCobrado: 1000, descuentoCobro: 0, estado: "REPARADO",
+  } as never
+
+  it.each<[string, () => ReactNode, RegExp]>([
+    ["los avances", () => <OrdenAvances ordenId="o1" isAdmin />, /Sin avances todavía/],
+    ["todo el historial", () => <NotificationHistory ordenId="o1" />, /No hay actividad/],
+    ["los pagos que informó el cliente", () => <PagosInformadosCard ordenId="o1" onResuelto={nada} />, /Por confirmar/],
+    ["los cobros", () => <CobrarOrdenDialog open onOpenChange={nada} orden={ordenCobrada} onSuccess={nada} />, /no tiene cobros directos/],
+  ])("%s", async (que, ui, vacio) => {
+    await mostrar(ui())
+    expect(await screen.findByText(new RegExp(`No pudimos cargar ${que}`))).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(vacio)
+  })
+
+  it("sin permiso para ver los pagos informados no se avisa nada", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => respuesta(403, { error: "Sin permiso" })))
+    await mostrar(<PagosInformadosCard ordenId="o1" onResuelto={nada} />)
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+})
+
+describe("técnicos y vendedores", () => {
+  it("un error pasajero no saca de la ficha; que no exista, sí", async () => {
+    await mostrar(<TecnicoPage params={Promise.resolve({ id: "t1" })} />)
+    expect(router.push).not.toHaveBeenCalled()
+
+    vi.stubGlobal("fetch", vi.fn(async () => respuesta(404, { error: "No encontrado" })))
+    await mostrar(<VendedorPage params={Promise.resolve({ id: "v1" })} />)
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/vendedores"))
+  })
+
+  it("sin el resumen, la lista de técnicos no dice que ingresaron $0", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      String(url).includes("summary")
+        ? respuesta(500, { error: "Error interno" })
+        : respuesta(200, [{ id: "t1", nombre: "Luis", email: "l@x.com", activo: true, ordenesActivas: 0, especialidades: [] }])
+    ))
+    await mostrar(<TecnicosList />)
+    expect(await screen.findByText("Ingresos 30d")).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/\$0/)
   })
 })
 
