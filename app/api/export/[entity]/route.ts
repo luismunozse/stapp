@@ -15,6 +15,8 @@ import { escapeOrIlikeTerm } from "@/lib/pg-search"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura, type ResultadoLectura } from "@/lib/sucursal"
 import { aplicarAlcanceOrdenes, resolverAlcanceOrdenes, type AlcanceOrdenes } from "@/lib/ordenes/alcance-lectura"
+import { aplicarFiltrosOrdenes, condicionBusquedaOrdenes } from "@/lib/ordenes/filtros-consulta"
+import { combinarOr } from "@/lib/sucursal-ordenes"
 import {
   arrayToCSV,
   arrayToXLSX,
@@ -159,7 +161,7 @@ async function runExport(entity: string, filters: Record<string, string>) {
     let payload: ExportPayload
     switch (entity as EntityType) {
       case "ordenes":
-        payload = await exportOrdenes(organizationId!, filters, alcanceOrdenes, zonaHoraria)
+        payload = await exportOrdenes(organizationId!, filters, alcanceOrdenes, zonaHoraria, verTelefono)
         break
       case "ventas": {
         // Las mismas reglas que el listado de ventas: un TECNICO sin acceso al
@@ -258,9 +260,13 @@ async function exportOrdenes(
   organizationId: string,
   filters: Record<string, string>,
   alcance: AlcanceOrdenes,
-  zonaHoraria: string
+  zonaHoraria: string,
+  verTelefono: boolean
 ): Promise<ExportPayload> {
   const rango = rangoDeDias(filters, zonaHoraria)
+  const busqueda = filters.search
+    ? await condicionBusquedaOrdenes(filters.search, { organizationId, verTelefono })
+    : ""
 
   const armar = () => {
     let query = supabaseAdmin
@@ -279,12 +285,11 @@ async function exportOrdenes(
     // Same scope as the order list (technicians also get orders assigned to them).
     query = aplicarAlcanceOrdenes(query, alcance)
 
-    if (filters.estado) query = query.eq("estado", filters.estado)
     // Los mismos filtros que la lista (app/api/ordenes): el archivo trae lo que se ve.
-    if (filters.tecnicoId) query = query.eq("tecnico_id", filters.tecnicoId)
-    if (filters.tipoDispositivo) query = query.eq("tipo_dispositivo", filters.tipoDispositivo)
-    if (filters.marca) query = query.ilike("marca", `%${filters.marca}%`)
-    if (filters.estadoCobro) query = query.eq("estado_cobro", filters.estadoCobro)
+    const filtrada = aplicarFiltrosOrdenes(query, (nombre) => filters[nombre], zonaHoraria)
+    query = filtrada.query
+    const condicionesOr = combinarOr(...filtrada.or, busqueda)
+    if (condicionesOr) query = query.or(condicionesOr)
     if (rango.desde) query = query.gte("fecha_ingreso", rango.desde)
     if (rango.hasta) query = query.lte("fecha_ingreso", rango.hasta)
     return query

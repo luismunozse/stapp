@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server"
-import { MAX_CLIENTES_EN_BUSQUEDA } from "@/lib/busqueda-clientes"
 import { validarClienteYSector } from "@/lib/referencias-cliente"
 import { randomBytes } from "crypto"
 import {
@@ -32,7 +31,6 @@ import {
   combinarOr,
   filtroListaTecnico,
   tecnicoAsignable,
-  terminoDeBusquedaSeguro,
 } from "@/lib/sucursal-ordenes"
 import { z } from "zod"
 import { tipoValidaImei } from "@/lib/tipos-dispositivo-config"
@@ -42,12 +40,9 @@ import { deletePracticeData } from "@/lib/onboarding/practica"
 import { danoInputSchema, validarDanosParaTipo, MAX_DANOS_POR_ORDEN, mensajeErrorDanos } from "@/lib/ordenes/danos"
 import { conIdempotenciaDeAlta } from "@/lib/idempotencia-alta"
 import { checklistRecepcionSchema, guardarChecklistRecepcion } from "@/lib/ordenes/checklist-recepcion"
-import { ESTADOS_ACTIVOS, COBRO_PENDIENTE_ESTADOS_COBRO, COBRO_PENDIENTE_ESTADOS_ORDEN } from "@/lib/ordenes/filtros-url"
-import { ESTADOS_SIN_VENCIMIENTO_IN, limitesHoyUtc } from "@/lib/ordenes/vencimiento"
-import { DEFAULT_TIMEZONE, dayRangeUtc } from "@/lib/timezone"
+import { aplicarFiltrosOrdenes, condicionBusquedaOrdenes, filtrosUsanDiaDeLaOrg } from "@/lib/ordenes/filtros-consulta"
+import { DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { bloqueoCajaCerrada } from "@/lib/caja/sesion-abierta"
-
-const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/
 
 // Generar token público único
 function generatePublicToken(): string {
@@ -106,38 +101,14 @@ export async function GET(request: Request) {
     if (error) return error
 
     const { searchParams } = new URL(request.url)
-    const estado = searchParams.get("estado") || ""
-    const tecnicoId = searchParams.get("tecnicoId") || ""
-    const clienteId = searchParams.get("clienteId") || ""
-    const vehiculoId = searchParams.get("vehiculoId") || ""
     const search = searchParams.get("search") || ""
     // Teléfono del cliente: un TECNICO no lo recibe si la organización apagó el permiso (416).
     const verTelefono = await puedeVerTelefonoClientes(role, organizationId!)
-
-    // Filtros adicionales
-    const tipoDispositivo = searchParams.get("tipoDispositivo") || ""
-    const marca = searchParams.get("marca") || ""
-    const estadoCobro = searchParams.get("estadoCobro") || ""
-    const conPresupuesto = searchParams.get("conPresupuesto") || ""
-    const conSena = searchParams.get("conSena") || ""
-    const sinTecnico = searchParams.get("sinTecnico") || ""
-    const vencimiento = searchParams.get("vencimiento") || "" // "vencidas" | "venceHoy"
-    // Grupos que usa el dashboard: "Órdenes pendientes" (en curso) y "Cobros pendientes".
-    const activas = searchParams.get("activas") === "true"
-    const cobroPendiente = searchParams.get("cobroPendiente") === "true"
 
     // Paginación
     const page = parseInt(searchParams.get("page") || "1")
     const limit = Math.min(parseInt(searchParams.get("limit") || "20"), 100) // Max 100
     const offset = (page - 1) * limit
-
-    // Fechas
-    const fechaDesde = searchParams.get("fechaDesde") || ""
-    const fechaHasta = searchParams.get("fechaHasta") || ""
-    const fechaPrometidaDesde = searchParams.get("fechaPrometidaDesde") || ""
-    const fechaPrometidaHasta = searchParams.get("fechaPrometidaHasta") || ""
-    const fechaEntregaDesde = searchParams.get("fechaEntregaDesde") || ""
-    const fechaEntregaHasta = searchParams.get("fechaEntregaHasta") || ""
 
     // Sorting (whitelist de columnas permitidas)
     const allowedSortColumns: Record<string, string> = {
@@ -201,28 +172,10 @@ export async function GET(request: Request) {
       }
     }
 
-    if (estado) {
-      query = query.eq("estado", estado)
-    }
-
-    if (tecnicoId) {
-      query = query.eq("tecnico_id", tecnicoId)
-    }
-
-    if (vehiculoId) query = query.eq("vehiculo_id", vehiculoId)
-    if (clienteId) {
-      query = query.eq("cliente_id", clienteId)
-    }
-
-    // Los filtros de fecha y de vencimiento son días calendario de la ORGANIZACIÓN:
-    // `${fecha}T00:00:00` sin offset es medianoche UTC, y en UTC-3 dejaba afuera (o
-    // metía en el día siguiente) lo ingresado/entregado entre las 21 y las 24 h.
-    // La zona se lee solo si algún filtro la necesita.
-    const usaDiaDeLaOrg =
-      !!(fechaDesde || fechaHasta || fechaPrometidaDesde || fechaPrometidaHasta || fechaEntregaDesde || fechaEntregaHasta) ||
-      vencimiento === "vencidas" || vencimiento === "venceHoy"
+    // La zona de la organización se lee solo si algún filtro la necesita.
+    const leerFiltro = (nombre: string) => searchParams.get(nombre)
     let tz = DEFAULT_TIMEZONE
-    if (usaDiaDeLaOrg) {
+    if (filtrosUsanDiaDeLaOrg(leerFiltro)) {
       const { data: orgTz } = await supabaseAdmin
         .from("organizations")
         .select("zona_horaria")
@@ -230,121 +183,12 @@ export async function GET(request: Request) {
         .single()
       tz = orgTz?.zona_horaria || DEFAULT_TIMEZONE
     }
-    // Una fecha que no es YYYY-MM-DD se ignora (antes PostgREST la rechazaba con un 500).
-    const inicioDelDia = (fecha: string) => (FECHA_RE.test(fecha) ? dayRangeUtc(fecha, tz).desde : null)
-    const finDelDia = (fecha: string) => (FECHA_RE.test(fecha) ? dayRangeUtc(fecha, tz).hasta : null)
-
-    const ingresoDesde = inicioDelDia(fechaDesde)
-    if (ingresoDesde) query = query.gte("fecha_ingreso", ingresoDesde)
-    const ingresoHasta = finDelDia(fechaHasta)
-    if (ingresoHasta) query = query.lte("fecha_ingreso", ingresoHasta)
-
-    const prometidaDesde = inicioDelDia(fechaPrometidaDesde)
-    if (prometidaDesde) query = query.gte("fecha_prometida", prometidaDesde)
-    const prometidaHasta = finDelDia(fechaPrometidaHasta)
-    if (prometidaHasta) query = query.lte("fecha_prometida", prometidaHasta)
-
-    const entregaDesde = inicioDelDia(fechaEntregaDesde)
-    if (entregaDesde) query = query.gte("fecha_entrega", entregaDesde)
-    const entregaHasta = finDelDia(fechaEntregaHasta)
-    if (entregaHasta) query = query.lte("fecha_entrega", entregaHasta)
-
-    if (tipoDispositivo) {
-      query = query.eq("tipo_dispositivo", tipoDispositivo)
-    }
-
-    if (marca) {
-      query = query.ilike("marca", `%${marca}%`)
-    }
-
-    if (estadoCobro) {
-      query = query.eq("estado_cobro", estadoCobro)
-    }
-
-    if (conPresupuesto === "si") {
-      query = query.not("presupuesto", "is", null).gt("presupuesto", 0)
-    } else if (conPresupuesto === "no") {
-      filtrosOr.push("presupuesto.is.null,presupuesto.eq.0")
-    }
-
-    if (conSena === "si") {
-      query = query.gt("sena", 0)
-    } else if (conSena === "no") {
-      filtrosOr.push("sena.is.null,sena.eq.0")
-    }
-
-    if (activas) {
-      query = query.in("estado", [...ESTADOS_ACTIVOS])
-    }
-
-    // Misma definición que la tarjeta del dashboard (lib/dashboard/datos.ts).
-    // Una orden con el saldo ya cargado a cuenta corriente sigue entrando acá
-    // (la tarjeta también la cuenta) y en la fila se ve "En cuenta corriente",
-    // no "Debe". Sacarla del filtro paginado pediría un anti-join contra
-    // cuenta_corriente que PostgREST no expresa sin una vista o RPC.
-    if (cobroPendiente) {
-      query = query
-        .in("estado_cobro", [...COBRO_PENDIENTE_ESTADOS_COBRO])
-        .in("estado", [...COBRO_PENDIENTE_ESTADOS_ORDEN])
-        .gt("costo_final", 0)
-    }
-
-    if (sinTecnico === "true") {
-      query = query.is("tecnico_id", null)
-    }
-
-    // Misma regla que las etiquetas de la lista (lib/ordenes/vencimiento.ts): una
-    // orden vence cuando termina el día prometido en la zona de la organización,
-    // no a la hora en que quedó guardada la fecha (9:00 de Argentina).
-    if (vencimiento === "vencidas") {
-      const { desde } = limitesHoyUtc(tz)
-      query = query.lt("fecha_prometida", desde)
-        .not("estado", "in", ESTADOS_SIN_VENCIMIENTO_IN)
-    } else if (vencimiento === "venceHoy") {
-      const { desde, hasta } = limitesHoyUtc(tz)
-      query = query.gte("fecha_prometida", desde).lte("fecha_prometida", hasta)
-        .not("estado", "in", ESTADOS_SIN_VENCIMIENTO_IN)
-    }
+    const filtrada = aplicarFiltrosOrdenes(query, leerFiltro, tz)
+    query = filtrada.query
+    filtrosOr.push(...filtrada.or)
 
     if (search) {
-      // The term goes into two filter strings (clients here, orders below). It is sanitized once:
-      // a comma or a parenthesis would make the client lookup a syntax error (400) and silently
-      // drop the client-name matches, and in the orders filter it could close the group around the
-      // branch scope and add a clause next to it.
-      const termino = terminoDeBusquedaSeguro(search)
-
-      // Primero buscar IDs de clientes que coincidan con la búsqueda
-      const { data: clientesMatch } = await supabaseAdmin
-        .from("clientes")
-        .select("id")
-        .eq("organization_id", organizationId!)
-        // Quien no ve teléfonos no busca por teléfono: probar dígitos lo iría revelando.
-        .or(verTelefono ? `nombre.ilike.%${termino}%,telefono.ilike.%${termino}%` : `nombre.ilike.%${termino}%`)
-        .order("id", { ascending: false })
-        .limit(MAX_CLIENTES_EN_BUSQUEDA)
-
-      const clienteIds = clientesMatch?.map(c => c.id) || []
-
-      // Construir filtros de búsqueda (sin ::text que no es válido en PostgREST).
-      const filters = [
-        `dispositivo.ilike.%${termino}%`,
-        `codigo_orden.ilike.%${termino}%`,
-        `marca.ilike.%${termino}%`,
-        `imei.ilike.%${termino}%`,
-      ]
-
-      // Si el search es numérico y entra en rango INT32, buscar por numero_orden exacto.
-      // Evita errores de PostgREST cuando se buscan IMEIs/seriales largos.
-      const searchNum = parseInt(search, 10)
-      if (!isNaN(searchNum) && searchNum >= 0 && searchNum <= 2147483647 && /^\d+$/.test(search)) {
-        filters.push(`numero_orden.eq.${searchNum}`)
-      }
-
-      if (clienteIds.length > 0) {
-        filters.push(`cliente_id.in.(${clienteIds.join(",")})`)
-      }
-
-      filtrosOr.push(filters.join(","))
+      filtrosOr.push(await condicionBusquedaOrdenes(search, { organizationId: organizationId!, verTelefono }))
     }
 
     if (filtrosOr.length > 0) {
