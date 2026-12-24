@@ -133,6 +133,8 @@ export function PricingSection({ prices, allPlans, showComparisonLink = true }: 
       : roundToNice(basePriceArs * plan.priceMultiplier)
   }
 
+  const getYearlyTotal = (plan: Plan): number => (allPlans?.[plan.slug] ?? prices).ars.yearly
+
   return (
     <LazyMotion features={domAnimation}>
       <section id="pricing" className="py-10 sm:py-12 overflow-hidden">
@@ -236,7 +238,9 @@ export function PricingSection({ prices, allPlans, showComparisonLink = true }: 
                       </m.span>
                       <span className="text-muted-foreground text-sm">/mes</span>
                     </div>
-                    <p className="text-xs text-muted-foreground mt-0.5">ARS</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      ARS{annual && priceArs > 0 && ` · pagás $${formatPrice(getYearlyTotal(plan))} por año`}
+                    </p>
                   </div>
 
                   {/* CTA */}

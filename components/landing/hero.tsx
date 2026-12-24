@@ -93,9 +93,10 @@ export function Hero({ prices }: { prices: PlanPrices }) {
   // Capturar UTM params de la URL al cargar la landing
   useEffect(() => { captureUtmParams() }, [])
 
-  // Ancla de precio: piso real = tarifa mensual del plan anual (lo más barato
-  // pagando). "Desde" es honesto porque existe Free ($0) y el mensual es mayor.
-  const anchorArs = formatThousands(Math.round(prices.ars.yearly / 12))
+  // El piso es el plan anual dividido 12: hay que decirlo y mostrar al lado lo
+  // que sale pagando mes a mes.
+  const porMesAnual = formatThousands(Math.round(prices.ars.yearly / 12))
+  const porMes = formatThousands(prices.ars.monthly)
 
   return (
     <LazyMotion features={domAnimation}>
@@ -196,8 +197,11 @@ export function Hero({ prices }: { prices: PlanPrices }) {
               Sin tarjeta de crédito
             </span>
             <span className="flex items-center gap-2">
-              <Check className="h-4 w-4 text-primary" />
-              Desde <span className="font-semibold text-foreground">${anchorArs}/mes</span>
+              <Check className="h-4 w-4 shrink-0 text-primary" />
+              <span>
+                Desde <span className="font-semibold text-foreground">${porMesAnual}/mes</span> pagando el plan anual,
+                o <span className="font-semibold text-foreground">${porMes}</span> mes a mes
+              </span>
             </span>
             <span className="hidden items-center gap-2 sm:flex">
               <Check className="h-4 w-4 text-primary" />

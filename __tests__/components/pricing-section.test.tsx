@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, fireEvent } from "@testing-library/react"
 import { PricingSection } from "@/components/landing/pricing-section"
 import type { PlanPrices } from "@/lib/pricing"
 
@@ -30,6 +30,14 @@ describe("PricingSection", () => {
     const { container } = render(<PricingSection prices={prices} />)
     expect(screen.getByText("$19.999")).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/USD/)
+  })
+
+  it("en Anual dice cuánto se paga por año, no solo el valor por mes", () => {
+    render(<PricingSection prices={prices} />)
+    expect(screen.queryByText(/por año/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("switch"))
+    expect(screen.getByText("$12.500")).toBeInTheDocument()
+    expect(screen.getByText(/\$149\.999 por año/)).toBeInTheDocument()
   })
 
   it("sin datos de DB usa el límite real del Free (30/mes)", () => {
