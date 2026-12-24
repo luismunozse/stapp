@@ -1417,6 +1417,27 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   // Estado físico al ingreso: la hoja ENTREGA es una página fija, así que siempre lo lleva aparte.
   const estadoFisico = hayEstadoFisico(data.estadoFisico) ? data.estadoFisico : null
   let estadoFisicoEnPaginaAparte = !!estadoFisico && isEntregaSheet
+  const dibujarEstadoFisicoAparte = () => {
+    if (!estadoFisico || !estadoFisicoEnPaginaAparte) return
+    const pageEf = pdfDoc.addPage([595, 842])
+    const efFonts = { regular: archivoRegular, bold: archivoBold }
+    pageEf.drawText(`Orden ${numeroOrdenPadded}`, { x: rxMargin, y: height - rxMargin - 8, size: 8, font: archivoBold, color: MONO.label })
+    dibujarEstadoFisico(pageEf, estadoFisico, { x: rxMargin, y: height - rxMargin - 24, w: rxContentW }, efFonts)
+  }
+
+  // ---- Términos: el PDF para compartir los lleva enteros y en letra grande (se mira en el
+  // celular, sumar páginas no gasta papel); la hoja impresa los muestra en letra chica, hasta 6
+  // renglones, y avisa cuando no entraron todos. ----
+  const terminosList = parseRecepcionTerminos(data.recepcionTerminos)
+  const conSeguimiento = !!(data.publicToken && data.baseUrl)
+  const AVISO_TERMINOS_CORTADOS = conSeguimiento
+    ? "Hay más términos: leelos completos escaneando el código QR o pedilos en el local."
+    : "Hay más términos: pedilos completos en el local."
+  const terminosParaCompartir = async (pg: typeof page | null, y: number): Promise<number> => {
+    // Import dinámico por lo mismo que las otras hojas: ese módulo termina importando a este.
+    const { dibujarTerminosCompletos } = await import("@/lib/pdf-terminos")
+    return dibujarTerminosCompletos(pdfDoc, { page: pg, y, terminos: terminosList, numero: numeroOrdenPadded, regular: archivoRegular, bold: archivoBold })
+  }
 
   if (isEntregaSheet) {
     // ============================================================
@@ -1661,12 +1682,25 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
     // ---- Términos (mismo criterio que la hoja RECEPCIÓN) — computados acá
     // (no donde se dibujan, más abajo) porque su alto entra en la medición
     // del pie que ancla todo el bloque al margen inferior.
-    const terminosListEn = parseRecepcionTerminos(data.recepcionTerminos)
-    const terminosFlatEn: string[] = []
-    for (const raw of terminosListEn) {
-      terminosFlatEn.push(...rxWrap(raw, archivoRegular, 6, rxContentW))
-    }
+    //
+    // Quien imprime en A4X2 ya le dio al cliente los términos enteros y en
+    // grande al recibir el equipo: acá, en vez de repetirlos en letra 6, un
+    // renglón legible dice dónde leerlos. En el PDF para compartir van en la
+    // página que sigue.
+    const terminosAparteEn = terminosList.length > 0 && (data.soloCliente || papel === "A4X2")
+    const terminosFlatEn = terminosAparteEn ? [] : terminosList.flatMap((raw) => rxWrap(raw, archivoRegular, 6, rxContentW))
     const shownTerminosEn = terminosFlatEn.slice(0, 6)
+    const avisoTerminosEn = terminosAparteEn
+      ? {
+          text: data.soloCliente
+            ? "Los términos y condiciones completos están en la página siguiente."
+            : `Términos y condiciones completos: ${conSeguimiento ? "escaneá el código QR" : "pedilos en el local"}.`,
+          size: 9.5,
+          alto: 14,
+        }
+      : terminosFlatEn.length > shownTerminosEn.length
+        ? { text: AVISO_TERMINOS_CORTADOS, size: 6.5, alto: 8 }
+        : null
 
     // Alto total del pie, de su propia regla superior hasta el margen
     // inferior de la página — misma cuenta que antes armaba `contentBottomEn`
@@ -1674,7 +1708,7 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
     // firmas + términos + 10 de respiro final), solo que ahora fija DÓNDE
     // debe empezar el pie en vez de recortar la página a su tamaño real.
     const notasBlockHEn = notasEntregaEn ? (9 + notasEntregaLinesEn.length * 9 + 3) : 0
-    const footerBodyHEn = 12 + 20 + notasBlockHEn + 55 + shownTerminosEn.length * 8 + 10
+    const footerBodyHEn = 12 + 20 + notasBlockHEn + 55 + shownTerminosEn.length * 8 + (avisoTerminosEn?.alto ?? 0) + 10
     const footerTopTargetEn = rxMargin + footerBodyHEn
     // Alto disponible para el mid split: hasta la garantía (4 + caja + 8) y
     // el piso de 4pt antes de la regla del pie.
@@ -2076,6 +2110,11 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
       page.drawText(l, { x: rxMargin, y: ey, size: 6, font: archivoRegular, color: MONO.faint })
       ey -= 8
     }
+    if (avisoTerminosEn) {
+      page.drawText(avisoTerminosEn.text, { x: rxMargin, y: ey - (terminosAparteEn ? 3 : 0), size: avisoTerminosEn.size, font: archivoBold, color: MONO.ink })
+      ey -= avisoTerminosEn.alto
+    }
+    if (data.soloCliente) await terminosParaCompartir(null, 0)
 
     // Fixed A4 (fix: orden-a4-fijo) — sin recorte dinámico. El pie ya quedó
     // anclado al margen inferior más arriba, así que la hoja se imprime
@@ -2146,20 +2185,14 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   // Términos del pie de la parte cliente — igual que en la hoja ENTREGA,
   // se calculan acá (no donde se dibujan, más abajo) porque su alto entra
   // en la cuenta que empuja QR/firma/términos hacia la línea de corte.
-  const terminosList = parseRecepcionTerminos(data.recepcionTerminos)
+  // En el PDF para compartir van enteros y en letra grande, sin este tope (ver más abajo).
   const terminosFlat: string[] = []
   for (const raw of terminosList) {
     terminosFlat.push(...rxWrap(raw, archivoRegular, 6, rxContentW))
   }
   const shownTerminos = terminosFlat.slice(0, 6)
   // Lo que no entra se avisa en un renglón más: los términos no pueden pasar por completos.
-  // soloCliente (la versión para compartir) queda como estaba.
-  const avisoTerminos =
-    terminosFlat.length > shownTerminos.length && !data.soloCliente
-      ? data.publicToken && data.baseUrl
-        ? "Hay más términos: leelos completos escaneando el código QR o pedilos en el local."
-        : "Hay más términos: pedilos completos en el local."
-      : ""
+  const avisoTerminos = terminosFlat.length > shownTerminos.length ? AVISO_TERMINOS_CORTADOS : ""
 
   let ry = height - rxMargin
 
@@ -2353,7 +2386,9 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   // reparte esta zona (la hoja es una página fija); si no, en una página aparte al final.
   if (estadoFisico) {
     const efFonts = { regular: archivoRegular, bold: archivoBold }
-    const hueco = isPrintSheet ? ry - zoneBContentH - zoneCTopTarget - MIN_GAP * 2 : Infinity
+    // En el PDF para compartir no hay talón, pero la firma y el QR tienen que entrar en la página
+    // (59 de esa fila, 20 de aire entre bloques).
+    const hueco = isPrintSheet ? ry - zoneBContentH - zoneCTopTarget - MIN_GAP * 2 : ry - zoneBContentH - 20 - 59 - rxMargin
     // Primero a tamaño completo; si no entra, compacto (antes de la firma); si tampoco, página aparte.
     const efH = medirEstadoFisico(pdfDoc, estadoFisico, rxContentW, efFonts)
     if (efH + 8 <= hueco) {
@@ -2495,16 +2530,19 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   }
   ry = sigRowTop - sigBlockH
 
-  // ---- Términos (compacto) — usa `shownTerminos`, ya medido más arriba ----
-  if (shownTerminos.length > 0) {
+  // ---- Términos: enteros en el PDF para compartir; en la hoja impresa, `shownTerminos`
+  // (compacto), ya medido más arriba ----
+  if (data.soloCliente) {
+    ry = await terminosParaCompartir(page, ry)
+  } else {
     for (const l of shownTerminos) {
       page.drawText(l, { x: rxMargin, y: ry, size: 6, font: archivoRegular, color: MONO.faint })
       ry -= 8
     }
-  }
-  if (avisoTerminos) {
-    page.drawText(avisoTerminos, { x: rxMargin, y: ry, size: 6.5, font: archivoBold, color: MONO.ink })
-    ry -= 8
+    if (avisoTerminos) {
+      page.drawText(avisoTerminos, { x: rxMargin, y: ry, size: 6.5, font: archivoBold, color: MONO.ink })
+      ry -= 8
+    }
   }
 
   // ============================================================
@@ -2529,6 +2567,7 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
       page.setCropBox(0, boxBottom, width, dynamicHeight)
       page.setTrimBox(0, boxBottom, width, dynamicHeight)
     }
+    dibujarEstadoFisicoAparte()
     const pdfBytes = await pdfDoc.save()
     return Buffer.from(pdfBytes)
   }
@@ -2623,12 +2662,7 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   // "ENTREGADO"`, que ahora siempre cae en la rama isEntregaSheet — así que
   // era código inalcanzable en la rama RECEPCIÓN de todas formas.
 
-  if (estadoFisico && estadoFisicoEnPaginaAparte) {
-    const pageEf = pdfDoc.addPage([595, 842])
-    const efFonts = { regular: archivoRegular, bold: archivoBold }
-    pageEf.drawText(`Orden ${numeroOrdenPadded}`, { x: rxMargin, y: height - rxMargin - 8, size: 8, font: archivoBold, color: MONO.label })
-    dibujarEstadoFisico(pageEf, estadoFisico, { x: rxMargin, y: height - rxMargin - 24, w: rxContentW }, efFonts)
-  }
+  dibujarEstadoFisicoAparte()
 
   const pdfBytes = await pdfDoc.save()
   return Buffer.from(pdfBytes)
