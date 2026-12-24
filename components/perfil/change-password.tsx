@@ -121,11 +121,11 @@ export function ChangePassword() {
                 {requirements.map((req) => (
                   <div key={req.label} className="flex items-center gap-2 text-xs">
                     {req.met ? (
-                      <Check className="h-3 w-3 text-green-500" />
+                      <Check className="h-3 w-3 text-success-text" />
                     ) : (
                       <X className="h-3 w-3 text-muted-foreground" />
                     )}
-                    <span className={cn(req.met ? "text-green-500" : "text-muted-foreground")}>
+                    <span className={cn(req.met ? "text-success-text" : "text-muted-foreground")}>
                       {req.label}
                     </span>
                   </div>

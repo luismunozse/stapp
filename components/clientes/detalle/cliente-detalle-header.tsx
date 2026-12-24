@@ -62,7 +62,7 @@ export function ClienteDetalleHeader({
             <ArrowLeft className="h-5 w-5 text-muted-foreground" />
           </Link>
           <div className={`h-11 w-11 rounded-full flex items-center justify-center shrink-0 ${esEmpresa ? "bg-warning/10" : "bg-primary/10"}`}>
-            {esEmpresa ? <Building2 className="h-5 w-5 text-warning-600" /> : <User className="h-5 w-5 text-primary" />}
+            {esEmpresa ? <Building2 className="h-5 w-5 text-warning-text" /> : <User className="h-5 w-5 text-primary" />}
           </div>
           <div className="flex-1 min-w-0 basis-40">
             <div className="flex items-center gap-2 flex-wrap">
@@ -110,7 +110,7 @@ export function ClienteDetalleHeader({
             </Button>
             {!telefonoOculto && (
               <Button variant="outline" size="sm" onClick={onWhatsApp} className="h-9 flex-1 gap-1.5 sm:flex-none">
-                <WhatsAppIcon className="h-4 w-4 text-success-600" /> WhatsApp
+                <WhatsAppIcon className="h-4 w-4 text-success-text" /> WhatsApp
               </Button>
             )}
           </div>

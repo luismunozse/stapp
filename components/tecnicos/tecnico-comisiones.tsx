@@ -546,7 +546,7 @@ export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault,
                         {i.comisionPagada ? (
                           readOnly ? (
                             <span
-                              className="inline-flex items-center gap-1 text-xs text-success-700 dark:text-success-500"
+                              className="inline-flex items-center gap-1 text-xs text-success-text"
                               title={
                                 i.fechaPagoComision ? `Pagada ${formatDate(i.fechaPagoComision)}` : ""
                               }
@@ -557,7 +557,7 @@ export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault,
                           ) : (
                             <button
                               onClick={() => setAnular({ pagoId: i.pagoId, fecha: i.fechaPagoComision })}
-                              className="inline-flex items-center gap-1 text-xs text-success-700 dark:text-success-500 hover:underline"
+                              className="inline-flex items-center gap-1 text-xs text-success-text hover:underline"
                               title={i.fechaPagoComision ? `Pagada ${formatDate(i.fechaPagoComision)}` : ""}
                             >
                               <CheckCircle2 className="h-3 w-3" />

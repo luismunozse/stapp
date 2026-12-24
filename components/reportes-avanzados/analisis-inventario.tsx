@@ -267,7 +267,7 @@ export function AnalisisInventario() {
                       </div>
                     </div>
                     {data.resumen.valorCompra !== null && (
-                      <Badge variant="default" className="bg-success text-white text-xs shrink-0">
+                      <Badge variant="success" className="shrink-0">
                         {item.valorEnStock == null ? "—" : formatPrice(item.valorEnStock)}
                       </Badge>
                     )}

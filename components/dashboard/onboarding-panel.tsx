@@ -103,13 +103,13 @@ export function OnboardingPanel({ hasConfig, hasTecnicos, hasOrdenes }: Onboardi
               <div className={cn(
                 "flex items-center gap-3 p-3 rounded-lg transition-colors",
                 step.completed
-                  ? "bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400"
+                  ? "bg-green-50 dark:bg-green-900/20 text-success-text"
                   : "bg-card hover:bg-muted"
               )}>
                 <div className={cn(
                   "flex items-center justify-center h-8 w-8 rounded-full text-sm font-bold shrink-0",
                   step.completed
-                    ? "bg-green-100 dark:bg-green-800 text-green-600 dark:text-green-400"
+                    ? "bg-green-100 dark:bg-green-800 text-success-text"
                     : "bg-primary/10 text-primary"
                 )}>
                   {step.completed ? <CheckCircle2 className="h-5 w-5" /> : idx + 1}

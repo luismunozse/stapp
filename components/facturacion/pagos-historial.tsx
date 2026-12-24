@@ -3,6 +3,7 @@
 import { Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useCurrency } from "@/contexts/currency-context"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 export interface PagoHistorial {
   id: string
@@ -59,7 +60,7 @@ export function PagosHistorial({ pagos, onCorregir }: PagosHistorialProps) {
             <div className="text-xs text-muted-foreground">
               {formatDate(pago.fecha)} · {metodoPagoLabels[pago.metodoPago] || pago.metodoPago}
               {pago.cuotas && pago.cuotas > 1 && (
-                <span> · {pago.cuotas} cuotas</span>
+                <span> · {cuantos(pago.cuotas, "cuota", "cuotas")}</span>
               )}
               {pago.recargoPorcentaje && pago.recargoPorcentaje > 0 && (
                 <span> · {pago.recargoPorcentaje}% recargo</span>

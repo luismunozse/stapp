@@ -727,7 +727,7 @@ export function ConfiguracionForm({
                     <ImageIcon className="h-6 w-6 sm:h-8 sm:w-8 text-muted-foreground" />
                   )}
                 </div>
-                <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">
                   <input
                     type="file"
                     ref={fileInputRef}
@@ -1519,7 +1519,7 @@ export function ConfiguracionForm({
                 role={message.type === "error" ? "alert" : "status"}
                 className={`min-w-0 flex-1 px-3 sm:px-4 py-2 rounded text-sm ${
                   message.type === "success"
-                    ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-600 dark:text-success-500"
+                    ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-text"
                     : "bg-destructive/10 border border-destructive/30 text-destructive-text"
                 }`}
               >

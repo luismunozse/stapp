@@ -15,6 +15,7 @@ import {
 import { AroCarga } from "@/components/ui/spinner"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { pedirApi } from "@/lib/pedir-api"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -254,7 +255,7 @@ export function MovimientosHistorial({
         {!loading && total > LIMIT && (
           <div className="flex items-center justify-between border-t pt-4">
             <span className="text-sm text-muted-foreground">
-              Página {page} de {totalPages} ({total} movimientos)
+              Página {page} de {totalPages} ({cuantos(total, "movimiento", "movimientos")})
             </span>
             <div className="flex items-center gap-2">
               <IconButton

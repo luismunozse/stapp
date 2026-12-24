@@ -173,7 +173,7 @@ export function ApiKeysManager() {
                       <div className="flex items-center gap-2 mb-1 flex-wrap">
                         <span className="font-semibold truncate">{k.name}</span>
                         {isActive ? (
-                          <Badge variant="outline" className="text-xs text-success-600 border-success-200">
+                          <Badge variant="outline" className="text-xs text-success-text border-success-200">
                             Activa
                           </Badge>
                         ) : (
@@ -260,7 +260,7 @@ export function ApiKeysManager() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-warning-500" />
+              <AlertTriangle className="h-5 w-5 text-warning-text" />
               Guardá esta key ahora
             </DialogTitle>
             <DialogDescription>

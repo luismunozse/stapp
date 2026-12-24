@@ -6,6 +6,7 @@ import { EstadoGarantiaPill } from "@/components/garantias/estado-garantia-pill"
 import { cn } from "@/lib/utils"
 import type { EstadoGarantia } from "@/lib/garantias/estado"
 import type { GarantiaPublica, FaseReclamoPublica } from "@/lib/garantias/seguimiento-publico"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface WarrantyInfoProps {
   garantia: GarantiaPublica
@@ -28,16 +29,16 @@ function formatDate(dateStr: string | null, timezone?: string) {
 
 /** Tono del recuadro según el estado: tokens semánticos, con modo oscuro. */
 const TONO: Record<EstadoGarantia, { caja: string; icono: string; icon: LucideIcon; texto: string }> = {
-  VIGENTE: { caja: "border-success/30 bg-success-50 dark:bg-success/10", icono: "text-success-700 dark:text-success-400", icon: CheckCircle2, texto: "Tu garantía está vigente" },
-  POR_VENCER: { caja: "border-warning/30 bg-warning-50 dark:bg-warning/10", icono: "text-warning-700 dark:text-warning-500", icon: AlertTriangle, texto: "Tu garantía está por vencer" },
-  RECLAMADA: { caja: "border-info/30 bg-info-50 dark:bg-info/10", icono: "text-info-700 dark:text-info-400", icon: MessageSquareWarning, texto: "Tenés un reclamo de garantía en curso" },
+  VIGENTE: { caja: "border-success/30 bg-success-50 dark:bg-success/10", icono: "text-success-text", icon: CheckCircle2, texto: "Tu garantía está vigente" },
+  POR_VENCER: { caja: "border-warning/30 bg-warning-50 dark:bg-warning/10", icono: "text-warning-text", icon: AlertTriangle, texto: "Tu garantía está por vencer" },
+  RECLAMADA: { caja: "border-info/30 bg-info-50 dark:bg-info/10", icono: "text-info-text", icon: MessageSquareWarning, texto: "Tenés un reclamo de garantía en curso" },
   VENCIDA: { caja: "border-destructive/30 bg-destructive/10", icono: "text-destructive-text", icon: XCircle, texto: "Tu garantía venció" },
   ANULADA: { caja: "border-border bg-muted", icono: "text-muted-foreground", icon: Ban, texto: "Esta garantía fue anulada" },
 }
 
 const TONO_RECLAMO: Record<FaseReclamoPublica, { caja: string; icono: string; icon: LucideIcon }> = {
-  EN_REVISION: { caja: "border-info/30 bg-info-50 dark:bg-info/10", icono: "text-info-700 dark:text-info-400", icon: Clock },
-  ACEPTADO: { caja: "border-success/30 bg-success-50 dark:bg-success/10", icono: "text-success-700 dark:text-success-400", icon: CheckCircle2 },
+  EN_REVISION: { caja: "border-info/30 bg-info-50 dark:bg-info/10", icono: "text-info-text", icon: Clock },
+  ACEPTADO: { caja: "border-success/30 bg-success-50 dark:bg-success/10", icono: "text-success-text", icon: CheckCircle2 },
   RESUELTO: { caja: "border-border bg-muted", icono: "text-muted-foreground", icon: CheckCircle2 },
   RECHAZADO: { caja: "border-destructive/30 bg-destructive/10", icono: "text-destructive-text", icon: XCircle },
 }
@@ -88,7 +89,7 @@ export function WarrantyInfo({ garantia, timezone }: WarrantyInfoProps) {
               <Clock className="h-4 w-4 text-muted-foreground" aria-hidden />
               <div>
                 <p className="text-muted-foreground">Duración</p>
-                <p className="font-medium">{garantia.diasValidez} días</p>
+                <p className="font-medium">{cuantos(garantia.diasValidez, "día", "días")}</p>
               </div>
             </div>
             <div className="flex items-center gap-2">

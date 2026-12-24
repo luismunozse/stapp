@@ -7,6 +7,7 @@ import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { Plus, Minus, AlertCircle } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
+import { parseCantidad } from "@/lib/parse-money"
 
 interface QuickStockAdjustProps {
   itemId: string
@@ -37,8 +38,8 @@ export function QuickStockAdjust({
   }
 
   const handleSubmit = async () => {
-    const num = parseInt(value, 10)
-    if (isNaN(num)) {
+    const num = parseCantidad(value)
+    if (num === null) {
       await showError("Ingresá un número válido")
       return
     }
@@ -148,7 +149,7 @@ export function QuickStockAdjust({
               variant="outline"
               className="h-9 w-9 shrink-0"
               onClick={() => {
-                const n = parseInt(value || "0", 10) || 0
+                const n = parseCantidad(value) ?? 0
                 setValue(String(n - 1))
               }}
             >
@@ -169,7 +170,7 @@ export function QuickStockAdjust({
               variant="outline"
               className="h-9 w-9 shrink-0"
               onClick={() => {
-                const n = parseInt(value || "0", 10) || 0
+                const n = parseCantidad(value) ?? 0
                 setValue(String(n + 1))
               }}
             >

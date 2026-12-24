@@ -233,7 +233,7 @@ export default function DepositosPage() {
             <div className="flex items-center justify-between rounded-lg border p-3">
               <div>
                 <div className="text-sm font-medium flex items-center gap-1.5">
-                  <Star className="h-3.5 w-3.5 text-amber-500" />
+                  <Star className="h-3.5 w-3.5 text-warning-text" />
                   Principal
                 </div>
                 <div className="text-xs text-muted-foreground">

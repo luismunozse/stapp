@@ -160,14 +160,14 @@ export function TicketsListSuperadmin() {
             className={`p-3 cursor-pointer transition-all hover:ring-2 hover:ring-amber-400 ${filtroEstado === "EN_PROCESO" ? "ring-2 ring-amber-500" : ""}`}
             onClick={() => handleStatClick("EN_PROCESO")}
           >
-            <p className="text-2xl font-bold text-amber-600">{stats.enProceso}</p>
+            <p className="text-2xl font-bold text-warning-text">{stats.enProceso}</p>
             <p className="text-xs text-muted-foreground">En proceso</p>
           </Card>
           <Card
             className={`p-3 cursor-pointer transition-all hover:ring-2 hover:ring-green-400 ${filtroEstado === "RESUELTO" ? "ring-2 ring-green-500" : ""}`}
             onClick={() => handleStatClick("RESUELTO")}
           >
-            <p className="text-2xl font-bold text-green-600">{stats.resueltos}</p>
+            <p className="text-2xl font-bold text-success-text">{stats.resueltos}</p>
             <p className="text-xs text-muted-foreground">Resueltos</p>
           </Card>
           <Card

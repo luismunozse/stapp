@@ -26,6 +26,7 @@ import {
   type AlcanceCubierto,
   type ExclusionGarantia,
 } from "@/lib/garantias/cobertura"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface Garantia {
   id: string
@@ -348,7 +349,7 @@ export function GarantiaCard({
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">Duración</div>
-                <div className="font-medium">{garantia.diasValidez} días</div>
+                <div className="font-medium">{cuantos(garantia.diasValidez, "día", "días")}</div>
               </div>
               {detalle ? (
                 <div>

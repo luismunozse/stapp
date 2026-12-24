@@ -138,7 +138,7 @@ export function RubroSelector({
         </p>
       )}
       {cambiado && !bloqueado && (
-        <p role="status" className="mt-1 text-xs text-success-700 dark:text-success-500">
+        <p role="status" className="mt-1 text-xs text-success-text">
           Listo, preparamos tu cuenta para este rubro.
         </p>
       )}

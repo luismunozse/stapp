@@ -98,7 +98,7 @@ export default function ContactoPage() {
       description: "Lun a Vie, 9am - 6pm",
       value: CONTACT_PHONE_DISPLAY,
       href: `tel:${CONTACT_PHONE_E164}`,
-      color: "text-green-600 dark:text-green-400",
+      color: "text-success-text",
       bgColor: "bg-green-50 dark:bg-green-950/50",
     },
     {
@@ -107,7 +107,7 @@ export default function ContactoPage() {
       description: "Respuesta rápida",
       value: CONTACT_PHONE_DISPLAY,
       href: whatsAppUrl("¡Hola! Necesito ayuda con STApp."),
-      color: "text-emerald-600 dark:text-emerald-400",
+      color: "text-success-text",
       bgColor: "bg-emerald-50 dark:bg-emerald-950/50",
     },
   ]

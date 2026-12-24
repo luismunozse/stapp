@@ -20,6 +20,7 @@ import { Plus, Trash2, Search, X } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { AvisoFallo } from "@/components/ventas/aviso-fallo"
 import { leerApi } from "@/lib/pedir-api"
+import { useCambiosSinGuardar } from "@/hooks/use-cambios-sin-guardar"
 import { useDebouncedValue } from "@/components/catalogo/use-debounced-value"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
 import {
@@ -140,7 +141,7 @@ function valoresIniciales(venta: VentaData): VentaEditFormData {
 }
 
 export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEditFormProps) {
-  const { showError, showSuccess } = useModal()
+  const { showError, showSuccess, confirm } = useModal()
   const { formatPrice } = useCurrency()
   const [loading, setLoading] = useState(false)
   const [fiscal, setFiscal] = useState<FiscalConfig | null>(null)
@@ -167,13 +168,30 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
     watch,
     setValue,
     reset,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<z.input<typeof ventaEditSchema>, unknown, VentaEditFormData>({
     resolver: zodResolver(ventaEditSchema),
     defaultValues: valoresIniciales(venta),
   })
 
   const { fields, append, remove } = useFieldArray({ control, name: "items" })
+
+  useCambiosSinGuardar(open && isDirty)
+
+  const pedirCierre = async () => {
+    if (loading) return
+    if (
+      isDirty &&
+      !(await confirm({
+        title: "¿Cerrar sin guardar?",
+        description: "Se pierden los cambios que hiciste en esta venta.",
+        confirmText: "Cerrar sin guardar",
+        cancelText: "Seguir editando",
+        variant: "danger",
+      }))
+    ) return
+    onOpenChange(false)
+  }
 
   // Se carga la venta solo al ABRIR (cerrado → abierto). El detalle arma `venta`
   // como objeto nuevo en cada render: con `venta` en las dependencias, cualquier
@@ -351,8 +369,15 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[calc(100vw-1rem)] sm:max-w-3xl max-h-[90dvh] overflow-y-auto pb-[env(safe-area-inset-bottom,1rem)]">
+    <Dialog open={open} onOpenChange={(abierta) => (abierta ? onOpenChange(true) : void pedirCierre())}>
+      <DialogContent
+        className="max-w-[calc(100vw-1rem)] sm:max-w-3xl max-h-[90dvh] overflow-y-auto pb-[env(safe-area-inset-bottom,1rem)]"
+        // El primer campo despliega el buscador de clientes al enfocarse y tapaba los productos.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          ;(e.currentTarget as HTMLElement).focus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             Editar venta V{String(venta.numeroVenta).padStart(4, "0")}
@@ -711,7 +736,7 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
 
           {/* Botones */}
           <div className="flex gap-2 justify-end">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={() => void pedirCierre()}>
               Cancelar
             </Button>
             <Button type="submit" disabled={totalPorDebajoDeLoCobrado} loading={loading}>

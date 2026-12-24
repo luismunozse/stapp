@@ -203,7 +203,7 @@ export function SetupChecklist() {
                   className={cn(
                     "flex items-center justify-center h-9 w-9 rounded-full shrink-0",
                     done
-                      ? "bg-green-100 dark:bg-green-800/40 text-green-600 dark:text-green-400"
+                      ? "bg-green-100 dark:bg-green-800/40 text-success-text"
                       : "bg-primary/10 text-primary"
                   )}
                 >
@@ -218,7 +218,7 @@ export function SetupChecklist() {
                     className={cn(
                       "text-sm font-medium flex items-center gap-2",
                       done
-                        ? "text-green-700 dark:text-green-400 line-through"
+                        ? "text-success-text line-through"
                         : "text-foreground"
                     )}
                   >
@@ -239,7 +239,7 @@ export function SetupChecklist() {
                   </span>
                 )}
                 {done && (
-                  <Circle className="h-4 w-4 text-green-600 dark:text-green-400 shrink-0 fill-current" />
+                  <Circle className="h-4 w-4 text-success-text shrink-0 fill-current" />
                 )}
               </Link>
             )
@@ -273,7 +273,7 @@ export function SetupChecklist() {
           </p>
 
           {seedError && (
-            <p className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 p-2 rounded">
+            <p className="text-sm text-destructive-text bg-red-50 dark:bg-red-900/20 p-2 rounded">
               {seedError}
             </p>
           )}

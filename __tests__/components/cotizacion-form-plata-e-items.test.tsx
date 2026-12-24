@@ -1,6 +1,6 @@
 /** El presupuesto guarda la plata como se escribe, no descarta ítems a medias y pregunta antes de cerrarse. */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react"
+import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react"
 import { ModalProvider } from "@/contexts/modal-context"
 
 vi.mock("@/contexts/currency-context", () => ({
@@ -11,6 +11,7 @@ vi.mock("@/components/vehiculos/vehiculo-selector", () => ({ VehiculoSelector: (
 vi.mock("@/components/cotizaciones/checklist-picker", () => ({ ChecklistPicker: () => null }))
 
 import { CotizacionForm } from "@/components/cotizaciones/cotizacion-form"
+import { hayCambiosSinGuardar } from "@/lib/cambios-sin-guardar"
 
 const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, json: async () => ({}) }) as Response)
 beforeEach(() => {
@@ -133,5 +134,16 @@ describe("cerrar con cambios sin guardar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }))
     fireEvent.click(await screen.findByRole("button", { name: "Cerrar sin guardar" }))
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it("irse por el menú también avisa mientras haya cambios, y deja de avisar al cerrarse", () => {
+    abrir()
+    expect(hayCambiosSinGuardar()).toBe(false)
+
+    escribir(screen.getByLabelText("Descuento global"), "5")
+    expect(hayCambiosSinGuardar()).toBe(true)
+
+    cleanup()
+    expect(hayCambiosSinGuardar()).toBe(false)
   })
 })

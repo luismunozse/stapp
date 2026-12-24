@@ -40,6 +40,7 @@ import { AroCarga } from "@/components/ui/spinner"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { AvisoNoCargo } from "@/components/inventario/aviso-no-cargo"
 import { leerApi } from "@/lib/pedir-api"
+import { parseCantidad } from "@/lib/parse-money"
 
 interface Componente {
   id: string // id del row inventario_kit_items
@@ -640,8 +641,8 @@ export function KitDialog({
                               defaultValue={c.cantidad}
                               key={`${c.id}-${c.cantidad}`}
                               onBlur={(e) => {
-                                const v = parseInt(e.target.value)
-                                if (Number.isFinite(v) && v > 0 && v !== c.cantidad) {
+                                const v = parseCantidad(e.target.value)
+                                if (v !== null && v > 0 && v !== c.cantidad) {
                                   actualizarComponente(c.id, { cantidad: v })
                                 }
                               }}

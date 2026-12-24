@@ -189,7 +189,7 @@ export function CredencialesArca({ allowEdit, estadoInicial, onConectado }: Cred
             disabled={!allowEdit}
             className="mt-1 block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-accent/40 disabled:opacity-50"
           />
-          {certNombre && <p className="mt-1 text-xs text-success-600 dark:text-success-500">{certNombre}</p>}
+          {certNombre && <p className="mt-1 text-xs text-success-text">{certNombre}</p>}
         </div>
         <div>
           <Label htmlFor="arcaKey" className="text-sm">Clave privada (.key)</Label>
@@ -201,7 +201,7 @@ export function CredencialesArca({ allowEdit, estadoInicial, onConectado }: Cred
             disabled={!allowEdit}
             className="mt-1 block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-accent/40 disabled:opacity-50"
           />
-          {keyNombre && <p className="mt-1 text-xs text-success-600 dark:text-success-500">{keyNombre}</p>}
+          {keyNombre && <p className="mt-1 text-xs text-success-text">{keyNombre}</p>}
         </div>
       </div>
 
@@ -257,7 +257,7 @@ export function CredencialesArca({ allowEdit, estadoInicial, onConectado }: Cred
         <div
           className={`px-3 py-2 rounded text-sm ${
             mensaje.type === "success"
-              ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-600 dark:text-success-500"
+              ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-text"
               : "bg-destructive/10 border border-destructive/30 text-destructive-text"
           }`}
         >
@@ -277,7 +277,7 @@ export function CredencialesArca({ allowEdit, estadoInicial, onConectado }: Cred
           {conectando ? "Conectando..." : "Conectar"}
         </Button>
         {estado.conectado && !certVencido && (
-          <span className="text-sm text-success-600 dark:text-success-500">
+          <span className="text-sm text-success-text">
             Conectado · CUIT {estado.cuit}
             {estado.puntoVenta ? ` · Punto de venta ${estado.puntoVenta}` : ""}
             {estado.certNotAfter ? ` · Vence el ${formatearFecha(estado.certNotAfter)}` : ""}

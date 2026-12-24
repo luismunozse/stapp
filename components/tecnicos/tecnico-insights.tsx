@@ -183,7 +183,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
             <Card className="border-amber-200 dark:border-amber-900">
               <CardHeader className="p-4 pb-2">
                 <CardTitle className="text-sm flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-amber-600" />
+                  <AlertTriangle className="h-4 w-4 text-warning-text" />
                   Vencen pronto o vencidas
                 </CardTitle>
               </CardHeader>
@@ -274,7 +274,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
                           isTop ? "bg-primary" : "bg-primary/40"
                         )}
                         style={{ height: `${h}%`, minHeight: s.completadas ? 4 : 0 }}
-                        title={`${s.semana}: ${s.completadas} órdenes · ${formatPrice(s.ingresos)}`}
+                        title={`${s.semana}: ${cuantos(s.completadas, "orden", "órdenes")} · ${formatPrice(s.ingresos)}`}
                       />
                     </div>
                     <div className="text-xs text-muted-foreground">{s.semana}</div>

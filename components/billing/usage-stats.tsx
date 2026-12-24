@@ -25,7 +25,7 @@ export function UsageStats({ usage, limits, planType }: UsageStatsProps) {
       current: usage.tecnicos,
       limit: limits.tecnicos,
       icon: UserCog,
-      color: "text-green-500",
+      color: "text-success-text",
     },
     {
       name: "Clientes",

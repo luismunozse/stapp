@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest"
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest"
 import { consultarDatosDashboard, remitosSinCobro } from "@/lib/dashboard/datos"
 import { createChainMock, mockSupabaseFrom } from "../api/helpers"
 
@@ -73,6 +73,23 @@ describe("consultarDatosDashboard order scope", () => {
     await consultarDatosDashboard("org-1", { tipo: "sucursal", sucursalId: S1 })
     const selectsSuc = chains.cobros_orden.select.mock.calls.map((c) => String(c[0]))
     expect(selectsSuc.every((s) => s.includes("ordenes_servicio!inner"))).toBe(true)
+  })
+})
+
+describe("consultarDatosDashboard: con qué se compara el mes", () => {
+  afterEach(() => vi.useRealTimers())
+
+  it("los ingresos se comparan con los mismos días del mes anterior, no con el mes entero", async () => {
+    // 11:00 del 10/12 en Argentina. El 10/11 termina a las 02:59:59.999 UTC del 11.
+    vi.useFakeTimers({ now: new Date("2026-12-10T14:00:00.000Z"), toFake: ["Date"] })
+    const chains = montar()
+    await consultarDatosDashboard("org-1", { tipo: "todas" })
+    const corte = "2026-11-11T02:59:59.999Z"
+    expect(chains.ventas.lte).toHaveBeenCalledWith("created_at", corte)
+    expect(chains.cobros_orden.lte).toHaveBeenCalledWith("created_at", corte)
+    expect(chains.facturas.lte).toHaveBeenCalledWith("fecha", corte)
+    // El total de clientes sí se mira al cierre del mes anterior.
+    expect(chains.clientes.lte).toHaveBeenCalledWith("created_at", "2026-12-01T02:59:59.999Z")
   })
 })
 

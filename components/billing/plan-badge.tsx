@@ -31,7 +31,7 @@ export function PlanBadge({ className, compact = false }: PlanBadgeProps) {
         )}
         title={`Plan ${planNombre}`}
       >
-        <Crown className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+        <Crown className="h-3.5 w-3.5 text-warning-text shrink-0" />
         {!compact && <span>{planNombre}</span>}
       </Link>
     )

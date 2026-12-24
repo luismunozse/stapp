@@ -29,6 +29,7 @@ import {
   type MotivoSinCobro,
 } from "@/lib/seguimiento-state"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 // Hints propios de este diálogo; los labels vienen del mapa compartido para
 // no divergir del texto usado en el timeline de eventos y el detalle de orden.
@@ -320,12 +321,12 @@ export function EntregaDialog({
           {sinCobro && (
             <>
               <div className="flex items-start gap-2 p-3 rounded-lg bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 text-sm">
-                <HandCoins className="h-4 w-4 text-green-600 mt-0.5 shrink-0" />
+                <HandCoins className="h-4 w-4 text-success-text mt-0.5 shrink-0" />
                 <div>
                   <p className="font-medium text-green-800 dark:text-green-300">
                     Entrega sin cobro
                   </p>
-                  <p className="text-green-700 dark:text-green-400 text-xs mt-0.5">
+                  <p className="text-success-text text-xs mt-0.5">
                     La entrega es sin cargo para el cliente. No se generará cobro por esta reparación.
                   </p>
                 </div>
@@ -359,12 +360,12 @@ export function EntregaDialog({
           {/* Banner informativo de retiro sin reparación */}
           {esRetiro && (
             <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-sm">
-              <AlertTriangle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+              <AlertTriangle className="h-4 w-4 text-warning-text mt-0.5 shrink-0" />
               <div>
                 <p className="font-medium text-amber-800 dark:text-amber-300">
                   Retiro sin reparación
                 </p>
-                <p className="text-amber-700 dark:text-amber-400 text-xs mt-0.5">
+                <p className="text-warning-text text-xs mt-0.5">
                   El cliente retira {te.el} sin reparar. Al firmar, confirma que {te.g("lo", "la")} recibe en el estado en que se encuentra y exime al taller de responsabilidad.
                 </p>
               </div>
@@ -376,12 +377,12 @@ export function EntregaDialog({
               la pantalla de cobro se abre sola al confirmar. */}
           {tienePendiente && (
             <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-sm">
-              <HandCoins className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+              <HandCoins className="h-4 w-4 text-warning-text mt-0.5 shrink-0" />
               <div>
                 <p className="font-medium text-amber-800 dark:text-amber-300">
                   Queda un saldo de {formatPrice(orden.pendienteCobro || 0)}
                 </p>
-                <p className="text-amber-700 dark:text-amber-400 text-xs mt-0.5">
+                <p className="text-warning-text text-xs mt-0.5">
                   Al confirmar se abre la pantalla de cobro. Si el cliente no paga
                   ahora, cerrala y el saldo queda en su cuenta corriente.
                 </p>
@@ -423,7 +424,7 @@ export function EntregaDialog({
                       <span className="tabular-nums">{formatPrice(totalRepuestos)}</span>
                     </div>
                   ) : (
-                    <p className="mt-2 border-t pt-2 text-xs text-amber-700 dark:text-amber-400">
+                    <p className="mt-2 border-t pt-2 text-xs text-warning-text">
                       No se puede calcular el total de repuestos: hay ítems sin precio de venta cargado.
                     </p>
                   )}
@@ -546,7 +547,7 @@ export function EntregaDialog({
                     />
                     {alcancePresupuesto && alcancePresupuesto !== "NINGUNA" && (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Del presupuesto: {diasPresupuesto ? `${diasPresupuesto} días · ` : ""}
+                        Del presupuesto: {diasPresupuesto ? `${cuantos(diasPresupuesto, "día", "días")} · ` : ""}
                         {ALCANCE_GARANTIA_LABELS[alcancePresupuesto].toLowerCase()}.
                       </p>
                     )}

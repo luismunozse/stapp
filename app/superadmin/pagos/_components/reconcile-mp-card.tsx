@@ -164,13 +164,13 @@ export function ReconcileMpCard({ onReconciled }: { onReconciled?: () => void })
         {lastError && (
           <div className="p-3 rounded-md border border-red-300 bg-red-50 dark:bg-red-950/30 text-sm space-y-2">
             <div className="flex items-start gap-2 text-red-900 dark:text-red-100">
-              <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-red-600" />
+              <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-destructive-text" />
               <div className="space-y-1">
-                <p className="font-medium text-red-700 dark:text-red-300">
+                <p className="font-medium text-destructive-text">
                   {lastError.message}
                 </p>
                 {lastError._cached && (
-                  <p className="text-xs text-red-600 dark:text-red-400">
+                  <p className="text-xs text-destructive-text">
                     Este error fue cacheado. Esperá 60 segundos antes de reintentar.
                   </p>
                 )}
@@ -246,7 +246,7 @@ export function ReconcileMpCard({ onReconciled }: { onReconciled?: () => void })
         {lastResult && !conflict && (
           <div className="p-3 rounded-md border bg-muted/30 text-sm">
             <div className="flex items-center gap-2 mb-2">
-              <CheckCircle2 className="h-4 w-4 text-green-600" />
+              <CheckCircle2 className="h-4 w-4 text-success-text" />
               <span className="font-medium">Resultado</span>
               {lastResult.already_processed && (
                 <Badge variant="secondary">ya procesado</Badge>

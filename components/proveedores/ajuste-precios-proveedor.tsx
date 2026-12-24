@@ -420,7 +420,7 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
         </CardContent>
       </Card>
 
-      <div className="sticky bottom-0 bg-background border-t -mx-4 sm:mx-0 sm:rounded-md px-4 py-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-10 lg:bottom-0 bg-background border-t -mx-4 sm:mx-0 sm:rounded-md px-4 py-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
         <div className="text-sm">
           <span className="font-semibold">{cambiosCount}</span>{" "}
           <span className="text-muted-foreground">cambio{cambiosCount === 1 ? "" : "s"} listo{cambiosCount === 1 ? "" : "s"} para aplicar</span>

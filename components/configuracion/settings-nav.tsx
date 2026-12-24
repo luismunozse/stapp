@@ -102,7 +102,7 @@ const secciones = (equipo: string): SettingSection[] => [
   },
   {
     title: "Finanzas",
-    accent: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    accent: "bg-amber-500/10 text-warning-text",
     cards: [
       {
         href: "/configuracion/categorias-gasto",
@@ -132,7 +132,7 @@ const secciones = (equipo: string): SettingSection[] => [
   },
   {
     title: "Comunicación",
-    accent: "bg-green-500/10 text-green-600 dark:text-green-400",
+    accent: "bg-green-500/10 text-success-text",
     cards: [
       {
         href: "/configuracion/whatsapp",

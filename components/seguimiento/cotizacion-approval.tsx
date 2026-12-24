@@ -153,7 +153,7 @@ export function CotizacionApproval({
     return (
       <Card className="border-green-200 dark:border-green-800">
         <CardContent className="pt-6 text-center">
-          <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto mb-3" />
+          <CheckCircle2 className="h-12 w-12 text-success-text mx-auto mb-3" />
           <p className="font-semibold text-lg">Presupuesto aprobado</p>
           <p className="text-sm text-muted-foreground mt-1">
             El taller ha sido notificado y comenzará la reparación.
@@ -167,7 +167,7 @@ export function CotizacionApproval({
     return (
       <Card className="border-red-200 dark:border-red-800">
         <CardContent className="pt-6 text-center">
-          <XCircle className="h-12 w-12 text-red-500 mx-auto mb-3" />
+          <XCircle className="h-12 w-12 text-destructive-text mx-auto mb-3" />
           <p className="font-semibold text-lg">Presupuesto rechazado</p>
           <p className="text-sm text-muted-foreground mt-1">
             El taller ha sido notificado. Pueden contactarte para ofrecer alternativas.
@@ -181,7 +181,7 @@ export function CotizacionApproval({
     <Card className="border-amber-200 dark:border-amber-800">
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-lg">
-          <FileText className="h-5 w-5 text-amber-600" />
+          <FileText className="h-5 w-5 text-warning-text" />
           Presupuesto detallado pendiente de aprobación
         </CardTitle>
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -241,7 +241,7 @@ export function CotizacionApproval({
               <span>{fmt(cotizacion.iva)}</span>
             </div>
           )}
-          <div className="flex justify-between text-xl font-bold pt-1 text-amber-700 dark:text-amber-300">
+          <div className="flex justify-between text-xl font-bold pt-1 text-warning-text">
             <span>Total</span>
             <span>{fmt(cotizacion.total)}</span>
           </div>
@@ -274,10 +274,10 @@ export function CotizacionApproval({
         {/* Expired warning */}
         {isExpired && (
           <div className="flex items-center gap-3 p-3 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/30">
-            <CalendarClock className="h-5 w-5 text-amber-600 shrink-0" />
+            <CalendarClock className="h-5 w-5 text-warning-text shrink-0" />
             <div>
               <p className="text-sm font-medium text-amber-800 dark:text-amber-300">Presupuesto vencido</p>
-              <p className="text-xs text-amber-600 dark:text-amber-400">
+              <p className="text-xs text-warning-text">
                 Contactá al servicio técnico para pedir un nuevo presupuesto.
               </p>
             </div>

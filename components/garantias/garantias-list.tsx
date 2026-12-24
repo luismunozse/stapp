@@ -91,7 +91,7 @@ function Vencimiento({ g }: { g: GarantiaListada }) {
   const urgente = g.estado === "POR_VENCER"
   return (
     <div className="text-sm">
-      <div className={cn(urgente ? "font-medium text-warning-700 dark:text-warning-500" : "text-foreground")}>
+      <div className={cn(urgente ? "font-medium text-warning-text" : "text-foreground")}>
         {textoVencimiento(g.diasRestantes)}
       </div>
       <div className="text-xs text-muted-foreground">{fecha}</div>

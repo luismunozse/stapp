@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { ESTADOS_ACTIVOS } from "@/lib/order-states"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 export async function PATCH(
   request: Request,
@@ -58,7 +59,7 @@ export async function PATCH(
       ordenesActivas,
       warning:
         !activo && ordenesActivas > 0
-          ? `El técnico tiene ${ordenesActivas} orden(es) activa(s). Considerá reasignarlas.`
+          ? `El técnico tiene ${cuantos(ordenesActivas, "orden activa", "órdenes activas")}. Considerá reasignarlas.`
           : null,
     })
   } catch (err) {

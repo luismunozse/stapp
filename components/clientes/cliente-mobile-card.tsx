@@ -14,6 +14,7 @@ import { clienteBalanceChip } from "@/lib/clientes-list-state"
 import { useHasFeature } from "@/hooks/use-subscription"
 import { TipoPrecioBadge } from "./tipo-precio-badge"
 import { PracticaBadge } from "@/components/onboarding/practica-badge"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface ClienteMobileCardProps {
   cliente: Cliente
@@ -61,7 +62,7 @@ export function ClienteMobileCard({ cliente, onEdit, onDelete, onWhatsApp, onCue
           aria-hidden
         >
           {cliente.tipoCliente === "EMPRESA" ? (
-            <Building2 className="h-5 w-5 text-warning-600" />
+            <Building2 className="h-5 w-5 text-warning-text" />
           ) : iniciales ? (
             iniciales
           ) : (
@@ -82,7 +83,7 @@ export function ClienteMobileCard({ cliente, onEdit, onDelete, onWhatsApp, onCue
           <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
             {cliente.telefono && <span className="tabular-nums text-foreground/80">{cliente.telefono}</span>}
             {cliente.telefono && <span aria-hidden>·</span>}
-            <span>{cliente.ordenesCount ?? 0} órdenes</span>
+            <span>{cuantos(cliente.ordenesCount ?? 0, "orden", "órdenes")}</span>
             <TipoPrecioBadge tipoPrecio={cliente.tipoPrecio} />
             {chip &&
               (showCobrar ? (
@@ -127,7 +128,7 @@ export function ClienteMobileCard({ cliente, onEdit, onDelete, onWhatsApp, onCue
               onClick={(e) => onWhatsApp(e, cliente)}
               aria-label={`Enviar WhatsApp a ${cliente.nombre}`}
             >
-              <WhatsAppIcon className="h-[18px] w-[18px] text-success-600" />
+              <WhatsAppIcon className="h-[18px] w-[18px] text-success-text" />
             </Button>
           )}
           <Popover>
@@ -168,13 +169,13 @@ export function ClienteMobileCard({ cliente, onEdit, onDelete, onWhatsApp, onCue
               )}
               {onCobrar && !cliente.esPractica && (
                 <button type="button" className={MENU_ITEM} onClick={(e) => onCobrar(e, cliente)}>
-                  <DollarSign className="h-4 w-4 text-success-600" />
+                  <DollarSign className="h-4 w-4 text-success-text" />
                   Cobrar órdenes
                 </button>
               )}
               {onCuentaCorriente && !cliente.esPractica && (
                 <button type="button" className={MENU_ITEM} onClick={(e) => onCuentaCorriente(e, cliente)}>
-                  <PiggyBank className="h-4 w-4 text-info-600" />
+                  <PiggyBank className="h-4 w-4 text-info-text" />
                   Cuenta corriente
                 </button>
               )}

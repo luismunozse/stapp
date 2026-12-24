@@ -149,7 +149,7 @@ export function BudgetApproval({
     return (
       <Card className="border-green-200 dark:border-green-800">
         <CardContent className="pt-6 text-center">
-          <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto mb-3" />
+          <CheckCircle2 className="h-12 w-12 text-success-text mx-auto mb-3" />
           <p className="font-semibold text-lg">Presupuesto aprobado</p>
           <p className="text-sm text-muted-foreground mt-1">
             El taller ha sido notificado y comenzará la reparación.
@@ -163,7 +163,7 @@ export function BudgetApproval({
     return (
       <Card className="border-red-200 dark:border-red-800">
         <CardContent className="pt-6 text-center">
-          <XCircle className="h-12 w-12 text-red-500 mx-auto mb-3" />
+          <XCircle className="h-12 w-12 text-destructive-text mx-auto mb-3" />
           <p className="font-semibold text-lg">Presupuesto rechazado</p>
           <p className="text-sm text-muted-foreground mt-1">
             El taller ha sido notificado. Pueden contactarte para ofrecer alternativas.
@@ -177,7 +177,7 @@ export function BudgetApproval({
     <Card className="border-amber-200 dark:border-amber-800">
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-lg">
-          <DollarSign className="h-5 w-5 text-amber-600" />
+          <DollarSign className="h-5 w-5 text-warning-text" />
           Presupuesto pendiente de aprobación
         </CardTitle>
       </CardHeader>
@@ -199,7 +199,7 @@ export function BudgetApproval({
         <div className="bg-amber-50 dark:bg-amber-950/50 rounded-lg p-4">
           <p className="text-sm text-muted-foreground">{equipo}</p>
           <p className="font-medium">{dispositivo}</p>
-          <p className="text-2xl font-bold mt-2 text-amber-700 dark:text-amber-300">
+          <p className="text-2xl font-bold mt-2 text-warning-text">
             {formatPrice(presupuesto)}
           </p>
         </div>

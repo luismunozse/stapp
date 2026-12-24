@@ -102,7 +102,7 @@ export function CatalogoHero({ bannerUrl, logoUrl, titulo, descripcion, whatsapp
             {whatsappLink && (
               <Button
                 asChild
-                className="h-11 gap-2 rounded-full bg-whatsapp px-4 font-display font-bold text-white shadow-lg hover:bg-whatsapp/90"
+                className="h-11 gap-2 rounded-full bg-whatsapp px-4 font-display font-bold text-cat-ink shadow-lg hover:bg-whatsapp/90"
               >
                 <a href={whatsappLink} target="_blank" rel="noreferrer">
                   <WhatsAppIcon className="h-5 w-5" />
@@ -169,7 +169,7 @@ export function CatalogoHero({ bannerUrl, logoUrl, titulo, descripcion, whatsapp
             {whatsappLink && (
               <Button
                 asChild
-                className="h-11 flex-1 gap-2 rounded-full bg-whatsapp px-4 font-display font-bold text-white shadow-lg hover:bg-whatsapp/90 sm:flex-none"
+                className="h-11 flex-1 gap-2 rounded-full bg-whatsapp px-4 font-display font-bold text-cat-ink shadow-lg hover:bg-whatsapp/90 sm:flex-none"
               >
                 <a href={whatsappLink} target="_blank" rel="noreferrer">
                   <WhatsAppIcon className="h-5 w-5" />

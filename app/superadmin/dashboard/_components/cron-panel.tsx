@@ -112,15 +112,15 @@ export function CronPanel() {
                       {job.schedule}
                     </Badge>
                     {status === "success" && (
-                      <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />
+                      <CheckCircle2 className="h-3.5 w-3.5 text-success-text flex-shrink-0" />
                     )}
                     {status === "error" && (
-                      <XCircle className="h-3.5 w-3.5 text-red-500 flex-shrink-0" />
+                      <XCircle className="h-3.5 w-3.5 text-destructive-text flex-shrink-0" />
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground mt-0.5">{job.description}</p>
                   {result && (
-                    <p className={`text-xs mt-0.5 truncate ${status === "error" ? "text-red-500" : "text-green-600"}`}>
+                    <p className={`text-xs mt-0.5 truncate ${status === "error" ? "text-destructive-text" : "text-success-text"}`}>
                       {result}
                     </p>
                   )}

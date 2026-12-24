@@ -280,7 +280,7 @@ export function OrgQuickActions({
         <Button
           variant="outline"
           size="sm"
-          className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+          className="text-destructive-text hover:text-red-700 hover:bg-red-50 border-red-200"
           onClick={() => {
             setArchivarSlugInput("")
             setArchivarOpen(true)
@@ -424,7 +424,7 @@ export function OrgQuickActions({
               </Select>
             </div>
 
-            <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+            <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-warning-text">
               Al confirmar se <strong>activa</strong> el plan (estado ACTIVO), se
               finaliza cualquier trial en curso y se registra un{" "}
               <strong>pago MANUAL</strong> para el período elegido.
@@ -470,7 +470,7 @@ export function OrgQuickActions({
           <DialogHeader>
             <div className="flex items-center gap-4">
               <div className="p-3 rounded-full bg-red-100">
-                <XCircle className="h-6 w-6 text-red-500" />
+                <XCircle className="h-6 w-6 text-destructive-text" />
               </div>
               <div>
                 <DialogTitle>Cancelar suscripción</DialogTitle>
@@ -619,7 +619,7 @@ export function OrgQuickActions({
           <DialogHeader>
             <div className="flex items-center gap-4">
               <div className="p-3 rounded-full bg-red-100">
-                <Trash2 className="h-6 w-6 text-red-500" />
+                <Trash2 className="h-6 w-6 text-destructive-text" />
               </div>
               <div>
                 <DialogTitle>Archivar organización</DialogTitle>

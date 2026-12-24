@@ -631,7 +631,7 @@ export function ClienteForm({ cliente, open, onClose, onSuccess }: ClienteFormPr
           <div className="flex items-center justify-between rounded-md border p-3">
             <div className="space-y-0.5">
               <Label htmlFor="aceptaWhatsapp" className="flex items-center gap-1.5">
-                <WhatsAppIcon className="h-4 w-4 text-success-600" />
+                <WhatsAppIcon className="h-4 w-4 text-success-text" />
                 Acepta notificaciones por WhatsApp
               </Label>
               <p className="text-xs text-muted-foreground">

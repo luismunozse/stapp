@@ -32,9 +32,9 @@ interface Adjunto {
 function fileIcon(mime: string | null) {
   if (!mime) return <FileIcon className="h-5 w-5" />
   if (mime === "application/pdf") return <FileText className="h-5 w-5 text-destructive-text" />
-  if (mime.startsWith("image/")) return <FileImage className="h-5 w-5 text-info-500" />
+  if (mime.startsWith("image/")) return <FileImage className="h-5 w-5 text-info-text" />
   if (mime.includes("excel") || mime.includes("spreadsheet") || mime === "text/csv")
-    return <FileSpreadsheet className="h-5 w-5 text-success-500" />
+    return <FileSpreadsheet className="h-5 w-5 text-success-text" />
   return <FileIcon className="h-5 w-5" />
 }
 

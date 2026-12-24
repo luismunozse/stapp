@@ -48,6 +48,12 @@ export function rangoDeComparacion(rango: PeriodRange, hoy: string): PeriodRange
   return { desde: fechaCivil(y1, m1, d1 - dias), hasta: fechaCivil(y1, m1, d1 - 1) }
 }
 
+/** Con qué días se compara el mes en curso de `hoy`: los mismos del mes anterior. */
+export function mismosDiasDelMesAnterior(hoy: string): PeriodRange {
+  const [y, m] = partes(hoy)
+  return rangoDeComparacion({ desde: fechaCivil(y, m, 1), hasta: fechaCivil(y, m + 1, 0) }, hoy)!
+}
+
 /** "1 al 23 de noviembre", "octubre", "diciembre de 2025". El año va solo si no es el de `hoy`. */
 export function etiquetaRango(rango: PeriodRange, hoy: string): string {
   const [y1, m1, d1] = partes(rango.desde)

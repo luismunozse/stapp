@@ -61,9 +61,9 @@ const eventIcons: Record<string, typeof CheckCircle2> = {
 const eventColors: Record<string, string> = {
   CAMBIO_ESTADO: "bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-400",
   FOTO_AGREGADA: "bg-purple-100 text-purple-600 dark:bg-purple-900 dark:text-purple-400",
-  PRESUPUESTO_DEFINIDO: "bg-amber-100 text-amber-600 dark:bg-amber-900 dark:text-amber-400",
-  PRESUPUESTO_APROBADO: "bg-green-100 text-green-600 dark:bg-green-900 dark:text-green-400",
-  PRESUPUESTO_RECHAZADO: "bg-red-100 text-red-600 dark:bg-red-900 dark:text-red-400",
+  PRESUPUESTO_DEFINIDO: "bg-amber-100 text-warning-text dark:bg-amber-900 dark:text-amber-400",
+  PRESUPUESTO_APROBADO: "bg-green-100 text-success-text dark:bg-green-900 dark:text-green-400",
+  PRESUPUESTO_RECHAZADO: "bg-red-100 text-destructive-text dark:bg-red-900 dark:text-red-400",
 }
 
 function formatDate(dateStr: string, timezone?: string) {

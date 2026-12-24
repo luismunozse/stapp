@@ -21,6 +21,7 @@ import {
 import { ChartTooltipContent } from "@/components/ui/chart-tooltip"
 import { chartSeriesColor } from "@/lib/chart-colors"
 import { formatCompactCurrency } from "@/lib/utils"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface ClienteTop {
   clienteId: string
@@ -182,7 +183,7 @@ export function TopClientes() {
                   <Tooltip
                     content={<ChartTooltipContent />}
                     formatter={(value: number) =>
-                      ordenarPor === "monto" ? formatPrice(value) : `${value} órdenes`
+                      ordenarPor === "monto" ? formatPrice(value) : cuantos(Number(value), "orden", "órdenes")
                     }
                   />
                   <Bar dataKey="valor" fill={chartSeriesColor(0)} radius={[0, 4, 4, 0]} />
@@ -252,7 +253,7 @@ export function TopClientes() {
                     <Badge variant="secondary" className="text-xs">
                       {cliente.totalOrdenes} {cliente.totalOrdenes === 1 ? "orden" : "órdenes"}
                     </Badge>
-                    <Badge variant="default" className="bg-success text-white text-xs">
+                    <Badge variant="success">
                       {formatPrice(cliente.totalGastado)}
                     </Badge>
                     {cliente.ultimaVisita && (

@@ -333,7 +333,7 @@ export default function PagosPage() {
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-green-100 dark:bg-green-950 rounded-lg">
-                <TrendingUp className="h-5 w-5 text-green-600" />
+                <TrendingUp className="h-5 w-5 text-success-text" />
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">MRR</div>
@@ -387,14 +387,14 @@ export default function PagosPage() {
               }`}>
                 <AlertCircle className={`h-5 w-5 ${
                   (stats?.webhookErrorRate ?? 0) > 10
-                    ? "text-red-600"
+                    ? "text-destructive-text"
                     : "text-muted-foreground"
                 }`} />
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">Error webhooks (7d)</div>
                 <div className={`text-xl font-bold ${
-                  (stats?.webhookErrorRate ?? 0) > 10 ? "text-red-600" : ""
+                  (stats?.webhookErrorRate ?? 0) > 10 ? "text-destructive-text" : ""
                 }`}>
                   {stats?.webhookErrorRate ?? 0}%
                 </div>
@@ -416,14 +416,14 @@ export default function PagosPage() {
               }`}>
                 <Clock className={`h-5 w-5 ${
                   (stats?.pagosPendientes ?? 0) > 0
-                    ? "text-yellow-600"
+                    ? "text-warning-text"
                     : "text-muted-foreground"
                 }`} />
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">Pagos pendientes</div>
                 <div className={`text-xl font-bold ${
-                  (stats?.pagosPendientes ?? 0) > 0 ? "text-yellow-600" : ""
+                  (stats?.pagosPendientes ?? 0) > 0 ? "text-warning-text" : ""
                 }`}>
                   {stats?.pagosPendientes ?? 0}
                 </div>

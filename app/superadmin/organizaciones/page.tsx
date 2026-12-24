@@ -395,7 +395,7 @@ export default function OrganizacionesPage() {
 
         if (daysLeft <= 0) {
           return (
-            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium text-red-600 bg-red-100 dark:bg-red-950">
+            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium text-destructive-text bg-red-100 dark:bg-red-950">
               Expirado
             </span>
           )
@@ -403,10 +403,10 @@ export default function OrganizacionesPage() {
 
         const color =
           daysLeft > 14
-            ? "text-green-600 bg-green-100 dark:bg-green-950"
+            ? "text-success-text bg-green-100 dark:bg-green-950"
             : daysLeft > 5
-              ? "text-amber-600 bg-amber-100 dark:bg-amber-950"
-              : "text-red-600 bg-red-100 dark:bg-red-950"
+              ? "text-warning-text bg-amber-100 dark:bg-amber-950"
+              : "text-destructive-text bg-red-100 dark:bg-red-950"
         return (
           <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${color}`}>
             {daysLeft}d
@@ -454,9 +454,9 @@ export default function OrganizacionesPage() {
             {togglingId === org.id ? (
               <AroCarga className="h-4 w-4" />
             ) : org.activo ? (
-              <PowerOff className="h-4 w-4 text-red-500" />
+              <PowerOff className="h-4 w-4 text-destructive-text" />
             ) : (
-              <Power className="h-4 w-4 text-green-500" />
+              <Power className="h-4 w-4 text-success-text" />
             )}
           </Button>
           <DropdownMenu>
@@ -477,7 +477,7 @@ export default function OrganizacionesPage() {
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuItem
                 onClick={() => setConfirmDeleteOrg({ id: org.id, nombre: org.nombre })}
-                className="text-red-600 hover:bg-red-50 dark:hover:bg-red-950 focus:bg-red-50 dark:focus:bg-red-950"
+                className="text-destructive-text hover:bg-red-50 dark:hover:bg-red-950 focus:bg-red-50 dark:focus:bg-red-950"
               >
                 <Trash2 className="h-4 w-4 mr-2" />
                 Archivar
@@ -535,7 +535,7 @@ export default function OrganizacionesPage() {
               value: kpis.activeTrial,
               icon: Users,
               description: "Plan Profesional (trial)",
-              color: "text-amber-600",
+              color: "text-warning-text",
               bgColor: "bg-amber-100 dark:bg-amber-950",
               filter: () => {
                 setStatusFilter("active")
@@ -548,7 +548,7 @@ export default function OrganizacionesPage() {
               value: kpis.premium,
               icon: CreditCard,
               description: "Con plan de pago activo",
-              color: "text-green-600",
+              color: "text-success-text",
               bgColor: "bg-green-100 dark:bg-green-950",
               filter: () => {
                 setStatusFilter("")
@@ -695,7 +695,7 @@ export default function OrganizacionesPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="text-green-600 border-green-600 hover:bg-green-50"
+                  className="text-success-text border-green-600 hover:bg-green-50"
                   onClick={() => handleBulkToggle(true)}
                   disabled={bulkLoading}
                 >
@@ -709,7 +709,7 @@ export default function OrganizacionesPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="text-red-600 border-red-600 hover:bg-red-50"
+                  className="text-destructive-text border-red-600 hover:bg-red-50"
                   onClick={() => setConfirmDeactivateOpen(true)}
                   disabled={bulkLoading}
                 >
@@ -749,6 +749,7 @@ export default function OrganizacionesPage() {
             data={organizations}
             columns={columns}
             keyExtractor={(org) => org.id}
+            rowLabel={(org) => org.nombre}
             loading={loading}
             emptyMessage="No se encontraron organizaciones"
             onRowClick={(org) => router.push(`/superadmin/organizaciones/${org.id}`)}
@@ -773,7 +774,7 @@ export default function OrganizacionesPage() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-red-500" />
+              <AlertTriangle className="h-5 w-5 text-destructive-text" />
               Desactivar organización
             </DialogTitle>
             <DialogDescription>
@@ -834,7 +835,7 @@ export default function OrganizacionesPage() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-red-500" />
+              <AlertTriangle className="h-5 w-5 text-destructive-text" />
               Confirmar desactivación
             </DialogTitle>
             <DialogDescription>
@@ -880,7 +881,7 @@ export default function OrganizacionesPage() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-red-500" />
+              <AlertTriangle className="h-5 w-5 text-destructive-text" />
               Archivar organización
             </DialogTitle>
             <DialogDescription>
@@ -915,7 +916,7 @@ export default function OrganizacionesPage() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-red-500" />
+              <AlertTriangle className="h-5 w-5 text-destructive-text" />
               Archivar {selectedIds.length} organizaciones
             </DialogTitle>
             <DialogDescription>

@@ -131,7 +131,7 @@ export function OrgFeatureFlagsSection({
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="text-amber-600 hover:text-amber-700 hover:bg-amber-50"
+                        className="text-warning-text hover:text-amber-700 hover:bg-amber-50"
                         onClick={() => clearOverride(key)}
                         disabled={mutating}
                         title="Restablecer al valor del plan"

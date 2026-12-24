@@ -50,9 +50,9 @@ export function useItemBundle(
     }
     const ac = new AbortController()
     fetch(`/api/public/catalogo/${slug}/items/${itemId}/bundle`, { signal: ac.signal })
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        const shaped: BundleItemShaped[] = (data.items ?? []).map((b: BundleItemRaw) => {
+        const shaped: BundleItemShaped[] = (data?.items ?? []).map((b: BundleItemRaw) => {
           const existing = existingItems.find((i) => i.id === b.id)
           return (
             existing ?? {

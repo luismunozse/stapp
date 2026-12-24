@@ -34,11 +34,11 @@ export interface StatCardProps {
 // Icon-chip tint per tone, mapped to the semantic token scales (no ad-hoc hues).
 const TONE_CHIP: Record<StatTone, string> = {
   default: "bg-accent text-primary",
-  info: "bg-info-50 text-info-600 dark:bg-info-100/50 dark:text-info-500",
+  info: "bg-info-50 text-info-text dark:bg-info-100/50 dark:text-info-500",
   success:
-    "bg-success-50 text-success-600 dark:bg-success-100/50 dark:text-success-500",
+    "bg-success-50 text-success-text dark:bg-success-100/50 dark:text-success-500",
   warning:
-    "bg-warning-50 text-warning-600 dark:bg-warning-100/50 dark:text-warning-600",
+    "bg-warning-50 text-warning-text dark:bg-warning-100/50 dark:text-warning-600",
   danger: "bg-destructive/10 text-destructive-text",
 }
 

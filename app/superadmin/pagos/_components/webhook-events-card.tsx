@@ -266,7 +266,7 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
               {e.provider_event_id && ` · ${e.provider_event_id}`}
             </div>
             {e.error_message && (
-              <div className="text-red-600 mt-0.5 break-words">
+              <div className="text-destructive-text mt-0.5 break-words">
                 {e.error_message}
               </div>
             )}
@@ -316,14 +316,14 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
               {e.retry_count != null && e.retry_count > 0 && (
                 <>
                   <span className="text-muted-foreground">Reintentos:</span>
-                  <span className="text-red-600">{e.retry_count}</span>
+                  <span className="text-destructive-text">{e.retry_count}</span>
                 </>
               )}
             </div>
             {e.error_message && (
               <div>
                 <span className="text-muted-foreground block mb-1">Error:</span>
-                <pre className="text-red-600 whitespace-pre-wrap break-words bg-red-50 dark:bg-red-950/30 p-2 rounded text-xs">
+                <pre className="text-destructive-text whitespace-pre-wrap break-words bg-red-50 dark:bg-red-950/30 p-2 rounded text-xs">
                   {e.error_message}
                 </pre>
               </div>
@@ -382,9 +382,9 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
         <div className="flex items-center gap-3 text-xs">
           <span className="text-muted-foreground">
             {errorsLast24h > 0 ? (
-              <span className="text-red-600 font-semibold">{errorsLast24h} error{errorsLast24h !== 1 ? "es" : ""}</span>
+              <span className="text-destructive-text font-semibold">{errorsLast24h} error{errorsLast24h !== 1 ? "es" : ""}</span>
             ) : (
-              <span className="text-green-600 font-semibold">0 errores</span>
+              <span className="text-success-text font-semibold">0 errores</span>
             )}
             {" / "}
             <span>{totalAll} total</span>
@@ -393,8 +393,8 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
 
         {(errorsLast24h > 0 || pendingManualReview > 0) && (
           <div className="flex items-center gap-2 p-2 rounded-md bg-red-50 border border-red-200 dark:bg-red-950 dark:border-red-800">
-            <AlertTriangle className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
-            <p className="text-xs text-red-700 dark:text-red-300">
+            <AlertTriangle className="h-4 w-4 text-destructive-text shrink-0" />
+            <p className="text-xs text-destructive-text">
               {errorsLast24h > 0 && (
                 <span className="font-semibold">{errorsLast24h} error{errorsLast24h !== 1 ? "es" : ""} en las últimas 24h. </span>
               )}
@@ -459,9 +459,9 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         {isGroupExpanded ? (
-                          <ChevronDown className="h-3 w-3 text-red-600 shrink-0" />
+                          <ChevronDown className="h-3 w-3 text-destructive-text shrink-0" />
                         ) : (
-                          <ChevronRight className="h-3 w-3 text-red-600 shrink-0" />
+                          <ChevronRight className="h-3 w-3 text-destructive-text shrink-0" />
                         )}
                         <Badge variant="destructive" className="text-xs">
                           {item.count} intentos fallidos

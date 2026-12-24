@@ -34,6 +34,7 @@ import type { PosCartItem, PosCliente, SerieDisponible, DescuentoConfig, TipoDes
 import { EmptyState } from "@/components/ui/empty-state"
 import { TotalRow } from "@/components/pos/total-row"
 import { formatDivisa } from "@/lib/currency/formato-divisa"
+import { parseCantidad } from "@/lib/parse-money"
 
 interface PosCartProps {
   items: PosCartItem[]
@@ -471,8 +472,8 @@ export function PosCart({
                           onFocus={(e) => e.target.select()}
                           onChange={(e) => setEditingQtyValue(e.target.value)}
                           onBlur={() => {
-                            const parsed = parseInt(editingQtyValue, 10)
-                            if (!isNaN(parsed) && parsed > 0) {
+                            const parsed = parseCantidad(editingQtyValue)
+                            if (parsed !== null && parsed > 0) {
                               const maxQty = item.inventarioId ? item.stockDisponible : 9999
                               const clamped = Math.min(parsed, maxQty)
                               const delta = clamped - item.cantidad

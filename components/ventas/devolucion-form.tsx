@@ -20,6 +20,7 @@ import { useCurrency } from "@/contexts/currency-context"
 import { RotateCcw, Package } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { computeDevolucionMonto, conIvaDeVenta, effectivePaidUnitPrice, saleNetTotal } from "@/lib/devolucion-refund"
+import { parseCantidad } from "@/lib/parse-money"
 
 // --- Types ---
 
@@ -409,7 +410,7 @@ export function DevolucionForm({
                             max={state.disponible}
                             value={state.cantidad}
                             onChange={(e) =>
-                              updateCantidad(item.id, parseInt(e.target.value) || 1)
+                              updateCantidad(item.id, parseCantidad(e.target.value) || 1)
                             }
                             className="h-8"
                           />

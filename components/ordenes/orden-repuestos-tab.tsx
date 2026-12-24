@@ -275,7 +275,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
       }
     } catch (error) {
       console.error("Error adding repuesto:", error)
-      await alert({ title: "Error", description: "No pudimos agregar el repuesto. Probá de nuevo.", variant: "error" })
+      await alert({ title: "Error", description: "Se cortó la conexión. Fijate si el repuesto quedó en la lista antes de agregarlo de nuevo.", variant: "error" })
     } finally {
       setUpdating(false)
     }

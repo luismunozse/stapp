@@ -835,7 +835,7 @@ export default function CotizacionesPage() {
               onClick={() => openCreateForm("ORDEN")}
             >
               <div className="flex items-center gap-2 font-medium mb-1">
-                <Wrench className="h-4 w-4 text-primary" />
+                <Wrench className="h-4 w-4 shrink-0 text-primary" />
                 Presupuesto de orden
               </div>
               <p className="text-xs text-muted-foreground">
@@ -849,7 +849,7 @@ export default function CotizacionesPage() {
               onClick={() => openCreateForm("PRESUPUESTO")}
             >
               <div className="flex items-center gap-2 font-medium mb-1">
-<FileText className="h-4 w-4 text-primary" />
+<FileText className="h-4 w-4 shrink-0 text-primary" />
                 Presupuesto independiente
               </div>
               <p className="text-xs text-muted-foreground">

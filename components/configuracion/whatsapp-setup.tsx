@@ -159,7 +159,7 @@ export function WhatsAppSetup() {
   return (
     <div className="rounded-lg border bg-card p-6 max-w-lg">
       <div className="flex items-center gap-2 mb-1">
-        <WhatsAppIcon className="h-5 w-5 text-green-600" />
+        <WhatsAppIcon className="h-5 w-5 text-success-text" />
         <h2 className="text-base font-semibold">WhatsApp</h2>
       </div>
       <p className="text-sm text-muted-foreground mb-4">

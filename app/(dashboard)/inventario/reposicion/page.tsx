@@ -25,6 +25,8 @@ import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { leerApi } from "@/lib/pedir-api"
+import { cuantos } from "@/lib/ordenes/cuantos"
+import { parseCantidad } from "@/lib/parse-money"
 
 interface RepoItem {
   inventarioId: string
@@ -352,7 +354,7 @@ export default function ReposicionPage() {
                                 )}
                                 {it.diasStockRestante !== null && (
                                   <span className={it.diasStockRestante <= (it.leadTimeDias ?? 7) ? "text-warning-text font-medium" : ""}>
-                                    Alcanza para {it.diasStockRestante.toFixed(0)} días
+                                    Alcanza para {cuantos(Math.round(it.diasStockRestante), "día", "días")}
                                   </span>
                                 )}
                               </div>
@@ -368,7 +370,7 @@ export default function ReposicionPage() {
                                   onChange={(e) =>
                                     setCantidades((p) => ({
                                       ...p,
-                                      [it.inventarioId]: Math.max(0, parseInt(e.target.value) || 0),
+                                      [it.inventarioId]: Math.max(0, parseCantidad(e.target.value) ?? 0),
                                     }))
                                   }
                                   className="h-8 text-center text-sm"
@@ -391,7 +393,7 @@ export default function ReposicionPage() {
       )}
 
       {itemsSeleccionados > 0 && (
-        <div className="sticky bottom-4 z-10 flex items-center justify-between gap-3 rounded-lg border bg-background shadow-lg p-3">
+        <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:bottom-4 z-10 flex items-center justify-between gap-3 rounded-lg border bg-background shadow-lg p-3">
           <div className="text-sm">
             <span className="font-semibold">{itemsSeleccionados} {itemsSeleccionados === 1 ? "ítem" : "ítems"}</span> en{" "}
             <span className="font-semibold">{seleccionados.length} {seleccionados.length === 1 ? "orden" : "órdenes"}</span> ·{" "}
