@@ -52,6 +52,18 @@ describe("POST /api/public/ordenes/[token]/approve-budget", () => {
     expect(queueNotification).toHaveBeenCalled()
   })
 
+  // La página manda `firma: null` cuando el cliente no firma: la firma es opcional.
+  it.each([null, undefined])("aprueba sin firma (firma: %s)", async (firma) => {
+    vi.mocked(getOrderByPublicToken).mockResolvedValue({ orden: ordenBase, error: null } as any)
+    const ordenes = createChainMock([{ id: "o1" }])
+    mockSupabaseFrom({ ordenes_servicio: ordenes, orden_eventos: createChainMock(null) })
+
+    const { status } = await parseResponse(await POST(createPostRequest({ firma }), createParams("tok")))
+
+    expect(status).toBe(200)
+    expect(ordenes.update).toHaveBeenCalledWith(expect.objectContaining({ estado: "APROBADO", presupuesto_firma_url: null }))
+  })
+
   it("rechaza (400) si la orden no está en PRESUPUESTADO", async () => {
     vi.mocked(getOrderByPublicToken).mockResolvedValue({
       orden: { ...ordenBase, estado: "APROBADO" }, error: null,

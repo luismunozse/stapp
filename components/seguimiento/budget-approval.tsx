@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Textarea } from "@/components/ui/textarea"
 import { DollarSign, CheckCircle2, XCircle, PenTool, Search } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { formatMontoPublico } from "@/lib/monto-publico"
 
 interface BudgetApprovalProps {
   token: string
@@ -35,13 +36,7 @@ export function BudgetApproval({
   const [isDrawing, setIsDrawing] = useState(false)
   const [hasSignature, setHasSignature] = useState(false)
 
-  const formatPrice = (amount: number) => {
-    return new Intl.NumberFormat("es-AR", {
-      style: "currency",
-      currency: moneda,
-      minimumFractionDigits: 0,
-    }).format(amount)
-  }
+  const formatPrice = (amount: number) => formatMontoPublico(amount, moneda)
 
   // Canvas drawing handlers
   const getPos = (e: React.MouseEvent | React.TouchEvent) => {
@@ -50,7 +45,12 @@ export function BudgetApproval({
     const rect = canvas.getBoundingClientRect()
     const clientX = "touches" in e ? e.touches[0].clientX : e.clientX
     const clientY = "touches" in e ? e.touches[0].clientY : e.clientY
-    return { x: clientX - rect.left, y: clientY - rect.top }
+    // El lienzo se estira al ancho de la pantalla: sin esta escala el trazo sale
+    // corrido respecto del dedo.
+    return {
+      x: (clientX - rect.left) * (canvas.width / rect.width),
+      y: (clientY - rect.top) * (canvas.height / rect.height),
+    }
   }
 
   const startDrawing = (e: React.MouseEvent | React.TouchEvent) => {
@@ -208,7 +208,7 @@ export function BudgetApproval({
           <div className="flex gap-2">
             <Button
               variant="outline"
-              className="flex-1 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+              className="flex-1 border-destructive/25 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
               onClick={() => setStep("reject")}
             >
               <XCircle className="mr-2 h-4 w-4" />
@@ -216,7 +216,7 @@ export function BudgetApproval({
             </Button>
             <Button
               onClick={() => setStep("sign")}
-              className="flex-1 bg-amber-600 hover:bg-amber-700"
+              className="flex-1"
             >
               <PenTool className="mr-2 h-4 w-4" />
               Aprobar presupuesto
@@ -243,7 +243,7 @@ export function BudgetApproval({
               className="text-sm"
             />
 
-            {error && <p className="text-sm text-red-500">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
 
             <div className="flex gap-2">
               <Button
@@ -277,7 +277,9 @@ export function BudgetApproval({
         {step === "sign" && (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Firmá abajo para confirmar la aprobación:
+              Confirmá que aprobás el presupuesto por{" "}
+              <strong className="text-foreground">{formatPrice(presupuesto)}</strong>. Si querés, firmá abajo: la
+              firma es opcional.
             </p>
             <div className="border rounded-lg overflow-hidden bg-white">
               <canvas
@@ -285,6 +287,8 @@ export function BudgetApproval({
                 width={400}
                 height={150}
                 className="w-full touch-none cursor-crosshair"
+                role="img"
+                aria-label="Espacio para firmar (opcional)"
                 onMouseDown={startDrawing}
                 onMouseMove={draw}
                 onMouseUp={stopDrawing}
@@ -311,7 +315,7 @@ export function BudgetApproval({
               </Button>
               <Button
                 size="sm"
-                className="flex-1 bg-green-600 hover:bg-green-700"
+                className="flex-1"
                 onClick={handleApprove}
                 disabled={loading}
               >
@@ -324,7 +328,7 @@ export function BudgetApproval({
               </Button>
             </div>
             {error && (
-              <p className="text-sm text-red-500">{error}</p>
+              <p role="alert" className="text-sm text-destructive-text">{error}</p>
             )}
           </div>
         )}

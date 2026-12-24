@@ -136,7 +136,7 @@ export default async function UseCasePage({ params }: PageProps) {
                   className="p-4 border-yellow-500/20 bg-yellow-50/50 dark:bg-yellow-950/10"
                 >
                   <div className="flex items-start gap-3">
-                    <AlertTriangle className="w-5 h-5 text-yellow-500 flex-shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-5 h-5 text-warning-text flex-shrink-0 mt-0.5" />
                     <p className="text-sm text-foreground">{problem}</p>
                   </div>
                 </Card>
@@ -155,7 +155,7 @@ export default async function UseCasePage({ params }: PageProps) {
               {useCase.solutions.map((solution) => (
                 <Card key={solution.title} className="p-6">
                   <div className="flex items-start gap-4">
-                    <CheckCircle className="w-6 h-6 text-green-500 flex-shrink-0 mt-0.5" />
+                    <CheckCircle className="w-6 h-6 text-success-text flex-shrink-0 mt-0.5" />
                     <div>
                       <h3 className="font-semibold text-foreground mb-1">
                         {solution.title}

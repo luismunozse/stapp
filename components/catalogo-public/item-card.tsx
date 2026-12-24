@@ -140,9 +140,9 @@ export function ItemCard({ item, onClick, onQuickAdd, formatPrecio, brandColor, 
               className={`absolute top-2 right-2 h-11 w-11 sm:h-9 sm:w-9 rounded-full backdrop-blur flex items-center justify-center transition-all active:scale-90 ${
                 isFav
                   ? "bg-white/95 text-rose-500 shadow"
-                  : "bg-white/80 text-cat-muted sm:opacity-0 sm:group-hover:opacity-100 hover:text-rose-500 shadow-sm"
+                  : "bg-white/80 text-cat-muted [@media(hover:hover)_and_(min-width:640px)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-rose-500 shadow-sm"
               }`}
-              aria-label={isFav ? "Quitar de favoritos" : "Agregar a favoritos"}
+              aria-label={`${isFav ? "Quitar" : "Agregar"} ${item.nombre} ${isFav ? "de" : "a"} favoritos`}
             >
               <Heart className={`h-4 w-4 transition-transform ${isFav ? "fill-current scale-110" : ""}`} />
             </button>
@@ -190,7 +190,7 @@ export function ItemCard({ item, onClick, onQuickAdd, formatPrecio, brandColor, 
       {canQuickAdd && (
         <button
           onClick={handleQuickAdd}
-          className="absolute bottom-3 right-3 h-11 w-11 sm:h-10 sm:w-10 rounded-full bg-brand text-brand-foreground shadow-brand flex items-center justify-center transition-all sm:opacity-0 sm:group-hover:opacity-100 hover:scale-110 active:scale-95 z-10"
+          className="absolute bottom-3 right-3 h-11 w-11 sm:h-10 sm:w-10 rounded-full bg-brand text-brand-foreground shadow-brand flex items-center justify-center transition-all [@media(hover:hover)_and_(min-width:640px)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:scale-110 active:scale-95 z-10"
           aria-label={`Agregar ${item.nombre}`}
         >
           {added ? <Check className="h-5 w-5" /> : <Plus className="h-5 w-5" />}

@@ -46,8 +46,8 @@ export function MiniCart({ cart, onOpen, formatPrecio, brandColor }: Props) {
                 </div>
                 <button
                   onClick={() => cart.remove(k)}
-                  className="h-7 w-7 rounded-md inline-flex items-center justify-center opacity-0 group-hover:opacity-100 text-muted-foreground hover:bg-muted hover:text-destructive-text transition"
-                  aria-label="Quitar"
+                  className="h-7 w-7 rounded-md inline-flex items-center justify-center [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:bg-muted hover:text-destructive-text transition"
+                  aria-label={`Quitar ${item.nombre}`}
                   title="Quitar del carrito"
                 >
                   <X className="h-3.5 w-3.5" />

@@ -47,6 +47,18 @@ describe("envialoSimpleProvider", () => {
     expect(body.from).toBe("Taller Pepe <noreply@stapp.com.ar>")
   })
 
+  it("manda reply_to solo si se pide", async () => {
+    const { envialoSimpleProvider } = await import("../providers/envialosimple")
+    const msg = { to: "cliente@example.com", subject: "Asunto", html: "<p>hola</p>" }
+
+    await envialoSimpleProvider.send({ ...msg, replyTo: "taller@example.com" })
+    await envialoSimpleProvider.send(msg)
+
+    const bodies = vi.mocked(global.fetch).mock.calls.map(([, init]) => JSON.parse(init!.body as string))
+    expect(bodies[0].reply_to).toBe("taller@example.com")
+    expect(bodies[1]).not.toHaveProperty("reply_to")
+  })
+
   it("mapea adjuntos con disposition attachment", async () => {
     const { envialoSimpleProvider } = await import("../providers/envialosimple")
 

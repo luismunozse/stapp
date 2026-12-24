@@ -7,6 +7,7 @@ import { parseRecepcionTerminos } from "@/lib/terminos"
 import { resolveTerminologia } from "@/lib/terminologia"
 import { aplicadoNotasCreditoDeOrden, pendienteOrden } from "@/lib/ordenes/pendiente"
 import { puedeInformarPago, redondearMonto } from "@/lib/ordenes/pagos-informados"
+import { contactoPublico } from "@/lib/contacto-publico"
 
 export async function GET(
   request: Request,
@@ -34,6 +35,7 @@ export async function GET(
         diagnostico,
         presupuesto,
         presupuesto_aprobado_portal,
+        presupuesto_fecha_aprobacion,
         public_token,
         costo_final,
         descuento_cobro,
@@ -57,9 +59,11 @@ export async function GET(
           recepcion_terminos,
           terminologia,
           moneda,
+          pais,
           cbu_alias,
           medios_pago_texto
-        )
+        ),
+        sucursales:sucursal_id ( telefono, direccion, deleted_at )
       `)
     if (error) return error
 
@@ -79,7 +83,7 @@ export async function GET(
         descuento_global_tipo, descuento_global_valor, iva_porcentaje, terminos,
         items_cotizacion (
           id, descripcion, cantidad, precio_unitario, subtotal,
-          unidad, descuento_tipo, descuento_valor
+          unidad, descuento_tipo, descuento_valor, tipo_repuesto
         )
       `)
       .eq("orden_id", orden.id)
@@ -116,6 +120,7 @@ export async function GET(
           unidad: i.unidad,
           descuentoTipo: i.descuento_tipo,
           descuentoValor: i.descuento_valor,
+          tipoRepuesto: i.tipo_repuesto || "NO_APLICA",
         })),
       }))
     }
@@ -201,16 +206,17 @@ export async function GET(
       fechaEntrega: orden.fecha_entrega,
       presupuesto: orden.presupuesto || null,
       presupuestoAprobadoPortal: orden.presupuesto_aprobado_portal || false,
+      presupuestoFechaAprobacion: orden.presupuesto_fecha_aprobacion || null,
       publicToken: orden.public_token,
       cotizaciones,
       cliente: {
         nombre: cliente?.nombre || null,
       },
+      moneda: org?.moneda || "ARS",
       zonaHoraria: org?.zona_horaria || "America/Argentina/Buenos_Aires",
       organizacion: {
         nombre: org?.nombre_mostrar || org?.nombre || null,
-        telefono: org?.telefono || null,
-        direccion: org?.direccion || null,
+        ...contactoPublico(org, orden.sucursales as any),
         logoUrl: org?.logo_url || null,
       },
       whatsappMensajeConsulta,

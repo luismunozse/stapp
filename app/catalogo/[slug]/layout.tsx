@@ -1,4 +1,5 @@
 import { Plus_Jakarta_Sans, Inter } from "next/font/google"
+import { TemaClaro } from "@/components/catalogo-public/tema-claro"
 
 // Loaded ONLY here so the dashboard bundle never pays for these fonts.
 const displayFont = Plus_Jakarta_Sans({
@@ -24,6 +25,7 @@ export default function CatalogoLayout({ children }: { children: React.ReactNode
     <div
       className={`catalogo-storefront ${displayFont.variable} ${bodyFont.variable} min-h-screen bg-cat-bg font-body text-cat-ink`}
     >
+      <TemaClaro />
       {children}
     </div>
   )

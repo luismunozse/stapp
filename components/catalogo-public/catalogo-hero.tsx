@@ -103,7 +103,6 @@ export function CatalogoHero({ bannerUrl, logoUrl, titulo, descripcion, whatsapp
               <Button
                 asChild
                 className="h-11 gap-2 rounded-full bg-whatsapp px-4 font-display font-bold text-white shadow-lg hover:bg-whatsapp/90"
-                aria-label="Contactar por WhatsApp"
               >
                 <a href={whatsappLink} target="_blank" rel="noreferrer">
                   <WhatsAppIcon className="h-5 w-5" />
@@ -114,6 +113,7 @@ export function CatalogoHero({ bannerUrl, logoUrl, titulo, descripcion, whatsapp
             <Button
               variant="secondary"
               onClick={handleShare}
+              aria-label="Compartir"
               className="h-11 gap-1.5 rounded-full bg-cat-surface font-display font-bold text-cat-ink backdrop-blur"
             >
               {shared ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
@@ -170,7 +170,6 @@ export function CatalogoHero({ bannerUrl, logoUrl, titulo, descripcion, whatsapp
               <Button
                 asChild
                 className="h-11 flex-1 gap-2 rounded-full bg-whatsapp px-4 font-display font-bold text-white shadow-lg hover:bg-whatsapp/90 sm:flex-none"
-                aria-label="Contactar por WhatsApp"
               >
                 <a href={whatsappLink} target="_blank" rel="noreferrer">
                   <WhatsAppIcon className="h-5 w-5" />
@@ -181,6 +180,7 @@ export function CatalogoHero({ bannerUrl, logoUrl, titulo, descripcion, whatsapp
             <Button
               variant="outline"
               onClick={handleShare}
+              aria-label="Compartir"
               className="h-11 flex-1 gap-1.5 rounded-full border-[1.5px] border-cat-border bg-cat-surface font-display font-bold text-cat-ink sm:flex-none"
             >
               {shared ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}

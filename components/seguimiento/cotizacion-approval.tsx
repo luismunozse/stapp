@@ -14,20 +14,10 @@ import {
   Download,
   Search,
 } from "lucide-react"
-import { formatCurrencyValue, type CurrencyCode } from "@/lib/currency"
+import { formatMontoPublico } from "@/lib/monto-publico"
+import { ItemsPresupuestoPublico, type ItemPresupuestoPublico } from "@/components/cotizaciones/items-presupuesto-publico"
 import { formatDateValue } from "@/lib/timezone"
 import { AroCarga } from "@/components/ui/spinner"
-
-interface CotizacionItem {
-  id: string
-  descripcion: string
-  cantidad: number
-  precioUnitario: number
-  subtotal: number
-  unidad?: string
-  descuentoTipo?: string
-  descuentoValor?: number
-}
 
 interface CotizacionData {
   id: string
@@ -47,7 +37,7 @@ interface CotizacionData {
   descuentoGlobalValor?: number | null
   ivaPorcentaje?: number | null
   terminos?: string | null
-  items: CotizacionItem[]
+  items: ItemPresupuestoPublico[]
 }
 
 interface CotizacionApprovalProps {
@@ -82,7 +72,7 @@ export function CotizacionApproval({
   const [done, setDone] = useState(false)
   const [rejected, setRejected] = useState(false)
 
-  const fmt = (v: number) => formatCurrencyValue(v, moneda as CurrencyCode)
+  const fmt = (v: number) => formatMontoPublico(v, moneda)
   const formatDate = (d: string | null | undefined) => formatDateValue(d, zonaHoraria)
 
   const isExpired = cotizacion.fechaVencimiento && new Date(cotizacion.fechaVencimiento) < new Date()
@@ -221,52 +211,7 @@ export function CotizacionApproval({
           <p className="font-medium">{dispositivo}</p>
         </div>
 
-        {/* Items table */}
-        <div>
-          {/* Header */}
-          <div className="grid grid-cols-12 gap-1 text-xs font-medium text-muted-foreground pb-2 border-b uppercase tracking-wider">
-            <div className="col-span-5">Descripción</div>
-            <div className="col-span-1 text-center">Cant.</div>
-            <div className="col-span-2 text-right">P. Unit.</div>
-            <div className="col-span-1 text-center">Dto.</div>
-            <div className="col-span-3 text-right">Subtotal</div>
-          </div>
-          {/* Items */}
-          {cotizacion.items.map((item) => {
-            const bruto = item.cantidad * item.precioUnitario
-            const hasDiscount = (item.descuentoValor || 0) > 0
-            return (
-              <div
-                key={item.id}
-                className="grid grid-cols-12 gap-1 text-sm py-2 border-b last:border-b-0"
-              >
-                <div className="col-span-5">
-                  <div className="text-sm">{item.descripcion}</div>
-                  {item.unidad && item.unidad !== "Unidad" && (
-                    <div className="text-xs text-muted-foreground">{item.unidad}</div>
-                  )}
-                </div>
-                <div className="col-span-1 text-center text-sm">{item.cantidad}</div>
-                <div className="col-span-2 text-right text-sm">{fmt(item.precioUnitario)}</div>
-                <div className="col-span-1 text-center text-xs text-muted-foreground">
-                  {hasDiscount
-                    ? item.descuentoTipo === "fijo"
-                      ? `-${fmt(item.descuentoValor || 0)}`
-                      : `-${item.descuentoValor}%`
-                    : "-"}
-                </div>
-                <div className="col-span-3 text-right">
-                  {hasDiscount && (
-                    <span className="text-xs text-muted-foreground line-through mr-1">
-                      {fmt(bruto)}
-                    </span>
-                  )}
-                  <span className="font-medium text-sm">{fmt(item.subtotal)}</span>
-                </div>
-              </div>
-            )
-          })}
-        </div>
+        <ItemsPresupuestoPublico items={cotizacion.items} moneda={moneda} />
 
         {/* Totals */}
         <div className="border-t-2 pt-3 space-y-1">
@@ -287,7 +232,7 @@ export function CotizacionApproval({
                   ? `(${cotizacion.descuentoGlobalValor}%)`
                   : ""}
               </span>
-              <span className="text-red-500">-{fmt(globalDiscountAmount)}</span>
+              <span className="text-destructive-text">-{fmt(globalDiscountAmount)}</span>
             </div>
           )}
           {hasIVA && (
@@ -322,7 +267,7 @@ export function CotizacionApproval({
         {cotizacion.fechaVencimiento && (
           <div className="text-xs text-muted-foreground">
             Válido hasta: {formatDate(cotizacion.fechaVencimiento)}
-            {isExpired && <span className="text-red-500 font-medium ml-1">(Vencido)</span>}
+            {isExpired && <span className="text-destructive-text font-medium ml-1">(Vencido)</span>}
           </div>
         )}
 
@@ -358,7 +303,7 @@ export function CotizacionApproval({
             <div className="flex gap-2">
               <Button
                 variant="outline"
-                className="flex-1 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                className="flex-1 border-destructive/25 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
                 onClick={() => setShowReject(true)}
               >
                 <XCircle className="mr-2 h-4 w-4" />
@@ -366,7 +311,7 @@ export function CotizacionApproval({
               </Button>
               <Button
                 onClick={() => setShowApproval(true)}
-                className="flex-1 bg-amber-600 hover:bg-amber-700"
+                className="flex-1"
               >
                 <PenTool className="mr-2 h-4 w-4" />
                 Aprobar presupuesto
@@ -395,7 +340,7 @@ export function CotizacionApproval({
               className="text-sm"
             />
 
-            {error && <p className="text-sm text-red-500">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
 
             <div className="flex gap-2">
               <Button
@@ -444,7 +389,7 @@ export function CotizacionApproval({
               disabled={loading}
             />
 
-            {error && <p className="text-sm text-red-500">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
 
             <div className="flex gap-2">
               <Button
@@ -460,7 +405,7 @@ export function CotizacionApproval({
                 Cancelar
               </Button>
               <Button
-                className="flex-1 bg-green-600 hover:bg-green-700"
+                className="flex-1"
                 onClick={handleApprove}
                 disabled={loading || !firma}
               >
