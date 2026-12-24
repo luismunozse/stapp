@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/responsive-dialog"
 import { EmptyState } from "@/components/ui/empty-state"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 type Rol = "ADMIN" | "TECNICO" | "VENDEDOR"
 
@@ -37,22 +39,25 @@ interface Usuario {
  * El texto describe lo que la persona PUEDE HACER, no como esta modelado el
  * sistema: el dueño elige "quien atiende el mostrador", no un valor de enum.
  */
-const ROLES: { valor: Rol; nombre: string; icono: typeof Wrench; resumen: string }[] = [
+const ROLES: { valor: Rol; nombre: string; plural: string; icono: typeof Wrench; resumen: string }[] = [
   {
     valor: "ADMIN",
     nombre: "Administrador",
+    plural: "Administradores",
     icono: ShieldCheck,
     resumen: "Ve y edita todo: configuración, finanzas, comisiones y el equipo.",
   },
   {
     valor: "TECNICO",
     nombre: "Técnico",
+    plural: "Técnicos",
     icono: Wrench,
     resumen: "Recibe órdenes asignadas, arma presupuestos y cobra comisión por reparación.",
   },
   {
     valor: "VENDEDOR",
     nombre: "Vendedor",
+    plural: "Vendedores",
     icono: Store,
     resumen: "Atiende el mostrador, vende por el POS y cobra comisión por venta.",
   },
@@ -135,10 +140,8 @@ const PERMISOS: {
   },
 ]
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 export function RolesPermisos({ allowEdit }: { allowEdit: boolean }) {
-  const { data: equipo, isLoading, mutate } = useSWR<Usuario[]>("/api/usuarios", fetcher)
+  const { data: equipo, error, isLoading, mutate } = useSWR<Usuario[]>("/api/usuarios", leerApi)
   const [editando, setEditando] = useState<Usuario | null>(null)
 
   return (
@@ -146,6 +149,8 @@ export function RolesPermisos({ allowEdit }: { allowEdit: boolean }) {
       <Equipo
         equipo={equipo}
         cargando={isLoading}
+        error={error}
+        onReintentar={() => mutate()}
         allowEdit={allowEdit}
         onCambiarRol={setEditando}
       />
@@ -169,11 +174,15 @@ export function RolesPermisos({ allowEdit }: { allowEdit: boolean }) {
 function Equipo({
   equipo,
   cargando,
+  error,
+  onReintentar,
   allowEdit,
   onCambiarRol,
 }: {
   equipo: Usuario[] | undefined
   cargando: boolean
+  error: unknown
+  onReintentar: () => void
   allowEdit: boolean
   onCambiarRol: (u: Usuario) => void
 }) {
@@ -186,7 +195,12 @@ function Equipo({
         </CardDescription>
       </CardHeader>
       <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
-        {cargando ? (
+        {!!error && !!equipo && (
+          <ErrorDeCarga que="el equipo" error={error} conDatos onReintentar={onReintentar} />
+        )}
+        {error && !equipo ? (
+          <ErrorDeCarga que="el equipo" error={error} onReintentar={onReintentar} />
+        ) : cargando ? (
           <div className="flex items-center justify-center py-10 text-muted-foreground">
             <AroCarga className="mr-2 h-4 w-4" />
             <span className="text-sm">Cargando el equipo…</span>
@@ -402,12 +416,12 @@ function CambiarRolDialog({
 function PermisosDelEquipo({ allowEdit }: { allowEdit: boolean }) {
   const [flags, setFlags] = useState<Record<string, boolean> | null>(null)
   const [guardando, setGuardando] = useState<string | null>(null)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
 
-  useEffect(() => {
-    fetch("/api/configuracion")
-      .then((r) => (r.ok ? r.json() : null))
+  const cargar = useCallback(() => {
+    leerApi("/api/configuracion")
       .then((d) => {
-        if (!d) return
+        setErrorCarga(null)
         // Solo los permisos que la API reconoce. Un permiso que se dibuja pero
         // que el servidor no sabe guardar es peor que uno que falta: el dueño
         // lo prende, no pasa nada y no hay error. Esto ademas cubre la ventana
@@ -420,7 +434,7 @@ function PermisosDelEquipo({ allowEdit }: { allowEdit: boolean }) {
           ),
         }))
       })
-      .catch(() => {})
+      .catch((err) => setErrorCarga(err))
 
     // Los permisos con ruta propia se leen aparte y se suman cuando llegan: si su ruta falla o
     // el permiso todavía no está disponible, no se dibujan y el resto no se entera.
@@ -434,6 +448,10 @@ function PermisosDelEquipo({ allowEdit }: { allowEdit: boolean }) {
         .catch(() => {})
     }
   }, [])
+
+  useEffect(() => {
+    cargar()
+  }, [cargar])
 
   const alternar = useCallback(
     async (campo: string, valor: boolean) => {
@@ -471,11 +489,12 @@ function PermisosDelEquipo({ allowEdit }: { allowEdit: boolean }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5 p-4 pt-0 sm:p-6 sm:pt-0">
+        {!!errorCarga && <ErrorDeCarga que="los permisos" error={errorCarga} onReintentar={cargar} />}
         {ROLES.filter((r) =>
           PERMISOS.some((p) => p.rol === r.valor && flags !== null && p.campo in flags),
         ).map((r) => (
           <section key={r.valor} className="space-y-2">
-            <h3 className="text-sm font-medium">{r.nombre}s</h3>
+            <h3 className="text-sm font-medium">{r.plural}</h3>
             {PERMISOS.filter((p) => p.rol === r.valor && flags !== null && p.campo in flags).map((p) => (
               <label
                 key={p.campo}

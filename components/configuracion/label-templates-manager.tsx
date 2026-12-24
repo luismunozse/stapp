@@ -44,6 +44,8 @@ import {
 } from "@/lib/labels/zpl"
 import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 type Formato = "ZPL" | "EPL" | "PDF"
 
@@ -62,7 +64,6 @@ interface ApiTemplate {
 }
 
 const FORMATOS: Formato[] = ["ZPL", "EPL", "PDF"]
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
 const SAMPLE_ITEM: LabelItem = {
   codigo: "PROD-001",
@@ -73,9 +74,9 @@ const SAMPLE_ITEM: LabelItem = {
 
 export function LabelTemplatesManager() {
   const [activeFormato, setActiveFormato] = useState<Formato>("ZPL")
-  const { data, mutate, isLoading } = useSWR<ApiTemplate[]>(
+  const { data, error, mutate, isLoading } = useSWR<ApiTemplate[]>(
     "/api/label-templates",
-    fetcher,
+    leerApi,
   )
   const templates = Array.isArray(data) ? data : []
 
@@ -163,8 +164,13 @@ export function LabelTemplatesManager() {
     }
   }
 
+  if (error && !data) {
+    return <ErrorDeCarga que="las plantillas" error={error} onReintentar={() => mutate()} />
+  }
+
   return (
     <>
+      {error && <ErrorDeCarga que="las plantillas" error={error} conDatos onReintentar={() => mutate()} />}
       <Tabs value={activeFormato} onValueChange={(v) => setActiveFormato(v as Formato)}>
         <TabsList className="grid w-full max-w-md grid-cols-3">
           {FORMATOS.map((f) => (
@@ -206,8 +212,8 @@ export function LabelTemplatesManager() {
                         </p>
                       </div>
                       {t.es_default && (
-                        <Badge className="bg-warning hover:bg-warning text-white gap-1 shrink-0">
-                          <Star className="h-3 w-3" /> Default
+                        <Badge className="bg-warning hover:bg-warning text-warning-foreground gap-1 shrink-0">
+                          <Star className="h-3 w-3" /> Por defecto
                         </Badge>
                       )}
                     </CardHeader>
@@ -266,8 +272,8 @@ export function LabelTemplatesManager() {
           <DialogHeader>
             <DialogTitle>Eliminar plantilla</DialogTitle>
             <DialogDescription>
-              ¿Eliminar la plantilla &quot;{confirmDelete?.nombre}&quot;? Esta acción se puede
-              revertir contactando soporte (soft-delete).
+              ¿Eliminar la plantilla &quot;{confirmDelete?.nombre}&quot;? Si te arrepentís, escribinos a
+              Soporte y la recuperamos.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
