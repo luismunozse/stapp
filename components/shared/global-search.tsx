@@ -2,13 +2,17 @@
 
 import { useState, useEffect, useMemo, useCallback, useId, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { Search, User, ClipboardList, type LucideIcon } from "lucide-react"
+import { Search, User, ClipboardList, Settings, type LucideIcon } from "lucide-react"
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { useGlobalSearch } from "@/hooks/use-global-search"
 import { OrderStatusBadge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { coincideComando, hrefResultado, type NavItem } from "@/lib/navegacion"
 import { ABRIR_PALETA_EVENT } from "@/components/shared/command-palette-trigger"
+import { coincideAjuste, hrefDeAjuste, mostrarAjusteAca, type Ajuste } from "@/components/configuracion/ajustes"
+import { CONFIG_TABS } from "@/components/configuracion/config-tabs"
+import { useAjustes } from "@/components/configuracion/use-ajustes"
+import { confirmarSalida, hayCambiosSinGuardar } from "@/lib/cambios-sin-guardar"
 
 type Entrada = {
   key: string
@@ -17,7 +21,11 @@ type Entrada = {
   detalle?: string
   icon: LucideIcon
   extra?: ReactNode
+  /** Resultado del grupo Ajustes. */
+  ajuste?: Ajuste
 }
+
+const MAXIMO_AJUSTES = 6
 
 type Grupo = { id: string; titulo: string; entradas: Entrada[] }
 
@@ -43,6 +51,8 @@ export function GlobalSearch({ navItems, acciones }: GlobalSearchProps) {
   const { query, results, loading, hasResults, search, clear } = useGlobalSearch()
   const [selectedIndex, setSelectedIndex] = useState(0)
   const listboxId = useId()
+  // Quien ve Configuración en el menú puede ir a sus ajustes.
+  const ajustes = useAjustes(open && navItems.some((item) => item.href === "/configuracion"))
 
   const close = useCallback(() => {
     setOpen(false)
@@ -78,6 +88,23 @@ export function GlobalSearch({ navItems, acciones }: GlobalSearchProps) {
     if (secciones.length > 0) {
       acc.push({ id: "ir", titulo: "Ir a…", entradas: secciones.map((s) => aEntrada("ir", s)) })
     }
+    // Solo con algo escrito: sin buscar, la lista completa taparía lo demás.
+    const ajustesFiltrados =
+      query.trim().length >= 2 ? ajustes.filter((a) => coincideAjuste(a, query)).slice(0, MAXIMO_AJUSTES) : []
+    if (ajustesFiltrados.length > 0) {
+      acc.push({
+        id: "ajustes",
+        titulo: "Ajustes",
+        entradas: ajustesFiltrados.map((a) => ({
+          key: `ajuste:${a.id}`,
+          href: hrefDeAjuste(a),
+          label: a.titulo,
+          detalle: a.tab ? CONFIG_TABS.find((t) => t.value === a.tab)?.label : undefined,
+          icon: Settings,
+          ajuste: a,
+        })),
+      })
+    }
     if (results.clientes.length > 0) {
       acc.push({
         id: "clientes",
@@ -106,13 +133,15 @@ export function GlobalSearch({ navItems, acciones }: GlobalSearchProps) {
       })
     }
     return acc
-  }, [acciones, navItems, query, results])
+  }, [acciones, navItems, ajustes, query, results])
 
   const planas = useMemo(() => grupos.flatMap((g) => g.entradas), [grupos])
   const seleccion = Math.min(selectedIndex, Math.max(planas.length - 1, 0))
 
-  const ir = (entrada: Entrada) => {
+  const ir = async (entrada: Entrada) => {
     close()
+    if (entrada.ajuste && mostrarAjusteAca(entrada.ajuste)) return
+    if (hayCambiosSinGuardar() && !(await confirmarSalida())) return
     router.push(entrada.href)
   }
 
@@ -125,7 +154,7 @@ export function GlobalSearch({ navItems, acciones }: GlobalSearchProps) {
       setSelectedIndex(Math.max(seleccion - 1, 0))
     } else if (e.key === "Enter" && planas[seleccion]) {
       e.preventDefault()
-      ir(planas[seleccion])
+      void ir(planas[seleccion])
     }
   }
 
@@ -138,7 +167,7 @@ export function GlobalSearch({ navItems, acciones }: GlobalSearchProps) {
       <DialogContent mobileSheet={false} className="top-[12vh] translate-y-0 data-[state=closed]:slide-out-to-top-[10%] data-[state=open]:slide-in-from-top-[10%] max-w-lg gap-0 p-0 pb-0 overflow-hidden">
         <DialogTitle className="sr-only">Buscar o ir a</DialogTitle>
         <DialogDescription className="sr-only">
-          Buscá clientes y órdenes, saltá a una sección o empezá una acción.
+          Buscá clientes, órdenes y ajustes, saltá a una sección o empezá una acción.
         </DialogDescription>
 
         <div className="flex items-center gap-2 border-b px-4 pr-12">
@@ -177,7 +206,7 @@ export function GlobalSearch({ navItems, acciones }: GlobalSearchProps) {
                     id={optionId(i)}
                     role="option"
                     aria-selected={seleccion === i}
-                    onClick={() => ir(entrada)}
+                    onClick={() => void ir(entrada)}
                     onMouseMove={() => seleccion !== i && setSelectedIndex(i)}
                     className={cn(
                       "flex cursor-pointer items-center gap-3 px-4 py-2 text-left",

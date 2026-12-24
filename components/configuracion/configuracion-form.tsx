@@ -23,6 +23,7 @@ import { IngresosConfig } from "@/components/configuracion/ingresos-config"
 import { GarantiasConfig, type GarantiasConfigValor } from "@/components/configuracion/garantias-config"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CONFIG_TABS, CONFIG_TAB_SHORT, FORM_TABS, parseConfigTab, type ConfigTab } from "@/components/configuracion/config-tabs"
+import { MOSTRAR_AJUSTE_EVENT, ancla, anclaDeAjuste, resaltarAncla, type Ajuste } from "@/components/configuracion/ajustes"
 import { CURRENCY_OPTIONS } from "@/lib/currency"
 import { TIMEZONE_OPTIONS } from "@/lib/timezone"
 import { COUNTRY_OPTIONS, getCountryConfig, getIvaGeneral } from "@/lib/countries"
@@ -234,6 +235,23 @@ export function ConfiguracionForm({
   useEffect(() => {
     setTab(parseConfigTab(initialTab))
   }, [initialTab])
+
+  // El buscador y la paleta piden una tarjeta estando ya en esta pantalla.
+  useEffect(() => {
+    const alPedir = (e: Event) => {
+      const ajuste = (e as CustomEvent<Ajuste>).detail
+      if (!ajuste.tab) return
+      handleTabChange(ajuste.tab)
+      requestAnimationFrame(() => resaltarAncla(anclaDeAjuste(ajuste)))
+    }
+    window.addEventListener(MOSTRAR_AJUSTE_EVENT, alPedir)
+    return () => window.removeEventListener(MOSTRAR_AJUSTE_EVENT, alPedir)
+  }, [])
+
+  // Al llegar con #ajuste-… hay que esperar a que la tarjeta exista.
+  useEffect(() => {
+    if (!loading) resaltarAncla(window.location.hash.slice(1))
+  }, [loading])
 
   // Lo que se manda al guardar (menos el logo). También es la referencia para saber si hay cambios.
   const camposDelForm = { nombreEmpresa, telefono, direccion, ciudad, provincia, codigoPostal, moneda, zonaHoraria, ivaPorcentaje, cotizacionValidezDias, cotizacionTerminos, recepcionTerminos, comprobanteTerminos, garantiaDiasDefault, politicaAbandonoDiasDefault, anticipoPorcentajeDefault, pais, moduloAgenda, posAgrupaVariantes, ordenFormatoPapel, ivaRegimen, ivaTasa, ...(ivaTasasElegidas !== null ? { ivaTasas: ivaTasasMarcadas } : {}), redondeoEfectivo, cuit, condicionIva, domicilioFiscal, ingresosBrutos, inicioActividades, cbuAlias, mediosPagoTexto, plazoPagoDias }
@@ -641,16 +659,19 @@ export function ConfiguracionForm({
   ) : null
 
   /** La tarjeta, o el error si no se pudo leer: con los valores de relleno parecería apagada. */
-  const tarjetaAparte = (tarjeta: TarjetaAparte, que: string, leer: () => Promise<void>, nodo: React.ReactNode) =>
-    erroresAparte[tarjeta] ? (
-      <Card>
-        <CardContent className="p-2">
-          <ErrorDeCarga que={que} error={erroresAparte[tarjeta]} onReintentar={() => void leer()} />
-        </CardContent>
-      </Card>
-    ) : (
-      nodo
-    )
+  const tarjetaAparte = (tarjeta: TarjetaAparte, que: string, leer: () => Promise<void>, nodo: React.ReactNode) => (
+    <div {...ancla(tarjeta)}>
+      {erroresAparte[tarjeta] ? (
+        <Card>
+          <CardContent className="p-2">
+            <ErrorDeCarga que={que} error={erroresAparte[tarjeta]} onReintentar={() => void leer()} />
+          </CardContent>
+        </Card>
+      ) : (
+        nodo
+      )}
+    </div>
+  )
 
   return (
     <Tabs value={tab} onValueChange={handleTabChange} className="space-y-3 sm:space-y-4">
@@ -686,7 +707,7 @@ export function ConfiguracionForm({
       <TabsContent value="empresa" forceMount className={PANEL_CLASS}>
         {sinDatos ?? (
           <>
-          <Card>
+          <Card {...ancla("logo")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Logo de la Empresa</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -744,7 +765,7 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card {...ancla("datos")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Datos de la Empresa</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -823,7 +844,7 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card {...ancla("pais")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">País</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -859,7 +880,7 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card {...ancla("moneda-local")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Moneda</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -888,7 +909,7 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card {...ancla("zona-horaria")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Zona horaria</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -917,7 +938,7 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card {...ancla("modulos")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Módulos opcionales</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -990,7 +1011,7 @@ export function ConfiguracionForm({
       <TabsContent value="facturacion" forceMount className={PANEL_CLASS}>
         {sinDatos ?? (
           <>
-          <Card>
+          <Card {...ancla("iva")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">IVA</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -1093,7 +1114,7 @@ export function ConfiguracionForm({
           </Card>
 
           {facturacionDisponible && (
-            <Card>
+            <Card {...ancla("arca")}>
               <CardHeader className="p-4 sm:p-6">
                 <CardTitle className="text-base sm:text-lg">Facturación electrónica (AFIP/ARCA)</CardTitle>
                 <CardDescription className="text-xs sm:text-sm">
@@ -1155,7 +1176,7 @@ export function ConfiguracionForm({
             </Card>
           )}
 
-          <Card>
+          <Card {...ancla("fiscales")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Datos fiscales y de cobro</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -1268,7 +1289,7 @@ export function ConfiguracionForm({
       <TabsContent value="comprobantes" forceMount className={PANEL_CLASS}>
         {sinDatos ?? (
           <>
-          <Card>
+          <Card {...ancla("presupuestos")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Presupuestos</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -1382,7 +1403,7 @@ export function ConfiguracionForm({
             <DanosConfig obligatorio={danosObligatorio} onChange={setDanosObligatorio} allowEdit={allowEdit} />
           )}
 
-          <Card>
+          <Card {...ancla("recepcion")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Comprobante de recepción</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -1428,7 +1449,7 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card {...ancla("termico")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Comprobante térmico (impresora)</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -1458,21 +1479,27 @@ export function ConfiguracionForm({
 
       <TabsContent value="comisiones" forceMount className={PANEL_CLASS}>
         {/* Se guarda por separado (botón propio), por eso esta pestaña no tiene la barra de guardado */}
-        <ComisionesConfig allowEdit={allowEdit} />
+        <div {...ancla("comisiones")}>
+          <ComisionesConfig allowEdit={allowEdit} />
+        </div>
       </TabsContent>
 
       <TabsContent value="moneda" forceMount className={PANEL_CLASS}>
         {/* Se guarda por separado (botón propio), por eso esta pestaña no tiene la barra de guardado */}
-        <MonedaConfig allowEdit={allowEdit} />
+        <div {...ancla("moneda")}>
+          <MonedaConfig allowEdit={allowEdit} />
+        </div>
       </TabsContent>
 
       <TabsContent value="avisos" forceMount className={PANEL_CLASS}>
         {/* Se guarda por separado (botón propio), por eso esta pestaña no tiene la barra de guardado */}
-        <NotificationSettings allowEdit={allowEdit} />
+        <div {...ancla("avisos")}>
+          <NotificationSettings allowEdit={allowEdit} />
+        </div>
       </TabsContent>
 
       <TabsContent value="seguridad" forceMount className="space-y-4 sm:space-y-6">
-        {seguridad}
+        <div {...ancla("seguridad")}>{seguridad}</div>
       </TabsContent>
 
       {/* Barra de guardado: queda pegada abajo para no tener que scrollear hasta el final.

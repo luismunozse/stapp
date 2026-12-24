@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
+import { BuscadorAjustes } from "@/components/configuracion/buscador-ajustes"
 import { ConfiguracionForm } from "@/components/configuracion/configuracion-form"
 import { CookieSettings } from "@/components/cookie-settings"
 import { canEditConfiguration } from "@/lib/auth-utils"
@@ -51,6 +52,8 @@ export default async function ConfiguracionPage({ searchParams }: ConfiguracionP
           <p className="text-sm font-medium">Las cuentas demo no pueden editar la configuración</p>
         </div>
       )}
+
+      <BuscadorAjustes />
 
       <ConfiguracionForm
         allowEdit={allowEdit}
