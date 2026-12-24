@@ -6,6 +6,7 @@ import { IconButton } from "@/components/ui/icon-button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { MoneyInput } from "@/components/ui/money-input"
 import { AlertTriangle, Check, Minus, Pencil, Plus, Trash2 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
@@ -93,23 +94,20 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
   // Bump para que el combobox vuelva a consultar el stock tras alta/baja.
   const [inventarioRefreshKey, setInventarioRefreshKey] = useState(0)
   const [updating, setUpdating] = useState(false)
-  const [nuevoRepuesto, setNuevoRepuesto] = useState({
-    cantidad: 1,
-    nombre: "",
-    precioUnitario: 0,
-    precioVentaUnitario: 0,
-  })
-  // Raw editing strings so the inputs can show empty while a valid numeric stays in nuevoRepuesto.
+  const [nuevoRepuesto, setNuevoRepuesto] = useState({ cantidad: 1, nombre: "" })
   // Divisa del repuesto manual (null = moneda local).
   const [monedaManual, setMonedaManual] = useState<"USD" | "EUR" | null>(null)
   const cotizacionNueva = useCotizacionLineaNueva(tipoCambioOrden, hayLineasDivisa)
+  // Texto de la cantidad: se puede ver vacío mientras en nuevoRepuesto queda un número válido.
   const [cantidadDraft, setCantidadDraft] = useState("1")
-  const [precioDraft, setPrecioDraft] = useState("")
-  const [precioVentaDraft, setPrecioVentaDraft] = useState("")
+  // null = sin completar. Un texto que no es un monto también queda en null, y se marca aparte.
+  const [costoNuevo, setCostoNuevo] = useState<number | null>(null)
+  const [ventaNueva, setVentaNueva] = useState<number | null>(null)
+  const [montoInvalido, setMontoInvalido] = useState({ costo: false, venta: false })
   // Al limpiar el formulario se remonta el par precio/ganancia: guarda el porcentaje elegido.
   const [formVersion, setFormVersion] = useState(0)
   // Línea a la que se le está cambiando el precio de venta.
-  const [editandoPrecio, setEditandoPrecio] = useState<{ id: string; venta: string } | null>(null)
+  const [editandoPrecio, setEditandoPrecio] = useState<{ id: string; venta: number | null } | null>(null)
   // null = todavía no respondió si ya está en el presupuesto (solo se pregunta
   // si la orden tiene cotización vigente).
   const [incluido, setIncluido] = useState<boolean | null>(null)
@@ -150,16 +148,15 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
   // Margen del repuesto manual: solo se muestra si el operador cargó ambos
   // números, para no gritar "margen negativo" mientras todavía está tipeando.
   const margenManual =
-    tipoRepuesto === "manual" && precioDraft.trim() && precioVentaDraft.trim()
-      ? nuevoRepuesto.precioVentaUnitario - nuevoRepuesto.precioUnitario
-      : null
+    tipoRepuesto === "manual" && costoNuevo !== null && ventaNueva !== null ? ventaNueva - costoNuevo : null
 
   const resetForm = () => {
     setItemSeleccionado(null)
-    setNuevoRepuesto({ cantidad: 1, nombre: "", precioUnitario: 0, precioVentaUnitario: 0 })
+    setNuevoRepuesto({ cantidad: 1, nombre: "" })
     setCantidadDraft("1")
-    setPrecioDraft("")
-    setPrecioVentaDraft("")
+    setCostoNuevo(null)
+    setVentaNueva(null)
+    setMontoInvalido({ costo: false, venta: false })
     setIncluido(null)
     setMonedaManual(null)
     setFormVersion((v) => v + 1)
@@ -168,15 +165,12 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
   /** Al elegir un producto arranca con el precio del inventario; cambiarlo vale solo para esta orden. */
   const elegirItem = (item: InventarioOption | null) => {
     setItemSeleccionado(item)
-    setPrecioVentaDraft(item?.precioVenta != null ? String(item.precioVenta) : "")
+    setVentaNueva(item?.precioVenta ?? null)
+    setMontoInvalido({ costo: false, venta: false })
   }
 
   /** Precio propio de la orden, o null si quedó el del inventario. */
-  const precioDeEstaOrden = (() => {
-    if (!itemSeleccionado || !precioVentaDraft.trim()) return null
-    const precio = parseFloat(precioVentaDraft)
-    return Number.isFinite(precio) && precio !== itemSeleccionado.precioVenta ? precio : null
-  })()
+  const precioDeEstaOrden = itemSeleccionado && ventaNueva !== itemSeleccionado.precioVenta ? ventaNueva : null
 
   // Un ítem o un precio en divisa sin cotización (o con la función apagada) no se puede cargar.
   const bloqueoDivisa = motivoBloqueoDivisa(
@@ -203,7 +197,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
         return
       }
     } else {
-      if (!nuevoRepuesto.nombre.trim() || nuevoRepuesto.cantidad < 1 || nuevoRepuesto.precioUnitario < 0) {
+      if (!nuevoRepuesto.nombre.trim() || nuevoRepuesto.cantidad < 1) {
         await alert({
           title: "Datos incompletos",
           description: "Completá nombre, cantidad y precio",
@@ -211,6 +205,14 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
         })
         return
       }
+    }
+    if (montoInvalido.costo || montoInvalido.venta) {
+      await alert({
+        title: "Revisá el precio",
+        description: "Hay un precio que no entendemos. Escribilo así: 15.000 o 15.000,50.",
+        variant: "warning",
+      })
+      return
     }
     if (hayPresupuesto && incluido === null) {
       await alert({
@@ -235,11 +237,9 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
             tipo: "manual",
             nombre: nuevoRepuesto.nombre.trim(),
             cantidad: nuevoRepuesto.cantidad,
-            precioUnitario: nuevoRepuesto.precioUnitario,
+            precioUnitario: costoNuevo ?? 0,
             // Si no se completó, el servidor usa el costo como precio de venta.
-            ...(precioVentaDraft.trim()
-              ? { precioVentaUnitario: nuevoRepuesto.precioVentaUnitario }
-              : {}),
+            ...(ventaNueva !== null ? { precioVentaUnitario: ventaNueva } : {}),
             incluidoEnPresupuesto: hayPresupuesto && incluido === true,
             ...(monedaManual ? { moneda: monedaManual } : {}),
           }
@@ -331,8 +331,8 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
 
   const handleGuardarPrecio = async () => {
     if (!editandoPrecio) return
-    const precio = parseFloat(editandoPrecio.venta)
-    if (!Number.isFinite(precio) || precio < 0) {
+    const precio = editandoPrecio.venta
+    if (precio === null) {
       await alert({ title: "Datos incompletos", description: "Escribí el precio de venta.", variant: "warning" })
       return
     }
@@ -491,8 +491,8 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
                 onClick={() => {
                   if (tipoRepuesto === "manual") return
                   setTipoRepuesto("manual")
-                  setPrecioVentaDraft("")
-                  setNuevoRepuesto({ ...nuevoRepuesto, precioVentaUnitario: 0 })
+                  setVentaNueva(null)
+                  setMontoInvalido({ costo: false, venta: false })
                 }}
                 className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
                   tipoRepuesto === "manual"
@@ -550,8 +550,11 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
                       id="repuesto-inventario-venta"
                       etiqueta={`Precio de venta${itemSeleccionado.moneda ? ` (${itemSeleccionado.moneda})` : ""}`}
                       ayuda={puedeCambiarPrecio ? "Solo para esta orden: el inventario no cambia" : "Solo un administrador puede cambiarlo"}
-                      venta={precioVentaDraft}
-                      onVentaChange={setPrecioVentaDraft}
+                      venta={ventaNueva}
+                      onVentaChange={(venta, invalido) => {
+                        setVentaNueva(venta)
+                        setMontoInvalido((prev) => ({ ...prev, venta: invalido }))
+                      }}
                       costo={mostrarCostos ? itemSeleccionado.precioCompra : null}
                       disabled={!puedeCambiarPrecio}
                     />
@@ -617,16 +620,12 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
                 )}
                 <div>
                   <Label htmlFor="repuesto-manual-costo" className="text-xs">Costo unitario{monedaManual ? ` (${monedaManual})` : ""}</Label>
-                  <Input
+                  <MoneyInput
                     id="repuesto-manual-costo"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={precioDraft}
-                    onChange={(e) => {
-                      setPrecioDraft(e.target.value)
-                      setNuevoRepuesto({ ...nuevoRepuesto, precioUnitario: parseFloat(e.target.value) || 0 })
+                    value={costoNuevo}
+                    onValueChange={(costo, { invalido }) => {
+                      setCostoNuevo(costo)
+                      setMontoInvalido((prev) => ({ ...prev, costo: invalido }))
                     }}
                   />
                   <p className="mt-1 text-xs text-muted-foreground">Lo que pagaste</p>
@@ -636,18 +635,18 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
                   id="repuesto-manual-venta"
                   etiqueta={`Precio de venta${monedaManual ? ` (${monedaManual})` : ""}`}
                   ayuda="Lo que le cobrás"
-                  venta={precioVentaDraft}
-                  onVentaChange={(venta) => {
-                    setPrecioVentaDraft(venta)
-                    setNuevoRepuesto((prev) => ({ ...prev, precioVentaUnitario: parseFloat(venta) || 0 }))
+                  venta={ventaNueva}
+                  onVentaChange={(venta, invalido) => {
+                    setVentaNueva(venta)
+                    setMontoInvalido((prev) => ({ ...prev, venta: invalido }))
                   }}
-                  costo={precioDraft.trim() ? nuevoRepuesto.precioUnitario : null}
+                  costo={costoNuevo}
                 />
                 {monedaManual && (
                   <div className="sm:col-span-3">
                     <AvisoConversion
                       moneda={monedaManual}
-                      precioOrigen={precioVentaDraft.trim() ? nuevoRepuesto.precioVentaUnitario : precioDraft.trim() ? nuevoRepuesto.precioUnitario : null}
+                      precioOrigen={ventaNueva ?? costoNuevo}
                       nombre={nuevoRepuesto.nombre.trim() || "El repuesto"}
                       cotizacion={cotizacionNueva}
                     />
@@ -694,7 +693,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
               </Button>
               {ultimoAgregado && (
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-500" />
+                  <Check className="h-3.5 w-3.5 text-success-text" />
                   Agregado: {ultimoAgregado}
                 </span>
               )}
@@ -786,7 +785,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
                       onClick={() => {
                         const actual = repuesto.monedaOrigen ? repuesto.precioOrigen : precioVenta
                         setEditandoPrecio(
-                          editandoPrecio?.id === repuesto.id ? null : { id: repuesto.id, venta: actual != null ? String(Number(actual)) : "" }
+                          editandoPrecio?.id === repuesto.id ? null : { id: repuesto.id, venta: actual != null ? Number(actual) : null }
                         )
                       }}
                     >

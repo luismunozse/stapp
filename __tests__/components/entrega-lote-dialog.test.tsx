@@ -118,7 +118,7 @@ describe("EntregaLoteDialog", () => {
     renderDialog()
 
     const input1 = screen.getByDisplayValue("200")
-    fireEvent.change(input1, { target: { value: "100.015" } })
+    fireEvent.change(input1, { target: { value: "100,015" } })
 
     // 100.015 -> redondeado a 100.02. Subtotal: 100.02 + 150 = 250.02.
     // Descuento 10%: 25.002 -> total 225.018 -> redondeado a 225.02.
@@ -142,14 +142,14 @@ describe("EntregaLoteDialog", () => {
     })
   })
 
-  it("clampea un costo negativo a 0 tanto en el resumen como en lo enviado", async () => {
+  it("no deja escribir un costo negativo, ni en el resumen ni en lo enviado", async () => {
     renderDialog()
 
     const input1 = screen.getByDisplayValue("200")
     fireEvent.change(input1, { target: { value: "-50" } })
 
-    // Subtotal: 0 (clampeado) + 150 = 150. Descuento 10% -> total 135.
-    expect(await screen.findByText(/135,00/)).toBeInTheDocument()
+    // El signo no se escribe: 50 + 150 = 200. Descuento 10% -> total 180.
+    expect(await screen.findByText(/180,00/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole("radio", { name: /efectivo/i }))
     fireEvent.click(screen.getByRole("button", { name: /confirmar entrega/i }))
@@ -157,7 +157,7 @@ describe("EntregaLoteDialog", () => {
     await waitFor(() => {
       const body = entregarBody(mockFetch)
       const o1 = body.ordenes.find((o: { id: string }) => o.id === "o1")
-      expect(o1.costoFinal).toBe(0)
+      expect(o1.costoFinal).toBe(50)
     })
   })
 

@@ -35,7 +35,7 @@ const abrir = (tipos: unknown[]) => {
 const completar = () => {
   fireEvent.change(screen.getByPlaceholderText("Modelo o descripción"), { target: { value: "Honda HRX" } })
   fireEvent.change(screen.getByPlaceholderText("Trabajo realizado"), { target: { value: "Afilado" } })
-  fireEvent.change(screen.getByPlaceholderText("0"), { target: { value: "5000" } })
+  fireEvent.change(screen.getByLabelText("Precio"), { target: { value: "5000" } })
   fireEvent.click(screen.getByRole("button", { name: /Cargar a cuenta corriente/ }))
 }
 

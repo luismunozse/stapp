@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { SignaturePad } from "@/components/firma/signature-pad"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { PackageCheck, PackageX, AlertTriangle, Shield, HandCoins } from "lucide-react"
 import { avisoParaLeer } from "@/components/shared/aviso-para-leer"
 import { ALCANCE_GARANTIA_LABELS, esAlcanceGarantia } from "@/lib/garantias/condiciones"
@@ -138,7 +139,9 @@ export function EntregaDialog({
   // Confirmación del total al entregar. Arranca en "ya incluye los repuestos"
   // porque es como se venía trabajando: el costo final se tipeaba a mano
   // contemplándolos. Así, quien no toque nada obtiene el comportamiento previo.
-  const [totalDraft, setTotalDraft] = useState("")
+  // null = vacío, o algo que no es un monto (`totalInvalido`).
+  const [total, setTotal] = useState<number | null>(null)
+  const [totalInvalido, setTotalInvalido] = useState(false)
   const [incluyeRepuestos, setIncluyeRepuestos] = useState(true)
 
   useEffect(() => {
@@ -149,7 +152,8 @@ export function EntregaDialog({
 
   useEffect(() => {
     if (open) {
-      setTotalDraft(orden.costoFinal ? String(orden.costoFinal) : "")
+      setTotal(orden.costoFinal || null)
+      setTotalInvalido(false)
       setIncluyeRepuestos(true)
     }
   }, [open, orden.costoFinal])
@@ -184,7 +188,7 @@ export function EntregaDialog({
     0
   )
   const mostrarCobro = !sinCobro
-  const totalIngresado = parseFloat(totalDraft) || 0
+  const totalIngresado = total ?? 0
   const totalACobrarFinal = incluyeRepuestos ? totalIngresado : totalIngresado + totalRepuestos
   // Con el checkbox tildado el servidor toma el total tal cual se tipeó, así
   // que ese número siempre es fiel. Destildado depende de los repuestos.
@@ -203,6 +207,10 @@ export function EntregaDialog({
   }
 
   const handleConfirmar = async () => {
+    if (mostrarCobro && totalInvalido) {
+      setError("No entendemos el total a cobrar. Escribilo así: 15.000 o 15.000,50.")
+      return
+    }
     setLoading(true)
     setError(null)
 
@@ -220,7 +228,7 @@ export function EntregaDialog({
           motivoSinCobro: sinCobro ? motivoSinCobro : undefined,
           // Solo se manda si el operador confirmó un total: si lo deja vacío,
           // el servidor no toca costo_final y la orden conserva el que tenía.
-          ...(mostrarCobro && totalDraft.trim()
+          ...(mostrarCobro && total !== null
             ? { totalACobrar: totalIngresado, incluyeRepuestos }
             : {}),
           ...(conGarantia && !esRetiro && !sinCobro ? {
@@ -404,15 +412,15 @@ export function EntregaDialog({
                 <Label htmlFor="total-cobrar" className="text-sm font-medium">
                   Total a cobrar
                 </Label>
-                <Input
+                <MoneyInput
                   id="total-cobrar"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="0.00"
                   className="mt-1"
-                  value={totalDraft}
-                  onChange={(e) => setTotalDraft(e.target.value)}
+                  value={total}
+                  onValueChange={(monto, { invalido }) => {
+                    setTotal(monto)
+                    setTotalInvalido(invalido)
+                    setError(null)
+                  }}
                 />
               </div>
 
@@ -433,7 +441,7 @@ export function EntregaDialog({
                 </label>
               )}
 
-              {totalDraft.trim() && (
+              {total !== null && (
                 puedeMostrarTotal ? (
                   <div className="flex items-baseline justify-between rounded-md bg-muted/60 px-3 py-2 text-sm">
                     <span className="font-medium">Se cobrará</span>
@@ -560,7 +568,7 @@ export function EntregaDialog({
           </div>
 
           {error && (
-            <p className="text-sm text-red-500">{error}</p>
+            <p role="alert" className="text-sm text-destructive-text">{error}</p>
           )}
 
           <div className="flex justify-end gap-2 pt-2">

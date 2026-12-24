@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { PackageCheck } from "lucide-react"
@@ -57,26 +58,12 @@ interface EntregaLoteDialogProps {
 }
 
 /**
- * Único punto donde un costo tipeado se convierte en número: redondea a 2
- * decimales y clampea negativos a 0. Se usa tanto para el resumen en
- * pantalla (subtotal/descuento/total) como para el payload del POST, así
- * nunca pueden divergir — sin esto, un costo con más de 2 decimales podía
- * mostrar un total en pantalla distinto del que terminaba cobrándose,
- * porque el POST redondeaba recién al armar el body.
- *
- * El clamp a 0 sigue el mismo criterio silencioso que el resto de la app usa
- * para montos que no pueden ser negativos (ver el Math.max(0, ...) de
- * calcularTotalLote en lib/lote-utils.ts, cotizaciones/item-row.tsx y
- * ordenes/cobrar-orden-dialog.tsx): no hay
- * ningún input de "costo" en la app que bloquee el envío con un mensaje de
- * validación en su lugar, así que un dialog nuevo no es el lugar para
- * introducir ese patrón.
+ * Costo de un equipo: a 2 decimales y nunca negativo. Se usa tanto para el
+ * resumen en pantalla (subtotal/descuento/total) como para el payload del POST,
+ * así nunca pueden divergir. Vacío vale 0; lo que no es un monto no llega acá:
+ * frena la entrega (`costosInvalidos`).
  */
-const normalizeCosto = (raw: string): number => {
-  const parsed = parseFloat(raw)
-  const safe = Number.isFinite(parsed) ? parsed : 0
-  return Math.max(0, round2(safe))
-}
+const normalizeCosto = (costo: number | null | undefined): number => Math.max(0, round2(costo ?? 0))
 
 export function EntregaLoteDialog({
   open,
@@ -93,7 +80,8 @@ export function EntregaLoteDialog({
   const te = useTextosEquipo()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [costos, setCostos] = useState<Record<string, string>>({})
+  const [costos, setCostos] = useState<Record<string, number | null>>({})
+  const [costosInvalidos, setCostosInvalidos] = useState<Record<string, boolean>>({})
   const [metodoPago, setMetodoPago] = useState<MetodoPago | "">("")
   const [referencia, setReferencia] = useState("")
   const [observaciones, setObservaciones] = useState("")
@@ -101,11 +89,12 @@ export function EntregaLoteDialog({
 
   useEffect(() => {
     if (open) {
-      const draft: Record<string, string> = {}
+      const draft: Record<string, number | null> = {}
       for (const orden of ordenes) {
-        draft[orden.id] = String(orden.costoFinal ?? orden.presupuesto ?? 0)
+        draft[orden.id] = normalizeCosto(orden.costoFinal ?? orden.presupuesto)
       }
       setCostos(draft)
+      setCostosInvalidos({})
       setMetodoPago("")
       setReferencia("")
       setObservaciones("")
@@ -129,9 +118,10 @@ export function EntregaLoteDialog({
   // Sin cobros previos, total del lote y total a cobrar son el mismo numero:
   // mostrar las lineas intermedias solo agregaria ruido.
   const hayCobrosPrevios = yaCobrado > 0
+  const hayCostoInvalido = ordenes.some((orden) => costosInvalidos[orden.id])
 
   const handleConfirmar = async () => {
-    if (!metodoPago) return
+    if (!metodoPago || hayCostoInvalido) return
     setLoading(true)
     setError(null)
 
@@ -204,15 +194,13 @@ export function EntregaLoteDialog({
                     #{orden.numeroOrden} {orden.dispositivo}
                   </p>
                 </div>
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.01"
+                <MoneyInput
                   className="w-28"
-                  value={costos[orden.id] ?? ""}
-                  onChange={(e) =>
-                    setCostos((prev) => ({ ...prev, [orden.id]: e.target.value }))
-                  }
+                  value={costos[orden.id] ?? null}
+                  onValueChange={(monto, { invalido }) => {
+                    setCostos((prev) => ({ ...prev, [orden.id]: monto }))
+                    setCostosInvalidos((prev) => ({ ...prev, [orden.id]: invalido }))
+                  }}
                   disabled={loading}
                   aria-label={`Costo final #${orden.numeroOrden}`}
                 />
@@ -300,13 +288,18 @@ export function EntregaLoteDialog({
             />
           </div>
 
-          {error && <p className="text-sm text-red-500">{error}</p>}
+          {hayCostoInvalido && (
+            <p role="alert" className="text-sm text-destructive-text">
+              Hay un costo que no entendemos. Escribilo así: 15.000 o 15.000,50.
+            </p>
+          )}
+          {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={handleClose} disabled={loading}>
               Cancelar
             </Button>
-            <Button onClick={handleConfirmar} disabled={!metodoPago} loading={loading}>
+            <Button onClick={handleConfirmar} disabled={!metodoPago || hayCostoInvalido} loading={loading}>
               <PackageCheck className="mr-2 h-4 w-4" />
               Confirmar entrega
             </Button>

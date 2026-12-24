@@ -3,15 +3,16 @@
 import { useEffect, useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { MoneyInput } from "@/components/ui/money-input"
 import { porcentajeDeGanancia, precioConGanancia } from "@/lib/ordenes/ganancia-repuesto"
 
 interface PrecioVentaRepuestoProps {
   id: string
   etiqueta?: string
   ayuda?: string
-  /** Precio tal como se está escribiendo. */
-  venta: string
-  onVentaChange: (venta: string) => void
+  /** null = vacío o algo que no es un monto (`invalido`). */
+  venta: number | null
+  onVentaChange: (venta: number | null, invalido: boolean) => void
   /** Costo unitario en la misma moneda que el precio. null = no se conoce o el rol no lo puede ver. */
   costo: number | null
   disabled?: boolean
@@ -26,11 +27,11 @@ export function PrecioVentaRepuesto({ id, etiqueta = "Precio de venta", ayuda, v
   // null = manda el precio y el porcentaje se calcula.
   const [porcentaje, setPorcentaje] = useState<string | null>(null)
   const conCosto = costo !== null && costo > 0
-  const calculado = venta.trim() ? porcentajeDeGanancia(costo, parseFloat(venta)) : null
+  const calculado = porcentajeDeGanancia(costo, venta)
 
   const aplicar = (texto: string) => {
     const n = parseFloat(texto)
-    if (conCosto && Number.isFinite(n)) onVentaChange(String(precioConGanancia(costo, n)))
+    if (conCosto && Number.isFinite(n)) onVentaChange(precioConGanancia(costo, n), false)
   }
 
   useEffect(() => {
@@ -43,17 +44,13 @@ export function PrecioVentaRepuesto({ id, etiqueta = "Precio de venta", ayuda, v
     <>
       <div>
         <Label htmlFor={id} className="text-xs">{etiqueta}</Label>
-        <Input
+        <MoneyInput
           id={id}
-          type="number"
-          min="0"
-          step="0.01"
-          placeholder="0.00"
           value={venta}
           disabled={disabled}
-          onChange={(e) => {
+          onValueChange={(monto, { invalido }) => {
             setPorcentaje(null)
-            onVentaChange(e.target.value)
+            onVentaChange(monto, invalido)
           }}
         />
         {ayuda && <p className="mt-1 text-xs text-muted-foreground">{ayuda}</p>}

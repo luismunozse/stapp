@@ -175,8 +175,8 @@ test.describe("Lote mayorista — recepción a entrega", () => {
     await entregarLote.click()
 
     await expect(page.getByText(/confirm[aá] el costo final/i)).toBeVisible()
-    await expect(page.getByLabel(`Costo final #${orden1.numeroOrden}`)).toHaveValue(String(costos[0]))
-    await expect(page.getByLabel(`Costo final #${orden2.numeroOrden}`)).toHaveValue(String(costos[1]))
+    await expect(page.getByLabel(`Costo final #${orden1.numeroOrden}`)).toHaveValue("15.000")
+    await expect(page.getByLabel(`Costo final #${orden2.numeroOrden}`)).toHaveValue("9.000")
 
     await page.getByLabel(/^efectivo$/i).check()
 

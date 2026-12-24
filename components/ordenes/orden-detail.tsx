@@ -1503,6 +1503,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
             sena: orden.sena || 0,
             totalCobrado: orden.totalCobrado || 0,
             descuentoCobro: orden.descuentoCobro || 0,
+            aplicadoNotasCredito: orden.aplicadoNotasCredito ?? 0,
             clienteNombre: orden.cliente?.nombre,
             telefono: orden.telefonoContacto || orden.cliente?.telefono,
             imei: orden.imei,

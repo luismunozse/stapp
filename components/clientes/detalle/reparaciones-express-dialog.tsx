@@ -6,6 +6,7 @@ import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
 import { leerApi } from "@/lib/pedir-api"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -47,14 +48,15 @@ interface Fila {
   marca: string
   imei: string
   trabajoRealizado: string
-  precio: string
+  /** null = vacío o algo que no es un monto. */
+  precio: number | null
   diasGarantia: string
 }
 
 function filaVacia(key: string): Fila {
   return {
     key, dispositivo: "", tipoDispositivo: "", marca: "", imei: "",
-    trabajoRealizado: "", precio: "", diasGarantia: "0",
+    trabajoRealizado: "", precio: null, diasGarantia: "0",
   }
 }
 
@@ -121,11 +123,11 @@ export function ReparacionesExpressDialog({
   const tipoDe = (fila: Fila) => fila.tipoDispositivo || unico?.codigo || ""
 
   const total = useMemo(
-    () => filas.reduce((sum, f) => sum + (parseFloat(f.precio) || 0), 0),
+    () => filas.reduce((sum, f) => sum + (f.precio ?? 0), 0),
     [filas]
   )
 
-  function actualizar(key: string, campo: keyof Fila, valor: string) {
+  function actualizar<C extends keyof Fila>(key: string, campo: C, valor: Fila[C]) {
     // The batch just changed: a stale key here would let a resubmit replay
     // as attempt #1's response instead of actually charging the new data.
     idempotencyKeyRef.current = null
@@ -149,7 +151,7 @@ export function ReparacionesExpressDialog({
       marca: f.marca.trim() || undefined,
       imei: f.imei.trim() || undefined,
       trabajoRealizado: f.trabajoRealizado.trim(),
-      precio: parseFloat(f.precio) || 0,
+      precio: f.precio ?? 0,
       diasGarantia: parseInt(f.diasGarantia, 10) || 0,
     }))
 
@@ -276,8 +278,9 @@ export function ReparacionesExpressDialog({
           {filas.map((fila) => (
             <div key={fila.key} className="grid grid-cols-12 gap-2 items-end border-b pb-3">
               <div className="col-span-3 space-y-1">
-                <Label className="text-xs">{te.Equipo}</Label>
+                <Label htmlFor={`${fila.key}-equipo`} className="text-xs">{te.Equipo}</Label>
                 <Input
+                  id={`${fila.key}-equipo`}
                   value={fila.dispositivo}
                   onChange={(e) => actualizar(fila.key, "dispositivo", e.target.value)}
                   placeholder={ejemplosEquipo(tipoDe(fila), rubro).modelo}
@@ -285,7 +288,7 @@ export function ReparacionesExpressDialog({
                 />
               </div>
               <div className="col-span-2 space-y-1">
-                <Label className="text-xs">Tipo</Label>
+                <Label htmlFor={`${fila.key}-tipo`} className="text-xs">Tipo</Label>
                 {/* Radix Select set only by user interaction: setting it from
                     outside while the dropdown is closed wipes the value. */}
                 <Select
@@ -295,7 +298,7 @@ export function ReparacionesExpressDialog({
                   }}
                   disabled={loading}
                 >
-                  <SelectTrigger><SelectValue placeholder="Tipo" /></SelectTrigger>
+                  <SelectTrigger id={`${fila.key}-tipo`}><SelectValue placeholder="Tipo" /></SelectTrigger>
                   <SelectContent>
                     {(tipos || []).map((t) => (
                       <SelectItem key={t.codigo} value={t.codigo}>{t.nombre}</SelectItem>
@@ -304,8 +307,9 @@ export function ReparacionesExpressDialog({
                 </Select>
               </div>
               <div className="col-span-3 space-y-1">
-                <Label className="text-xs">Trabajo realizado</Label>
+                <Label htmlFor={`${fila.key}-trabajo`} className="text-xs">Trabajo realizado</Label>
                 <Input
+                  id={`${fila.key}-trabajo`}
                   value={fila.trabajoRealizado}
                   onChange={(e) => actualizar(fila.key, "trabajoRealizado", e.target.value)}
                   placeholder={ejemplosTextos(rubro).trabajo}
@@ -313,18 +317,19 @@ export function ReparacionesExpressDialog({
                 />
               </div>
               <div className="col-span-2 space-y-1">
-                <Label className="text-xs">Precio</Label>
-                <Input
-                  inputMode="decimal"
+                <Label htmlFor={`${fila.key}-precio`} className="text-xs">Precio</Label>
+                <MoneyInput
+                  id={`${fila.key}-precio`}
                   value={fila.precio}
-                  onChange={(e) => actualizar(fila.key, "precio", e.target.value)}
-                  placeholder="0"
+                  onValueChange={(precio) => actualizar(fila.key, "precio", precio)}
                   disabled={loading}
                 />
               </div>
               <div className="col-span-1 space-y-1">
-                <Label className="text-xs">Gar.</Label>
+                <Label htmlFor={`${fila.key}-garantia`} className="text-xs">Gar.</Label>
                 <Input
+                  id={`${fila.key}-garantia`}
+                  aria-label="Días de garantía"
                   inputMode="numeric"
                   value={fila.diasGarantia}
                   onChange={(e) => actualizar(fila.key, "diasGarantia", e.target.value)}
@@ -343,8 +348,9 @@ export function ReparacionesExpressDialog({
                 </Button>
               </div>
               <div className="col-span-6 space-y-1">
-                <Label className="text-xs">Marca</Label>
+                <Label htmlFor={`${fila.key}-marca`} className="text-xs">Marca</Label>
                 <Input
+                  id={`${fila.key}-marca`}
                   value={fila.marca}
                   onChange={(e) => actualizar(fila.key, "marca", e.target.value)}
                   placeholder={ejemplosEquipo(tipoDe(fila), rubro).marca}
@@ -352,8 +358,9 @@ export function ReparacionesExpressDialog({
                 />
               </div>
               <div className="col-span-6 space-y-1">
-                <Label className="text-xs">{configDeTipo(tipoDe(fila), tipos ?? []).campos?.imei?.label || term("serie")}</Label>
+                <Label htmlFor={`${fila.key}-serie`} className="text-xs">{configDeTipo(tipoDe(fila), tipos ?? []).campos?.imei?.label || term("serie")}</Label>
                 <Input
+                  id={`${fila.key}-serie`}
                   value={fila.imei}
                   onChange={(e) => actualizar(fila.key, "imei", e.target.value)}
                   disabled={loading}

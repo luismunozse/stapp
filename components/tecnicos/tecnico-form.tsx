@@ -6,6 +6,7 @@ import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
 import { leerApi } from "@/lib/pedir-api"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import {
   Dialog,
@@ -57,7 +58,8 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
   const [porcentajeComision, setPorcentajeComision] = useState<string>("0")
   // Blank means "use the shop default" and is sent as null, never as 0.
   const [porcentajeRecepcion, setPorcentajeRecepcion] = useState<string>("")
-  const [costoHora, setCostoHora] = useState<string>("0")
+  const [costoHora, setCostoHora] = useState<number | null>(0)
+  const [costoHoraInvalido, setCostoHoraInvalido] = useState(false)
   const [especialidades, setEspecialidades] = useState<string[]>([])
   const [fechaIngreso, setFechaIngreso] = useState<string>("")
   const [showPassword, setShowPassword] = useState(false)
@@ -101,7 +103,8 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
         tecnico.porcentajeComisionRecepcion != null ? String(tecnico.porcentajeComisionRecepcion) : ""
       )
       // Not loaded stays blank, so saving never overwrites the stored hourly cost with 0.
-      setCostoHora(tecnico.costoHora != null ? String(tecnico.costoHora) : "")
+      setCostoHora(tecnico.costoHora ?? null)
+      setCostoHoraInvalido(false)
       setEspecialidades(tecnico.especialidades ?? [])
       setFechaIngreso(tecnico.fechaIngresoTecnico ?? "")
     } else {
@@ -118,7 +121,8 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
     setPassword("")
     setPorcentajeComision("0")
     setPorcentajeRecepcion("")
-    setCostoHora("0")
+    setCostoHora(0)
+    setCostoHoraInvalido(false)
     setEspecialidades([])
     setFechaIngreso("")
     setError("")
@@ -151,10 +155,10 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
       }
 
       // Blank on edit means "leave it as stored": the field is omitted from the body.
-      const costoHoraNum = costoHora.trim() === "" ? (isEditing ? undefined : 0) : parseFloat(costoHora) || 0
-      if (costoHoraNum !== undefined && costoHoraNum < 0) {
-        throw new Error("El costo por hora no puede ser negativo")
+      if (costoHoraInvalido) {
+        throw new Error("No entendemos el costo por hora. Escribilo así: 1.500 o 1.500,50.")
       }
+      const costoHoraNum = costoHora ?? (isEditing ? undefined : 0)
 
       const body: Record<string, unknown> = {
         nombre,
@@ -363,14 +367,13 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
 
           <div className="space-y-2">
             <Label htmlFor="costoHora">Costo por hora</Label>
-            <Input
+            <MoneyInput
               id="costoHora"
-              type="number"
-              step="0.01"
-              min="0"
               value={costoHora}
-              onChange={(e) => setCostoHora(e.target.value)}
-              placeholder="0"
+              onValueChange={(monto, { invalido }) => {
+                setCostoHora(monto)
+                setCostoHoraInvalido(invalido)
+              }}
             />
             <p className="text-xs text-muted-foreground">
               Costo interno por hora. Se usa para la mano de obra en rentabilidad.

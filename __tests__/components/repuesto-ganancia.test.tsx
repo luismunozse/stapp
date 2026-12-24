@@ -16,7 +16,7 @@ describe("PrecioVentaRepuesto", () => {
   it("el porcentaje calcula el precio y el precio calcula el porcentaje", () => {
     render(<Prueba costo={1000} />)
     fireEvent.change(ganancia(), { target: { value: "50" } })
-    expect(venta()).toHaveValue(1500)
+    expect(venta()).toHaveValue("1.500")
     fireEvent.change(venta(), { target: { value: "1200" } })
     expect(ganancia()).toHaveValue(20)
   })
@@ -25,7 +25,7 @@ describe("PrecioVentaRepuesto", () => {
     const { rerender } = render(<Prueba costo={1000} />)
     fireEvent.change(ganancia(), { target: { value: "50" } })
     rerender(<Prueba costo={2000} />)
-    expect(venta()).toHaveValue(3000)
+    expect(venta()).toHaveValue("3.000")
   })
 
   it.each([null, 0])("sin costo (%s) no ofrece el porcentaje", (costo) => {
@@ -75,7 +75,7 @@ describe("OrdenRepuestosTab: cambiar el precio de una línea", () => {
     fireEvent.click(screen.getByRole("button", { name: "Agregar" }))
     fireEvent.focus(screen.getByRole("combobox"))
     fireEvent.click(await screen.findByText("Bujía"))
-    expect(venta()).toHaveValue(130)
+    expect(venta()).toHaveValue("130")
     expect(venta()).toBeDisabled()
     expect(screen.getByText("Solo un administrador puede cambiarlo")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Manual" }))
@@ -100,7 +100,7 @@ describe("OrdenRepuestosTab: cambiar el precio de una línea", () => {
     for (const pct of [null, "50"]) {
       fireEvent.focus(screen.getByRole("combobox"))
       fireEvent.click(await screen.findByText("Bujía"))
-      expect(venta()).toHaveValue(130)
+      expect(venta()).toHaveValue("130")
       if (pct) fireEvent.change(ganancia(), { target: { value: pct } })
       const antes = enviados().length
       agregar()
