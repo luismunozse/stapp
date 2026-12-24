@@ -36,7 +36,7 @@ export async function POST(
         ordenes_servicio!cotizaciones_orden_id_fkey (
           id, numero_orden, dispositivo, problema_reportado, organization_id, sucursal_id, tecnico_id,
           clientes (*),
-          organizations (id, nombre_mostrar, telefono, direccion, logo_url, moneda, zona_horaria)
+          organizations (id, nombre, nombre_mostrar, slug, email, telefono, direccion, logo_url, moneda, zona_horaria)
         ),
         clientes (*),
         sectores_cliente (id, nombre),
@@ -77,7 +77,7 @@ export async function POST(
     if (!org) {
       const { data: orgData } = await supabaseAdmin
         .from("organizations")
-        .select("id, nombre_mostrar, telefono, direccion, logo_url, moneda, zona_horaria")
+        .select("id, nombre, nombre_mostrar, slug, email, telefono, direccion, logo_url, moneda, zona_horaria")
         .eq("id", organizationId!)
         .single()
       org = orgData
@@ -136,7 +136,7 @@ export async function POST(
       descuentoGlobalTipo: cotizacion.descuento_global_tipo,
       descuentoGlobalValor: cotizacion.descuento_global_valor,
       ivaPorcentaje: cotizacion.iva_porcentaje,
-      nombreEmpresa: org?.nombre_mostrar || "STApp",
+      nombreEmpresa: org?.nombre_mostrar || org?.nombre || "STApp",
       telefonoEmpresa: org?.telefono,
       direccionEmpresa: org?.direccion,
       logoUrl: org?.logo_url,
@@ -158,6 +158,15 @@ export async function POST(
       pdfBuffer,
       moneda: org?.moneda || "ARS",
       zonaHoraria: org?.zona_horaria || "America/Argentina/Buenos_Aires",
+      nombreTaller: org?.nombre_mostrar || org?.nombre || "Servicio Técnico",
+      slug: org?.slug,
+      publicToken: cotizacion.public_token,
+      emailTaller: org?.email,
+      telefonoTaller: org?.telefono,
+      esInforme: esInforme({
+        cantidadItems: cotizacion.items_cotizacion?.length || 0,
+        veredicto: cotizacion.veredicto,
+      }),
     })
 
     // Actualizar estado a ENVIADA (y persistir el vencimiento recien asignado,

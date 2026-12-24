@@ -28,6 +28,8 @@ const getBaseTemplate = (options: {
   headerGradient?: string
   content: string
   footerText?: string
+  /** Correo que firma el taller: su nombre va en el encabezado en vez de STApp. Ya escapado. */
+  nombreEncabezado?: string
   rootDomain: string
 }) => {
   const {
@@ -35,6 +37,7 @@ const getBaseTemplate = (options: {
     headerGradient = "linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)",
     content,
     footerText = "Este correo fue enviado automáticamente. Por favor no respondas a este mensaje.",
+    nombreEncabezado,
     rootDomain,
   } = options
 
@@ -46,7 +49,7 @@ const getBaseTemplate = (options: {
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <meta name="color-scheme" content="light dark">
         <meta name="supported-color-schemes" content="light dark">
-        <title>STApp</title>
+        <title>${nombreEncabezado || "STApp"}</title>
         ${getEmailStyles()}
       </head>
       <body class="email-body" style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; background-color: #f3f4f6;">
@@ -68,11 +71,11 @@ const getBaseTemplate = (options: {
                   <td style="background: ${headerGradient}; padding: 32px 40px; text-align: center; border-radius: 16px 16px 0 0;">
                     <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 auto;">
                       <tr>
-                        <td style="vertical-align: middle; padding-right: 10px;">
+                        ${nombreEncabezado ? "" : `<td style="vertical-align: middle; padding-right: 10px;">
                           <img src="https://${rootDomain}/icon-192.png" alt="" style="height: 36px; width: 36px; border-radius: 8px;" />
-                        </td>
+                        </td>`}
                         <td style="vertical-align: middle;">
-                          <span style="color: #ffffff; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">STApp</span>
+                          <span style="color: #ffffff; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">${nombreEncabezado || "STApp"}</span>
                         </td>
                       </tr>
                     </table>
@@ -510,7 +513,8 @@ interface SendCotizacionEmailParams {
   email: string
   nombreCliente: string
   numeroCotizacion: string
-  numeroOrden: number
+  /** Un presupuesto suelto no tiene orden. */
+  numeroOrden?: number | null
   total: number
   // Llega como el string ISO de Postgres, no como Date; `formatDateValue`
   // acepta las dos formas desde siempre y el tipo se quedó atrás.
@@ -518,6 +522,15 @@ interface SendCotizacionEmailParams {
   pdfBuffer: Buffer
   moneda?: string
   zonaHoraria?: string
+  nombreTaller: string
+  slug?: string | null
+  /** Token del enlace público, el mismo que se comparte por WhatsApp. */
+  publicToken?: string | null
+  /** Casilla del taller: ahí llega lo que responda el cliente. */
+  emailTaller?: string | null
+  telefonoTaller?: string | null
+  /** Informe técnico sin precio: no hay nada que aprobar. */
+  esInforme?: boolean
 }
 
 export async function sendCotizacionEmail({
@@ -530,6 +543,12 @@ export async function sendCotizacionEmail({
   pdfBuffer,
   moneda,
   zonaHoraria,
+  nombreTaller,
+  slug,
+  publicToken,
+  emailTaller,
+  telefonoTaller,
+  esInforme = false,
 }: SendCotizacionEmailParams) {
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
   const formatCurrency = (amount: number) =>
@@ -537,10 +556,21 @@ export async function sendCotizacionEmail({
 
   const nombreClienteSeguro = escapeHtml(nombreCliente)
   const numeroCotizacionSeguro = escapeHtml(numeroCotizacion)
+  const tallerSeguro = escapeHtml(nombreTaller)
+  const enlace =
+    slug && publicToken ? `https://${slug}.${rootDomain}/cotizacion/${encodeURIComponent(publicToken)}` : null
+  const responderA = emailTaller?.trim() || undefined
 
   const vencimientoText = fechaVencimiento
     ? `📅 Válida hasta el <strong>${formatDateValue(fechaVencimiento, zonaHoraria)}</strong>`
     : "Sin fecha de vencimiento especificada"
+
+  // Sin casilla del taller la respuesta cae en una dirección que nadie lee.
+  const consultas = responderA
+    ? `Si tenés alguna consulta, respondé este correo: le llega a ${tallerSeguro}.`
+    : telefonoTaller
+      ? `Si tenés alguna consulta, comunicate con ${tallerSeguro} al ${escapeHtml(telefonoTaller)}.`
+      : `Si tenés alguna consulta, comunicate con ${tallerSeguro}.`
 
   const content = `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
@@ -558,7 +588,7 @@ export async function sendCotizacionEmail({
       <tr>
         <td align="center">
           <h1 class="text-heading" style="color: #1f2937; font-size: 24px; font-weight: 700; margin: 0 0 8px 0;">
-            Nuevo presupuesto
+            ${tallerSeguro} te envió ${esInforme ? "un informe" : "un presupuesto"}
           </h1>
         </td>
       </tr>
@@ -569,12 +599,12 @@ export async function sendCotizacionEmail({
     </p>
 
     <p class="text-body" style="color: #4b5563; font-size: 16px; text-align: center; margin: 8px 0 0 0;">
-      Te enviamos el presupuesto correspondiente a tu orden de servicio.
+      ${esInforme ? "Este es el informe técnico" : "Este es el presupuesto"}${numeroOrden ? ` de tu orden <strong>#${numeroOrden}</strong>` : " que nos pediste"}.
     </p>
 
     ${getInfoCard(`
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-        <tr>
+        ${esInforme ? "" : `<tr>
           <td align="center" style="padding-bottom: 16px;">
             <p class="text-muted" style="color: #6b7280; font-size: 13px; margin: 0; text-transform: uppercase; letter-spacing: 1px;">
               Total del presupuesto
@@ -587,22 +617,22 @@ export async function sendCotizacionEmail({
               ${formatCurrency(total)}
             </p>
           </td>
-        </tr>
+        </tr>`}
         <tr>
           <td align="center">
             <table role="presentation" cellpadding="0" cellspacing="0">
               <tr>
                 <td style="padding: 8px 16px; background: #eff6ff; border-radius: 6px; margin-right: 8px;">
                   <p class="text-body" style="color: #1d4ed8; font-size: 13px; margin: 0;">
-                    <strong>Presupuesto:</strong> ${numeroCotizacionSeguro}
+                    <strong>${esInforme ? "Informe" : "Presupuesto"}:</strong> ${numeroCotizacionSeguro}
                   </p>
                 </td>
-                <td style="width: 8px;"></td>
+                ${numeroOrden ? `<td style="width: 8px;"></td>
                 <td style="padding: 8px 16px; background: #f3f4f6; border-radius: 6px;">
                   <p class="text-body" style="color: #4b5563; font-size: 13px; margin: 0;">
                     <strong>Orden:</strong> #${numeroOrden}
                   </p>
-                </td>
+                </td>` : ""}
               </tr>
             </table>
           </td>
@@ -610,7 +640,7 @@ export async function sendCotizacionEmail({
       </table>
     `, "#ffffff")}
 
-    ${getInfoCard(`
+    ${esInforme ? "" : getInfoCard(`
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
         <tr>
           <td align="center">
@@ -622,20 +652,23 @@ export async function sendCotizacionEmail({
       </table>
     `)}
 
-    ${getDivider()}
+    ${enlace ? getButton(enlace, esInforme ? "Ver el informe" : "Ver y aprobar el presupuesto", "#1d4ed8") : getDivider()}
 
     <p class="text-body" style="color: #4b5563; font-size: 15px; text-align: center; margin: 0;">
-      📎 <strong>Adjuntamos el PDF</strong> con el detalle completo del presupuesto.
+      📎 <strong>Adjuntamos el PDF</strong> con el detalle completo.
     </p>
 
     <p class="text-body" style="color: #4b5563; font-size: 15px; text-align: center; margin: 12px 0 0 0;">
-      Si querés aceptar este presupuesto o tenés alguna consulta, respondé a este correo o contactanos.
+      ${consultas}
     </p>
   `
 
   return sendEmail({
     to: email,
-    subject: `Presupuesto ${numeroCotizacion} - Orden #${numeroOrden}`,
+    // El remitente es "Nombre <casilla>": estos caracteres lo romperían.
+    fromName: nombreTaller.replace(/[<>"\r\n]/g, "").trim(),
+    replyTo: responderA,
+    subject: `${esInforme ? "Informe" : "Presupuesto"} ${numeroCotizacion} de ${nombreTaller}${numeroOrden ? ` - Orden #${numeroOrden}` : ""}`,
     attachments: [
       {
         content: pdfBuffer.toString("base64"),
@@ -644,10 +677,13 @@ export async function sendCotizacionEmail({
       },
     ],
     html: getBaseTemplate({
-      preheader: `${nombreClienteSeguro}, tu presupuesto ${numeroCotizacionSeguro} por ${formatCurrency(total)} está listo`,
+      preheader: esInforme
+        ? `${nombreClienteSeguro}, ${tallerSeguro} te envió el informe ${numeroCotizacionSeguro}`
+        : `${nombreClienteSeguro}, ${tallerSeguro} te envió el presupuesto ${numeroCotizacionSeguro} por ${formatCurrency(total)}`,
       content,
       rootDomain,
-      footerText: "Respondé a este correo si querés confirmar el presupuesto o tenés consultas.",
+      nombreEncabezado: tallerSeguro,
+      footerText: `Enviado por ${tallerSeguro} a través de STApp.`,
     }),
   })
 }
