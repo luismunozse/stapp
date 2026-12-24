@@ -115,13 +115,14 @@
     --accent-foreground: 222.2 47.4% 11.2%;
 
     /* Destructive */
-    --destructive: 0 84.2% 60.2%;
+    /* Rellenos (botones, píldoras): con su texto encima pasan AA (>=4.5:1), también en hover. */
+    --destructive: 0 72% 47%;
     --destructive-foreground: 210 40% 98%;
     /* Token de TEXTO (separado del relleno): pasa AA (>=4.5:1) sobre background, card y muted. */
     --destructive-text: 0 74% 42%;
 
     /* Success */
-    --success: 142 76% 36%;
+    --success: 142 74% 27%;
     --success-foreground: 0 0% 100%;
     --success-text: 142 72% 27%;
     --success-50: 138 76% 97%;
@@ -143,7 +144,7 @@
     --warning-700: 26 90% 37%;
 
     /* Info */
-    --info: 199 89% 48%;
+    --info: 201 96% 32%;
     --info-foreground: 0 0% 100%;
     --info-text: 201 96% 32%;
     --info-50: 204 100% 97%;
@@ -239,7 +240,7 @@
 
     /* Success - ajustado para mejor contraste en dark */
     --success: 142 70% 45%;
-    --success-foreground: 0 0% 100%;
+    --success-foreground: 222.2 84% 4.9%;
     --success-text: 142 69% 58%;
     --success-50: 142 30% 12%;
     --success-100: 142 35% 16%;
@@ -261,7 +262,7 @@
 
     /* Info - ajustado para mejor contraste en dark */
     --info: 199 89% 48%;
-    --info-foreground: 0 0% 100%;
+    --info-foreground: 222.2 84% 4.9%;
     --info-text: 199 89% 64%;
     --info-50: 199 30% 12%;
     --info-100: 199 35% 16%;
@@ -273,7 +274,7 @@
     /* Border, Input, Ring */
     --border: 217.2 32.6% 20%;
     --input: 217.2 32.6% 24%;
-    --ring: 224.3 76.3% 48%;
+    --ring: 217.2 91.2% 59.8%;
 
     /* Sidebar */
     --sidebar: 222.2 47% 9%;
