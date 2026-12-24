@@ -30,10 +30,9 @@ describe("Avisos de suscripción y la barra de arriba", () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it("en computadora van debajo de la barra, y sin avisos no ocupan lugar", () => {
+  it("sin avisos no ocupan lugar", () => {
     const { container } = render(<AvisosBajoLaBarra>{null}</AvisosBajoLaBarra>)
     const caja = container.firstElementChild!
-    expect(caja.classList.contains("lg:pt-9")).toBe(true)
     expect(caja.classList.contains("lg:empty:p-0")).toBe(true)
     expect(caja.childNodes).toHaveLength(0)
   })
@@ -51,10 +50,18 @@ describe("Avisos de suscripción y la barra de arriba", () => {
     expect(contenedor.classList.contains("lg:static")).toBe(true)
   })
 
-  it("el panel pone los tres avisos en ese lugar", () => {
+  // Solo había margen mientras un aviso general estaba activo: sin él, la barra
+  // tapaba "Nuevo", "Exportar" y demás botones del encabezado de cada página.
+  it("el contenido deja siempre el lugar de la barra en computadora", () => {
+    const layout = readFileSync("app/(dashboard)/layout.tsx", "utf8")
+    expect(layout.match(/safe-area-inset-top,0px\)\)\] lg:pt-10"/g)).toHaveLength(2)
+    expect(layout).not.toContain("lg:pt-0")
+  })
+
+  it("el panel pone todos los avisos en ese lugar", () => {
     const layout = readFileSync("app/(dashboard)/layout.tsx", "utf8")
     const dentro = layout.match(/<AvisosBajoLaBarra>([\s\S]*?)<\/AvisosBajoLaBarra>/)?.[1] ?? ""
-    for (const aviso of ["<TrialBanner", "<TrialCountdownBanner", "<UsageWarningBanner"]) {
+    for (const aviso of ["<MaintenanceBanner", "<TrialBanner", "<TrialCountdownBanner", "<UsageWarningBanner"]) {
       expect(dentro).toContain(aviso)
       expect(layout.split(aviso)).toHaveLength(2)
     }

@@ -48,13 +48,15 @@ export function MaintenanceBanner({ message, severity = "WARNING" }: Maintenance
     setMounted(true)
   }, [dismissKey, severity])
 
-  // El aviso es fijo y su alto depende del mensaje: se publica en
-  // `--aviso-alto` para que el layout le reserve ese lugar y no tape lo de
-  // abajo (0 si el usuario lo cerró).
+  // En el celular, uno de mantenimiento o crítico queda fijo bajo el
+  // encabezado. Su alto depende del mensaje: se publica en `--aviso-alto` para
+  // que el layout le reserve ese lugar y no tape lo de abajo (0 si el usuario lo
+  // cerró). Uno informativo va en su lugar: ahí puede estar el de prueba.
+  const fijoEnCelular = severity !== "INFO"
   const contenedorRef = useRef<HTMLDivElement>(null)
   const visible = mounted && !isDismissed
   useLayoutEffect(() => {
-    if (!mounted) return
+    if (!mounted || !fijoEnCelular) return
     const raiz = document.documentElement
     const el = contenedorRef.current
     const publicar = () => raiz.style.setProperty("--aviso-alto", `${el?.offsetHeight ?? 0}px`)
@@ -63,7 +65,7 @@ export function MaintenanceBanner({ message, severity = "WARNING" }: Maintenance
     const observer = new ResizeObserver(publicar)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [mounted, visible, message])
+  }, [mounted, visible, message, fijoEnCelular])
   useEffect(() => () => void document.documentElement.style.removeProperty("--aviso-alto"), [])
 
   const handleDismiss = () => {
@@ -79,17 +81,23 @@ export function MaintenanceBanner({ message, severity = "WARNING" }: Maintenance
   return (
     <div
       ref={contenedorRef}
-      className="lg:ml-64 fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:top-2 left-0 right-0 z-40 flex justify-center px-4 pt-3 lg:pt-0 pointer-events-none"
+      // En computadora, siempre en su lugar de AvisosBajoLaBarra: flotando
+      // arriba tapaba el buscador, el asistente y el plan.
+      className={cn(
+        "flex justify-center",
+        fijoEnCelular &&
+          "fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] left-0 right-0 z-40 px-4 pt-3 pointer-events-none lg:static lg:p-0"
+      )}
     >
       <div
         className={cn(
-          "px-4 py-2 text-sm font-medium rounded-2xl lg:rounded-full shadow-lg flex items-center gap-2 pointer-events-auto border max-w-full",
+          "px-4 py-2 text-sm font-medium rounded-2xl shadow-lg flex items-center gap-2 pointer-events-auto border max-w-full",
           severityStyles[severity]
         )}
         role="status"
       >
         <Icon className="h-4 w-4 shrink-0" />
-        <span className="min-w-0 break-words lg:truncate">{message}</span>
+        <span className="min-w-0 break-words">{message}</span>
         {!isCritical && (
           <button
             onClick={handleDismiss}
