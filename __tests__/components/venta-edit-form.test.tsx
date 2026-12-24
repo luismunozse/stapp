@@ -91,7 +91,7 @@ describe("VentaEditForm", () => {
     stubFetch()
     render(<VentaEditForm open onOpenChange={() => {}} venta={venta} onSuccess={() => {}} />)
 
-    const precio = await screen.findByDisplayValue("1000")
+    const precio = await screen.findByLabelText("Precio unit.")
     fireEvent.change(precio, { target: { value: "500" } })
 
     expect(await screen.findByText(/no puede quedar por debajo de lo ya cobrado/i)).toBeInTheDocument()

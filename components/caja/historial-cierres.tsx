@@ -13,11 +13,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { TrendingUp, TrendingDown, Minus, ChevronDown, ChevronUp, Archive } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
-
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
+import { leerApi } from "@/lib/pedir-api"
 
 export function HistorialCierres() {
   const { formatPrice, formatDate, timezone } = useCurrency()
@@ -29,9 +29,9 @@ export function HistorialCierres() {
   if (desde) params.append("desde", desde)
   if (hasta) params.append("hasta", hasta)
 
-  const { data, isLoading } = useSWR(
+  const { data, error, isLoading, mutate } = useSWR(
     `/api/caja/sesiones?${params.toString()}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
@@ -50,8 +50,9 @@ export function HistorialCierres() {
       {/* Filtros de fecha */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground whitespace-nowrap">Desde</span>
+          <label htmlFor="cierres-desde" className="text-sm text-muted-foreground whitespace-nowrap">Desde</label>
           <Input
+            id="cierres-desde"
             type="date"
             value={desde}
             onChange={(e) => setDesde(e.target.value)}
@@ -59,8 +60,9 @@ export function HistorialCierres() {
           />
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground whitespace-nowrap">Hasta</span>
+          <label htmlFor="cierres-hasta" className="text-sm text-muted-foreground whitespace-nowrap">Hasta</label>
           <Input
+            id="cierres-hasta"
             type="date"
             value={hasta}
             onChange={(e) => setHasta(e.target.value)}
@@ -78,7 +80,9 @@ export function HistorialCierres() {
         )}
       </div>
 
-      {sesiones.length === 0 ? (
+      {error && <ErrorDeCarga que="los cierres de caja" error={error} conDatos={!!data} onReintentar={() => mutate()} />}
+
+      {error && !data ? null : sesiones.length === 0 ? (
         <Card>
           <CardContent>
             <EmptyState
@@ -113,7 +117,7 @@ export function HistorialCierres() {
                       {s.usuarioApertura?.nombre || "-"}
                     </td>
                     <td className="p-3 text-right">{formatPrice(s.saldoInicial)}</td>
-                    <td className="p-3 text-right hidden md:table-cell text-success-600">
+                    <td className="p-3 text-right hidden md:table-cell text-success-text">
                       {s.totalIngresos != null ? formatPrice(s.totalIngresos) : "-"}
                     </td>
                     <td className="p-3 text-right hidden md:table-cell text-destructive-text">
@@ -165,7 +169,7 @@ export function HistorialCierres() {
                   </div>
                   <div>
                     <span className="text-muted-foreground">Ingresos</span>
-                    <div className="text-success-600">{s.totalIngresos != null ? formatPrice(s.totalIngresos) : "-"}</div>
+                    <div className="text-success-text">{s.totalIngresos != null ? formatPrice(s.totalIngresos) : "-"}</div>
                   </div>
                   <div>
                     <span className="text-muted-foreground">Egresos</span>
@@ -201,7 +205,7 @@ export function HistorialCierres() {
 function DiferenciaBadge({ diferencia, formatPrice }: { diferencia: number; formatPrice: (n: number) => string }) {
   if (diferencia === 0) {
     return (
-      <Badge variant="outline" className="text-success-600 border-success-200">
+      <Badge variant="outline" className="text-success-text border-success-200">
         <Minus className="h-3 w-3 mr-1" />
         Cuadra
       </Badge>
@@ -209,7 +213,7 @@ function DiferenciaBadge({ diferencia, formatPrice }: { diferencia: number; form
   }
   if (diferencia > 0) {
     return (
-      <Badge variant="outline" className="text-warning-600 border-warning-200">
+      <Badge variant="outline" className="text-warning-text border-warning-200">
         <TrendingUp className="h-3 w-3 mr-1" />
         +{formatPrice(diferencia)}
       </Badge>
@@ -233,9 +237,9 @@ function SesionDetailDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { formatPrice, formatDate, timezone } = useCurrency()
-  const { data, isLoading } = useSWR(
+  const { data, error, isLoading, mutate } = useSWR(
     open ? `/api/caja/sesiones/${sesionId}` : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
@@ -264,7 +268,7 @@ function SesionDetailDialog({
               </div>
               <div className="p-3 bg-muted rounded-lg text-center">
                 <div className="text-xs text-muted-foreground">Ingresos</div>
-                <div className="font-bold text-success-600">{formatPrice(sesion.totalIngresos || 0)}</div>
+                <div className="font-bold text-success-text">{formatPrice(sesion.totalIngresos || 0)}</div>
               </div>
               <div className="p-3 bg-muted rounded-lg text-center">
                 <div className="text-xs text-muted-foreground">Egresos</div>
@@ -284,8 +288,8 @@ function SesionDetailDialog({
                 <span>{formatPrice(sesion.saldoInicial)}</span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-success-600">+ Ingresos efectivo</span>
-                <span className="text-success-600">{formatPrice(sesion.totalIngresosEfectivo || 0)}</span>
+                <span className="text-success-text">+ Ingresos efectivo</span>
+                <span className="text-success-text">{formatPrice(sesion.totalIngresosEfectivo || 0)}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-destructive-text">- Egresos efectivo</span>
@@ -309,9 +313,9 @@ function SesionDetailDialog({
                 <div
                   className={`flex justify-between font-bold text-sm pt-1 border-t ${
                     sesion.diferencia === 0
-                      ? "text-success-600"
+                      ? "text-success-text"
                       : sesion.diferencia > 0
-                      ? "text-warning-600"
+                      ? "text-warning-text"
                       : "text-destructive-text"
                   }`}
                 >
@@ -383,7 +387,7 @@ function SesionDetailDialog({
                           })}
                         </span>
                       </div>
-                      <span className={`font-medium ${m.esEgreso ? "text-destructive-text" : "text-success-600"}`}>
+                      <span className={`font-medium ${m.esEgreso ? "text-destructive-text" : "text-success-text"}`}>
                         {m.esEgreso ? "-" : "+"}
                         {formatPrice(m.monto)}
                       </span>
@@ -394,7 +398,7 @@ function SesionDetailDialog({
             )}
           </div>
         ) : (
-          <div className="text-center py-8 text-muted-foreground">Error al cargar detalle</div>
+          <ErrorDeCarga que="el detalle del cierre" error={error} onReintentar={() => mutate()} />
         )}
       </DialogContent>
     </Dialog>

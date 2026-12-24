@@ -132,8 +132,9 @@ export function ProveedorAdjuntosTab({ proveedorId }: { proveedorId: string }) {
           <FieldSectionLabel>Subir archivo</FieldSectionLabel>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <Label>Nombre (opcional)</Label>
+              <Label htmlFor="adjunto-nombre">Nombre (opcional)</Label>
               <Input
+                id="adjunto-nombre"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="Ej: Lista precios abril 2026"
@@ -141,8 +142,9 @@ export function ProveedorAdjuntosTab({ proveedorId }: { proveedorId: string }) {
               />
             </div>
             <div className="space-y-1">
-              <Label>Descripción (opcional)</Label>
+              <Label htmlFor="adjunto-descripcion">Descripción (opcional)</Label>
               <Input
+                id="adjunto-descripcion"
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
                 placeholder="Catálogo / lista / contrato..."
@@ -207,11 +209,11 @@ export function ProveedorAdjuntosTab({ proveedorId }: { proveedorId: string }) {
                   </div>
                   <div className="flex gap-1 shrink-0">
                     <Button variant="ghost" size="icon" className="h-8 w-8" asChild title="Descargar">
-                      <a href={a.fileUrl} target="_blank" rel="noopener noreferrer" download>
+                      <a href={a.fileUrl} target="_blank" rel="noopener noreferrer" download aria-label={`Descargar ${a.nombre}`}>
                         <Download className="h-4 w-4" />
                       </a>
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => remove(a)} title="Eliminar">
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => remove(a)} title="Eliminar" aria-label={`Eliminar ${a.nombre}`}>
                       <Trash2 className="h-4 w-4 text-destructive-text" />
                     </Button>
                   </div>

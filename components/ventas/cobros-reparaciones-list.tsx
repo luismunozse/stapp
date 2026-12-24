@@ -201,6 +201,7 @@ export function CobrosReparacionesList() {
         <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            aria-label="Buscar cobros"
             placeholder="Buscar por cliente o nro de orden..."
             className="pl-9"
             value={search}

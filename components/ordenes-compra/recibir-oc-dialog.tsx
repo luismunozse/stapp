@@ -13,6 +13,8 @@ import { PackageCheck, Link2, X } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
 import { BuscadorInventario, type ArticuloInventario } from "./buscador-inventario"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface Props {
   open: boolean
@@ -48,6 +50,8 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
   const [inventarioLinks, setInventarioLinks] = useState<Record<string, { id: string; codigo: string; nombre: string } | null>>({})
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [fallo, setFallo] = useState<unknown>(null)
+  const [intento, setIntento] = useState(0)
   // Qué fila tiene el buscador abierto. El término de búsqueda y los
   // resultados viven dentro de BuscadorInventario, compartido con el alta de OC.
   const [searchingItem, setSearchingItem] = useState<string | null>(null)
@@ -63,8 +67,8 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
     if (!open) return
     setRequestId(nuevoRequestId())
     setLoading(true)
-    fetch(`/api/ordenes-compra/${ordenCompraId}`)
-      .then(r => r.json())
+    setFallo(null)
+    leerApi(`/api/ordenes-compra/${ordenCompraId}`)
       .then(data => {
         const ocItems = (data.items || []) as OCItem[]
         setItems(ocItems)
@@ -78,9 +82,9 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
         setQuantities(q)
         setInventarioLinks(links)
       })
-      .catch(() => setItems([]))
+      .catch((err) => setFallo(err))
       .finally(() => setLoading(false))
-  }, [open, ordenCompraId])
+  }, [open, ordenCompraId, intento])
 
   const openSearch = (itemId: string) => {
     setSearchingItem(itemId)
@@ -116,7 +120,7 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
     if (unlinked.length > 0) {
       const ok = await confirm({
         title: "Hay ítems sin vincular",
-        description: `${unlinked.length} ítem(s) no están vinculados a un producto del inventario, así que su stock no se va a actualizar. ¿Querés recibir igual?`,
+        description: `${unlinked.length === 1 ? "1 ítem no está vinculado" : `${unlinked.length} ítems no están vinculados`} a un producto del inventario, así que su stock no se va a actualizar. ¿Querés recibir igual?`,
         confirmText: "Recibir igual",
         cancelText: "Volver",
         variant: "warning",
@@ -158,6 +162,8 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
           <div className="flex justify-center py-8">
             <AroCarga className="h-6 w-6 text-primary" />
           </div>
+        ) : fallo ? (
+          <ErrorDeCarga que="los productos de la orden" error={fallo} onReintentar={() => setIntento((n) => n + 1)} />
         ) : (
           <div className="space-y-4">
             <div className="border rounded-lg overflow-hidden">
@@ -219,6 +225,7 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
                         <td className="px-3 py-2">
                           <Input
                             type="number"
+                            aria-label={`Cantidad que recibís de ${item.descripcion || item.inventario?.nombre || "este ítem"}`}
                             min={0}
                             max={pendiente}
                             value={quantities[item.id] || 0}

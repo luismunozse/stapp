@@ -147,7 +147,7 @@ export function FacturacionList() {
           value={estadoPago || "all"}
           onValueChange={(value) => setEstadoPago(value === "all" ? "" : value as EstadoPagoType)}
         >
-          <SelectTrigger className="w-full sm:w-auto sm:min-w-[200px]">
+          <SelectTrigger aria-label="Filtrar por estado de pago" className="w-full sm:w-auto sm:min-w-[200px]">
             <SelectValue placeholder="Todos los estados" />
           </SelectTrigger>
           <SelectContent>
@@ -239,7 +239,7 @@ export function FacturacionList() {
                         <td className="p-3 hidden md:table-cell text-muted-foreground">{formatDate(factura.fecha)}</td>
                         <td className="p-3 text-right font-medium">{formatPrice(factura.total)}</td>
                         <td className="p-3 text-right hidden sm:table-cell">
-                          <span className={pendiente > 0 ? "text-red-600 font-medium" : "text-green-600"}>
+                          <span className={pendiente > 0 ? "text-destructive-text font-medium" : "text-success-text"}>
                             {formatPrice(pendiente)}
                           </span>
                         </td>
@@ -440,13 +440,13 @@ export function FacturacionList() {
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs text-muted-foreground">Abonado</div>
-                      <div className="font-medium text-base sm:text-lg text-green-600 break-words">
+                      <div className="font-medium text-base sm:text-lg text-success-text break-words">
                         {formatPrice(factura.montoAbonado || 0)}
                       </div>
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs text-muted-foreground">Pendiente</div>
-                      <div className="font-medium text-base sm:text-lg text-red-600 break-words">
+                      <div className="font-medium text-base sm:text-lg text-destructive-text break-words">
                         {formatPrice(factura.total - (factura.montoAbonado || 0))}
                       </div>
                     </div>
@@ -457,7 +457,7 @@ export function FacturacionList() {
                     <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3 border border-dashed rounded-lg">
                       <div>
                         <div className="text-sm text-muted-foreground">Pendiente de pago</div>
-                        <div className="text-xl font-bold text-red-600">
+                        <div className="text-xl font-bold text-destructive-text">
                           {formatPrice(pendiente)}
                         </div>
                       </div>

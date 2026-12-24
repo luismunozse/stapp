@@ -265,6 +265,30 @@ describe("POST /api/ventas", () => {
   })
 })
 
+describe("GET /api/ventas?idempotencyKey — ¿entró esa venta?", () => {
+  const preguntar = async (venta: unknown) => {
+    mockAuthSuccess()
+    const ventas = createChainMock(venta)
+    mockSupabaseFrom({ ventas, organizations: createChainMock({ nombre: "Org", nombre_mostrar: "Org" }) })
+    const res = await GET(createGetRequest("http://localhost/api/ventas?idempotencyKey=idem-1"))
+    return { ventas, ...(await parseResponse(res)) }
+  }
+
+  it("devuelve la venta registrada con esa clave, solo de la organización", async () => {
+    const { ventas, status, body } = await preguntar({ id: "v1", numero_venta: 7, total: 100 })
+    expect(status).toBe(200)
+    expect(body.venta.numeroVenta).toBe(7)
+    expect(ventas.eq).toHaveBeenCalledWith("idempotency_key", "idem-1")
+    expect(ventas.eq).toHaveBeenCalledWith("organization_id", expect.any(String))
+  })
+
+  it("si no entró responde null y no una lista", async () => {
+    const { status, body } = await preguntar(null)
+    expect(status).toBe(200)
+    expect(body).toEqual({ venta: null })
+  })
+})
+
 describe("POST /api/ventas — serieIds + idempotencia", () => {
   const baseBody = {
     clienteNombre: "Consumidor Final",

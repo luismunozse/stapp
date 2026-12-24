@@ -50,11 +50,11 @@ const METODO_LABELS: Record<string, string> = {
 }
 
 const TIPO_LABELS: Record<string, { label: string; icon: any; color: string }> = {
-  COBRO_ORDEN: { label: "Cobro de orden", icon: Wrench, color: "text-info-600" },
+  COBRO_ORDEN: { label: "Cobro de orden", icon: Wrench, color: "text-info-text" },
   PAGO_FACTURA: { label: "Pago de remito", icon: FileText, color: "text-purple-600" },
-  PAGO_VENTA: { label: "Venta", icon: ShoppingBag, color: "text-success-600" },
-  DEPOSITO_CUENTA: { label: "Depósito a cuenta", icon: PiggyBank, color: "text-warning-600" },
-  INGRESO_MANUAL: { label: "Ingreso manual", icon: TrendingUp, color: "text-success-600" },
+  PAGO_VENTA: { label: "Venta", icon: ShoppingBag, color: "text-success-text" },
+  DEPOSITO_CUENTA: { label: "Depósito a cuenta", icon: PiggyBank, color: "text-warning-text" },
+  INGRESO_MANUAL: { label: "Ingreso manual", icon: TrendingUp, color: "text-success-text" },
   EGRESO_MANUAL: { label: "Egreso manual", icon: TrendingDown, color: "text-destructive-text" },
   ANULACION_VENTA: { label: "Venta anulada", icon: ShoppingBag, color: "text-destructive-text" },
   ANULACION_COBRO: { label: "Cobro anulado", icon: Wrench, color: "text-destructive-text" },
@@ -224,7 +224,7 @@ export function CajaResumen({
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <AlertTriangle className="h-4 w-4 text-amber-600" />
+              <AlertTriangle className="h-4 w-4 text-warning-text" />
               Órdenes reparadas sin cobrar ({data.sinCobrar.count})
             </CardTitle>
           </CardHeader>
@@ -263,7 +263,7 @@ export function CajaResumen({
             <CardTitle className="text-base">Detalle de movimientos</CardTitle>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               <Select value={filtroMetodo || "all"} onValueChange={(v) => onFiltroMetodoChange(v === "all" ? "" : v)}>
-                <SelectTrigger className="w-full min-w-0 sm:w-[160px] h-8 text-xs">
+                <SelectTrigger aria-label="Filtrar por método de pago" className="w-full min-w-0 sm:w-[160px] h-8 text-xs">
                   <SelectValue placeholder="Método" />
                 </SelectTrigger>
                 <SelectContent>
@@ -274,7 +274,7 @@ export function CajaResumen({
                 </SelectContent>
               </Select>
               <Select value={filtroTipo || "all"} onValueChange={(v) => onFiltroTipoChange(v === "all" ? "" : v)}>
-                <SelectTrigger className="w-full min-w-0 sm:w-[160px] h-8 text-xs">
+                <SelectTrigger aria-label="Filtrar por tipo de movimiento" className="w-full min-w-0 sm:w-[160px] h-8 text-xs">
                   <SelectValue placeholder="Tipo" />
                 </SelectTrigger>
                 <SelectContent>
@@ -335,7 +335,7 @@ export function CajaResumen({
                     </div>
                     <div className="flex items-center gap-1">
                       <div className="text-right">
-                        <div className={`text-sm font-bold ${mov.esEgreso ? "text-destructive-text" : "text-success-600"}`}>
+                        <div className={`text-sm font-bold ${mov.esEgreso ? "text-destructive-text" : "text-success-text"}`}>
                           {mov.esEgreso ? "-" : "+"}
                           {formatPrice(mov.monto)}
                         </div>

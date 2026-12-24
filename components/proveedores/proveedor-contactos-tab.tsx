@@ -166,20 +166,21 @@ export function ProveedorContactosTab({ proveedorId }: { proveedorId: string }) 
           <CardContent className="p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label>Nombre *</Label>
-                <Input value={draft.nombre} onChange={(e) => setDraft({ ...draft, nombre: e.target.value })} />
+                <Label htmlFor="contacto-nombre">Nombre *</Label>
+                <Input id="contacto-nombre" value={draft.nombre} onChange={(e) => setDraft({ ...draft, nombre: e.target.value })} />
               </div>
               <div className="space-y-1">
-                <Label>Cargo</Label>
-                <Input value={draft.cargo} onChange={(e) => setDraft({ ...draft, cargo: e.target.value })} placeholder="Ej: Ventas, Cobranzas" />
+                <Label htmlFor="contacto-cargo">Cargo</Label>
+                <Input id="contacto-cargo" value={draft.cargo} onChange={(e) => setDraft({ ...draft, cargo: e.target.value })} placeholder="Ej: Ventas, Cobranzas" />
               </div>
               <div className="space-y-1">
-                <Label>Teléfono</Label>
-                <Input value={draft.telefono} onChange={(e) => setDraft({ ...draft, telefono: e.target.value })} />
+                <Label htmlFor="contacto-telefono">Teléfono</Label>
+                <Input id="contacto-telefono" value={draft.telefono} onChange={(e) => setDraft({ ...draft, telefono: e.target.value })} />
               </div>
               <div className="space-y-1">
-                <Label>WhatsApp (sin +)</Label>
+                <Label htmlFor="contacto-whatsapp">WhatsApp (sin +)</Label>
                 <Input
+                  id="contacto-whatsapp"
                   inputMode="numeric"
                   value={draft.whatsapp}
                   onChange={(e) => setDraft({ ...draft, whatsapp: e.target.value.replace(/\D/g, "") })}
@@ -188,12 +189,13 @@ export function ProveedorContactosTab({ proveedorId }: { proveedorId: string }) 
                 <p className="text-xs text-muted-foreground">Sólo dígitos (10-15).</p>
               </div>
               <div className="space-y-1 sm:col-span-2">
-                <Label>Email</Label>
-                <Input type="email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} />
+                <Label htmlFor="contacto-email">Email</Label>
+                <Input id="contacto-email" type="email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} />
               </div>
               <div className="space-y-1 sm:col-span-2">
-                <Label>Notas</Label>
+                <Label htmlFor="contacto-notas">Notas</Label>
                 <Textarea
+                  id="contacto-notas"
                   rows={2}
                   value={draft.notas}
                   onChange={(e) => setDraft({ ...draft, notas: e.target.value })}
@@ -274,8 +276,8 @@ export function ProveedorContactosTab({ proveedorId }: { proveedorId: string }) 
                     href={`https://wa.me/${c.whatsapp}`}
                     external
                     iconSize="xs"
-                    iconClassName="text-green-600"
-                    className="gap-1 text-green-600 hover:text-green-700"
+                    iconClassName="text-success-text"
+                    className="gap-1 text-success-text hover:underline"
                   >
                     WhatsApp
                   </ContactRow>

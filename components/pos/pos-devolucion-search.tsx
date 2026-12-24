@@ -5,6 +5,7 @@ import { Search, RotateCcw, AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -12,6 +13,7 @@ import {
   ResponsiveDialogTitle,
   ResponsiveDialogDescription,
 } from "@/components/ui/responsive-dialog"
+import { leerApi } from "@/lib/pedir-api"
 import { cn } from "@/lib/utils"
 import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
@@ -25,6 +27,7 @@ export interface VentaForDevolucion {
   ivaTasa?: number | null
   clienteId?: string | null
   saldoPendiente?: number
+  pagos?: Array<{ metodoPago: string; monto: number }>
   devoluciones?: Array<{
     montoDevolucion: number
     items: Array<{ itemVentaId: string; cantidad: number }>
@@ -53,6 +56,7 @@ interface VentaFromApi {
   ivaRegimen?: string | null
   ivaTasa?: number | null
   saldoPendiente?: number
+  pagos?: Array<{ metodoPago: string; monto: number }>
   devoluciones?: Array<{
     montoDevolucion: number
     items?: Array<{ itemVentaId: string; cantidad: number }>
@@ -89,6 +93,7 @@ function mapVenta(v: VentaFromApi): VentaForDevolucion {
     // y muestra cuánto va al saldo pendiente y cuánto se reembolsa.
     clienteId: v.clienteId ?? null,
     saldoPendiente: v.saldoPendiente,
+    pagos: v.pagos,
     devoluciones: (v.devoluciones ?? []).map((d) => ({
       montoDevolucion: d.montoDevolucion,
       items: (d.items ?? []).map((i) => ({ itemVentaId: i.itemVentaId, cantidad: i.cantidad })),
@@ -113,6 +118,7 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
   const [loading, setLoading] = useState(false)
   const [results, setResults] = useState<VentaFromApi[] | null>(null)
   const [searched, setSearched] = useState(false)
+  const [fallo, setFallo] = useState<unknown>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   // Reset state when dialog opens/closes
@@ -120,6 +126,7 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
     if (open) {
       setNumero("")
       setResults(null)
+      setFallo(null)
       setSearched(false)
       // Focus input after animation
       const t = setTimeout(() => inputRef.current?.focus(), 80)
@@ -132,13 +139,13 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
     if (!q) return
     setLoading(true)
     setSearched(true)
+    setFallo(null)
     try {
-      const res = await fetch(`/api/ventas?search=${encodeURIComponent(q)}&limit=5`)
-      if (!res.ok) throw new Error("error")
-      const json = await res.json()
+      const json = await leerApi(`/api/ventas?search=${encodeURIComponent(q)}&limit=5`)
       setResults(json.data ?? [])
-    } catch {
-      setResults([])
+    } catch (err) {
+      setResults(null)
+      setFallo(err)
     } finally {
       setLoading(false)
     }
@@ -220,6 +227,7 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
               ref={inputRef}
               type="text"
               inputMode="numeric"
+              aria-label="Número de venta"
               placeholder="Número de venta (ej: 42)"
               value={numero}
               onChange={(e) => {
@@ -227,6 +235,7 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
                 // Clear previous results when the user edits the query
                 if (searched) {
                   setResults(null)
+                  setFallo(null)
                   setSearched(false)
                 }
               }}
@@ -248,6 +257,8 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
               Buscando...
             </div>
           )}
+
+          {!loading && !!fallo && <ErrorDeCarga que="las ventas" error={fallo} onReintentar={handleSearch} />}
 
           {!loading && searched && results !== null && results.length === 0 && (
             <EmptyState

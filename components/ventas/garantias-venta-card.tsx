@@ -12,6 +12,9 @@ import { EstadoGarantiaPill } from "@/components/garantias/estado-garantia-pill"
 import { RegistrarReclamoDialog } from "@/components/garantias/registrar-reclamo-dialog"
 import { DecidirReclamoDialog, type DecidirReclamoDialogProps } from "@/components/garantias/decidir-reclamo-dialog"
 import { ReclamosTimeline } from "@/components/garantias/reclamos-timeline"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { esFalla } from "@/components/ventas/use-saldo-cuenta"
+import { leerApi } from "@/lib/pedir-api"
 import { cn } from "@/lib/utils"
 
 interface GarantiaVenta {
@@ -44,16 +47,19 @@ export interface GarantiasVentaCardProps {
 export function GarantiasVentaCard({ ventaId, garantias, items, isAdmin }: GarantiasVentaCardProps) {
   const { formatDate } = useCurrency()
   const [detalle, setDetalle] = useState<Map<string, GarantiaConReclamos>>(new Map())
+  const [fallo, setFallo] = useState(false)
   const [registrar, setRegistrar] = useState<{ id: string; detalle: string; modo: "vigente" | "forzar" } | null>(null)
   const [decision, setDecision] = useState<DecidirReclamoDialogProps["pendiente"]>(null)
 
   const cargar = useCallback(async () => {
     try {
-      const res = await fetch(`/api/garantias/reclamos?ventaId=${encodeURIComponent(ventaId)}`)
-      if (!res.ok) return
-      const data = (await res.json()) as { garantias?: GarantiaConReclamos[] }
+      const data: { garantias?: GarantiaConReclamos[] } = await leerApi(
+        `/api/garantias/reclamos?ventaId=${encodeURIComponent(ventaId)}`
+      )
       setDetalle(new Map((data.garantias ?? []).map((g) => [g.id, g])))
+      setFallo(false)
     } catch (err) {
+      setFallo(esFalla(err))
       console.error("Error leyendo las garantías de la venta:", err)
     }
   }, [ventaId])
@@ -76,6 +82,11 @@ export function GarantiasVentaCard({ ventaId, garantias, items, isAdmin }: Garan
         </CardTitle>
       </CardHeader>
       <CardContent>
+        {fallo && (
+          <AvisoFallo onReintentar={() => void cargar()} className="mb-3">
+            No pudimos leer el estado ni los reclamos de estas garantías.
+          </AvisoFallo>
+        )}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {garantias.map((garantia) => {
             const item = items.find((i) => i.id === garantia.itemVentaId)

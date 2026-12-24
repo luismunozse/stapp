@@ -53,6 +53,6 @@ describe("productos del ajuste por proveedor", () => {
         <AjustePreciosProveedor proveedorId="p1" />
       </SWRConfig>
     )
-    expect(await screen.findByText("No se pudieron cargar los productos")).toBeInTheDocument()
+    expect(await screen.findByText("No pudimos cargar los productos")).toBeInTheDocument()
   })
 })

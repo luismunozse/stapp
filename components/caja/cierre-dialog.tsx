@@ -149,8 +149,8 @@ export function CierreDialog({ open, onOpenChange, sesionId, onSuccess }: Cierre
               <span className="font-medium">{formatPrice(arqueo.saldoInicial)}</span>
             </div>
             <div className="flex justify-between text-sm">
-              <span className="text-success-600">+ Ingresos efectivo</span>
-              <span className="font-medium text-success-600">{formatPrice(arqueo.totalIngresosEfectivo)}</span>
+              <span className="text-success-text">+ Ingresos efectivo</span>
+              <span className="font-medium text-success-text">{formatPrice(arqueo.totalIngresosEfectivo)}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-destructive-text">- Egresos efectivo</span>
@@ -207,9 +207,9 @@ export function CierreDialog({ open, onOpenChange, sesionId, onSuccess }: Cierre
             >
               <div className="flex items-center gap-2">
                 {cuadrada ? (
-                  <Minus className="h-4 w-4 text-success-600" />
+                  <Minus className="h-4 w-4 text-success-text" />
                 ) : diferencia > 0 ? (
-                  <TrendingUp className="h-4 w-4 text-warning-600" />
+                  <TrendingUp className="h-4 w-4 text-warning-text" />
                 ) : (
                   <TrendingDown className="h-4 w-4 text-destructive-text" />
                 )}
@@ -224,9 +224,9 @@ export function CierreDialog({ open, onOpenChange, sesionId, onSuccess }: Cierre
               <span
                 className={`font-bold ${
                   cuadrada
-                    ? "text-success-600"
+                    ? "text-success-text"
                     : diferencia > 0
-                    ? "text-warning-600"
+                    ? "text-warning-text"
                     : "text-destructive-text"
                 }`}
               >
@@ -237,8 +237,9 @@ export function CierreDialog({ open, onOpenChange, sesionId, onSuccess }: Cierre
 
           {/* Observaciones */}
           <div>
-            <label className="text-sm font-medium">Observaciones (opcional)</label>
+            <label htmlFor="cierre-observaciones" className="text-sm font-medium">Observaciones (opcional)</label>
             <Textarea
+              id="cierre-observaciones"
               placeholder="Notas sobre el cierre de caja..."
               value={observaciones}
               onChange={(e) => setObservaciones(e.target.value)}

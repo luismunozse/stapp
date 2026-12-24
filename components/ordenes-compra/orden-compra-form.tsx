@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -13,13 +14,16 @@ import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { InventarioPicker, type ArticuloVinculado } from "./inventario-picker"
 import { useMoneda } from "@/hooks/use-moneda"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { leerApi } from "@/lib/pedir-api"
 import { precioOrdenCompraLocal } from "@/lib/ordenes-compra/precio-local"
 
 interface OCItem {
   tempId: string
   descripcion: string
   cantidadPedida: number
-  precioUnitario: number
+  /** null = vacío (se guarda 0); NaN = mal escrito, no deja crear la orden. */
+  precioUnitario: number | null
   // Optional: when coming from inventory (e.g. "Generar OC") or linked from the picker
   inventarioId?: string
   codigo?: string
@@ -43,6 +47,8 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
   const { config: configMoneda, tipoCambio } = useMoneda()
   const [proveedorId, setProveedorId] = useState<string>(initialProveedorId || "")
   const [proveedores, setProveedores] = useState<any[]>([])
+  const [proveedoresFallo, setProveedoresFallo] = useState(false)
+  const [proveedoresIntento, setProveedoresIntento] = useState(0)
   const [fechaEsperada, setFechaEsperada] = useState("")
   const [notas, setNotas] = useState("")
   const [items, setItems] = useState<OCItem[]>(
@@ -50,25 +56,30 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
   )
   const [loading, setLoading] = useState(false)
   const enviandoRef = useRef(false)
-  // Raw editing strings for numeric inputs, keyed by `${tempId}:${field}`.
-  // Lets the input show empty while a valid numeric value is still pushed into `items` for totals.
-  const [numDrafts, setNumDrafts] = useState<Record<string, string>>({})
+  // Texto de la cantidad mientras se edita, por tempId: deja el campo vacío sin
+  // que el subtotal pierda un número válido.
+  const [cantidadDrafts, setCantidadDrafts] = useState<Record<string, string>>({})
   const { formatPrice } = useCurrency()
 
   useEffect(() => {
-    fetch("/api/proveedores").then(r => r.json()).then(d => setProveedores(d.data || d || []))
-  }, [])
+    leerApi("/api/proveedores")
+      .then((d) => {
+        setProveedores(d.data || d || [])
+        setProveedoresFallo(false)
+      })
+      .catch(() => setProveedoresFallo(true))
+  }, [proveedoresIntento])
 
   const addItem = () => {
     setItems([...items, {
       tempId: nextTempId(),
       descripcion: "",
       cantidadPedida: 1,
-      precioUnitario: 0,
+      precioUnitario: null,
     }])
   }
 
-  const updateItem = (index: number, field: string, value: string | number) => {
+  const updateItem = (index: number, field: string, value: string | number | null) => {
     const newItems = [...items]
     newItems[index] = { ...newItems[index], [field]: value }
     setItems(newItems)
@@ -97,13 +108,6 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
       precioUnitario: precioLocal != null ? precioLocal : actual.precioUnitario,
     }
     setItems(newItems)
-    if (precioLocal != null) {
-      setNumDrafts((prev) => {
-        const next = { ...prev }
-        delete next[`${actual.tempId}:precioUnitario`]
-        return next
-      })
-    }
   }
 
   // Desvincular deja la descripción: se escribió para pedir ese producto y
@@ -119,35 +123,25 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
     setItems(newItems)
   }
 
-  // Updates the raw draft string (so the field can show empty) while pushing the parsed
-  // numeric into `items` so live subtotals/total stay correct. Fallback preserves prior semantics.
-  const updateNumericItem = (
-    index: number,
-    field: "cantidadPedida" | "precioUnitario",
-    raw: string
-  ) => {
-    const tempId = items[index].tempId
-    setNumDrafts((prev) => ({ ...prev, [`${tempId}:${field}`]: raw }))
-    const parsed = field === "cantidadPedida"
-      ? parseInt(raw, 10) || 1
-      : parseFloat(raw) || 0
-    updateItem(index, field, parsed)
+  const cambiarCantidad = (index: number, raw: string) => {
+    setCantidadDrafts((prev) => ({ ...prev, [items[index].tempId]: raw }))
+    updateItem(index, "cantidadPedida", parseInt(raw, 10) || 1)
   }
 
-  const numValue = (item: OCItem, field: "cantidadPedida" | "precioUnitario") => {
-    const draft = numDrafts[`${item.tempId}:${field}`]
-    return draft !== undefined ? draft : String(item[field])
-  }
-
-  const total = items.reduce((sum, i) => sum + i.cantidadPedida * i.precioUnitario, 0)
+  const subtotal = (i: OCItem) => i.cantidadPedida * (i.precioUnitario || 0)
+  const total = items.reduce((sum, i) => sum + subtotal(i), 0)
 
   const handleSubmit = async () => {
     // Guard de doble envío con ref: `loading` recién deshabilita el botón en el
     // render siguiente, y un doble clic rápido creaba dos órdenes de compra.
     if (enviandoRef.current) return
-    if (items.length === 0) { await showError("Agregá al menos un item"); return }
+    if (items.length === 0) { await showError("Agregá al menos un ítem"); return }
     const emptyDesc = items.some(i => !i.descripcion.trim())
     if (emptyDesc) { await showError("Completá la descripción de todos los ítems"); return }
+    if (items.some(i => Number.isNaN(i.precioUnitario))) {
+      await showError("Hay un costo mal escrito: está marcado en rojo.")
+      return
+    }
     if (enviandoRef.current) return
 
     enviandoRef.current = true
@@ -163,7 +157,7 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
           items: items.map(i => ({
             descripcion: i.descripcion,
             cantidadPedida: i.cantidadPedida,
-            precioUnitario: i.precioUnitario,
+            precioUnitario: i.precioUnitario ?? 0,
             inventarioId: i.inventarioId || null,
           })),
         }),
@@ -196,9 +190,9 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
         {/* Header fields */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
-            <Label>Proveedor</Label>
+            <Label htmlFor="oc-proveedor">Proveedor</Label>
             <Select value={proveedorId} onValueChange={setProveedorId}>
-              <SelectTrigger>
+              <SelectTrigger id="oc-proveedor">
                 <SelectValue placeholder="Seleccionar proveedor" />
               </SelectTrigger>
               <SelectContent>
@@ -207,14 +201,19 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
                 ))}
               </SelectContent>
             </Select>
+            {proveedoresFallo && (
+              <AvisoFallo onReintentar={() => setProveedoresIntento((n) => n + 1)} className="mt-1">
+                No pudimos cargar los proveedores.
+              </AvisoFallo>
+            )}
           </div>
           <div>
-            <Label>Fecha esperada</Label>
-            <Input type="date" value={fechaEsperada} onChange={e => setFechaEsperada(e.target.value)} />
+            <Label htmlFor="oc-fecha">Fecha esperada</Label>
+            <Input id="oc-fecha" type="date" value={fechaEsperada} onChange={e => setFechaEsperada(e.target.value)} />
           </div>
           <div>
-            <Label>Notas</Label>
-            <Textarea value={notas} onChange={e => setNotas(e.target.value)} rows={1} placeholder="Notas internas..." />
+            <Label htmlFor="oc-notas">Notas</Label>
+            <Textarea id="oc-notas" value={notas} onChange={e => setNotas(e.target.value)} rows={1} placeholder="Notas internas..." />
           </div>
         </div>
 
@@ -270,23 +269,22 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
                         <Input
                           type="number"
                           min={1}
-                          value={numValue(item, "cantidadPedida")}
-                          onChange={e => updateNumericItem(idx, "cantidadPedida", e.target.value)}
+                          value={cantidadDrafts[item.tempId] ?? String(item.cantidadPedida)}
+                          onChange={e => cambiarCantidad(idx, e.target.value)}
+                          aria-label={`Cantidad del ítem ${idx + 1}`}
                           className="h-8 text-center"
                         />
                       </td>
                       <td className="px-3 py-2">
-                        <Input
-                          type="number"
-                          min={0}
-                          step="0.01"
-                          value={numValue(item, "precioUnitario")}
-                          onChange={e => updateNumericItem(idx, "precioUnitario", e.target.value)}
+                        <MoneyInput
+                          value={Number.isNaN(item.precioUnitario) ? null : item.precioUnitario}
+                          onValueChange={(v, info) => updateItem(idx, "precioUnitario", info.invalido ? NaN : v)}
+                          aria-label={`Costo unitario del ítem ${idx + 1}`}
                           className="h-8 text-right"
                         />
                       </td>
                       <td className="px-3 py-2 text-right font-medium">
-                        {formatPrice(item.cantidadPedida * item.precioUnitario)}
+                        {formatPrice(subtotal(item))}
                       </td>
                       <td className="px-1 py-2">
                         <IconButton label="Quitar ítem" variant="ghost" className="h-7 w-7 text-destructive-text" onClick={() => removeItem(idx)}>

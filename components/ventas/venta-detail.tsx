@@ -36,6 +36,8 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { VentaEstadoBadge } from "@/components/ventas/venta-estado-badge"
 import { WhatsAppDialog } from "@/components/ordenes/whatsapp-dialog"
@@ -187,6 +189,7 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
   const [showEditModal, setShowEditModal] = useState(false)
   const [showDevolucionModal, setShowDevolucionModal] = useState(false)
   const [showPagoForm, setShowPagoForm] = useState(false)
+  const [fallo, setFallo] = useState<unknown>(null)
   const [expandedPagos, setExpandedPagos] = useState(false)
   const [pagoACorregir, setPagoACorregir] = useState<Pago | null>(null)
   const [seccionMovil, setSeccionMovil] = useState<SeccionMovil>("resumen")
@@ -206,19 +209,15 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
 
   const fetchVenta = async () => {
     try {
-      const res = await fetch(`/api/ventas/${ventaId}`)
-      if (!res.ok) {
-        if (res.status === 404) {
-          router.push("/ventas")
-          return
-        }
-        throw new Error("Error fetching venta")
-      }
-      const data = await res.json()
-      setVenta(data)
+      setVenta(await leerApi(`/api/ventas/${ventaId}`))
+      setFallo(null)
     } catch (error) {
+      if (error instanceof ErrorDeApi && error.status === 404) {
+        router.push("/ventas")
+        return
+      }
       console.error("Error:", error)
-      await showError("Error al cargar la venta")
+      setFallo(error)
     } finally {
       setLoading(false)
     }
@@ -302,6 +301,10 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
     )
   }
 
+  if (!venta && fallo) {
+    return <ErrorDeCarga que="la venta" error={fallo} onReintentar={() => { setLoading(true); void fetchVenta() }} />
+  }
+
   if (!venta) {
     return (
       <>
@@ -319,6 +322,8 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
 
   return (
     <div className="space-y-4 sm:space-y-6">
+      {!!fallo && <ErrorDeCarga que="la venta" error={fallo} conDatos onReintentar={() => void fetchVenta()} />}
+
       {/* Header */}
       <div className="flex items-center gap-3">
         {/* Phones: back arrow + sale number live in the app bar */}
@@ -484,6 +489,7 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
             ivaTasa: venta.ivaTasa,
             clienteId: venta.clienteId,
             saldoPendiente,
+            pagos: venta.pagos,
             devoluciones: (venta.devoluciones || []).map((d) => ({
               montoDevolucion: d.montoDevolucion,
               items: d.items.map((i) => ({ itemVentaId: i.itemVentaId, cantidad: i.cantidad })),
@@ -956,7 +962,7 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
                     </div>
                   )}
                   <div className="text-xs text-muted-foreground">
-                    {formatDate(dev.createdAt)} — {dev.items.length} item(s) devueltos
+                    {formatDate(dev.createdAt)} — {dev.items.length === 1 ? "1 producto devuelto" : `${dev.items.length} productos devueltos`}
                   </div>
                   <NotaCreditoAcciones id={dev.id} />
                 </div>

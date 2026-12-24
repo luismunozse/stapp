@@ -93,6 +93,13 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url)
 
+    // El POS se recargó con un cobro en vuelo: pregunta si esa venta llegó a registrarse.
+    const idempotencyKey = searchParams.get("idempotencyKey")
+    if (idempotencyKey) {
+      const existente = await ventaIdempotente(organizationId!, idempotencyKey, role)
+      return NextResponse.json({ venta: existente ? await existente.json() : null })
+    }
+
     // Paginación
     const page = parseInt(searchParams.get("page") || "1")
     const limit = Math.min(parseInt(searchParams.get("limit") || "20"), 100)

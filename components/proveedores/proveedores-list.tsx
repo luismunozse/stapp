@@ -187,6 +187,7 @@ export function ProveedoresList() {
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Buscar proveedor"
               placeholder="Buscar por nombre, email, teléfono..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -194,7 +195,7 @@ export function ProveedoresList() {
             />
           </div>
           <Select value={estadoFilter} onValueChange={(v) => setEstadoFilter(v as EstadoFilter)}>
-            <SelectTrigger className="w-full sm:w-[140px]">
+            <SelectTrigger aria-label="Filtrar por estado" className="w-full sm:w-[140px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -204,7 +205,7 @@ export function ProveedoresList() {
             </SelectContent>
           </Select>
           <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortKey)}>
-            <SelectTrigger className="w-full sm:w-[180px]">
+            <SelectTrigger aria-label="Ordenar por" className="w-full sm:w-[180px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -212,16 +213,16 @@ export function ProveedoresList() {
               {canViewCompra && <SelectItem value="totalComprado">Más comprado</SelectItem>}
               <SelectItem value="productos">Más productos</SelectItem>
               <SelectItem value="ultimaCompra">Compra reciente</SelectItem>
-              <SelectItem value="rating">Mejor rating</SelectItem>
+              <SelectItem value="rating">Mejor calificación</SelectItem>
             </SelectContent>
           </Select>
           {allTags.length > 0 && (
             <Select value={tagFilter} onValueChange={setTagFilter}>
-              <SelectTrigger className="w-full sm:w-[160px]">
-                <SelectValue placeholder="Tag" />
+              <SelectTrigger aria-label="Filtrar por etiqueta" className="w-full sm:w-[160px]">
+                <SelectValue placeholder="Etiqueta" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="__all__">Todos los tags</SelectItem>
+                <SelectItem value="__all__">Todas las etiquetas</SelectItem>
                 {allTags.map((t) => (
                   <SelectItem key={t} value={t}>{t}</SelectItem>
                 ))}
@@ -380,7 +381,7 @@ export function ProveedoresList() {
                         {proveedor.activo ? (
                           <Archive className="h-4 w-4" />
                         ) : (
-                          <ArchiveRestore className="h-4 w-4 text-success-600" />
+                          <ArchiveRestore className="h-4 w-4 text-success-text" />
                         )}
                       </Button>
                     </div>
@@ -394,7 +395,7 @@ export function ProveedoresList() {
                   >
                     <Kpi
                       icon={<Package className="h-3 w-3" />}
-                      label="Items"
+                      label="Productos"
                       value={s ? s.productosCount.toLocaleString("es-AR") : "—"}
                     />
                     {canViewCompra && (
@@ -429,8 +430,8 @@ export function ProveedoresList() {
                         href={`https://wa.me/${proveedor.whatsapp}`}
                         external
                         iconSize="xs"
-                        iconClassName="text-green-600"
-                        className="gap-1 text-green-600 hover:text-green-700"
+                        iconClassName="text-success-text"
+                        className="gap-1 text-success-text hover:underline"
                       >
                         WhatsApp
                       </ContactRow>

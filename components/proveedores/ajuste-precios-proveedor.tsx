@@ -9,6 +9,7 @@ import { Calculator, Check, X, Package } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import {
@@ -22,8 +23,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useCurrency } from "@/contexts/currency-context"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import type { MonedaCatalogo } from "@/lib/currency/catalogo"
+import { formatMontoInput } from "@/lib/parse-money"
+import { leerApi, pedirApi } from "@/lib/pedir-api"
 import { PageShell } from "@/components/ui/page-shell"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { AroCarga } from "@/components/ui/spinner"
 
 interface Proveedor {
@@ -44,8 +48,6 @@ interface InventarioItem {
 
 type RoundMode = "none" | "0" | "10" | "100"
 
-const fetcher = (url: string) => fetch(url).then(r => r.json())
-
 const POR_PAGINA = 100
 
 /**
@@ -55,9 +57,12 @@ const POR_PAGINA = 100
 export async function traerProductosDelProveedor(url: string): Promise<InventarioItem[]> {
   const porId = new Map<string, InventarioItem>()
   for (let pagina = 1; ; pagina++) {
-    const res = await fetch(`${url}&page=${pagina}&limit=${POR_PAGINA}`, { cache: "no-store" })
-    const json = await res.json().catch(() => null)
-    if (!res.ok || !json) throw new Error(json?.error || "No se pudieron cargar los productos")
+    const res = await pedirApi(
+      `${url}&page=${pagina}&limit=${POR_PAGINA}`,
+      { cache: "no-store" },
+      "No pudimos cargar los productos."
+    )
+    const json = await res.json()
     const lote = (json.data ?? []) as InventarioItem[]
     for (const item of lote) porId.set(item.id, item)
     if (lote.length < POR_PAGINA) return [...porId.values()]
@@ -91,11 +96,11 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
 
   const { data: proveedor } = useSWR<Proveedor>(
     `/api/proveedores/${proveedorId}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
-  const { data: productos, error: errorProductos, isLoading } = useSWR<InventarioItem[]>(
+  const { data: productos, error: errorProductos, isLoading, mutate } = useSWR<InventarioItem[]>(
     `/api/inventario?proveedorId=${proveedorId}`,
     traerProductosDelProveedor,
     { revalidateOnFocus: false }
@@ -107,7 +112,8 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
   const [roundMode, setRoundMode] = useState<RoundMode>("none")
   const [updateVentaFromCompra, setUpdateVentaFromCompra] = useState(false)
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
-  const [overrides, setOverrides] = useState<Record<string, { compra?: string; venta?: string }>>({})
+  // Precio escrito a mano por producto: null = vacío (vale el porcentaje), NaN = mal escrito.
+  const [overrides, setOverrides] = useState<Record<string, { compra?: number | null; venta?: number | null }>>({})
   const [motivo, setMotivo] = useState("")
   const [search, setSearch] = useState("")
   const [applying, setApplying] = useState(false)
@@ -122,8 +128,8 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
     return items.map((it) => {
       const ov = overrides[it.id] || {}
       const mon = it.moneda ?? null
-      const ovCompra = ov.compra !== undefined && ov.compra !== "" ? parseFloat(ov.compra) : null
-      const ovVenta = ov.venta !== undefined && ov.venta !== "" ? parseFloat(ov.venta) : null
+      const ovCompra = ov.compra ?? null
+      const ovVenta = ov.venta ?? null
 
       const baseCompraNuevo = pctCompra !== "" ? applyPct(it.precioCompra, pcCompra, roundMode, mon) : null
       const compraNuevo = ovCompra !== null && !isNaN(ovCompra) ? round(ovCompra, roundMode, mon) : baseCompraNuevo
@@ -172,11 +178,21 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
     })
   }
 
-  const setOverride = (id: string, key: "compra" | "venta", val: string) => {
+  const malEscritos = computed.filter((r) => {
+    const ov = overrides[r.item.id]
+    return (Number.isNaN(ov?.compra) || Number.isNaN(ov?.venta)) && !excluded.has(r.item.id)
+  }).length
+
+  const setOverride = (id: string, key: "compra" | "venta", val: number | null) => {
     setOverrides((prev) => ({ ...prev, [id]: { ...prev[id], [key]: val } }))
   }
 
   const applyAll = async () => {
+    // Sin esto, un precio mal escrito se aplicaba con el porcentaje general.
+    if (malEscritos > 0) {
+      toast.error("Hay precios mal escritos: están marcados en rojo.")
+      return
+    }
     const updates = computed
       .filter((r) => r.cambia && !excluded.has(r.item.id))
       .map((r) => ({
@@ -251,9 +267,9 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
               />
             </div>
             <div>
-              <Label>Redondeo</Label>
+              <Label htmlFor="ajuste-redondeo">Redondeo</Label>
               <Select value={roundMode} onValueChange={(v) => setRoundMode(v as RoundMode)}>
-                <SelectTrigger>
+                <SelectTrigger id="ajuste-redondeo">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -295,14 +311,15 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
         <CardHeader className="flex flex-row items-center justify-between gap-2">
           <div>
             <CardTitle className="text-base">
-              Items {items.length > 0 && `(${items.length})`}
+              Productos {items.length > 0 && `(${items.length})`}
             </CardTitle>
             <p className="text-xs text-muted-foreground mt-1">
               {cambiosCount} cambio{cambiosCount === 1 ? "" : "s"} a aplicar
             </p>
           </div>
           <Input
-            placeholder="Buscar..."
+            aria-label="Buscar producto"
+            placeholder="Buscar producto..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="max-w-xs"
@@ -316,11 +333,7 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
               <Skeleton className="h-8 w-full" />
             </div>
           ) : errorProductos && items.length === 0 ? (
-            <EmptyState
-              icon={Package}
-              title="No se pudieron cargar los productos"
-              description="Revisá la conexión y volvé a entrar a esta pantalla."
-            />
+            <ErrorDeCarga que="los productos" error={errorProductos} onReintentar={() => mutate()} />
           ) : items.length === 0 ? (
             <EmptyState
               icon={Package}
@@ -356,6 +369,7 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
                               type="checkbox"
                               checked={!isExcluded}
                               onChange={() => toggleExclude(item.id)}
+                              aria-label={`Incluir ${item.nombre} en el ajuste`}
                               title="Incluir en el ajuste"
                             />
                           ) : null}
@@ -367,13 +381,12 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
                         </td>
                         <td className="px-2 py-1.5 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1">
-                            <Input
-                              type="number"
-                              step="0.01"
+                            <MoneyInput
                               className="h-7 w-24 text-right text-xs tabular-nums"
-                              placeholder={compraNuevo != null ? String(compraNuevo) : ""}
-                              value={ov.compra ?? ""}
-                              onChange={(e) => setOverride(item.id, "compra", e.target.value)}
+                              placeholder={formatMontoInput(compraNuevo)}
+                              value={Number.isNaN(ov.compra) ? null : ov.compra ?? null}
+                              onValueChange={(v, info) => setOverride(item.id, "compra", info.invalido ? NaN : v)}
+                              aria-label={`Costo nuevo de ${item.nombre}`}
                             />
                             <span className="text-xs text-muted-foreground w-12 text-right">
                               {compraNuevo != null ? deltaPct(item.precioCompra, compraNuevo) : ""}
@@ -385,13 +398,12 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
                         </td>
                         <td className="px-2 py-1.5 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1">
-                            <Input
-                              type="number"
-                              step="0.01"
+                            <MoneyInput
                               className="h-7 w-24 text-right text-xs tabular-nums"
-                              placeholder={ventaNuevo != null ? String(ventaNuevo) : ""}
-                              value={ov.venta ?? ""}
-                              onChange={(e) => setOverride(item.id, "venta", e.target.value)}
+                              placeholder={formatMontoInput(ventaNuevo)}
+                              value={Number.isNaN(ov.venta) ? null : ov.venta ?? null}
+                              onValueChange={(v, info) => setOverride(item.id, "venta", info.invalido ? NaN : v)}
+                              aria-label={`Venta nueva de ${item.nombre}`}
                             />
                             <span className="text-xs text-muted-foreground w-12 text-right">
                               {ventaNuevo != null ? deltaPct(item.precioVenta, ventaNuevo) : ""}

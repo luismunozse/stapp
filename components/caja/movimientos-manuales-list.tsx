@@ -105,6 +105,7 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
 
   return (
     <>
+      {error && <ErrorDeCarga que="los movimientos" error={error} conDatos onReintentar={() => mutate()} />}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">
@@ -120,7 +121,7 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
               >
                 <div className="flex items-start gap-2">
                   {m.tipo === "INGRESO" ? (
-                    <TrendingUp className="h-4 w-4 mt-0.5 text-success-600" />
+                    <TrendingUp className="h-4 w-4 mt-0.5 text-success-text" />
                   ) : (
                     <TrendingDown className="h-4 w-4 mt-0.5 text-destructive-text" />
                   )}
@@ -183,7 +184,7 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
                         variant="outline"
                         className={`text-xs ${
                           m.tipo === "INGRESO"
-                            ? "text-success-600 border-success-200"
+                            ? "text-success-text border-success-200"
                             : "text-destructive-text border-destructive/30"
                         }`}
                       >
@@ -206,7 +207,7 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
                 <div className="flex items-center gap-2">
                   <span
                     className={`text-sm font-bold ${
-                      m.tipo === "INGRESO" ? "text-success-600" : "text-destructive-text"
+                      m.tipo === "INGRESO" ? "text-success-text" : "text-destructive-text"
                     }`}
                   >
                     {m.tipo === "INGRESO" ? "+" : "-"}

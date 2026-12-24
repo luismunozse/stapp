@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { useForm, useFieldArray } from "react-hook-form"
+import { Controller, useForm, useFieldArray } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import {
@@ -12,11 +12,14 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { MoneyInput, type MontoInfo } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { useModal } from "@/contexts/modal-context"
 import { Plus, Trash2, Search, X } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { leerApi } from "@/lib/pedir-api"
 import { useDebouncedValue } from "@/components/catalogo/use-debounced-value"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
 import {
@@ -47,7 +50,8 @@ const ventaEditSchema = z.object({
   clienteTelefono: z.string().optional(),
   items: z.array(itemSchema).min(1, "Agregá al menos un producto"),
   tipoDescuentoGlobal: z.enum(["MONTO", "PORCENTAJE"]),
-  descuentoGlobal: z.number({ error: "Descuento inválido" }).min(0),
+  // Vacío = sin descuento; mal escrito llega como NaN y no deja guardar.
+  descuentoGlobal: z.number({ error: "Descuento inválido" }).min(0).nullable().transform((v) => v ?? 0),
   observaciones: z.string().optional(),
 })
 
@@ -109,6 +113,9 @@ interface VentaEditFormProps {
   onSuccess: () => void
 }
 
+/** Un monto mal escrito se guarda como NaN: así la validación lo rechaza en vez de tomarlo como vacío. */
+const montoDeCampo = (valor: number | null, info: MontoInfo) => (info.invalido ? NaN : valor)
+
 function valoresIniciales(venta: VentaData): VentaEditFormData {
   return {
     clienteId: venta.clienteId,
@@ -137,6 +144,8 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
   const { formatPrice } = useCurrency()
   const [loading, setLoading] = useState(false)
   const [fiscal, setFiscal] = useState<FiscalConfig | null>(null)
+  const [fiscalFallo, setFiscalFallo] = useState(false)
+  const [fiscalIntento, setFiscalIntento] = useState(0)
 
   const [searchCliente, setSearchCliente] = useState("")
   const [clientes, setClientes] = useState<Cliente[]>([])
@@ -146,6 +155,10 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
   const [searchProducto, setSearchProducto] = useState("")
   const [productos, setProductos] = useState<ProductoEncontrado[]>([])
   const productoQuery = useDebouncedValue(searchProducto, 300)
+  const [clientesFallo, setClientesFallo] = useState(false)
+  const [productosFallo, setProductosFallo] = useState(false)
+  const [busquedaIntento, setBusquedaIntento] = useState(0)
+  const reintentarBusqueda = () => setBusquedaIntento((n) => n + 1)
 
   const {
     register,
@@ -182,56 +195,62 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
   // calcula el servidor (lib/ventas/totales.ts).
   useEffect(() => {
     if (!open) return
-    fetch("/api/configuracion/operativa")
-      .then((r) => (r.ok ? r.json() : null))
+    leerApi("/api/configuracion/operativa")
       .then((data) => {
-        if (!data) return
+        setFiscalFallo(false)
         setFiscal({
           regimen: (data.ivaRegimen ?? "EXENTO") as IvaRegimen,
           tasa: Number(data.ivaTasa ?? 0),
           redondeoEfectivo: Number(data.redondeoEfectivo ?? 0),
         })
       })
-      .catch(() => setFiscal(null))
-  }, [open])
+      .catch(() => setFiscalFallo(true))
+  }, [open, fiscalIntento])
 
   useEffect(() => {
     if (!open || !showClienteSearch) return
     const params = new URLSearchParams({ limit: "10" })
     if (clienteQuery.trim()) params.set("search", clienteQuery.trim())
     let cancelado = false
-    fetch(`/api/clientes?${params}`)
-      .then((r) => (r.ok ? r.json() : null))
+    leerApi(`/api/clientes?${params}`)
       .then((data) => {
-        if (!cancelado) setClientes(Array.isArray(data?.data) ? data.data : [])
+        if (cancelado) return
+        setClientes(Array.isArray(data?.data) ? data.data : [])
+        setClientesFallo(false)
       })
       .catch(() => {
-        if (!cancelado) setClientes([])
+        if (cancelado) return
+        setClientes([])
+        setClientesFallo(true)
       })
     return () => {
       cancelado = true
     }
-  }, [open, showClienteSearch, clienteQuery])
+  }, [open, showClienteSearch, clienteQuery, busquedaIntento])
 
   useEffect(() => {
     const q = productoQuery.trim()
     if (!open || q.length < 2) {
       setProductos([])
+      setProductosFallo(false)
       return
     }
     let cancelado = false
-    fetch(`/api/inventario/search?${new URLSearchParams({ q, limit: "10" })}`)
-      .then((r) => (r.ok ? r.json() : []))
+    leerApi(`/api/inventario/search?${new URLSearchParams({ q, limit: "10" })}`)
       .then((data) => {
-        if (!cancelado) setProductos(Array.isArray(data) ? data : [])
+        if (cancelado) return
+        setProductos(Array.isArray(data) ? data : [])
+        setProductosFallo(false)
       })
       .catch(() => {
-        if (!cancelado) setProductos([])
+        if (cancelado) return
+        setProductos([])
+        setProductosFallo(true)
       })
     return () => {
       cancelado = true
     }
-  }, [open, productoQuery])
+  }, [open, productoQuery, busquedaIntento])
 
   const watchItems = watch("items")
   const watchClienteId = watch("clienteId")
@@ -361,6 +380,7 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
                         <div className="relative">
                           <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                           <Input
+                            aria-label="Buscar cliente registrado"
                             placeholder="Buscar cliente registrado..."
                             className="pl-8"
                             value={searchCliente}
@@ -380,7 +400,12 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
                               <div className="text-xs text-muted-foreground">{cliente.telefono}</div>
                             </button>
                           ))}
-                          {clientes.length === 0 && (
+                          {clientesFallo && (
+                            <AvisoFallo onReintentar={reintentarBusqueda} className="p-2 text-xs">
+                              No pudimos buscar los clientes.
+                            </AvisoFallo>
+                          )}
+                          {clientes.length === 0 && !clientesFallo && (
                             <p className="p-2 text-xs text-muted-foreground">Sin resultados</p>
                           )}
                         </div>
@@ -449,6 +474,7 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
             <div className="relative">
               <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
+                aria-label="Buscar producto para agregar"
                 placeholder="Buscar producto del inventario para agregar..."
                 className="pl-8"
                 value={searchProducto}
@@ -481,6 +507,10 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
               )}
             </div>
 
+            {productosFallo && (
+              <AvisoFallo onReintentar={reintentarBusqueda}>No pudimos buscar en el inventario.</AvisoFallo>
+            )}
+
             {fields.map((field, index) => {
               const item = watchItems[index]
               const bruto = (Number(item?.cantidad) || 0) * (Number(item?.precioUnitario) || 0)
@@ -490,8 +520,9 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
                 <div key={field.id} className="space-y-3 rounded border bg-muted/30 p-3">
                   <div className="flex items-start gap-2">
                     <div className="flex-1 space-y-2">
-                      <Label>Producto *</Label>
+                      <Label htmlFor={`edit-item-${index}-descripcion`}>Producto *</Label>
                       <Input
+                        id={`edit-item-${index}-descripcion`}
                         {...register(`items.${index}.descripcion`)}
                         placeholder="Descripción del producto"
                       />
@@ -518,8 +549,9 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
 
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <div className="space-y-1">
-                      <Label className="text-xs">Cantidad</Label>
+                      <Label htmlFor={`edit-item-${index}-cantidad`} className="text-xs">Cantidad</Label>
                       <Input
+                        id={`edit-item-${index}-cantidad`}
                         type="number"
                         min="1"
                         step="1"
@@ -527,17 +559,25 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Precio unit.</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        {...register(`items.${index}.precioUnitario`, { valueAsNumber: true })}
+                      <Label htmlFor={`edit-item-${index}-precio`} className="text-xs">Precio unit.</Label>
+                      <Controller
+                        control={control}
+                        name={`items.${index}.precioUnitario`}
+                        render={({ field }) => (
+                          <MoneyInput
+                            id={`edit-item-${index}-precio`}
+                            ref={field.ref}
+                            value={Number.isFinite(field.value) ? field.value : null}
+                            onValueChange={(v) => field.onChange(v ?? NaN)}
+                            onBlur={field.onBlur}
+                          />
+                        )}
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Garantía (días)</Label>
+                      <Label htmlFor={`edit-item-${index}-garantia`} className="text-xs">Garantía (días)</Label>
                       <Input
+                        id={`edit-item-${index}-garantia`}
                         type="number"
                         min="0"
                         {...register(`items.${index}.diasGarantia`, { valueAsNumber: true })}
@@ -585,12 +625,18 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
                     <option value="MONTO">$</option>
                     <option value="PORCENTAJE">%</option>
                   </select>
-                  <Input
-                    id="edit-descuento"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    {...register("descuentoGlobal", { valueAsNumber: true })}
+                  <Controller
+                    control={control}
+                    name="descuentoGlobal"
+                    render={({ field }) => (
+                      <MoneyInput
+                        id="edit-descuento"
+                        ref={field.ref}
+                        value={Number.isFinite(field.value) ? field.value : null}
+                        onValueChange={(v, info) => field.onChange(montoDeCampo(v, info))}
+                        onBlur={field.onBlur}
+                      />
+                    )}
                   />
                 </div>
                 {errors.descuentoGlobal && (
@@ -610,6 +656,11 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
             </div>
 
             {/* Resumen */}
+            {fiscalFallo && (
+              <AvisoFallo onReintentar={() => setFiscalIntento((n) => n + 1)}>
+                No pudimos leer el IVA y el redondeo del negocio: el total que se guarde puede ser otro.
+              </AvisoFallo>
+            )}
             <div className="space-y-1 rounded-lg bg-muted p-4 text-sm">
               <div className="flex justify-between">
                 <span>Subtotal:</span>

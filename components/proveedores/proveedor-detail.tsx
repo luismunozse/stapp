@@ -175,7 +175,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
     leerApi,
     { revalidateOnFocus: false }
   )
-  const { data: inventarioResp } = useSWR<{ data: InventarioItem[] } | InventarioItem[]>(
+  const { data: inventarioResp, error: errorInventario, mutate: mutateInventario } = useSWR<{ data: InventarioItem[] } | InventarioItem[]>(
     `/api/inventario?proveedorId=${proveedorId}&limit=100`,
     leerApi,
     { revalidateOnFocus: false }
@@ -184,14 +184,14 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
     ? inventarioResp
     : inventarioResp?.data || []
 
-  const { data: ocResp } = useSWR<{ data: OrdenCompra[] }>(
+  const { data: ocResp, error: errorOrdenes, mutate: mutateOrdenes } = useSWR<{ data: OrdenCompra[] }>(
     `/api/ordenes-compra?proveedorId=${proveedorId}&limit=20`,
     leerApi,
     { revalidateOnFocus: false }
   )
   const ordenes: OrdenCompra[] = ocResp?.data || []
 
-  const { data: comparativaResp } = useSWR<{ items: ComparativaItem[] }>(
+  const { data: comparativaResp, error: errorComparativa, mutate: mutateComparativa } = useSWR<{ items: ComparativaItem[] }>(
     `/api/proveedores/${proveedorId}/comparativa`,
     leerApi,
     { revalidateOnFocus: false }
@@ -295,7 +295,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <Button variant="ghost" size="icon" asChild>
-            <Link href="/proveedores"><ArrowLeft className="h-4 w-4" /></Link>
+            <Link href="/proveedores" aria-label="Volver a proveedores"><ArrowLeft className="h-4 w-4" /></Link>
           </Button>
           <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-md border bg-muted/30 flex items-center justify-center overflow-hidden shrink-0">
             {proveedor.logoUrl ? (
@@ -369,7 +369,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
           value={stats?.productosCount.toLocaleString("es-AR") ?? "—"}
           sub={
             stats && (stats.itemsSinStock > 0 || stats.itemsBajoStock > 0) ? (
-              <span className="flex items-center gap-1 text-warning-600 text-xs">
+              <span className="flex items-center gap-1 text-warning-text text-xs">
                 <AlertTriangle className="h-3 w-3" />
                 {stats.itemsSinStock > 0 && `${stats.itemsSinStock} sin stock`}
                 {stats.itemsSinStock > 0 && stats.itemsBajoStock > 0 && " · "}
@@ -406,11 +406,11 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="info">Información</TabsTrigger>
           <TabsTrigger value="contactos">Contactos</TabsTrigger>
-          <TabsTrigger value="productos">Productos ({stats?.productosCount ?? 0})</TabsTrigger>
+          <TabsTrigger value="productos">Productos{stats && ` (${stats.productosCount})`}</TabsTrigger>
           <TabsTrigger value="catalogo">Catálogo</TabsTrigger>
-          <TabsTrigger value="ordenes">Órdenes ({stats?.ordenesCount ?? 0})</TabsTrigger>
+          <TabsTrigger value="ordenes">Órdenes{stats && ` (${stats.ordenesCount})`}</TabsTrigger>
           <TabsTrigger value="adjuntos">Adjuntos</TabsTrigger>
-          <TabsTrigger value="comparativa">Comparativa ({comparativa.length})</TabsTrigger>
+          <TabsTrigger value="comparativa">Comparativa{comparativaResp && ` (${comparativa.length})`}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="info" className="space-y-4">
@@ -432,8 +432,8 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
                     icon={WhatsAppIcon}
                     href={`https://wa.me/${proveedor.whatsapp}`}
                     external
-                    iconClassName="text-green-600"
-                    className="text-sm text-green-600 hover:text-green-700"
+                    iconClassName="text-success-text"
+                    className="text-sm text-success-text hover:underline"
                   >
                     {proveedor.whatsapp}
                     <ExternalLink className="h-3 w-3" />
@@ -536,7 +536,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
                 </div>
                 <div>
                   <div className="text-muted-foreground text-xs uppercase tracking-wide">A venta</div>
-                  <div className="font-semibold text-success-600">{stats ? formatPrice(stats.valorVentaStock) : "—"}</div>
+                  <div className="font-semibold text-success-text">{stats ? formatPrice(stats.valorVentaStock) : "—"}</div>
                 </div>
               </div>
             </CardContent>
@@ -558,7 +558,9 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
         <TabsContent value="productos">
           <Card>
             <CardContent className="p-0">
-              {inventario.length === 0 ? (
+              {errorInventario && !inventarioResp ? (
+                <ErrorDeCarga que="los productos" error={errorInventario} onReintentar={() => mutateInventario()} />
+              ) : inventario.length === 0 ? (
                 <EmptyState
                   icon={Package}
                   title="Sin productos"
@@ -609,7 +611,9 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
         <TabsContent value="ordenes">
           <Card>
             <CardContent className="p-0">
-              {ordenes.length === 0 ? (
+              {errorOrdenes && !ocResp ? (
+                <ErrorDeCarga que="las órdenes de compra" error={errorOrdenes} onReintentar={() => mutateOrdenes()} />
+              ) : ordenes.length === 0 ? (
                 <EmptyState
                   icon={ShoppingCart}
                   title="Sin órdenes de compra"
@@ -661,7 +665,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
               <div className="flex items-center gap-2 flex-wrap text-sm">
                 <ArrowLeftRight className="h-4 w-4 text-muted-foreground" />
                 <span className="font-semibold">Productos compartidos con otros proveedores:</span>
-                <Badge variant="outline">{comparativa.length}</Badge>
+                {comparativaResp && <Badge variant="outline">{comparativa.length}</Badge>}
                 {cheapestCount > 0 && (
                   <Badge variant="default" className="bg-success">
                     <TrendingDown className="h-3 w-3 mr-1" />
@@ -676,14 +680,16 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                Match por código de inventario. Sólo items presentes en ≥2 proveedores.
+                Se comparan por el código de inventario. Solo aparecen los productos que tenés con más de un proveedor.
               </p>
             </CardContent>
           </Card>
 
           <Card className="mt-3">
             <CardContent className="p-0">
-              {comparativa.length === 0 ? (
+              {errorComparativa && !comparativaResp ? (
+                <ErrorDeCarga que="la comparativa" error={errorComparativa} onReintentar={() => mutateComparativa()} />
+              ) : comparativa.length === 0 ? (
                 <EmptyState
                   icon={ArrowLeftRight}
                   title="Sin comparativa"
@@ -714,7 +720,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
                             <td className="px-3 py-2 max-w-[240px] truncate" title={c.nombre}>{c.nombre}</td>
                             <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
                               {c.mine?.precioCompra != null ? (
-                                <span className={cheapest ? "text-success-600 font-semibold" : ""}>
+                                <span className={cheapest ? "text-success-text font-semibold" : ""}>
                                   {formatPrice(c.mine.precioCompra)}
                                 </span>
                               ) : (
@@ -749,7 +755,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
                                 ))}
                               </div>
                             </td>
-                            <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap font-semibold text-success-700 dark:text-success-500">
+                            <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap font-semibold text-success-text">
                               {c.minPrecioCompra != null ? formatPrice(c.minPrecioCompra) : "—"}
                             </td>
                           </tr>

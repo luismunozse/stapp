@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef, useCallback, useEffect, useMemo } from "react"
+import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -29,8 +29,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog"
+import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
-import { PosProductSearch, type PosProductSearchRef, type VentaSucursalInfo } from "./pos-product-search"
+import { PosProductSearch, type PosProductSearchRef, type ResultadoLectura, type VentaSucursalInfo } from "./pos-product-search"
 import { PosCart } from "./pos-cart"
 import { PosCheckoutDialog } from "./pos-checkout-dialog"
 import { PosHeldSales } from "./pos-held-sales"
@@ -54,7 +62,16 @@ import type {
   DescuentoConfig,
   FiscalConfig,
   CobroMostrador,
+  ClaveCobro,
 } from "./pos-types"
+import { firmaVenta } from "./pos-payload"
+import {
+  borrarCarrito,
+  claveDeCarrito,
+  guardarCarrito,
+  leerCarrito,
+  ventaRegistradaCon,
+} from "./pos-carrito-guardado"
 import { EMPTY_CLIENT, nextLineId, computeVentaTotals, resolveDiasGarantia } from "./pos-types"
 import { lineasPedidoACarrito, type LineaPedido, type PedidoEnCobro } from "./pos-pedido"
 import { Input } from "@/components/ui/input"
@@ -76,6 +93,7 @@ import { motivoCorto, reconvertirApartada } from "./pos-divisa"
 import { MENSAJE_CAJA_CERRADA } from "@/lib/caja/mensajes"
 
 const HELD_SALES_KEY = "pos_held_sales"
+const ESPERA_MAXIMA_LECTURA_MS = 10_000
 const MONEDA_CARGANDO = "Cargando la cotización, probá de nuevo en un instante."
 
 // Module-scope cache for notif config (rarely changes; avoid refetch on every POS mount).
@@ -102,7 +120,7 @@ export function PosTerminal() {
   const { formatPrice, pais, timezone } = useCurrency()
   const { confirm, showSuccess, showError } = useModal()
   const { isOnline } = useOffline()
-  const { data: session } = useSession()
+  const { data: session, status: estadoSesion } = useSession()
   // Las devoluciones son solo de ADMIN en la API: a otros roles el botón les
   // terminaba en un 403.
   const isAdmin = session?.user?.role === "ADMIN"
@@ -123,14 +141,20 @@ export function PosTerminal() {
 
   // Cart state
   const [cartItems, setCartItems] = useState<PosCartItem[]>([])
-  // Espejo del carrito para leerlo fuera de los setState (tope de stock al escanear)
+  // Espejo del carrito para leerlo fuera de los setState (tope de stock al escanear).
+  // En el commit y no después: la lectura siguiente puede llegar enseguida.
   const cartItemsRef = useRef<PosCartItem[]>([])
-  useEffect(() => {
+  useLayoutEffect(() => {
     cartItemsRef.current = cartItems
   }, [cartItems])
   const [cliente, setCliente] = useState<PosCliente>({ ...EMPTY_CLIENT })
   // Pedido del catálogo que se está cobrando (llega como /pos?pedido=<id>).
   const [pedidoEnCobro, setPedidoEnCobro] = useState<PedidoEnCobro | null>(null)
+  const [claveCobro, setClaveCobro] = useState<ClaveCobro | null>(null)
+  // Hasta que no se leyó lo guardado no se escribe: el carrito vacío del montaje lo borraría.
+  const claveGuardado = claveDeCarrito(session?.user)
+  const [carritoListo, setCarritoListo] = useState(false)
+  const carritoAsalvo = useRef(false)
 
   // Multimoneda: la cotización en uso del carrito (`tcCarrito`) arranca con la del hook y se
   // reemplaza cuando el hook trae otra o el servidor responde 409 COTIZACION_CAMBIO. Cada cambio
@@ -200,10 +224,20 @@ export function PosTerminal() {
   // Item 1: hold-sale note dialog
   const [holdNoteOpen, setHoldNoteOpen] = useState(false)
   const [holdNote, setHoldNote] = useState("")
+  const holdNoteRef = useRef<HTMLInputElement>(null)
 
   // Item 5: scan feedback
   const [scanSuccess, setScanSuccess] = useState<{ nombre: string } | null>(null)
   const scanSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Una lectura puede responder después de salir del POS: ahí ya no agrega ni avisa nada.
+  const montado = useRef(false)
+  useEffect(() => {
+    montado.current = true
+    return () => {
+      montado.current = false
+      if (scanSuccessTimerRef.current) clearTimeout(scanSuccessTimerRef.current)
+    }
+  }, [])
   const [fiscal, setFiscal] = useState<FiscalConfig | null>(null)
   const [orgGarantiaDefault, setOrgGarantiaDefault] = useState<number>(0)
 
@@ -332,57 +366,11 @@ export function PosTerminal() {
   // Mobile tab state
   const [mobileTab, setMobileTab] = useState<MobileTab>("products")
 
-  // /pos?pedido=<id>: arma el carrito con un pedido del catálogo. Espera a que
-  // carguen la moneda (las líneas en divisa se convierten) y la configuración
-  // (garantía por defecto de la org), y corre una sola vez.
-  const pedidoCargado = useRef(false)
-  useEffect(() => {
-    if (pedidoCargado.current || monedaCargando || configEstado === "cargando") return
-    const pedidoId = new URLSearchParams(window.location.search).get("pedido")
-    if (!pedidoId) return
-    pedidoCargado.current = true
-    // Sacar el parámetro: recargar la página no tiene que volver a cargar el pedido.
-    const url = new URL(window.location.href)
-    url.searchParams.delete("pedido")
-    window.history.replaceState(null, "", url.pathname + url.search)
-    void (async () => {
-      try {
-        const res = await fetch(`/api/catalogo/pedidos/${encodeURIComponent(pedidoId)}/carrito`)
-        const data = await res.json().catch(() => null)
-        if (!res.ok || !data) {
-          await showError(data?.error || "No se pudo cargar el pedido")
-          return
-        }
-        if (cartItemsRef.current.length > 0) {
-          await showError("El carrito ya tiene productos. Vaciálo y volvé a tocar Cobrar en el pedido.")
-          return
-        }
-        const { items, avisos } = lineasPedidoACarrito(
-          data.lineas as LineaPedido[],
-          monedaRef.current,
-          orgGarantiaDefault,
-        )
-        setCartItems(items)
-        setCliente(
-          data.cliente
-            ? { id: data.cliente.id, nombre: data.cliente.nombre, telefono: data.cliente.telefono ?? "" }
-            : { ...EMPTY_CLIENT }
-        )
-        setPedidoEnCobro({ id: data.pedido.id, numero: data.pedido.numero, clienteNombre: data.cliente?.nombre ?? null })
-        const descuentoPedido = (data.descuentoGlobal as DescuentoConfig | null) ?? null
-        setDescuentoGlobal(descuentoPedido)
-        setDescuentoMotivo(descuentoPedido && data.cuponCodigo ? `Cupón ${data.cuponCodigo}` : "")
-        setMobileTab("cart")
-        if (avisos.length > 0) await showError(avisos.join("\n"))
-      } catch {
-        await showError("No se pudo cargar el pedido")
-      }
-    })()
-  }, [monedaCargando, configEstado, orgGarantiaDefault, showError])
-
   // Thermal printer
   const printer = useThermalPrinter()
   const [printing, setPrinting] = useState(false)
+  // Cómo salió el ticket de la venta en pantalla (null = no se mandó a la térmica).
+  const [ticketImpreso, setTicketImpreso] = useState<boolean | null>(null)
 
   // Printer width setting (58mm or 80mm)
   type PrinterWidth = 58 | 80
@@ -433,18 +421,19 @@ export function PosTerminal() {
   }, [cartCount])
 
   // --- Cart operations ---
-  const addProduct = useCallback((product: InventarioResult) => {
+  /** Devuelve false si el producto no se puede vender ahora (ya avisó por qué). */
+  const addProduct = useCallback((product: InventarioResult): boolean => {
     let precio = { precioUnitario: product.precioVenta } as Pick<PosCartItem, "precioUnitario" | "moneda" | "precioOrigen">
     if (product.moneda) {
       const { config, tipoCambio: tcActual, cargando, tc, unidad } = monedaRef.current
       if (cargando) {
         void showError(MONEDA_CARGANDO)
-        return
+        return false
       }
       const motivo = motivoNoVendible(product.moneda, config, tcActual)
       if (motivo || tc === null) {
         void showError(mensajeNoVendible(motivo ?? "SIN_COTIZACION", product.nombre, product.moneda))
-        return
+        return false
       }
       precio = {
         moneda: product.moneda,
@@ -479,6 +468,7 @@ export function PosTerminal() {
         },
       ]
     })
+    return true
   }, [orgGarantiaDefault, showError])
 
   const addManualProduct = useCallback((product: { nombre: string; precioUnitario: number; costo?: number }) => {
@@ -525,6 +515,7 @@ export function PosTerminal() {
     setDescuentoGlobal(null)
     setDescuentoMotivo("")
   }
+  if (claveCobro && cartItems.length === 0) setClaveCobro(null)
 
   const setGarantia = useCallback((lineId: string, dias: number) => {
     setCartItems((prev) =>
@@ -633,6 +624,7 @@ export function PosTerminal() {
       descuentoGlobal,
       descuentoMotivo,
       pedido: pedidoEnCobro,
+      claveCobro,
     }
     const updated = [...heldSales, held]
     setHeldSales(updated)
@@ -644,12 +636,15 @@ export function PosTerminal() {
     setDescuentoGlobal(null)
     setDescuentoMotivo("")
     setMobileTab("products")
-  }, [cartItems, cliente, heldSales, descuentoGlobal, descuentoMotivo, pedidoEnCobro])
+  }, [cartItems, cliente, heldSales, descuentoGlobal, descuentoMotivo, pedidoEnCobro, claveCobro])
 
   // Una venta apartada guarda los precios y el stock de cuando se apartó. Al
   // recuperarla se avisa qué cambió desde entonces (no se pisa nada: el
   // cajero pudo haber ajustado un precio a mano).
-  const avisarCambiosApartada = useCallback(async (items: PosCartItem[]) => {
+  const avisarCambiosApartada = useCallback(async (
+    items: PosCartItem[],
+    { titulo, antes } = { titulo: "Cambios desde que se apartó la venta:", antes: "en la venta apartada" }
+  ) => {
     const deInventario = items.filter((i) => i.inventarioId)
     if (deInventario.length === 0) return
     try {
@@ -666,20 +661,20 @@ export function PosTerminal() {
         const moneda = it.moneda ?? null
         if (id in monedas && (monedas[id] ?? null) !== moneda) {
           const nombreMoneda = (m: string | null) => m ?? "moneda local"
-          cambios.push(`${it.nombre}: ahora tiene precio en ${nombreMoneda(monedas[id] ?? null)} (en la venta apartada: ${nombreMoneda(moneda)}). Quitala y volvé a agregarla.`)
+          cambios.push(`${it.nombre}: ahora tiene precio en ${nombreMoneda(monedas[id] ?? null)} (${antes}: ${nombreMoneda(moneda)}). Quitala y volvé a agregarla.`)
         } else if (moneda) {
           if (id in precios && precios[id] !== it.precioOrigen) {
-            cambios.push(`${it.nombre}: precio de lista actual ${formatDivisa(precios[id], moneda)} (en la venta apartada: ${formatDivisa(it.precioOrigen ?? 0, moneda)})`)
+            cambios.push(`${it.nombre}: precio de lista actual ${formatDivisa(precios[id], moneda)} (${antes}: ${formatDivisa(it.precioOrigen ?? 0, moneda)})`)
           }
         } else if (id in precios && precios[id] !== it.precioUnitario) {
-          cambios.push(`${it.nombre}: precio de lista actual ${formatPrice(precios[id])} (en la venta apartada: ${formatPrice(it.precioUnitario)})`)
+          cambios.push(`${it.nombre}: precio de lista actual ${formatPrice(precios[id])} (${antes}: ${formatPrice(it.precioUnitario)})`)
         }
         if (id in stock && stock[id] < it.cantidad) {
           cambios.push(`${it.nombre}: hay ${stock[id]} en stock y la venta tiene ${it.cantidad}`)
         }
       }
       if (cambios.length > 0) {
-        await showError(`Cambios desde que se apartó la venta:\n${cambios.join("\n")}`)
+        await showError(`${titulo}\n${cambios.join("\n")}`)
       }
     } catch {
       // Sin red el aviso no es crítico: la venta igual se valida al cobrar
@@ -708,6 +703,7 @@ export function PosTerminal() {
           descuentoGlobal,
           descuentoMotivo,
           pedido: pedidoEnCobro,
+          claveCobro,
         }
         const withCurrent = [...heldSales, currentHeld]
         const withoutRecalled = withCurrent.filter((s) => s.id !== id)
@@ -719,9 +715,10 @@ export function PosTerminal() {
         saveHeldSales(updated)
       }
 
-      // Clear stale serieIds on serialized items so cashier picks fresh available series
+      // Clear stale serieIds on serialized items so cashier picks fresh available series.
+      // Con un cobro sin respuesta se dejan: son parte de lo que identifica esa venta.
       const sinSeries = sale.items.map((item) =>
-        item.trackeaSeries ? { ...item, serieIds: [] } : item
+        item.trackeaSeries && !sale.claveCobro ? { ...item, serieIds: [] } : item
       )
       // Las líneas en divisa se reconvierten con la cotización en uso; las que ya no se pueden
       // vender se quitan y se avisa por cada una.
@@ -731,6 +728,7 @@ export function PosTerminal() {
       setCartItems(restoredItems)
       setCliente(sale.cliente)
       setPedidoEnCobro(sale.pedido ?? null)
+      setClaveCobro(sale.claveCobro ?? null)
       setDescuentoGlobal(sale.descuentoGlobal ?? null)
       setDescuentoMotivo(sale.descuentoMotivo ?? "")
       setMobileTab("cart")
@@ -739,10 +737,178 @@ export function PosTerminal() {
         await avisarCambiosApartada(restoredItems)
       })()
     },
-    [heldSales, cartItems, cliente, descuentoGlobal, descuentoMotivo, pedidoEnCobro, avisarCambiosApartada, configMoneda, tipoCambio, tipoCambioCargando, tcCarrito, tcHook, unidadConversion, showError]
+    [heldSales, cartItems, cliente, descuentoGlobal, descuentoMotivo, pedidoEnCobro, claveCobro, avisarCambiosApartada, configMoneda, tipoCambio, tipoCambioCargando, tcCarrito, tcHook, unidadConversion, showError]
   )
 
 
+
+  // --- Carrito guardado: sobrevive a Salir, Abrir caja y recargar ---
+  const restaurando = useRef(false)
+  useEffect(() => {
+    if (carritoListo || restaurando.current || estadoSesion === "loading") return
+    const guardado = claveGuardado ? leerCarrito(claveGuardado) : null
+    if (!claveGuardado || !guardado) {
+      setCarritoListo(true)
+      return
+    }
+    // Las líneas en divisa se reconvierten a la cotización del momento.
+    if (guardado.items.some((i) => i.moneda) && monedaCargando) return
+    restaurando.current = true
+    void (async () => {
+      const { claveCobro: cobro, cliente: clienteGuardado } = guardado
+      // Se recargó con un cobro en vuelo: puede haber entrado aunque acá no llegó la respuesta.
+      const registrada = cobro ? await ventaRegistradaCon(cobro.clave).catch(() => null) : null
+      const esLaMisma =
+        cobro !== null &&
+        cobro.firma ===
+          firmaVenta({
+            items: guardado.items,
+            cliente: { ...clienteGuardado, telefono: "" },
+            descuentoGlobal: guardado.descuentoGlobal,
+            cotizacionId: guardado.pedido?.id ?? null,
+          })
+      if (registrada && esLaMisma) {
+        borrarCarrito(claveGuardado)
+        setSuccessData(registrada)
+        setLastSaleData(registrada)
+        setCarritoListo(true)
+        return
+      }
+
+      const { items, avisos } = configMoneda
+        ? reconvertirApartada(guardado.items, configMoneda, tipoCambio, tcCarrito ?? tcHook, unidadConversion)
+        : { items: guardado.items, avisos: [] }
+      setCartItems((actuales) => [...items, ...actuales])
+      setCliente({ ...clienteGuardado, telefono: "" })
+      setPedidoEnCobro(guardado.pedido)
+      setDescuentoGlobal(guardado.descuentoGlobal)
+      setDescuentoMotivo(guardado.descuentoMotivo)
+      setClaveCobro(registrada ? null : cobro)
+      setCarritoListo(true)
+
+      if (clienteGuardado.id && guardado.teniaTelefono) {
+        fetch(`/api/clientes/${clienteGuardado.id}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((c) => {
+            if (!c?.telefono) return
+            setCliente((actual) => (actual.id === clienteGuardado.id ? { ...actual, telefono: c.telefono } : actual))
+          })
+          .catch(() => {})
+      }
+      toast.info("Recuperamos la venta que tenías sin cobrar", {
+        description:
+          !clienteGuardado.id && guardado.teniaTelefono
+            ? "El teléfono del cliente no se guarda: cargalo de nuevo si lo necesitás."
+            : undefined,
+      })
+      if (registrada) {
+        await showError(
+          `La venta #${registrada.numeroVenta} ya había quedado registrada con parte de estos productos. Revisala en Ventas antes de cobrar esta.`
+        )
+      }
+      if (avisos.length > 0) await showError(avisos.join("\n"))
+      await avisarCambiosApartada(items, { titulo: "Cambios desde que dejaste esta venta:", antes: "en el carrito" })
+    })()
+  }, [
+    carritoListo, estadoSesion, claveGuardado, monedaCargando, configMoneda, tipoCambio, tcCarrito, tcHook,
+    unidadConversion, avisarCambiosApartada, showError,
+  ])
+
+  useEffect(() => {
+    if (!carritoListo || !claveGuardado) return
+    if (cartItems.length === 0) {
+      borrarCarrito(claveGuardado)
+      return
+    }
+    carritoAsalvo.current = guardarCarrito(claveGuardado, {
+      items: cartItems,
+      cliente: { id: cliente.id, nombre: cliente.nombre },
+      teniaTelefono: !!cliente.telefono,
+      descuentoGlobal,
+      descuentoMotivo,
+      pedido: pedidoEnCobro,
+      claveCobro,
+    })
+  }, [carritoListo, claveGuardado, cartItems, cliente, descuentoGlobal, descuentoMotivo, pedidoEnCobro, claveCobro])
+
+  // Solo si no se pudo guardar hay algo que perder: ahí se pregunta antes de salir.
+  const hayAlgoQuePerder = () => cartItemsRef.current.length > 0 && !carritoAsalvo.current
+  useEffect(() => {
+    const alSalir = (e: BeforeUnloadEvent) => {
+      if (cartItemsRef.current.length > 0 && !carritoAsalvo.current) e.preventDefault()
+    }
+    window.addEventListener("beforeunload", alSalir)
+    return () => window.removeEventListener("beforeunload", alSalir)
+  }, [])
+  const irA = async (destino: string) => {
+    if (hayAlgoQuePerder()) {
+      const ok = await confirm({
+        title: "Salir del punto de venta",
+        description: "Hay productos en el carrito y no los pudimos guardar en este navegador. Si salís, se pierden.",
+        confirmText: "Salir igual",
+        cancelText: "Seguir con la venta",
+        variant: "danger",
+      })
+      if (!ok) return
+    }
+    router.push(destino)
+  }
+
+  // /pos?pedido=<id>: arma el carrito con un pedido del catálogo. Espera a que
+  // carguen la moneda (las líneas en divisa se convierten) y la configuración
+  // (garantía por defecto de la org), y corre una sola vez.
+  const pedidoCargado = useRef(false)
+  useEffect(() => {
+    if (pedidoCargado.current || !carritoListo || monedaCargando || configEstado === "cargando") return
+    const pedidoId = new URLSearchParams(window.location.search).get("pedido")
+    if (!pedidoId) return
+    pedidoCargado.current = true
+    // Sacar el parámetro: recargar la página no tiene que volver a cargar el pedido.
+    const url = new URL(window.location.href)
+    url.searchParams.delete("pedido")
+    window.history.replaceState(null, "", url.pathname + url.search)
+    // Ese pedido ya estaba en el carrito que se recuperó.
+    if (pedidoEnCobro?.id === pedidoId) return
+    if (cartItemsRef.current.length > 0) {
+      confirmHoldSale("")
+      toast.info("Apartamos la venta que tenías sin cobrar", {
+        description: "La recuperás con F6 o con el botón Recuperar.",
+      })
+    }
+    void (async () => {
+      try {
+        const res = await fetch(`/api/catalogo/pedidos/${encodeURIComponent(pedidoId)}/carrito`)
+        const data = await res.json().catch(() => null)
+        if (!res.ok || !data) {
+          await showError(data?.error || "No se pudo cargar el pedido")
+          return
+        }
+        if (cartItemsRef.current.length > 0) {
+          await showError("El carrito ya tiene productos. Vaciálo y volvé a tocar Cobrar en el pedido.")
+          return
+        }
+        const { items, avisos } = lineasPedidoACarrito(
+          data.lineas as LineaPedido[],
+          monedaRef.current,
+          orgGarantiaDefault,
+        )
+        setCartItems(items)
+        setCliente(
+          data.cliente
+            ? { id: data.cliente.id, nombre: data.cliente.nombre, telefono: data.cliente.telefono ?? "" }
+            : { ...EMPTY_CLIENT }
+        )
+        setPedidoEnCobro({ id: data.pedido.id, numero: data.pedido.numero, clienteNombre: data.cliente?.nombre ?? null })
+        const descuentoPedido = (data.descuentoGlobal as DescuentoConfig | null) ?? null
+        setDescuentoGlobal(descuentoPedido)
+        setDescuentoMotivo(descuentoPedido && data.cuponCodigo ? `Cupón ${data.cuponCodigo}` : "")
+        setMobileTab("cart")
+        if (avisos.length > 0) await showError(avisos.join("\n"))
+      } catch {
+        await showError("No se pudo cargar el pedido")
+      }
+    })()
+  }, [carritoListo, monedaCargando, configEstado, orgGarantiaDefault, pedidoEnCobro?.id, confirmHoldSale, showError])
 
   const deleteHeldSale = useCallback(
     (id: string) => {
@@ -804,7 +970,9 @@ export function PosTerminal() {
     const html = buildTicketHTML(ventaData, { timezone, printerWidth, formatPrice })
 
     const printWindow = window.open("", "_blank", "width=320,height=600")
-    if (printWindow) {
+    if (!printWindow) {
+      void showError("El navegador bloqueó la ventana para imprimir. Permití las ventanas emergentes de este sitio y probá de nuevo.")
+    } else {
       printWindow.document.write(html)
       printWindow.document.close()
 
@@ -821,7 +989,7 @@ export function PosTerminal() {
         printWindow.onload = () => { void triggerPrint() }
       }
     }
-  }, [timezone, printerWidth, formatPrice])
+  }, [timezone, printerWidth, formatPrice, showError])
 
   // --- Checkout ---
   const handleCheckoutComplete = useCallback(async (ventaData: any, cobro?: CobroMostrador) => {
@@ -841,12 +1009,10 @@ export function PosTerminal() {
     setComprobanteFE(null)
     setErrorFE(null)
 
-    // Auto-print ticket if printer connected
-    if (printer.connected) {
-      const impreso = await printTicket(ventaData)
-      if (!impreso) await showError("La venta se registró, pero no se pudo imprimir el ticket. Revisá la impresora y usá Reimprimir.")
-    }
-  }, [printer.connected, printTicket, showError])
+    // Auto-print ticket if printer connected. Si falla lo dice la pantalla de venta registrada.
+    setTicketImpreso(null)
+    if (printer.connected) setTicketImpreso(await printTicket(ventaData))
+  }, [printer.connected, printTicket])
 
   const handleSuccessClose = useCallback(() => {
     setSuccessData(null)
@@ -865,8 +1031,8 @@ export function PosTerminal() {
     setEmitiendoFE(true)
     setErrorFE(null)
     const resultado = await emitirComprobanteArca(successData.id)
-    if (resultado.kind === "error") {
-      setErrorFE(resultado.message)
+    if (resultado.kind === "error" || (resultado.kind === "yaEmitido" && !resultado.comprobante && resultado.message)) {
+      setErrorFE(resultado.message ?? null)
     } else {
       setComprobanteFE(resultado.comprobante)
     }
@@ -930,7 +1096,7 @@ export function PosTerminal() {
         })
         return
       }
-      addProduct({
+      const agregado = addProduct({
         id: item.id,
         codigo: item.codigo,
         nombre: item.nombre,
@@ -941,6 +1107,7 @@ export function PosTerminal() {
         moneda: item.moneda ?? null,
         ivaTasa: item.ivaTasa ?? null,
       })
+      if (!agregado) return
       // Item 5: Show brief scan success indicator (~1.2s)
       if (scanSuccessTimerRef.current) clearTimeout(scanSuccessTimerRef.current)
       setScanSuccess({ nombre: item.nombre })
@@ -958,31 +1125,66 @@ export function PosTerminal() {
     [avisarEscaneo]
   )
 
-  const handleBarcodeScan = useCallback(
-    async (barcode: string) => {
-      const code = barcode.trim()
-      if (!code) return
-      try {
-        const res = await fetch(`/api/inventario/barcode?code=${encodeURIComponent(code)}&scope=venta`)
-        if (!res.ok) {
-          avisarEscaneo(`No se pudo buscar el código ${code}`, {
-            descripcion: "Volvé a escanearlo. Si sigue fallando, buscalo a mano.",
+  // Las lecturas se resuelven de a una y en orden: la segunda ya ve en el carrito lo que
+  // sumó la primera (tope de stock) y ninguna se pierde por llegar antes de tiempo.
+  const filaDeLecturas = useRef<Promise<unknown>>(Promise.resolve())
+  const resolverLectura = useCallback(
+    (texto: string, { buscarPorTexto }: { buscarPorTexto: boolean }): Promise<ResultadoLectura> => {
+      const resolver = async (): Promise<ResultadoLectura> => {
+        if (!montado.current) return "error"
+        // Un pedido colgado no puede frenar a las lecturas que esperan detrás.
+        const corte = new AbortController()
+        const reloj = setTimeout(() => corte.abort(), ESPERA_MAXIMA_LECTURA_MS)
+        const pedir = async (url: string) => {
+          const res = await fetch(url, { signal: corte.signal })
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          return res.json()
+        }
+        try {
+          const data = await pedir(`/api/inventario/barcode?code=${encodeURIComponent(texto)}&scope=venta`)
+          if (!montado.current) return "error"
+          if (data.found && data.item) {
+            agregarEscaneado(data.item)
+            return "resuelta"
+          }
+          if (buscarPorTexto) {
+            const filas = await pedir(`/api/inventario/search?q=${encodeURIComponent(texto)}&limit=20&scope=venta`)
+            if (!montado.current) return "error"
+            if (Array.isArray(filas) && filas.length === 1) {
+              agregarEscaneado(filas[0])
+              return "resuelta"
+            }
+            if (Array.isArray(filas) && filas.length > 1) return "varios"
+          }
+          avisarCodigoDesconocido(texto)
+          return "desconocida"
+        } catch {
+          if (!montado.current) return "error"
+          avisarEscaneo(`No se pudo buscar el código ${texto}`, {
+            descripcion: "Revisá la conexión y volvé a escanearlo. Si sigue fallando, buscalo a mano.",
           })
-          return
+          return "error"
+        } finally {
+          clearTimeout(reloj)
         }
-        const data = await res.json()
-        if (data.found && data.item) {
-          agregarEscaneado(data.item)
-        } else {
-          avisarCodigoDesconocido(code)
-        }
-      } catch {
-        avisarEscaneo(`No se pudo buscar el código ${code}`, {
-          descripcion: "Revisá la conexión y volvé a escanearlo.",
-        })
       }
+      const turno = filaDeLecturas.current.then(resolver)
+      filaDeLecturas.current = turno
+      return turno
     },
     [agregarEscaneado, avisarEscaneo, avisarCodigoDesconocido]
+  )
+
+  const handleBarcodeScan = useCallback(
+    (barcode: string) => {
+      const code = barcode.trim()
+      if (code) void resolverLectura(code, { buscarPorTexto: false })
+    },
+    [resolverLectura]
+  )
+  const handleEnterEnBuscador = useCallback(
+    (texto: string) => resolverLectura(texto, { buscarPorTexto: true }),
+    [resolverLectura]
   )
 
   useBarcodeScanner({
@@ -1027,7 +1229,7 @@ export function PosTerminal() {
             className="h-8 gap-1.5"
             // Al panel, no a Ventas: el POS tapa toda la pantalla (incluido el menú),
             // así que este botón es la única salida, y desde el panel se llega a todo.
-            onClick={() => router.push("/dashboard")}
+            onClick={() => void irA("/dashboard")}
             aria-label="Salir"
             title="Volver al panel"
           >
@@ -1205,7 +1407,7 @@ export function PosTerminal() {
 
       {/* Caja cerrada: las ventas no entran en ningún arqueo */}
       {cajaAbierta === false && (
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-warning/30 bg-warning-50 px-3 py-2 text-sm font-medium text-warning-700 dark:bg-warning/10 dark:text-warning-500">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-warning/30 bg-warning-50 px-3 py-2 text-sm font-medium text-warning-text dark:bg-warning/10">
           <span className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
@@ -1222,9 +1424,18 @@ export function PosTerminal() {
             asChild
             size="sm"
             variant="outline"
-            className="h-8 shrink-0 border-warning/40 text-warning-700 hover:bg-warning-100 dark:text-warning-500 dark:hover:bg-warning/15"
+            className="h-8 shrink-0 border-warning/40 text-warning-text hover:bg-warning-100 dark:hover:bg-warning/15"
           >
-            <Link href="/caja">Abrir caja</Link>
+            <Link
+              href="/caja"
+              onClick={(e) => {
+                if (!hayAlgoQuePerder()) return
+                e.preventDefault()
+                void irA("/caja")
+              }}
+            >
+              Abrir caja
+            </Link>
           </Button>
         </div>
       )}
@@ -1253,7 +1464,7 @@ export function PosTerminal() {
       <div className="hidden lg:flex flex-1 overflow-hidden">
         {/* Left: Product search */}
         <div className="w-[60%] border-r overflow-hidden flex flex-col">
-          <PosProductSearch ref={searchDesktopRef} onAddProduct={addProduct} onAddManualProduct={addManualProduct} onOpenScanner={() => setScannerOpen(true)} scanSuccess={scanSuccess} onVentaSucursal={handleVentaSucursal} agruparVariantes={agruparVariantes} noVendible={noVendible} />
+          <PosProductSearch ref={searchDesktopRef} onAddProduct={addProduct} onEnter={handleEnterEnBuscador} onAddManualProduct={addManualProduct} onOpenScanner={() => setScannerOpen(true)} scanSuccess={scanSuccess} onVentaSucursal={handleVentaSucursal} agruparVariantes={agruparVariantes} noVendible={noVendible} />
         </div>
         {/* Right: Cart */}
         <div className="w-[40%] overflow-hidden flex flex-col">
@@ -1295,7 +1506,7 @@ export function PosTerminal() {
             style={{ display: mobileTab === "products" ? "block" : "none" }}
             className="absolute inset-0 overflow-hidden"
           >
-            <PosProductSearch ref={searchMobileRef} onAddProduct={addProduct} onAddManualProduct={addManualProduct} onOpenScanner={() => setScannerOpen(true)} scanSuccess={scanSuccess} onVentaSucursal={handleVentaSucursal} agruparVariantes={agruparVariantes} noVendible={noVendible} />
+            <PosProductSearch ref={searchMobileRef} onAddProduct={addProduct} onEnter={handleEnterEnBuscador} onAddManualProduct={addManualProduct} onOpenScanner={() => setScannerOpen(true)} scanSuccess={scanSuccess} onVentaSucursal={handleVentaSucursal} agruparVariantes={agruparVariantes} noVendible={noVendible} />
           </div>
           <div
             style={{ display: mobileTab === "cart" ? "block" : "none" }}
@@ -1407,6 +1618,8 @@ export function PosTerminal() {
         tipoCambio={tcCarrito}
         onCotizacionCambiada={onCotizacionCambiada}
         cotizacionId={pedidoEnCobro?.id ?? null}
+        claveCobro={claveCobro}
+        onClaveCobro={setClaveCobro}
       />
 
       <PosHeldSales
@@ -1452,38 +1665,47 @@ export function PosTerminal() {
       />
 
       {/* ===== Item 1: Hold-sale note dialog ===== */}
-      {holdNoteOpen && (
-        <div className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-background border rounded-xl shadow-lg p-5 w-full max-w-sm space-y-4">
-            <h3 className="font-semibold text-base">Apartar venta</h3>
-            <div className="space-y-1.5">
-              <label className="text-sm text-muted-foreground">Nota (opcional)</label>
-              <Input
-                value={holdNote}
-                onChange={(e) => setHoldNote(e.target.value)}
-                placeholder="Ej: Cliente vuelve en 20 min..."
-                className="h-10"
-                autoFocus
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") confirmHoldSale(holdNote)
-                  if (e.key === "Escape") setHoldNoteOpen(false)
-                }}
-              />
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" className="flex-1" onClick={() => setHoldNoteOpen(false)}>
-                Cancelar
-              </Button>
-              <Button variant="outline" className="flex-1" onClick={() => confirmHoldSale("")}>
-                Sin nota
-              </Button>
-              <Button className="flex-1" onClick={() => confirmHoldSale(holdNote)}>
-                Apartar
-              </Button>
-            </div>
+      <ResponsiveDialog open={holdNoteOpen} onOpenChange={setHoldNoteOpen}>
+        <ResponsiveDialogContent
+          className="sm:max-w-sm"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            holdNoteRef.current?.focus()
+          }}
+        >
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle>Apartar venta</ResponsiveDialogTitle>
+            <ResponsiveDialogDescription>
+              Queda guardada para cobrarla después. La recuperás con F6 o con el botón Recuperar.
+            </ResponsiveDialogDescription>
+          </ResponsiveDialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="pos-nota-apartar">Nota (opcional)</Label>
+            <Input
+              id="pos-nota-apartar"
+              ref={holdNoteRef}
+              value={holdNote}
+              onChange={(e) => setHoldNote(e.target.value)}
+              placeholder="Ej: Cliente vuelve en 20 min..."
+              className="h-11"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") confirmHoldSale(holdNote)
+              }}
+            />
           </div>
-        </div>
-      )}
+          <div className="flex gap-2">
+            <Button variant="outline" className="h-11 flex-1" onClick={() => setHoldNoteOpen(false)}>
+              Cancelar
+            </Button>
+            <Button variant="outline" className="h-11 flex-1" onClick={() => confirmHoldSale("")}>
+              Sin nota
+            </Button>
+            <Button className="h-11 flex-1" onClick={() => confirmHoldSale(holdNote)}>
+              Apartar
+            </Button>
+          </div>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
 
       {/* ===== Success overlay ===== */}
       {successData && (
@@ -1492,10 +1714,10 @@ export function PosTerminal() {
           cobro={successCobro}
           onClose={handleSuccessClose}
           onPrint={() => {
-            if (printer.connected) void printTicket(successData)
+            if (printer.connected) void printTicket(successData).then(setTicketImpreso)
             else printTicketHTML(successData)
           }}
-          printer={{ connected: printer.connected, printing }}
+          printer={{ connected: printer.connected, printing, impreso: ticketImpreso }}
           facturacion={{
             disponible: facturacionDisponible,
             emitiendo: emitiendoFE,

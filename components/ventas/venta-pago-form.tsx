@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Label } from "@/components/ui/label"
@@ -14,6 +14,8 @@ import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/
 import { useModal } from "@/contexts/modal-context"
 import { toast } from "sonner"
 import { vibrarConfirmacion } from "@/lib/vibrar"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { useSaldoCuenta } from "@/components/ventas/use-saldo-cuenta"
 
 interface VentaPagoFormProps {
   ventaId: string
@@ -42,29 +44,12 @@ export function VentaPagoForm({
   const pendiente = pendienteProp ?? total - montoAbonado
   const [pagosLines, setPagosLines] = useState<PagoLineItem[]>([createPagoLine(pendiente)])
   const [observaciones, setObservaciones] = useState("")
-  const [saldoCuenta, setSaldoCuenta] = useState(0)
+  const { saldoCuenta, saldoFallo, reintentarSaldo } = useSaldoCuenta(clienteId)
   // Una clave por cobro, no por click: si el primer envío llegó al servidor y
   // la respuesta se perdió, el reintento del cajero no lo registra dos veces.
   const [idempotencyKey] = useState(() => crypto.randomUUID())
   // Guard de reentrada: `loading` llega tarde para un doble click.
   const submittingRef = useRef(false)
-
-  // Fetch saldo cuenta corriente si hay cliente
-  useEffect(() => {
-    if (!clienteId) return
-    const fetchSaldo = async () => {
-      try {
-        const res = await fetch(`/api/clientes/${clienteId}/cuenta-corriente`)
-        if (res.ok) {
-          const data = await res.json()
-          setSaldoCuenta(data.saldo || 0)
-        }
-      } catch {
-        setSaldoCuenta(0)
-      }
-    }
-    fetchSaldo()
-  }, [clienteId])
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -179,6 +164,9 @@ export function VentaPagoForm({
             saldoCuenta={saldoCuenta}
             showCuentaCorriente={!!clienteId && saldoCuenta > 0}
           />
+          {saldoFallo && (
+            <AvisoFallo onReintentar={reintentarSaldo}>No pudimos consultar el saldo a favor del cliente.</AvisoFallo>
+          )}
 
           {/* Observaciones */}
           <div>

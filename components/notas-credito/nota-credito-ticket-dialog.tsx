@@ -89,7 +89,10 @@ export function NotaCreditoTicketDialog({ notaCreditoId, open, onOpenChange, anc
   const imprimirNavegador = () => {
     if (!html) return
     const ventana = window.open("", "_blank", "width=320,height=600")
-    if (!ventana) return
+    if (!ventana) {
+      toast.error("El navegador bloqueó la ventana para imprimir. Permití las ventanas emergentes de este sitio y probá de nuevo.")
+      return
+    }
     ventana.document.write(html)
     ventana.document.close()
     const d = ventana.document

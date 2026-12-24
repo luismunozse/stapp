@@ -33,8 +33,11 @@ import { cn } from "@/lib/utils"
 import { MoneyInput } from "@/components/ui/money-input"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { esFalla, useSaldoCuenta } from "@/components/ventas/use-saldo-cuenta"
+import { leerApi } from "@/lib/pedir-api"
 import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/pagos/multi-pago-input"
-import type { PosCartItem, PosCliente, DescuentoConfig, FiscalConfig, CobroMostrador } from "./pos-types"
+import type { PosCartItem, PosCliente, DescuentoConfig, FiscalConfig, CobroMostrador, ClaveCobro } from "./pos-types"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
 import { computeVentaTotals } from "./pos-types"
 import {
@@ -65,6 +68,10 @@ interface PosCheckoutDialogProps {
   onCotizacionCambiada?: (nueva: number, resultado: ResultadoTipoCambio) => void
   /** Pedido del catálogo que se cobra con esta venta (el servidor suelta su reserva). */
   cotizacionId?: string | null
+  /** Cobro de este carrito que se mandó y quedó sin respuesta (por ejemplo, se recargó la página). */
+  claveCobro?: ClaveCobro | null
+  /** Avisa la clave antes de mandar la venta, para que sobreviva a una recarga. */
+  onClaveCobro?: (clave: ClaveCobro) => void
 }
 
 export function PosCheckoutDialog({
@@ -79,6 +86,8 @@ export function PosCheckoutDialog({
   tipoCambio = null,
   onCotizacionCambiada,
   cotizacionId = null,
+  claveCobro = null,
+  onClaveCobro,
 }: PosCheckoutDialogProps) {
   const { formatPrice } = useCurrency()
   const { showError } = useModal()
@@ -86,7 +95,7 @@ export function PosCheckoutDialog({
   const [loading, setLoading] = useState(false)
   const [pagosLines, setPagosLines] = useState<PagoLineItem[]>([createPagoLine(0)])
   const [observaciones, setObservaciones] = useState("")
-  const [saldoCuenta, setSaldoCuenta] = useState(0)
+  const { saldoCuenta, saldoFallo, reintentarSaldo } = useSaldoCuenta(cliente.id)
   const [pagoParcial, setPagoParcial] = useState(false)
   // Clave por lo que se cobra (firmaVenta) y no por apertura: si la venta se registró pero se
   // perdió la respuesta, cerrar y volver a cobrar el mismo carrito no la duplica.
@@ -100,6 +109,8 @@ export function PosCheckoutDialog({
   const [recargosEstado, setRecargosEstado] = useState<"cargando" | "ok" | "error">("cargando")
   const [recargosIntento, setRecargosIntento] = useState(0)
   const [vendedores, setVendedores] = useState<Array<{ id: string; nombre: string }>>([])
+  const [vendedoresFallo, setVendedoresFallo] = useState(false)
+  const [vendedoresIntento, setVendedoresIntento] = useState(0)
   const [vendedorId, setVendedorId] = useState<string>("")
 
   // Item 7: line items breakdown toggle
@@ -167,26 +178,6 @@ export function PosCheckoutDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [totalEfectivo])
 
-  // Fetch account balance when client changes
-  useEffect(() => {
-    if (!cliente.id) {
-      setSaldoCuenta(0)
-      return
-    }
-    const fetchSaldo = async () => {
-      try {
-        const res = await fetch(`/api/clientes/${cliente.id}/cuenta-corriente`)
-        if (res.ok) {
-          const data = await res.json()
-          setSaldoCuenta(data.saldo || 0)
-        }
-      } catch {
-        setSaldoCuenta(0)
-      }
-    }
-    fetchSaldo()
-  }, [cliente.id])
-
   // Cargar mapa de recargos por método al abrir el diálogo (y al reintentar)
   useEffect(() => {
     if (!open) return
@@ -219,11 +210,16 @@ export function PosCheckoutDialog({
   useEffect(() => {
     if (!open) return
     setVendedorId(session?.user?.id ?? "")
-    fetch("/api/operadores?rol=VENDEDOR")
-      .then((r) => r.ok ? r.json() : [])
-      .then((data: Array<{ id: string; nombre: string }>) => setVendedores(data))
-      .catch(() => setVendedores([]))
-  }, [open, session?.user?.id])
+    leerApi("/api/operadores?rol=VENDEDOR")
+      .then((data) => {
+        setVendedores(Array.isArray(data) ? data : [])
+        setVendedoresFallo(false)
+      })
+      .catch((err) => {
+        setVendedores([])
+        setVendedoresFallo(esFalla(err))
+      })
+  }, [open, session?.user?.id, vendedoresIntento])
 
   // Re-entrancy guard: un ref (no el state `loading`) porque el callback
   // puede volver a dispararse antes de que React repinte con `loading` en
@@ -259,7 +255,7 @@ export function PosCheckoutDialog({
         // la alerta no reentra.
         setLoading(false)
         await showError(
-          `El total de pagos (${formatPrice(totalPagosBase)}) no coincide con el total a cobrar (${formatPrice(totalEfectivo)}). Active "Pago parcial" para dejar saldo pendiente.`
+          `El total de pagos (${formatPrice(totalPagosBase)}) no coincide con el total a cobrar (${formatPrice(totalEfectivo)}). Activá "Pago parcial" para dejar saldo pendiente.`
         )
         return
       }
@@ -297,14 +293,20 @@ export function PosCheckoutDialog({
       if (itemSinSeries) {
         setLoading(false)
         await showError(
-          `Seleccioná ${itemSinSeries.cantidad} serie(s) para "${itemSinSeries.nombre}" antes de cobrar`
+          `Seleccioná ${itemSinSeries.cantidad} ${itemSinSeries.cantidad === 1 ? "número" : "números"} de serie para "${itemSinSeries.nombre}" antes de cobrar`
         )
         return
       }
 
-      // Pre-checkout stock re-validation (fail-open: RPC is the real guard)
+      const firma = firmaVenta({ items, cliente, descuentoGlobal, cotizacionId })
+      const claveAnterior =
+        clavesRef.current.get(firma) ?? (claveCobro?.firma === firma ? claveCobro.clave : undefined)
+
+      // Pre-checkout stock re-validation (fail-open: RPC is the real guard).
+      // En un reintento no se frena por stock: si la venta anterior entró, el stock que falta
+      // es el suyo y el servidor devuelve esa venta por la clave.
       const invItems = items.filter((i) => i.inventarioId)
-      if (invItems.length > 0) {
+      if (invItems.length > 0 && !claveAnterior) {
         const ids = invItems.map((i) => i.inventarioId!)
         try {
           // scope=venta: validate against the sucursal/deposito the sale will
@@ -352,9 +354,9 @@ export function PosCheckoutDialog({
         }
       }
 
-      const firma = firmaVenta({ items, cliente, descuentoGlobal, cotizacionId })
-      const idempotencyKey = clavesRef.current.get(firma) ?? crypto.randomUUID()
+      const idempotencyKey = claveAnterior ?? crypto.randomUUID()
       clavesRef.current.set(firma, idempotencyKey)
+      onClaveCobro?.({ firma, clave: idempotencyKey })
 
       const payload = buildVentaPayload({
         items,
@@ -610,6 +612,9 @@ export function PosCheckoutDialog({
               saldoCuenta={saldoCuenta}
               showCuentaCorriente={!!cliente.id && saldoCuenta > 0}
             />
+            {saldoFallo && (
+              <AvisoFallo onReintentar={reintentarSaldo}>No pudimos consultar el saldo a favor del cliente.</AvisoFallo>
+            )}
           </div>
           ) : (
             <div className="rounded-lg bg-warning-50 border border-warning/30 p-4 text-center space-y-2">
@@ -702,6 +707,11 @@ export function PosCheckoutDialog({
           )}
 
           {/* Vendedor */}
+          {vendedoresFallo && (
+            <AvisoFallo onReintentar={() => setVendedoresIntento((n) => n + 1)}>
+              No pudimos cargar los vendedores: la venta queda a tu nombre.
+            </AvisoFallo>
+          )}
           {vendedores.length > 0 && (
             <div>
               <Label htmlFor="vendedorId" className="text-xs">Vendedor</Label>
@@ -724,8 +734,9 @@ export function PosCheckoutDialog({
 
           {/* Observaciones */}
           <div>
-            <Label className="text-xs">Observaciones (opcional)</Label>
+            <Label htmlFor="checkout-observaciones" className="text-xs">Observaciones (opcional)</Label>
             <Textarea
+              id="checkout-observaciones"
               value={observaciones}
               onChange={(e) => setObservaciones(e.target.value)}
               placeholder="Notas de la venta..."

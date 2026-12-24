@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Label } from "@/components/ui/label"
@@ -14,6 +14,8 @@ import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/
 import { useModal } from "@/contexts/modal-context"
 import { toast } from "sonner"
 import { vibrarConfirmacion } from "@/lib/vibrar"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { useSaldoCuenta } from "@/components/ventas/use-saldo-cuenta"
 
 interface PagoFormProps {
   facturaId: string
@@ -39,28 +41,11 @@ export function PagoForm({
   const pendiente = total - montoAbonado
   const [pagosLines, setPagosLines] = useState<PagoLineItem[]>([createPagoLine(pendiente)])
   const [observaciones, setObservaciones] = useState("")
-  const [saldoCuenta, setSaldoCuenta] = useState(0)
+  const { saldoCuenta, saldoFallo, reintentarSaldo } = useSaldoCuenta(clienteId)
 
   // Stable idempotency key per payment attempt — created once when the form opens.
   // Must NOT be regenerated on retry of the same attempt; reset after a successful submit.
   const idempotencyKeyRef = useRef<string>(crypto.randomUUID())
-
-  // Fetch saldo cuenta corriente si hay cliente
-  useEffect(() => {
-    if (!clienteId) return
-    const fetchSaldo = async () => {
-      try {
-        const res = await fetch(`/api/clientes/${clienteId}/cuenta-corriente`)
-        if (res.ok) {
-          const data = await res.json()
-          setSaldoCuenta(data.saldo || 0)
-        }
-      } catch {
-        setSaldoCuenta(0)
-      }
-    }
-    fetchSaldo()
-  }, [clienteId])
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -156,13 +141,13 @@ export function PagoForm({
             </div>
             <div>
               <span className="text-muted-foreground">Abonado</span>
-              <div className="font-semibold text-green-600">
+              <div className="font-semibold text-success-text">
                 {formatPrice(montoAbonado)}
               </div>
             </div>
             <div>
               <span className="text-muted-foreground">Pendiente</span>
-              <div className="font-semibold text-red-600">
+              <div className="font-semibold text-destructive-text">
                 {formatPrice(pendiente)}
               </div>
             </div>
@@ -177,6 +162,9 @@ export function PagoForm({
             saldoCuenta={saldoCuenta}
             showCuentaCorriente={!!clienteId && saldoCuenta > 0}
           />
+          {saldoFallo && (
+            <AvisoFallo onReintentar={reintentarSaldo}>No pudimos consultar el saldo a favor del cliente.</AvisoFallo>
+          )}
 
           {/* Observaciones */}
           <div>
