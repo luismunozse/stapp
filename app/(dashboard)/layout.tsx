@@ -11,6 +11,7 @@ import { SkipLinks } from "@/components/shared/skip-links"
 import { NievePanelNavidad } from "@/components/shared/nieve-panel-navidad"
 import { ApkDownloadBanner } from "@/components/shared/apk-download-banner"
 import { MaintenanceBanner } from "@/components/shared/maintenance-banner"
+import { apagaAvisosDePlan, avisoGeneralVisible } from "@/lib/aviso-general"
 import { ImpersonationBanner } from "@/components/superadmin/impersonation-banner"
 import { SampleDataBannerWrapper } from "@/components/onboarding/sample-data-banner-wrapper"
 import { GuidedTour } from "@/components/guided-tour"
@@ -108,11 +109,10 @@ export default async function DashboardLayout({
 
   // Banner de mantenimiento global (gestionado por superadmin)
   const maintenanceBanner = await getMaintenanceBanner()
-  // No mostrar el banner si el sistema está operativo (severity INFO sin mensaje de problema)
-  const isOperational = maintenanceBanner?.severity === "INFO" &&
-    /operativ|normal|resuelto|solucionado/i.test(maintenanceBanner?.message || "")
-  const showMaintenanceBanner =
-    !!maintenanceBanner?.active && !!maintenanceBanner?.message?.trim() && !isOperational
+  const showMaintenanceBanner = avisoGeneralVisible(maintenanceBanner)
+  const sinAvisosDePlan = apagaAvisosDePlan(maintenanceBanner)
+  // Los que en el celular van fijos bajo el encabezado y necesitan su lugar.
+  const avisoFijoEnCelular = sinAvisosDePlan || showTrialBanner
 
   return (
     <SidebarProvider>
@@ -127,7 +127,7 @@ export default async function DashboardLayout({
               // under the fixed mobile header, plus the fixed trial/maintenance
               // pill when it shows. Desktop has no fixed top bar.
               "--app-sticky-top":
-                showMaintenanceBanner || showTrialBanner
+                avisoFijoEnCelular
                   ? "calc(3.5rem + var(--aviso-alto, 2.5rem) + env(safe-area-inset-top, 0px))"
                   : "calc(3.5rem + env(safe-area-inset-top, 0px))",
             } as React.CSSProperties
@@ -140,33 +140,33 @@ export default async function DashboardLayout({
           )}
           <OfflineBanner />
           <Navbar zonaHoraria={orgData?.zona_horaria} />
-          {/* Banner de mantenimiento (gestionado por superadmin) */}
-          {showMaintenanceBanner && maintenanceBanner && (
-            <MaintenanceBanner
-              message={maintenanceBanner.message}
-              severity={maintenanceBanner.severity as "INFO" | "WARNING" | "CRITICAL"}
-            />
-          )}
           {/* Banner de descarga APK para móvil (no se muestra en app nativa) */}
           {!showMaintenanceBanner && !showTrialBanner && !hasSampleData && <ApkDownloadBanner variant="top" />}
+          {/* `lg:pt-10`: con o sin avisos, el contenido empieza debajo de la barra
+              fija de escritorio; si no, tapa los botones del encabezado de cada página. */}
           <SidebarMain
             className={
-              showMaintenanceBanner
+              avisoFijoEnCelular
                 ? "pt-[calc(3.5rem+var(--aviso-alto,2.5rem)+env(safe-area-inset-top,0px))] lg:pt-10"
-                : showTrialBanner
-                  ? "pt-[calc(3.5rem+var(--aviso-alto,2.5rem)+env(safe-area-inset-top,0px))] lg:pt-0"
-                  : "pt-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:pt-0"
+                : "pt-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:pt-10"
             }
           >
-            {/* Ninguno si hay un aviso de mantenimiento. */}
             <AvisosBajoLaBarra>
-              {!showMaintenanceBanner && showTrialBanner && (
+              {/* Aviso general (gestionado por superadmin). Uno de mantenimiento o
+                  crítico va solo; uno informativo convive con los de plan. */}
+              {showMaintenanceBanner && maintenanceBanner && (
+                <MaintenanceBanner
+                  message={maintenanceBanner.message}
+                  severity={maintenanceBanner.severity as "INFO" | "WARNING" | "CRITICAL"}
+                />
+              )}
+              {!sinAvisosDePlan && showTrialBanner && (
                 <TrialBanner daysRemaining={trialInfo.daysRemaining} planNombre={planNombre} />
               )}
               {/* Prueba vencida o plan Free. Durante la prueba ya avisa TrialBanner. */}
-              {esAdmin && !enPrueba && !showMaintenanceBanner && <TrialCountdownBanner />}
+              {esAdmin && !enPrueba && !sinAvisosDePlan && <TrialCountdownBanner />}
               {/* Aviso de uso cuando se acerca a límites del plan Free (>=80%). */}
-              {!enPrueba && !showMaintenanceBanner && <UsageWarningBanner />}
+              {!enPrueba && !sinAvisosDePlan && <UsageWarningBanner />}
             </AvisosBajoLaBarra>
             {hasSampleData && <SampleDataBannerWrapper puedeBorrar={esAdmin} />}
             {children}
