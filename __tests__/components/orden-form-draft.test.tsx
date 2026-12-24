@@ -972,6 +972,8 @@ describe("OrdenForm — borrador local (datos sensibles)", () => {
       telefono: "1122334455",
       tipoCliente: "EMPRESA",
       razonSocial: "Acme SA",
+      // No es un dato personal: el borrador restaurado lo usa para ofrecer el precio mayorista.
+      descuentoPct: null,
     })
     for (const dato of ["contacto@acme.test", "30111222", "30-71111111-9", "Siempreviva"]) {
       expect(raw).not.toContain(dato)

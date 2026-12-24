@@ -293,6 +293,18 @@ export const manualSections: ManualSection[] = [
         ],
       },
       {
+        subtitle: "Clientes mayoristas",
+        body: "En la ficha del cliente, al editarlo, un administrador puede elegir \"Mayorista\" y cargar su descuento en porcentaje. Desde ahí se completa solo cuando trabajás con ese cliente, y siempre lo podés cambiar.",
+        steps: [
+          "Punto de venta: al elegir el cliente se completa el \"Descuento global\". Si cambiás o quitás el cliente, se va con él",
+          "Presupuesto nuevo: se completa el \"Descuento global\"",
+          "Orden: los servicios del catálogo y los productos del inventario que agregues entran con el precio ya rebajado",
+          "Orden nueva: si escribís el presupuesto a mano no cambia solo. Debajo aparece el precio con descuento y el botón \"Usar\"",
+        ],
+        tip: "Un cupón o un descuento cargado a mano no se tocan, y lo que ya estaba creado queda como estaba. En un lote de equipos, tené en cuenta que el \"Descuento del lote\" se suma al que ya traen los servicios y repuestos.",
+        roles: ["ADMIN", "VENDEDOR"],
+      },
+      {
         subtitle: "Historial del cliente",
         body: "Desde la ficha de cada cliente podés ver todo su historial: órdenes de servicio, ventas realizadas, estado de cuenta corriente y garantías activas. Esto te permite dar un servicio personalizado.",
       },

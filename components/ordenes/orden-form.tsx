@@ -52,6 +52,8 @@ import { VehiculoSelector } from "@/components/vehiculos/vehiculo-selector"
 import type { Vehiculo } from "@/lib/vehiculos/vehiculo"
 import { tecnicoOfrecido } from "@/lib/sucursal-ordenes"
 import { parseMoneyInput } from "@/lib/parse-money"
+import { descuentoClientePct } from "@/lib/precios"
+import { SugerenciaMayorista, type PresupuestoConDescuento } from "./precio-mayorista"
 import { FotosIngreso, type FotoPreview } from "./fotos-ingreso"
 import { AccesoriosPicker } from "./accesorios-picker"
 import { TipoDispositivoPicker } from "./tipo-dispositivo-picker"
@@ -135,7 +137,7 @@ function ordenFormDefaults(): OrdenFormData {
  *  para que ningun campo de la ficha llegue al formulario sin que se note. */
 type ClienteResumen = Pick<
   Cliente,
-  "id" | "nombre" | "telefono" | "tipoCliente" | "razonSocial" | "cuit"
+  "id" | "nombre" | "telefono" | "tipoCliente" | "razonSocial" | "cuit" | "tipoPrecio" | "descuentoPct"
 >
 
 /** Proyeccion que ademas se persiste. Los datos personales (aca, el cuit: es
@@ -155,6 +157,8 @@ interface ClienteProyectable {
   tipoCliente?: string | null
   razonSocial?: string | null
   cuit?: string | null
+  tipoPrecio?: string | null
+  descuentoPct?: number | null
 }
 
 function toClienteResumen(cliente: ClienteProyectable | null | undefined): ClienteResumen | null {
@@ -166,6 +170,8 @@ function toClienteResumen(cliente: ClienteProyectable | null | undefined): Clien
     tipoCliente: (cliente.tipoCliente ?? undefined) as ClienteResumen["tipoCliente"],
     razonSocial: cliente.razonSocial ?? null,
     cuit: cliente.cuit ?? null,
+    tipoPrecio: (cliente.tipoPrecio ?? undefined) as ClienteResumen["tipoPrecio"],
+    descuentoPct: cliente.descuentoPct ?? null,
   }
 }
 
@@ -208,6 +214,9 @@ interface OrdenDraftValue {
    *  Opcional para los borradores escritos antes de que existiera; se sanea
    *  al restaurar (ver sanearEstadoFisicoBorrador). */
   estadoFisico?: EstadoFisicoValor
+  /** Presupuesto con el descuento mayorista ya aplicado: sin esto, al restaurar
+   *  se volvía a ofrecer sobre el monto rebajado. */
+  presupuestoConDescuento?: PresupuestoConDescuento | null
 }
 
 interface OrdenFormProps {
@@ -272,6 +281,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
   const planLimitError = usePlanLimitError()
   const [presupuestoAceptado, setPresupuestoAceptado] = useState(false)
+  const [presupuestoConDescuento, setPresupuestoConDescuento] = useState<PresupuestoConDescuento | null>(null)
   // Draft en string para permitir escribir decimales (coma es-AR). Se parsea con senaNum.
   const [sena, setSena] = useState("")
   const senaNum = parseMoneyInput(sena)
@@ -475,6 +485,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         otroAccesorio,
         camposExtraValues,
         metodoPagoSena,
+        presupuestoConDescuento,
         selectedSectorId,
         selectedTecnicoId,
         selectedRecibidoPorId,
@@ -552,6 +563,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     setPresupuestoAceptado(false)
     setSena("")
     setMetodoPagoSena("EFECTIVO")
+    setPresupuestoConDescuento(null)
     setSelectedSectorId("")
     setSelectedTecnicoId("")
     setSelectedRecibidoPorId(recibidoPorPorDefecto)
@@ -638,6 +650,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       setPresupuestoAceptado(false)
       setSena("")
       setMetodoPagoSena(draft.metodoPagoSena)
+      setPresupuestoConDescuento(draft.presupuestoConDescuento ?? null)
       setSelectedSectorId(draft.selectedSectorId)
       setSelectedTecnicoId(draft.selectedTecnicoId)
       setSelectedRecibidoPorId(draft.selectedRecibidoPorId)
@@ -2228,6 +2241,15 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   {errors.presupuesto.message}
                 </p>
               )}
+              <SugerenciaMayorista
+                pct={descuentoClientePct(clienteSeleccionadoObj)}
+                monto={watch("presupuesto")}
+                aplicado={presupuestoConDescuento}
+                onUsar={(nuevo) => {
+                  setValue("presupuesto", nuevo.monto, { shouldDirty: true, shouldValidate: true })
+                  setPresupuestoConDescuento(nuevo)
+                }}
+              />
             </div>
             <DatePicker
               id="fechaPrometida"

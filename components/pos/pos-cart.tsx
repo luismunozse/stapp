@@ -30,6 +30,8 @@ import { cn } from "@/lib/utils"
 import { useCurrency } from "@/contexts/currency-context"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
 import { autoSelectSeries, computeVentaTotals } from "./pos-types"
+import { TipoPrecioBadge } from "@/components/clientes/tipo-precio-badge"
+import { descuentoClientePct } from "@/lib/precios"
 import type { PosCartItem, PosCliente, SerieDisponible, DescuentoConfig, TipoDescuento, FiscalConfig } from "./pos-types"
 import { EmptyState } from "@/components/ui/empty-state"
 import { TotalRow } from "@/components/pos/total-row"
@@ -43,7 +45,8 @@ interface PosCartProps {
   onRemoveItem: (lineId: string) => void
   onSetGarantia: (lineId: string, dias: number) => void
   onSetSerieIds: (lineId: string, serieIds: string[]) => void
-  onSetCliente: (cliente: PosCliente) => void
+  /** `descuentoPct`: % del cliente elegido si es mayorista (sin él, 0). */
+  onSetCliente: (cliente: PosCliente, descuentoPct?: number) => void
   onCheckout: () => void
   /** When set, the checkout button is disabled and shows this reason (e.g. offline). */
   checkoutDisabledReason?: string
@@ -78,6 +81,8 @@ interface ClienteResult {
   id: string
   nombre: string
   telefono: string
+  tipoPrecio?: string | null
+  descuentoPct?: number | null
 }
 
 export function PosCart({
@@ -248,7 +253,7 @@ export function PosCart({
   }, [expandedItem, items, seriesDisp, seriesIntento, onSetSerieIds])
 
   const selectCliente = (c: ClienteResult) => {
-    onSetCliente({ id: c.id, nombre: c.nombre, telefono: c.telefono })
+    onSetCliente({ id: c.id, nombre: c.nombre, telefono: c.telefono }, descuentoClientePct(c))
     setClienteQuery("")
     setClienteResults([])
     onToggleClienteSearch()
@@ -389,7 +394,10 @@ export function PosCart({
                     className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted flex justify-between"
                     onClick={() => selectCliente(c)}
                   >
-                    <span className="font-medium truncate">{c.nombre}</span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="font-medium truncate">{c.nombre}</span>
+                      <TipoPrecioBadge tipoPrecio={c.tipoPrecio} descuentoPct={c.descuentoPct} className="shrink-0" />
+                    </span>
                     <span className="text-xs text-muted-foreground shrink-0 ml-2">{c.telefono}</span>
                   </button>
                 ))}

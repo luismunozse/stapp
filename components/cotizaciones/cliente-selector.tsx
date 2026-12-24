@@ -24,10 +24,12 @@ interface Cliente {
 interface ClienteSelectorProps {
   value: string | null
   onChange: (clienteId: string | null, cliente: Cliente | null) => void
+  /** Ficha del cliente cuando el `value` llegó desde afuera (enlace, vehículo): `onChange` no se llama. */
+  onHidratado?: (cliente: Cliente) => void
   disabled?: boolean
 }
 
-export function ClienteSelector({ value, onChange, disabled }: ClienteSelectorProps) {
+export function ClienteSelector({ value, onChange, onHidratado, disabled }: ClienteSelectorProps) {
   const [search, setSearch] = useState("")
   const [results, setResults] = useState<Cliente[]>([])
   const [loading, setLoading] = useState(false)
@@ -40,6 +42,9 @@ export function ClienteSelector({ value, onChange, disabled }: ClienteSelectorPr
   // El `value` quedó en null porque se está escribiendo otro nombre: no hay que borrar el texto.
   const soltadoAlEscribirRef = useRef(false)
   const inputId = useId()
+  // La respuesta de la ficha llega después: tiene que usar el callback de ese momento.
+  const onHidratadoRef = useRef(onHidratado)
+  useEffect(() => { onHidratadoRef.current = onHidratado })
 
   // Close on outside click
   useEffect(() => {
@@ -71,6 +76,7 @@ export function ClienteSelector({ value, onChange, disabled }: ClienteSelectorPr
         if (cancelled || !c || c.error) return
         setSelected(c)
         setSearch(c.nombre)
+        onHidratadoRef.current?.(c)
       })
       .catch(() => {})
     return () => { cancelled = true }
@@ -201,7 +207,7 @@ export function ClienteSelector({ value, onChange, disabled }: ClienteSelectorPr
 
       {selected?.tipoPrecio === "MAYORISTA" && (
         <div className="mt-1.5">
-          <TipoPrecioBadge tipoPrecio={selected.tipoPrecio} />
+          <TipoPrecioBadge tipoPrecio={selected.tipoPrecio} descuentoPct={selected.descuentoPct} />
         </div>
       )}
 

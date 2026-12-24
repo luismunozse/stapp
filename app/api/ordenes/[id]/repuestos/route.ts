@@ -9,6 +9,7 @@ import { cargarConfigMoneda } from "@/lib/currency/tipo-cambio.server"
 import { conCotizacionDeOrden, cotizacionParaOrden, respuestaErrorDivisa } from "@/lib/currency/orden-divisa.server"
 import { z } from "zod"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
+import { aplicarDescuento, descuentoClientePct } from "@/lib/precios"
 
 // Schema para repuesto de inventario
 const repuestoInventarioSchema = z.object({
@@ -16,7 +17,8 @@ const repuestoInventarioSchema = z.object({
   inventarioId: z.string().min(1),
   cantidad: z.number().int().min(1),
   // Precio de venta solo para esta orden, en la moneda del producto. Sin él va
-  // el del inventario, que nunca se toca desde acá.
+  // el del inventario (que nunca se toca desde acá), con el descuento del
+  // cliente si es mayorista.
   precioVentaUnitario: z.number().min(0, "El precio de venta debe ser mayor o igual a 0").optional(),
   incluidoEnPresupuesto: z.boolean().default(false),
 })
@@ -76,7 +78,9 @@ export async function POST(
     // The order must belong to the org and be within the caller's scope. The stock
     // is taken from the branch that works the order, so nothing is added to one that
     // is out of scope.
-    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id, estado" })
+    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", {
+      select: "id, estado, clientes(tipo_precio, descuento_pct)",
+    })
     if ("error" in cargada) return cargada.error
     const cerrada = bloqueoLineasOrdenCerrada(cargada.orden.estado, autenticado.role)
     if (cerrada) return cerrada
@@ -102,6 +106,17 @@ export async function POST(
         return NextResponse.json({ error: "Item no encontrado" }, { status: 404 })
       }
 
+      // Lo pone el servidor porque solo un administrador puede mandar otro precio.
+      const cliente = cargada.orden.clientes
+      const pct = descuentoClientePct(
+        cliente && {
+          tipoPrecio: cliente.tipo_precio,
+          descuentoPct: cliente.descuento_pct == null ? null : Number(cliente.descuento_pct),
+        }
+      )
+      const precioLista = Number(itemCheck.precio_venta ?? 0)
+      const precioDeVenta = data.precioVentaUnitario ?? (pct > 0 ? aplicarDescuento(precioLista, pct) : undefined)
+
       let rpc: { data: any; error: any }
       if (itemCheck.moneda) {
         // Multimoneda S6: el precio del catálogo está en divisa; se convierte con
@@ -109,7 +124,7 @@ export async function POST(
         const moneda = itemCheck.moneda as "USD" | "EUR"
         const cot = await cotizacionParaOrden({ ordenId, organizationId: organizationId!, moneda, nombre: itemCheck.nombre })
         if (!cot.ok) return cot.respuesta
-        const precioOrigen = data.precioVentaUnitario ?? Number(itemCheck.precio_venta ?? 0)
+        const precioOrigen = precioDeVenta ?? precioLista
         const compra = itemCheck.precio_compra == null ? null : Number(itemCheck.precio_compra)
         const resultado = await conCotizacionDeOrden(cot.cotizacion, async (c) => {
           const r = await supabaseAdmin.rpc("add_repuesto_inventario", {
@@ -153,9 +168,7 @@ export async function POST(
       // El precio propio de la orden también: en divisa ya viajó en el RPC.
       const ajustes = {
         ...(data.incluidoEnPresupuesto ? { incluido_en_presupuesto: true } : {}),
-        ...(data.precioVentaUnitario !== undefined && !itemCheck.moneda
-          ? { precio_venta_unitario: data.precioVentaUnitario }
-          : {}),
+        ...(precioDeVenta !== undefined && !itemCheck.moneda ? { precio_venta_unitario: precioDeVenta } : {}),
       }
       if (Object.keys(ajustes).length > 0 && result?.id) {
         const { error: marcaError } = await supabaseAdmin

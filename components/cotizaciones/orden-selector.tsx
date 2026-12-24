@@ -28,6 +28,8 @@ interface OrdenLite {
     telefono?: string | null
     tipoCliente?: string | null
     razonSocial?: string | null
+    tipoPrecio?: string | null
+    descuentoPct?: number | null
   } | null
 }
 

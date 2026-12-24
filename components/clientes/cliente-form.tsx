@@ -623,6 +623,9 @@ export function ClienteForm({ cliente, open, onClose, onSuccess }: ClienteFormPr
                       {errors.descuentoPct.message}
                     </p>
                   )}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Se completa solo en el punto de venta, los presupuestos y las órdenes de este cliente. Siempre lo podés cambiar.
+                  </p>
                 </div>
               )}
             </div>
