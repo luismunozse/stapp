@@ -213,7 +213,7 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
     return <div className="h-40 bg-muted rounded-md animate-pulse" />
   }
 
-  // Sin los datos guardados el formulario sale vacío, y guardarlo los borraría.
+  // Sin los datos guardados el formulario saldría vacío: quien lo complete de nuevo pisaría el resto.
   if (errorCarga != null) {
     return <ErrorDeCarga que="los datos de tu tienda" error={errorCarga} onReintentar={cargar} />
   }

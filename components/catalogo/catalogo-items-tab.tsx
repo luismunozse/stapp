@@ -756,8 +756,8 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                       isSelected || selected.size > 0 ? "opacity-100" : `opacity-0 group-hover:opacity-100 focus-visible:opacity-100 ${VISIBLE_EN_TACTIL}`
                     } ${isSelected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"}`}
                     role="checkbox"
-                        aria-checked={isSelected}
-                        aria-label={`Seleccionar ${item.nombre}`}
+                    aria-checked={isSelected}
+                    aria-label={`Seleccionar ${item.nombre}`}
                   >
                     {isSelected && <CheckSquare className="h-3.5 w-3.5" />}
                   </button>

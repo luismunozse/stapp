@@ -253,11 +253,11 @@ describe("InventarioForm — deposito del stock inicial", () => {
   })
 
   it("avisa si no pudo cargar los depósitos o los proveedores", async () => {
-    const normal = fetchMock.getMockImplementation()!
+    const normal = fetchMock.getMockImplementation() as typeof fetch
     fetchMock.mockImplementation((url: unknown, init?: RequestInit) =>
       /\/api\/(depositos|proveedores)/.test(String(url))
         ? Promise.resolve({ ok: false, status: 500, json: async () => ({ error: "x" }) } as Response)
-        : normal(url, init)
+        : normal(url as string, init)
     )
     renderForm()
 
