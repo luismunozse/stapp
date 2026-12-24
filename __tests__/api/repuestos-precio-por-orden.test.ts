@@ -11,11 +11,11 @@ import { PATCH, POST } from "@/app/api/ordenes/[id]/repuestos/route"
 
 const params = { params: Promise.resolve({ id: "o1" }) }
 
-function tablas({ item = {}, linea = {}, estado = "EN_REPARACION" }: { item?: object; linea?: object; estado?: string } = {}) {
+function tablas({ item = {}, linea = {}, estado = "EN_REPARACION", cliente = null }: { item?: object; linea?: object; estado?: string; cliente?: object | null } = {}) {
   const repuestos = createChainMock({ id: "rep-1", orden_id: "o1", moneda_origen: null, tipo_cambio: null, ...linea }, null, 0)
   const inventario = createChainMock({ id: "inv-1", nombre: "Filtro", moneda: null, precio_venta: 100, precio_compra: 60, ...item })
   mockSupabaseFrom({
-    ordenes_servicio: createChainMock({ id: "o1", estado, sucursal_id: "suc-1", tecnico_id: "user-1" }),
+    ordenes_servicio: createChainMock({ id: "o1", estado, sucursal_id: "suc-1", tecnico_id: "user-1", clientes: cliente }),
     repuestos_orden: repuestos,
     servicios_orden: createChainMock([], null, 0),
     cotizaciones: createChainMock([], null, 0),
@@ -104,5 +104,50 @@ describe("precio de venta de un repuesto solo para esta orden", () => {
     t = tablas({ estado: "ENTREGADO" })
     expect((await patch({ precioVentaUnitario: 10 })).status).toBe(403)
     expect(t.repuestos.update).not.toHaveBeenCalled()
+  })
+})
+
+describe("repuesto del inventario en la orden de un cliente mayorista", () => {
+  // Como llega de la base: NUMERIC viene en texto.
+  const mayorista = { tipo_precio: "MAYORISTA", descuento_pct: "15.00" }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockAuthSuccess()
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: { success: true, id: "rep-9" }, error: null } as any)
+  })
+
+  it.each(["ADMIN", "TECNICO", "VENDEDOR"])("%s: entra con el descuento sin mandar precio", async (role) => {
+    mockAuthSuccess({ role, sucursalId: "suc-1" })
+    const { repuestos, inventario } = tablas({ cliente: mayorista })
+    expect((await alta()).status).toBe(201)
+    expect(repuestos.update).toHaveBeenCalledWith({ precio_venta_unitario: 85 })
+    expect(inventario.update).not.toHaveBeenCalled()
+  })
+
+  it("el precio que pone el administrador gana, aunque sea el de lista", async () => {
+    const { repuestos } = tablas({ cliente: mayorista })
+    expect((await alta({ precioVentaUnitario: 100 })).status).toBe(201)
+    expect(repuestos.update).toHaveBeenCalledWith({ precio_venta_unitario: 100 })
+  })
+
+  it("en divisa el descuento va sobre el precio de origen", async () => {
+    const { repuestos } = tablas({ cliente: mayorista, item: { moneda: "USD", precio_venta: 10, precio_compra: 6 } })
+    expect((await alta()).status).toBe(201)
+    expect(supabaseAdmin.rpc).toHaveBeenCalledWith("add_repuesto_inventario", expect.objectContaining({ p_precio_origen: 8.5, p_precio_venta_local: 8500 }))
+    expect(repuestos.update).not.toHaveBeenCalled()
+  })
+
+  it("uno manual queda con el precio escrito", async () => {
+    const { repuestos } = tablas({ cliente: mayorista })
+    const manual = { tipo: "manual", nombre: "Junta", cantidad: 1, precioUnitario: 50, precioVentaUnitario: 90 }
+    expect((await POST(createPostRequest(manual), params)).status).toBe(201)
+    expect(repuestos.insert).toHaveBeenCalledWith(expect.objectContaining({ precio_venta_unitario: 90 }))
+  })
+
+  it("un cliente común no cambia el precio", async () => {
+    const { repuestos } = tablas({ cliente: { tipo_precio: "MINORISTA", descuento_pct: null } })
+    expect((await alta()).status).toBe(201)
+    expect(repuestos.update).not.toHaveBeenCalled()
   })
 })

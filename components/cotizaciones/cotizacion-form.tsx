@@ -38,6 +38,7 @@ import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { leerApi, mensajeDeError } from "@/lib/pedir-api"
 import { PedidoClienteNota } from "./pedido-cliente-nota"
 import { ClienteSelector } from "./cliente-selector"
+import { descuentoAlCambiarCliente, descuentoClientePct, type ClientePricing } from "@/lib/precios"
 import { VehiculoSelector } from "@/components/vehiculos/vehiculo-selector"
 import type { Vehiculo } from "@/lib/vehiculos/vehiculo"
 import { OrdenSelector, type OrdenLite } from "./orden-selector"
@@ -161,6 +162,8 @@ interface CotizacionFormProps {
   onSuccess: (cotizacion?: any) => void
   /** Cost/margin data is ADMIN-only. Defaults to hidden (fail-closed). */
   mostrarCostos?: boolean
+  /** Cliente de la orden (`ordenId`): si es mayorista, el presupuesto nuevo arranca con su descuento. */
+  clienteDeLaOrden?: ClientePricing | null
   initialData?: {
     id: string
     items: CotizacionItem[]
@@ -203,6 +206,7 @@ export function CotizacionForm({
   onClose,
   onSuccess,
   mostrarCostos,
+  clienteDeLaOrden,
   initialData,
   aceptada,
   onCambiosSinGuardar,
@@ -233,12 +237,33 @@ export function CotizacionForm({
     initialData?.fechaVencimiento?.split("T")[0] || ""
   )
   const [terminos, setTerminos] = useState(initialData?.terminos || "")
+  // Un presupuesto nuevo para un cliente mayorista arranca con su descuento. Con repuestos ya
+  // cargados en la orden no: entraron a la orden con ese descuento y se aplicaría dos veces.
+  const isEditing = !!initialData?.id
+  const conRepuestosDeLaOrden = !!initialData?.items?.some((i) => i.repuestoOrdenId)
+  const pctInicial = !isEditing && !conRepuestosDeLaOrden ? descuentoClientePct(clienteDeLaOrden) : 0
+  // El descuento global lo puso el cliente y nadie lo cambió: se va o se reemplaza con él.
+  const [descuentoDelCliente, setDescuentoDelCliente] = useState(pctInicial > 0)
   const [descuentoGlobalTipo, setDescuentoGlobalTipo] = useState(initialData?.descuentoGlobalTipo || "porcentaje")
   // Raw string for free typing; numeric value (used in totals/submit) is parsed below.
   const [descuentoGlobalValorStr, setDescuentoGlobalValorStr] = useState(
-    initialData?.descuentoGlobalValor ? String(initialData.descuentoGlobalValor) : ""
+    initialData?.descuentoGlobalValor ? String(initialData.descuentoGlobalValor) : pctInicial > 0 ? String(pctInicial) : ""
   )
   const descuentoGlobalValor = leerImporteOPorcentaje(descuentoGlobalValorStr, descuentoGlobalTipo)
+  /** El cliente mayorista trae su descuento global; el que se cargó a mano no se toca. */
+  const aplicarDescuentoDelCliente = (cliente: ClientePricing | null | undefined) => {
+    if (isEditing) return
+    const pct = descuentoClientePct(cliente)
+    const accion = descuentoAlCambiarCliente({
+      pct,
+      hayDescuento: descuentoGlobalValorStr.trim() !== "",
+      esDelCliente: descuentoDelCliente,
+    })
+    if (accion === "dejar") return
+    setDescuentoGlobalTipo("porcentaje")
+    setDescuentoGlobalValorStr(accion === "poner" ? String(pct) : "")
+    setDescuentoDelCliente(accion === "poner")
+  }
   const [ivaPorcentaje, setIvaPorcentaje] = useState(initialData?.ivaPorcentaje ?? 0)
   // Las alicuotas disponibles dependen del pais de la org (AR: 0/10.5/21/27,
   // CL: 0/19, ...). El valor guardado se suma a la lista aunque no pertenezca
@@ -307,7 +332,6 @@ export function CotizacionForm({
   const [tiposDispositivo, setTiposDispositivo] = useState<Array<{ id: string; codigo: string; nombre: string }>>([])
   const [errorTipos, setErrorTipos] = useState<unknown>(null)
 
-  const isEditing = !!initialData?.id
   const editaAceptada = isEditing && !!aceptada
   const [modoAceptada, setModoAceptada] = useState<ModoAceptada | null>(null)
   const [linkedOrdenId, setLinkedOrdenId] = useState<string | null>(ordenId || null)
@@ -525,8 +549,14 @@ export function CotizacionForm({
     })))
     if (template.notas) setNotas(template.notas)
     if (template.terminos) setTerminos(template.terminos)
-    if (template.descuentoGlobalTipo) setDescuentoGlobalTipo(template.descuentoGlobalTipo)
-    if (template.descuentoGlobalValor) setDescuentoGlobalValorStr(String(template.descuentoGlobalValor))
+    // El tipo solo con su valor: una plantilla sin descuento no cambia el % del cliente a pesos.
+    if (template.descuentoGlobalTipo && (template.descuentoGlobalValor || !descuentoDelCliente)) {
+      setDescuentoGlobalTipo(template.descuentoGlobalTipo)
+    }
+    if (template.descuentoGlobalValor) {
+      setDescuentoGlobalValorStr(String(template.descuentoGlobalValor))
+      setDescuentoDelCliente(false)
+    }
     if (template.ivaPorcentaje) setIvaPorcentaje(template.ivaPorcentaje)
     setShowTemplates(false)
   }
@@ -762,6 +792,7 @@ export function CotizacionForm({
                 if (orden) {
                   if (orden.clienteId) {
                     setClienteId(orden.clienteId)
+                    aplicarDescuentoDelCliente(orden.cliente)
                     if (orden.cliente) {
                       setClienteObj({
                         tipoCliente: orden.cliente.tipoCliente,
@@ -776,6 +807,7 @@ export function CotizacionForm({
                   setSelectedSectorId(orden.sectorId || "")
                 } else {
                   sectorDelClienteRef.current = null
+                  aplicarDescuentoDelCliente(null)
                   setClienteId(null)
                   setClienteObj(null)
                   setSelectedSectorId("")
@@ -793,7 +825,9 @@ export function CotizacionForm({
                 onChange={(id, cliente) => {
                   setClienteId(id)
                   setClienteObj(cliente ? { tipoCliente: cliente.tipoCliente, razonSocial: cliente.razonSocial } : null)
+                  aplicarDescuentoDelCliente(cliente)
                 }}
+                onHidratado={aplicarDescuentoDelCliente}
                 disabled={loading}
               />
 
@@ -1186,12 +1220,15 @@ export function CotizacionForm({
                 <ImporteOPorcentaje
                   id="cotizacion-descuento"
                   texto={descuentoGlobalValorStr}
-                  onTexto={setDescuentoGlobalValorStr}
+                  onTexto={(texto) => { setDescuentoGlobalValorStr(texto); setDescuentoDelCliente(false) }}
                   tipo={descuentoGlobalTipo}
-                  onTipo={setDescuentoGlobalTipo}
+                  onTipo={(tipo) => { setDescuentoGlobalTipo(tipo); setDescuentoDelCliente(false) }}
                   disabled={loading}
                   className="w-32"
                 />
+                {descuentoDelCliente && (
+                  <p className="mt-1 text-xs text-muted-foreground">Es el de este cliente mayorista. Podés cambiarlo.</p>
+                )}
               </div>
               <div>
                 <Label htmlFor="cotizacion-iva" className="text-sm">IVA</Label>

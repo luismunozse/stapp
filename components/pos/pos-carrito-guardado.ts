@@ -1,4 +1,4 @@
-import type { ClaveCobro, DescuentoConfig, PosCartItem } from "./pos-types"
+import type { ClaveCobro, DescuentoVenta, PosCartItem } from "./pos-types"
 import type { PedidoEnCobro } from "./pos-pedido"
 
 /**
@@ -10,7 +10,7 @@ export interface CarritoGuardado {
   /** Sin el teléfono: no se deja en el navegador. */
   cliente: { id: string | null; nombre: string }
   teniaTelefono: boolean
-  descuentoGlobal: DescuentoConfig | null
+  descuentoGlobal: DescuentoVenta | null
   descuentoMotivo: string
   pedido: PedidoEnCobro | null
   claveCobro: ClaveCobro | null

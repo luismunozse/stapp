@@ -77,6 +77,12 @@ export interface PosCliente {
   telefono: string
 }
 
+/**
+ * Descuento sobre el total. `origen: "CLIENTE"` = lo puso el % del cliente
+ * mayorista y nadie lo cambió: se va o se reemplaza al cambiar de cliente.
+ */
+export type DescuentoVenta = DescuentoConfig & { origen?: "CLIENTE" }
+
 export interface HeldSale {
   id: string
   timestamp: number
@@ -84,7 +90,7 @@ export interface HeldSale {
   items: PosCartItem[]
   nota: string
   /** Descuento sobre el total (antes se perdía al apartar). */
-  descuentoGlobal?: DescuentoConfig | null
+  descuentoGlobal?: DescuentoVenta | null
   descuentoMotivo?: string
   /** Pedido del catálogo que se estaba cobrando (sin esto se cobraba suelta y el pedido quedaba pendiente). */
   pedido?: PedidoEnCobro | null

@@ -25,7 +25,7 @@ export async function GET(
         tecnico_id, inicio, fin, direccion,
         tipo, tipo_dispositivo, marca, modelo, numero_serie,
         problema_reportado, fotos_previas, notas,
-        clientes (id, nombre, telefono, email, direccion, dni)
+        clientes (id, nombre, telefono, email, direccion, dni, tipo_precio, descuento_pct)
       `)
       .eq("id", id)
       .eq("organization_id", organizationId!)
@@ -62,6 +62,8 @@ export async function GET(
             email: cliente.email,
             direccion: cliente.direccion,
             dni: cliente.dni,
+            tipoPrecio: cliente.tipo_precio,
+            descuentoPct: cliente.descuento_pct == null ? null : Number(cliente.descuento_pct),
           }
         : null,
       clienteSnapshot: snap || null,

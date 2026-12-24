@@ -19,6 +19,8 @@ import { useModal } from "@/contexts/modal-context"
 import { AvisoConversion, DetalleLineaDivisa, motivoBloqueoDivisa, useCotizacionLineaNueva } from "./divisa-orden"
 import { SelectorVariante } from "@/components/servicios/selector-variante"
 import { leerVariantes, varianteParaEquipo, type VarianteServicio } from "@/lib/servicios/variantes"
+import { AvisoPrecioMayorista } from "./precio-mayorista"
+import { aplicarDescuento } from "@/lib/precios"
 
 interface ServicioOrdenLinea {
   id: string
@@ -70,9 +72,11 @@ interface OrdenServiciosTabProps {
   hayLineasDivisa?: boolean
   /** Equipo de la orden ("Apple iPhone 12"): elige solo la variante de precio que coincide (448). */
   equipo?: string | null
+  /** % del cliente mayorista: los servicios del catálogo entran con ese descuento. */
+  descuentoClientePct?: number
 }
 
-export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto, estado, totalCobrado, repuestos = [], cotizaciones = [], onServiciosChanged, tipoCambioOrden = null, hayLineasDivisa = false, equipo = null }: OrdenServiciosTabProps) {
+export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto, estado, totalCobrado, repuestos = [], cotizaciones = [], onServiciosChanged, tipoCambioOrden = null, hayLineasDivisa = false, equipo = null, descuentoClientePct = 0 }: OrdenServiciosTabProps) {
   const { formatPrice } = useCurrency()
   const cotizacionNueva = useCotizacionLineaNueva(tipoCambioOrden, hayLineasDivisa)
   // Divisa del servicio manual (null = moneda local).
@@ -132,6 +136,13 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
     setPrecio(monto)
     setPrecioInvalido(false)
   }
+
+  /** Precio del catálogo para este cliente: con su descuento si es mayorista. */
+  const precioDeCatalogo = (lista: number) =>
+    descuentoClientePct > 0 ? aplicarDescuento(lista, descuentoClientePct) : lista
+  const precioDeLista = servicioCatalogo
+    ? (variantesCatalogo.find((v) => v.nombre === variante?.nombre)?.precio ?? Number(servicioCatalogo.precio))
+    : null
 
   const handleAddServicio = async () => {
     if (tipoServicio === "catalogo") {
@@ -380,7 +391,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
                       const auto = servicio ? varianteParaEquipo(leerVariantes(servicio.variantes), equipo) : null
                       if (auto) setVariante({ nombre: auto.nombre, auto: true })
                       setNuevoServicio({ ...nuevoServicio, servicioId: value })
-                      if (servicio) cambiarPrecio(auto ? auto.precio : Number(servicio.precio))
+                      if (servicio) cambiarPrecio(precioDeCatalogo(auto ? auto.precio : Number(servicio.precio)))
                     }}
                   >
                     <SelectTrigger id="servicio-catalogo">
@@ -409,7 +420,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
                       moneda={monedaLinea}
                       onChange={(v) => {
                         setVariante(v ? { nombre: v.nombre, auto: false } : null)
-                        cambiarPrecio(v ? v.precio : Number(servicioCatalogo?.precio ?? 0))
+                        cambiarPrecio(precioDeCatalogo(v ? v.precio : Number(servicioCatalogo?.precio ?? 0)))
                       }}
                     />
                   </div>
@@ -438,6 +449,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
                       setPrecioInvalido(invalido)
                     }}
                   />
+                  <AvisoPrecioMayorista pct={descuentoClientePct} lista={precioDeLista} precio={precio} moneda={monedaLinea} />
                 </div>
                 {monedaLinea && servicioCatalogo && (
                   <div className="sm:col-span-3">

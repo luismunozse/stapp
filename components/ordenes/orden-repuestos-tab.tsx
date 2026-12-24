@@ -26,6 +26,8 @@ import { AvisoConversion, DetalleLineaDivisa, motivoBloqueoDivisa, useCotizacion
 import { PrecioVentaRepuesto } from "./precio-venta-repuesto"
 import { convertirALocal } from "@/lib/currency/convert"
 import { cuantos } from "@/lib/ordenes/cuantos"
+import { AvisoPrecioMayorista } from "./precio-mayorista"
+import { aplicarDescuento } from "@/lib/precios"
 
 interface Repuesto {
   id: string
@@ -56,6 +58,8 @@ interface OrdenRepuestosTabProps {
   /** Cambiar el precio de venta de un repuesto es solo de ADMIN (el servidor
    *  responde 403 a los demás). Cargar uno manual con su precio sigue abierto. */
   puedeCambiarPrecio?: boolean
+  /** % del cliente mayorista: los productos del inventario entran con ese descuento (lo aplica el servidor). */
+  descuentoClientePct?: number
   /** Estado de la orden. En una orden cerrada la reserva de stock ya se
    *  consumió (entregada) o se liberó (cancelada), así que la cantidad no se
    *  puede reajustar: el servidor rechaza el PATCH con 409. */
@@ -85,7 +89,7 @@ interface OrdenRepuestosTabProps {
 
 const ESTADOS_CERRADOS: string[] = [...ESTADOS_ENTREGA, "CANCELADO"]
 
-export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, puedeCambiarPrecio = false, ordenEstado, onRepuestosChanged, montos, cotizaciones = [], tipoCambioOrden = null, hayLineasDivisa = false }: OrdenRepuestosTabProps) {
+export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, puedeCambiarPrecio = false, descuentoClientePct = 0, ordenEstado, onRepuestosChanged, montos, cotizaciones = [], tipoCambioOrden = null, hayLineasDivisa = false }: OrdenRepuestosTabProps) {
   const { formatPrice, rubro } = useCurrency()
   const { confirm, alert } = useModal()
   const ordenCerrada = !!ordenEstado && ESTADOS_CERRADOS.includes(ordenEstado)
@@ -163,15 +167,20 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
     setFormVersion((v) => v + 1)
   }
 
-  /** Al elegir un producto arranca con el precio del inventario; cambiarlo vale solo para esta orden. */
+  /** Precio con el que el servidor carga un producto en esta orden: el del inventario, con el
+   *  descuento del cliente si es mayorista. */
+  const precioParaElCliente = ({ precioVenta }: InventarioOption): number | null =>
+    precioVenta != null && descuentoClientePct > 0 ? aplicarDescuento(precioVenta, descuentoClientePct) : (precioVenta ?? null)
+
+  /** Al elegir un producto arranca con ese precio; cambiarlo vale solo para esta orden. */
   const elegirItem = (item: InventarioOption | null) => {
     setItemSeleccionado(item)
-    setVentaNueva(item?.precioVenta ?? null)
+    setVentaNueva(item ? precioParaElCliente(item) : null)
     setMontoInvalido({ costo: false, venta: false })
   }
 
-  /** Precio propio de la orden, o null si quedó el del inventario. */
-  const precioDeEstaOrden = itemSeleccionado && ventaNueva !== itemSeleccionado.precioVenta ? ventaNueva : null
+  /** Precio propio de la orden, o null si quedó el que le pone el servidor. */
+  const precioDeEstaOrden = itemSeleccionado && ventaNueva !== precioParaElCliente(itemSeleccionado) ? ventaNueva : null
 
   // Un ítem o un precio en divisa sin cotización (o con la función apagada) no se puede cargar.
   const bloqueoDivisa = motivoBloqueoDivisa(
@@ -562,10 +571,18 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
                     />
                   </div>
                 )}
+                {itemSeleccionado && (
+                  <AvisoPrecioMayorista
+                    pct={descuentoClientePct}
+                    lista={itemSeleccionado.precioVenta ?? null}
+                    precio={ventaNueva}
+                    moneda={itemSeleccionado.moneda}
+                  />
+                )}
                 {itemSeleccionado?.moneda && (
                   <AvisoConversion
                     moneda={itemSeleccionado.moneda}
-                    precioOrigen={precioDeEstaOrden ?? itemSeleccionado.precioVenta ?? null}
+                    precioOrigen={precioDeEstaOrden ?? precioParaElCliente(itemSeleccionado)}
                     nombre={itemSeleccionado.nombre}
                     cotizacion={cotizacionNueva}
                   />

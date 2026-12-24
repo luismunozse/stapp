@@ -60,6 +60,7 @@ import type {
   HeldSale,
   InventarioResult,
   DescuentoConfig,
+  DescuentoVenta,
   FiscalConfig,
   CobroMostrador,
   ClaveCobro,
@@ -91,6 +92,7 @@ import { aplicarCotizacionLineas, mensajeNoVendible, motivoNoVendible } from "@/
 import { formatDivisa } from "@/lib/currency/formato-divisa"
 import { motivoCorto, reconvertirApartada } from "./pos-divisa"
 import { MENSAJE_CAJA_CERRADA } from "@/lib/caja/mensajes"
+import { MOTIVO_MAYORISTA, descuentoAlCambiarCliente } from "@/lib/precios"
 
 const HELD_SALES_KEY = "pos_held_sales"
 const ESPERA_MAXIMA_LECTURA_MS = 10_000
@@ -205,7 +207,7 @@ export function PosTerminal() {
     [configMoneda, tipoCambio]
   )
   const [showClienteSearch, setShowClienteSearch] = useState(false)
-  const [descuentoGlobal, setDescuentoGlobal] = useState<DescuentoConfig | null>(null)
+  const [descuentoGlobal, setDescuentoGlobal] = useState<DescuentoVenta | null>(null)
   const [descuentoMotivo, setDescuentoMotivo] = useState("")
 
   // UI state
@@ -502,6 +504,31 @@ export function PosTerminal() {
         })
         .filter(Boolean) as PosCartItem[]
     )
+  }, [])
+
+  /** El cliente mayorista trae su descuento general; el que se cargó a mano no se toca. */
+  const elegirCliente = useCallback((nuevo: PosCliente, descuentoPct = 0) => {
+    setCliente(nuevo)
+    // Un pedido del catálogo ya tiene su total acordado.
+    if (pedidoEnCobro) return
+    const accion = descuentoAlCambiarCliente({
+      pct: descuentoPct,
+      hayDescuento: descuentoGlobal !== null,
+      esDelCliente: descuentoGlobal?.origen === "CLIENTE",
+    })
+    if (accion === "poner") {
+      setDescuentoGlobal({ tipo: "PORCENTAJE", valor: descuentoPct, origen: "CLIENTE" })
+      setDescuentoMotivo((motivo) => (motivo.trim() ? motivo : MOTIVO_MAYORISTA))
+    } else if (accion === "quitar") {
+      setDescuentoGlobal(null)
+      setDescuentoMotivo((motivo) => (motivo === MOTIVO_MAYORISTA ? "" : motivo))
+    }
+  }, [descuentoGlobal, pedidoEnCobro])
+
+  /** Descuento que cambia el cajero: si lo borra, el motivo que puso el cliente se va con él. */
+  const cambiarDescuentoGlobal = useCallback((descuento: DescuentoConfig | null) => {
+    setDescuentoGlobal(descuento)
+    if (!descuento) setDescuentoMotivo((motivo) => (motivo === MOTIVO_MAYORISTA ? "" : motivo))
   }, [])
 
   const removeItem = useCallback((lineId: string) => {
@@ -1475,7 +1502,7 @@ export function PosTerminal() {
             onRemoveItem={removeItem}
             onSetGarantia={setGarantia}
             onSetSerieIds={setSerieIds}
-            onSetCliente={setCliente}
+            onSetCliente={elegirCliente}
             onCheckout={abrirCobro}
             checkoutDisabledReason={checkoutBloqueo}
             onHoldSale={holdSale}
@@ -1487,7 +1514,7 @@ export function PosTerminal() {
             descuentoGlobal={descuentoGlobal}
             descuentoMotivo={descuentoMotivo}
             onSetItemDescuento={setItemDescuento}
-            onSetDescuentoGlobal={setDescuentoGlobal}
+            onSetDescuentoGlobal={cambiarDescuentoGlobal}
             onSetDescuentoMotivo={setDescuentoMotivo}
             onSetPrecio={setItemPrecio}
             chipCotizacion={chipCotizacion}
@@ -1519,7 +1546,7 @@ export function PosTerminal() {
               onRemoveItem={removeItem}
               onSetGarantia={setGarantia}
               onSetSerieIds={setSerieIds}
-              onSetCliente={setCliente}
+              onSetCliente={elegirCliente}
               onCheckout={abrirCobro}
             checkoutDisabledReason={checkoutBloqueo}
               onHoldSale={holdSale}
@@ -1531,7 +1558,7 @@ export function PosTerminal() {
               descuentoGlobal={descuentoGlobal}
               descuentoMotivo={descuentoMotivo}
               onSetItemDescuento={setItemDescuento}
-              onSetDescuentoGlobal={setDescuentoGlobal}
+              onSetDescuentoGlobal={cambiarDescuentoGlobal}
               onSetDescuentoMotivo={setDescuentoMotivo}
               onSetPrecio={setItemPrecio}
               chipCotizacion={chipCotizacion}

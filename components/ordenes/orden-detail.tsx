@@ -53,6 +53,7 @@ import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { generateWhatsAppUrl } from "@/lib/notifications/whatsapp-templates"
 import { monedaDelPresupuestoOrigen } from "@/lib/currency/presupuesto-divisa"
 import { CotizacionList } from "@/components/cotizaciones/cotizacion-list"
+import { descuentoClientePct } from "@/lib/precios"
 import { GarantiaCard } from "@/components/garantias/garantia-card"
 import { ReingresoGarantiaDialog } from "@/components/garantias/reingreso-garantia-dialog"
 import { FotoGallery } from "@/components/fotos/foto-gallery"
@@ -1254,6 +1255,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                 repuestos={(orden as any).repuestos || []}
                 mostrarCostos={isAdmin}
                 puedeCambiarPrecio={isAdmin}
+                descuentoClientePct={descuentoClientePct(orden.cliente)}
                 ordenEstado={orden.estado}
                 onRepuestosChanged={fetchOrden}
                 montos={{
@@ -1283,6 +1285,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                   tipoCambioOrden={(orden as any).tipoCambio ?? null}
                   hayLineasDivisa={hayLineasDivisa}
                   equipo={equipoResumen}
+                  descuentoClientePct={descuentoClientePct(orden.cliente)}
                 />
               )}
             </TabsContent>
@@ -1298,7 +1301,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
             <TabsContent value="cotizaciones" className="mt-4">
               <Card>
                 <CardContent className="p-6">
-                  <CotizacionList ordenId={ordenId} clienteEmail={orden.cliente?.email} readOnly={!isAdmin && userRole !== "TECNICO"} repuestos={(orden as any).repuestos || []} mostrarCostos={isAdmin} onOrdenChanged={fetchOrden} />
+                  <CotizacionList ordenId={ordenId} cliente={orden.cliente} clienteEmail={orden.cliente?.email} readOnly={!isAdmin && userRole !== "TECNICO"} repuestos={(orden as any).repuestos || []} mostrarCostos={isAdmin} onOrdenChanged={fetchOrden} />
                 </CardContent>
               </Card>
             </TabsContent>

@@ -24,6 +24,7 @@ import {
 } from "lucide-react"
 
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
+import type { ClientePricing } from "@/lib/precios"
 import { precioVentaRepuesto } from "@/lib/db-utils"
 import { useCurrency } from "@/contexts/currency-context"
 import { generateWhatsAppUrl } from "@/lib/notifications/whatsapp-templates"
@@ -105,6 +106,8 @@ interface RepuestoOrden {
 interface CotizacionListProps {
   ordenId: string
   clienteEmail?: string | null
+  /** Cliente de la orden: si es mayorista, el presupuesto nuevo arranca con su descuento. */
+  cliente?: ClientePricing | null
   readOnly?: boolean
   repuestos?: RepuestoOrden[]
   /** Cost/margin data is ADMIN-only. Defaults to hidden (fail-closed). */
@@ -115,7 +118,7 @@ interface CotizacionListProps {
   onOrdenChanged?: () => void
 }
 
-export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repuestos = [], mostrarCostos, onOrdenChanged }: CotizacionListProps) {
+export function CotizacionList({ ordenId, clienteEmail, cliente, readOnly = false, repuestos = [], mostrarCostos, onOrdenChanged }: CotizacionListProps) {
   const { formatPrice, formatDate, pais } = useCurrency()
   const [showForm, setShowForm] = useState(false)
   const [prefillFromRepuestos, setPrefillFromRepuestos] = useState(false)
@@ -487,6 +490,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
       {showForm && (
         <CotizacionForm
           ordenId={ordenId}
+          clienteDeLaOrden={cliente}
           mostrarCostos={mostrarCostos}
           onCambiosSinGuardar={(hay) => { sinGuardarRef.current = hay }}
           onClose={() => { setShowForm(false); setPrefillFromRepuestos(false) }}
