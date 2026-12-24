@@ -110,9 +110,11 @@ export default function TrabajaConNosotrosPage() {
               Estamos construyendo el futuro de la gestión de talleres de reparación.
               ¿Querés ser parte de esta misión?
             </p>
-            <Button size="lg" className="gap-2">
-              <Briefcase className="h-5 w-5" />
-              Ver posiciones abiertas
+            <Button asChild size="lg" className="gap-2">
+              <a href="#posiciones">
+                <Briefcase className="h-5 w-5" />
+                Ver posiciones abiertas
+              </a>
             </Button>
           </div>
         </div>
@@ -150,7 +152,7 @@ export default function TrabajaConNosotrosPage() {
       </section>
 
       {/* Open Positions */}
-      <section className="py-16 bg-muted/50">
+      <section id="posiciones" className="scroll-mt-4 py-16 bg-muted/50">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-4xl mx-auto">
             <h2 className="text-3xl font-bold text-foreground mb-12 text-center">
@@ -179,7 +181,14 @@ export default function TrabajaConNosotrosPage() {
                           </div>
                         </div>
                       </div>
-                      <Button className="whitespace-nowrap">Aplicar</Button>
+                      <Button asChild className="whitespace-nowrap">
+                        <a
+                          href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`Postulación: ${position.title}`)}`}
+                          aria-label={`Postularme a ${position.title}`}
+                        >
+                          Postularme
+                        </a>
+                      </Button>
                     </div>
                   </CardHeader>
                   <CardContent>
@@ -195,7 +204,7 @@ export default function TrabajaConNosotrosPage() {
                   No hay posiciones abiertas en este momento
                 </p>
                 <p className="text-muted-foreground">
-                  ¡Pero siempre estamos buscando talento excepcional! Envíanos tu CV a{" "}
+                  ¡Pero siempre estamos buscando talento excepcional! Envianos tu CV a{" "}
                   <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary hover:underline">
                     {CONTACT_EMAIL}
                   </a>
