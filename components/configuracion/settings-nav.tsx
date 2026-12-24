@@ -49,7 +49,7 @@ const secciones = (equipo: string): SettingSection[] => [
         href: "/configuracion/checklist",
         icon: ClipboardCheck,
         label: "Checklist",
-        desc: "Items del checklist de ingreso",
+        desc: "Preguntas del checklist de ingreso",
         descShort: "Checklist de ingreso",
       },
       {

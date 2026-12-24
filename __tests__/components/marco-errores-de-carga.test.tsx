@@ -45,6 +45,7 @@ import { UpgradeModal } from "@/components/billing/upgrade-modal"
 import { SubscriptionRequiredView } from "@/components/subscription/subscription-required-view"
 import { BranchScopeLabel } from "@/components/reportes-avanzados/branch-scope-label"
 import { WhatsAppSetup } from "@/components/configuracion/whatsapp-setup"
+import { SucursalWhatsAppCard } from "@/components/configuracion/sucursal-whatsapp-card"
 import { ApiKeysManager } from "@/components/configuracion/api-keys-manager"
 import PerfilPage from "@/app/(dashboard)/perfil/page"
 import DepositosPage from "@/app/(dashboard)/configuracion/depositos/page"
@@ -113,6 +114,13 @@ describe("un error de lectura no se muestra como lista vacía", () => {
     )
     fireEvent.click(boton)
     expect(await screen.findByRole("button", { name: /Todas las sucursales/ })).toBeInTheDocument()
+  })
+
+  it("WhatsApp de la sucursal: sin respuesta no dice que está desconectado", async () => {
+    vi.stubGlobal("fetch", fallo())
+    montar(<SucursalWhatsAppCard sucursalId="s1" />)
+    expect(await screen.findByText(/No pudimos consultar si está conectado/)).toBeInTheDocument()
+    expect(screen.queryByText("Desconectado")).not.toBeInTheDocument()
   })
 
   it("reportes: con una sucursal elegida no dice 'Todas' si no pudo leer el nombre", async () => {
