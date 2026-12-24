@@ -37,8 +37,10 @@ import { UserAvatar } from "@/components/shared/user-avatar"
 import { DeadlineCalendar } from "@/components/ordenes/deadline-calendar"
 import { PlanBadge } from "@/components/billing/plan-badge"
 import { AsistenteNavButton } from "@/components/asistente/asistente-nav-button"
+import { useAsistente } from "@/components/asistente/asistente-context"
 import { BottomNavEditor } from "@/components/layout/bottom-nav-editor"
 import { useBottomNavPrefs } from "@/hooks/use-bottom-nav-prefs"
+import { confirmarSalida } from "@/lib/cambios-sin-guardar"
 import { useAppTitle } from "@/components/layout/app-title"
 import {
   DropdownMenu,
@@ -59,6 +61,12 @@ import {
 /** La suscripción a STApp. Solo el ADMIN la gestiona (la ruta es admin-only). */
 const MI_PLAN_HREF = "/configuracion/billing"
 
+const NOMBRE_DE_ROL: Record<string, string> = {
+  ADMIN: "Administrador",
+  TECNICO: "Técnico",
+  VENDEDOR: "Vendedor",
+}
+
 // Celda de los accesos de cuenta del menú mobile: ícono arriba, etiqueta corta
 // abajo, mínimo 44px de alto para que siga siendo un blanco táctil cómodo.
 const cuentaTileClass = cn(
@@ -74,6 +82,7 @@ export function Navbar() {
   const { data: session } = useSession()
   const userRole = session?.user?.role || ""
   const isAdmin = userRole === "ADMIN"
+  const nombreDeRol = NOMBRE_DE_ROL[userRole] ?? userRole
   const menuRef = useRef<HTMLDivElement>(null)
   const { collapsed, toggle } = useSidebar()
 
@@ -145,6 +154,13 @@ export function Navbar() {
   useFocusTrap(menuRef, mobileMenuOpen)
   useEscapeKey(() => setMobileMenuOpen(false), mobileMenuOpen)
 
+  // El calendario de entregas y el asistente se abren desde el menú: al ir a
+  // una orden o abrir el panel, el menú no queda encima.
+  const asistenteAbierto = useAsistente()?.open ?? false
+  useEffect(() => {
+    setMobileMenuOpen(false)
+  }, [pathname, asistenteAbierto])
+
   // Prevenir scroll cuando el menú está abierto
   useEffect(() => {
     if (mobileMenuOpen) {
@@ -184,6 +200,7 @@ export function Navbar() {
   // Logout que redirige al login del mismo dominio/subdominio
   // Keep cleanup steps in sync with components/perfil/cerrar-sesion-tras-baja.ts
   const handleLogout = async () => {
+    if (!(await confirmarSalida())) return
     // Antes de signOut: la baja del push necesita la sesión. Nunca lanza.
     const { darDeBajaPushDelDispositivo } = await import("@/lib/push/baja-dispositivo")
     await darDeBajaPushDelDispositivo()
@@ -239,7 +256,11 @@ export function Navbar() {
             "flex items-center border-b border-sidebar-border transition-all duration-300",
             collapsed ? "justify-center px-2 py-4" : "justify-between px-6 py-4"
           )}>
-            <Link href="/dashboard" className="hover:opacity-80 active:opacity-60 transition-opacity overflow-hidden">
+            <Link
+              href="/dashboard"
+              aria-label={collapsed ? "Ir a Inicio" : undefined}
+              className="hover:opacity-80 active:opacity-60 transition-opacity overflow-hidden"
+            >
               <BusinessLogo recordarPara={session?.user?.organizationId} size="sm" showText={!collapsed} textClassName="text-xl" />
             </Link>
             {!collapsed && (
@@ -274,7 +295,7 @@ export function Navbar() {
 
           {/* Navigation */}
           <TooltipProvider delayDuration={0}>
-            <nav className={cn(
+            <nav aria-label="Secciones" className={cn(
               "flex-1 py-4 overflow-y-auto scrollbar-thin transition-all duration-300",
               collapsed ? "px-2 space-y-1" : "px-3 space-y-0.5"
             )}>
@@ -292,6 +313,7 @@ export function Navbar() {
                     {section.label && !collapsed && (
                       <button
                         onClick={() => toggleSection(section.label)}
+                        aria-expanded={!isSectionCollapsed}
                         className={cn(
                           "flex items-center justify-between w-full px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.08em] rounded-md transition-colors",
                           hasActiveChild
@@ -307,8 +329,10 @@ export function Navbar() {
                       </button>
                     )}
 
-                    {/* Section items - animated collapse */}
+                    {/* Section items - animated collapse. Plegados siguen en el
+                        DOM: `inert` los saca del teclado. */}
                     <div
+                      inert={isSectionCollapsed && !collapsed}
                       className={cn(
                         "space-y-0.5 overflow-hidden transition-all duration-300 ease-in-out",
                         isSectionCollapsed && !collapsed && section.label
@@ -326,6 +350,8 @@ export function Navbar() {
                               key={item.href}
                               id={`nav-${item.href.replace("/", "")}`}
                               href={item.href}
+                              aria-label={collapsed ? item.label : undefined}
+                              aria-current={isActive ? "page" : undefined}
                               className={cn(
                                 "relative flex items-center text-sm font-medium rounded-lg transition-colors duration-150",
                                 collapsed ? "justify-center px-2 py-2" : "px-3 py-2",
@@ -398,7 +424,7 @@ export function Navbar() {
           <DropdownMenuContent align="end" className="w-56">
             <div className="px-3 py-2">
               <p className="text-sm font-medium truncate">{displayName}</p>
-              <p className="text-xs text-muted-foreground truncate">{session?.user?.role}</p>
+              <p className="text-xs text-muted-foreground truncate">{nombreDeRol}</p>
             </div>
             <DropdownMenuSeparator />
             <Link href="/perfil">
@@ -473,13 +499,10 @@ export function Navbar() {
             </Link>
           )}
           <div className="flex items-center gap-1 flex-shrink-0">
-            {/* The locked (upsell) assistant icon moves to the menu drawer */}
-            <AsistenteNavButton variant="icon" only="unlocked" />
+            {/* Solo buscar y avisos. Asistente, entregas y tema van en el menú:
+                con más íconos el título quedaba en "Presu…" a 360 px. */}
             <CommandPaletteTrigger variant="icon" />
             <NotificationBell />
-            <DeadlineCalendar />
-            {/* Theme lives in the menu drawer on phones: six icons here
-                squeezed the business name down to "STAp…" */}
             <button
               data-touch-icon=""
               className="inline-flex items-center justify-center h-11 w-11 rounded-full active:bg-accent/60 focus:outline-none focus:ring-2 focus:ring-primary"
@@ -508,6 +531,8 @@ export function Navbar() {
       <div
         id="mobile-menu-drawer"
         ref={menuRef}
+        // Cerrado sigue montado, fuera de la pantalla: sin esto se llegaba con Tab.
+        inert={!mobileMenuOpen}
         className={cn(
           // Ends above the fixed bottom-nav (z-50): anything the drawer paints
           // inside that band is covered by it and swallows the tap, which left
@@ -521,14 +546,13 @@ export function Navbar() {
             <div className="flex items-center justify-between gap-2">
               <p className="min-w-0 text-sm font-semibold truncate">{displayName}</p>
               <div className="-my-2 -mr-2 flex shrink-0 items-center">
-                <AsistenteNavButton variant="icon" only="locked" />
+                <AsistenteNavButton variant="icon" />
+                <DeadlineCalendar />
                 <ThemeToggle variant="icon" />
               </div>
             </div>
             <div className="mt-1.5 flex items-center gap-2">
-              <span className="text-xs text-muted-foreground capitalize truncate">
-                {session?.user?.role?.toLowerCase()}
-              </span>
+              <span className="text-xs text-muted-foreground truncate">{nombreDeRol}</span>
               <PlanBadge />
             </div>
             {/* The desktop top-right bar is `hidden lg:flex`, so this is the only
@@ -554,6 +578,7 @@ export function Navbar() {
                         key={`${item.href}-${item.label}`}
                         href={item.href}
                         onClick={() => setMobileMenuOpen(false)}
+                        aria-current={isActive ? "page" : undefined}
                         className={cn(
                           "relative flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-colors touch-target",
                           "active:scale-[0.98] active:bg-accent/80",
