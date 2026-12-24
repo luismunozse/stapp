@@ -144,7 +144,7 @@ export function UsageWarningBanner() {
           "inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md font-semibold text-xs shrink-0 transition-colors",
           isCritical
             ? "bg-red-600 hover:bg-red-700 text-white"
-            : "bg-amber-600 hover:bg-amber-700 text-white"
+            : "bg-amber-700 hover:bg-amber-800 text-white"
         )}
       >
         <span className="hidden sm:inline">Ver planes</span>

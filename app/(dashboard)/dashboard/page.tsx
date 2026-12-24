@@ -27,7 +27,7 @@ import { textoVencimiento } from "@/lib/garantias/estado"
 import { resolverAlcanceOrdenesDeSesion } from "@/lib/ordenes/alcance-lectura"
 import { countRealOrders } from "@/lib/onboarding/practica"
 import { HeroMetric } from "@/components/dashboard/hero-metric"
-import { ActionStrip, buildAdminActions } from "@/components/dashboard/action-strip"
+import { ActionStrip, buildAdminActions, contarOrdenes } from "@/components/dashboard/action-strip"
 import { ordenesHref } from "@/lib/ordenes/filtros-url"
 import { ESTADOS_ORDEN } from "@/lib/estado-orden-ui"
 import type { EstadoOrden } from "@/types"
@@ -479,7 +479,7 @@ export default async function DashboardPage() {
     {
       title: "Mis ventas del mes",
       value: formatCurrency(misVentasMesTotal, moneda),
-      description: `${misVentasMesCount} ventas completadas`,
+      description: `${misVentasMesCount} ${misVentasMesCount === 1 ? "venta completada" : "ventas completadas"}`,
       icon: TrendingUp,
       tone: "default",
       href: "/ventas",
@@ -556,7 +556,7 @@ export default async function DashboardPage() {
 
       {/* Acciones Rápidas */}
       {isAdmin && (
-        <QuickActions cobrosPendientesCount={ordenesPendienteCobro.length} />
+        <QuickActions />
       )}
 
       {/* Hero income metric + action strip — admin only */}
@@ -635,7 +635,7 @@ export default async function DashboardPage() {
                   tone="warning"
                   icon={Package}
                   href="/inventario"
-                  title={`${itemsBajoStock} ítems con stock bajo`}
+                  title={`${itemsBajoStock} ${itemsBajoStock === 1 ? "ítem" : "ítems"} con stock bajo`}
                 />
               )}
               {!isTecnico && ordenesPendientes > 0 && (
@@ -643,7 +643,7 @@ export default async function DashboardPage() {
                   tone="info"
                   icon={ClipboardList}
                   href={ordenesHref({ filtro: "activas" })}
-                  title={`${ordenesPendientes} órdenes pendientes`}
+                  title={`${contarOrdenes(ordenesPendientes)} ${ordenesPendientes === 1 ? "pendiente" : "pendientes"}`}
                 />
               )}
               {/* SLA: Órdenes con fecha vencida - Solo Admin */}
@@ -651,7 +651,7 @@ export default async function DashboardPage() {
                 <AlertItem
                   tone="danger"
                   icon={ClipboardList}
-                  title={`${ordenesFechaVencida.length} orden${ordenesFechaVencida.length > 1 ? "es" : ""} con fecha prometida vencida`}
+                  title={`${contarOrdenes(ordenesFechaVencida.length)} con fecha prometida vencida`}
                 >
                   {ordenesFechaVencida.slice(0, 3).map((o: any) => (
                     <Link
@@ -673,7 +673,7 @@ export default async function DashboardPage() {
                 <AlertItem
                   tone="warning"
                   icon={DollarSign}
-                  title={`${ordenesPendienteCobro.length} orden${ordenesPendienteCobro.length > 1 ? "es" : ""} sin cobrar — ${formatCurrency(totalDeudaPendiente, moneda)}`}
+                  title={`${contarOrdenes(ordenesPendienteCobro.length)} sin cobrar — ${formatCurrency(totalDeudaPendiente, moneda)}`}
                 >
                   {deuda30dias.length > 0 && <div>0-30 días: {deuda30dias.length} ({formatCurrency(deuda30dias.reduce((s: number, o: any) => s + o.pendiente, 0), moneda)})</div>}
                   {deuda60dias.length > 0 && <div>31-60 días: {deuda60dias.length} ({formatCurrency(deuda60dias.reduce((s: number, o: any) => s + o.pendiente, 0), moneda)})</div>}
@@ -685,7 +685,7 @@ export default async function DashboardPage() {
                 <AlertItem
                   tone="danger"
                   icon={AlertTriangle}
-                  title={`${misVencidas.length} orden${misVencidas.length > 1 ? "es" : ""} con fecha prometida vencida`}
+                  title={`${contarOrdenes(misVencidas.length)} con fecha prometida vencida`}
                 >
                   {misVencidas.slice(0, 3).map((o: any) => (
                     <Link key={o.id} href={`/ordenes/${o.id}`} className="block hover:underline">
@@ -703,7 +703,7 @@ export default async function DashboardPage() {
                   tone="info"
                   icon={Clock}
                   href={ordenesHref({ estado: "ESPERANDO_REPUESTO" })}
-                  title={`${misEsperandoRepuesto} orden${misEsperandoRepuesto > 1 ? "es" : ""} esperando repuesto`}
+                  title={`${contarOrdenes(misEsperandoRepuesto)} esperando repuesto`}
                 />
               )}
               {isTecnico && misSinDiagnostico > 0 && (
@@ -711,7 +711,7 @@ export default async function DashboardPage() {
                   tone="warning"
                   icon={Wrench}
                   href={ordenesHref({ estado: "RECIBIDO" })}
-                  title={`${misSinDiagnostico} orden${misSinDiagnostico > 1 ? "es" : ""} sin diagnóstico`}
+                  title={`${contarOrdenes(misSinDiagnostico)} sin diagnóstico`}
                 />
               )}
               {isTecnico && misVencidas.length === 0 && misEsperandoRepuesto === 0 && misSinDiagnostico === 0 && (

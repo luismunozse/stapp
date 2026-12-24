@@ -14,11 +14,16 @@ const POLL_MS = 3_000
 /** Vida útil que le damos al QR en pantalla antes de pedir el siguiente. */
 const QR_TTL_MS = 15_000
 
+/** Si ya hubo una respuesta, un sondeo perdido no la borra: se reintenta solo. */
+const noRespondio = (antes: "pendiente" | "fallo" | "lista") => (antes === "lista" ? antes : "fallo")
+
 export function SucursalWhatsAppCard({ sucursalId }: { sucursalId: string }) {
   const [state, setState] = useState<State>("unknown")
   const [qr, setQr] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Hasta la primera respuesta no sabemos si está conectado: no hay que decir "Desconectado". */
+  const [consulta, setConsulta] = useState<"pendiente" | "fallo" | "lista">("pendiente")
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const ultimoQrRef = useRef(0)
 
@@ -35,13 +40,15 @@ export function SucursalWhatsAppCard({ sucursalId }: { sucursalId: string }) {
         `/api/sucursales/${sucursalId}/whatsapp/qr${conQr ? "?refresh=1" : ""}`,
         { method: "GET" }
       )
-      if (!res.ok) return
+      if (!res.ok) { setConsulta(noRespondio); return }
       const d = await res.json()
+      setConsulta("lista")
       setState(d.state)
       if (d.state === "open") { setQr(null); stopPoll(); return }
       if (conQr && d.qrBase64) setQr(d.qrBase64)
     } catch {
       // Error de red al pollear: se reintenta en el próximo ciclo
+      setConsulta(noRespondio)
     }
   }, [sucursalId, stopPoll])
 
@@ -96,6 +103,15 @@ export function SucursalWhatsAppCard({ sucursalId }: { sucursalId: string }) {
   }, [poll, stopPoll])
 
   const connected = state === "open"
+  const etiqueta = connected
+    ? "Conectado"
+    : state === "connecting" || state === "qr"
+      ? "Conectando…"
+      : consulta === "lista" || state !== "unknown"
+        ? "Desconectado"
+        : consulta === "fallo"
+          ? "Sin respuesta"
+          : "Consultando…"
 
   return (
     <div className="rounded-lg border p-3 space-y-3">
@@ -104,7 +120,7 @@ export function SucursalWhatsAppCard({ sucursalId }: { sucursalId: string }) {
           <WhatsAppIcon className="text-green-600" /> WhatsApp de la sucursal
         </div>
         <Badge variant={connected ? "default" : "secondary"} className={connected ? "bg-green-600" : ""}>
-          {connected ? "Conectado" : state === "connecting" || state === "qr" ? "Conectando…" : "Desconectado"}
+          {etiqueta}
         </Badge>
       </div>
 
@@ -120,7 +136,16 @@ export function SucursalWhatsAppCard({ sucursalId }: { sucursalId: string }) {
         </div>
       )}
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {consulta === "fallo" && !error && (
+        <p role="alert" className="text-sm text-muted-foreground">
+          No pudimos consultar si está conectado.{" "}
+          <button type="button" className="font-medium text-foreground underline underline-offset-2" onClick={() => void poll()}>
+            Reintentar
+          </button>
+        </p>
+      )}
+
+      {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
 
       <div className="flex gap-2">
         {connected ? (

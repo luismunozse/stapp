@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
-import { generateSampleData, cleanSampleData } from "@/lib/onboarding/sample-data"
+import { generateSampleData } from "@/lib/onboarding/sample-data"
+import { borrarEjemplos, resumenLimpieza } from "@/lib/onboarding/borrar-ejemplos"
 
 export async function POST() {
   try {
@@ -28,11 +29,11 @@ export async function DELETE() {
     const { error, organizationId } = await requireAdmin()
     if (error) return error
 
-    await cleanSampleData(organizationId!)
+    const resultado = await borrarEjemplos(organizationId!)
 
-    return NextResponse.json({ message: "Datos de ejemplo eliminados exitosamente" })
+    return NextResponse.json({ message: resumenLimpieza(resultado), ...resultado })
   } catch (err) {
     console.error("Error cleaning sample data:", err)
-    return NextResponse.json({ error: "Error al eliminar datos de ejemplo" }, { status: 500 })
+    return NextResponse.json({ error: "No pudimos borrar los datos de ejemplo. Probá de nuevo." }, { status: 500 })
   }
 }

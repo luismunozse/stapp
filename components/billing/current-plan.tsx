@@ -195,7 +195,7 @@ export function CurrentPlan({
             </Button>
           )}
           {isPremium && isPaid && !isCanceled && (
-            <Button variant="ghost" size="sm" className="text-red-600" onClick={onCancel}>
+            <Button variant="ghost" size="sm" className="text-destructive-text hover:text-destructive-text" onClick={onCancel}>
               Cancelar suscripción
             </Button>
           )}

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { isMissingColumnError } from "@/lib/db-errors"
 
 /**
  * GET/PUT /api/configuracion/caja — si la org exige una caja abierta para vender
@@ -22,7 +23,8 @@ export async function GET() {
       .single()
 
     // Columna inexistente (450 sin correr): se lee como apagado.
-    if (dbError || !data) return NextResponse.json({ exigeCajaAbierta: false })
+    if (isMissingColumnError(dbError)) return NextResponse.json({ exigeCajaAbierta: false })
+    if (dbError || !data) throw dbError ?? new Error("Organización no encontrada")
 
     return NextResponse.json({ exigeCajaAbierta: data.pos_exige_caja_abierta === true })
   } catch (err) {

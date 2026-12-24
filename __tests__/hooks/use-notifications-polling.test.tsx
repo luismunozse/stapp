@@ -33,7 +33,7 @@ beforeEach(() => {
   toastMock.mockReset()
   conteo = 1
   lista = [notif("vieja")]
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ json: async () => responder(url) })))
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, json: async () => responder(url) })))
   vi.stubGlobal("Audio", vi.fn(() => ({ play: () => Promise.resolve(), volume: 1 })))
 })
 

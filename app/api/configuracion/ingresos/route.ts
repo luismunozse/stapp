@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { isMissingColumnError } from "@/lib/db-errors"
 
 /**
  * GET/PUT /api/configuracion/ingresos — si la org cuenta como ingreso solo
@@ -22,7 +23,8 @@ export async function GET() {
       .single()
 
     // Columna inexistente (457 sin correr): se lee como apagado.
-    if (dbError || !data) return NextResponse.json({ soloServicios: false })
+    if (isMissingColumnError(dbError)) return NextResponse.json({ soloServicios: false })
+    if (dbError || !data) throw dbError ?? new Error("Organización no encontrada")
 
     return NextResponse.json({ soloServicios: data.ingresos_solo_servicios === true })
   } catch (err) {

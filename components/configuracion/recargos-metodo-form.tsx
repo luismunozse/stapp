@@ -1,9 +1,13 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { AroCarga } from "@/components/ui/spinner"
+import { useCambiosSinGuardar } from "@/hooks/use-cambios-sin-guardar"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 const LABELS: Record<string, string> = {
   EFECTIVO: "Efectivo",
@@ -21,48 +25,74 @@ interface Recargo {
 }
 
 export function RecargosMetodoForm() {
-  const [recargos, setRecargos] = useState<Recargo[]>([])
+  const [recargos, setRecargos] = useState<Recargo[] | null>(null)
+  const [guardados, setGuardados] = useState<Recargo[] | null>(null)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState<{ type: "success" | "error"; text: string } | null>(null)
 
-  useEffect(() => {
-    fetch("/api/configuracion/recargos-metodo")
-      .then((r) => r.json())
-      .then((d) => setRecargos(d.recargos ?? []))
-      .catch(() => setMsg({ type: "error", text: "Error al cargar la configuración" }))
+  const cargar = useCallback(async () => {
+    setErrorCarga(null)
+    try {
+      const d = await leerApi("/api/configuracion/recargos-metodo")
+      setRecargos(d.recargos ?? [])
+      setGuardados(d.recargos ?? [])
+    } catch (err) {
+      setErrorCarga(err)
+    }
   }, [])
+
+  useEffect(() => {
+    void cargar()
+  }, [cargar])
+
+  useCambiosSinGuardar(recargos !== null && JSON.stringify(recargos) !== JSON.stringify(guardados))
 
   const setPct = (metodo: string, value: number) =>
     setRecargos((prev) =>
-      prev.map((r) => (r.metodo === metodo ? { ...r, porcentaje: value } : r))
+      prev?.map((r) => (r.metodo === metodo ? { ...r, porcentaje: value } : r)) ?? prev
     )
 
   const guardar = async () => {
     setSaving(true)
     setMsg(null)
     try {
-      const res = await fetch("/api/configuracion/recargos-metodo", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recargos }),
-      })
-      if (res.ok) {
-        setMsg({ type: "success", text: "Configuración guardada exitosamente" })
-      } else {
-        const body = await res.json()
-        setMsg({ type: "error", text: body.error || "Error al guardar" })
-      }
-    } catch {
-      setMsg({ type: "error", text: "Error al guardar la configuración" })
+      await pedirApi(
+        "/api/configuracion/recargos-metodo",
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ recargos }),
+        },
+        "No se pudieron guardar los recargos"
+      )
+      setGuardados(recargos)
+      setMsg({ type: "success", text: "Recargos guardados" })
+    } catch (err) {
+      setMsg({ type: "error", text: mensajeDeError(err, "No se pudieron guardar los recargos") })
     } finally {
       setSaving(false)
     }
+  }
+
+  if (errorCarga) {
+    return <ErrorDeCarga que="los recargos" error={errorCarga} onReintentar={() => void cargar()} />
+  }
+
+  if (!recargos) {
+    return (
+      <div className="flex max-w-md items-center justify-center py-10" role="status">
+        <AroCarga className="h-5 w-5 text-muted-foreground" />
+        <span className="sr-only">Cargando los recargos…</span>
+      </div>
+    )
   }
 
   return (
     <div className="space-y-4 max-w-md">
       {msg && (
         <div
+          role={msg.type === "error" ? "alert" : "status"}
           className={`px-4 py-3 rounded text-sm ${
             msg.type === "success"
               ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-600 dark:text-success-500"

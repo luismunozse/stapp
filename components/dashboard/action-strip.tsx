@@ -35,6 +35,9 @@ export interface AdminActionInput {
 // Pure helper — unit tested
 // ---------------------------------------------------------------------------
 
+/** "1 orden", "3 órdenes": el plural lleva tilde, no alcanza con sumar "es". */
+export const contarOrdenes = (n: number) => `${n} ${n === 1 ? "orden" : "órdenes"}`
+
 export function buildAdminActions(input: AdminActionInput): ActionItem[] {
   const items: ActionItem[] = []
 
@@ -44,7 +47,7 @@ export function buildAdminActions(input: AdminActionInput): ActionItem[] {
       tone: "danger",
       icon: DollarSign,
       label: "Cobros pendientes",
-      value: `${formatCurrency(input.deudaTotal, input.moneda)} · ${input.cobrosCount} orden${input.cobrosCount !== 1 ? "es" : ""}`,
+      value: `${formatCurrency(input.deudaTotal, input.moneda)} · ${contarOrdenes(input.cobrosCount)}`,
       href: ordenesHref({ filtro: "pendientesCobro" }),
     })
   }
@@ -55,7 +58,7 @@ export function buildAdminActions(input: AdminActionInput): ActionItem[] {
       tone: "danger",
       icon: AlertTriangle,
       label: "Fecha prometida vencida",
-      value: `${input.slaVencidasCount} orden${input.slaVencidasCount !== 1 ? "es" : ""}`,
+      value: contarOrdenes(input.slaVencidasCount),
       href: ordenesHref({ filtro: "vencidas" }),
     })
   }
@@ -116,14 +119,14 @@ const TONE_CHIP: Record<
   warning: {
     box: "bg-warning-50 border-warning/30 dark:bg-warning-100/40 dark:border-warning/20",
     hover: "hover:bg-warning-100 dark:hover:bg-warning-200/40 active:bg-warning-100 dark:active:bg-warning-200/60",
-    head: "text-warning-700 dark:text-warning-600",
-    sub: "text-warning-700/80 dark:text-warning-600/80",
+    head: "text-warning-text",
+    sub: "text-warning-text",
   },
   info: {
     box: "bg-info-50 border-info/30 dark:bg-info-100/40 dark:border-info/20",
     hover: "hover:bg-info-100 dark:hover:bg-info-200/40 active:bg-info-100 dark:active:bg-info-200/60",
-    head: "text-info-700 dark:text-info-500",
-    sub: "text-info-600 dark:text-info-500",
+    head: "text-info-text",
+    sub: "text-info-text",
   },
 }
 

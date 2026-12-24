@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { RubroPicker } from "@/components/registro/rubro-picker"
 import { validarSeleccionRubro } from "@/lib/rubros/seleccion"
 import Link from "next/link"
@@ -55,7 +55,16 @@ function RegistroForm() {
   const googleOffered = !isNative || nativeGoogle
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState("")
+  // El aviso sale pegado al botón que se tocó: arriba de todo no se ve en el celular.
+  const [aviso, setAviso] = useState<{ texto: string; junto: "google" | "email" } | null>(null)
+  const avisoRef = useRef<HTMLDivElement>(null)
+  const setError = (texto: string, junto: "google" | "email" = "email") =>
+    setAviso(texto ? { texto, junto } : null)
+
+  useEffect(() => {
+    if (aviso) avisoRef.current?.scrollIntoView?.({ block: "center" })
+  }, [aviso])
+
   const [formData, setFormData] = useState<FormData>({
     orgNombre: "",
     orgSlug: "",
@@ -211,26 +220,26 @@ function RegistroForm() {
   const handleGoogleRedirect = () => {
     // Validar campos de org antes de redirigir
     if (!formData.orgNombre.trim() || formData.orgNombre.length < 2) {
-      setError("Completá el nombre del negocio antes de registrarte con Google")
+      setError("Completá el nombre del negocio antes de registrarte con Google", "google")
       return
     }
     if (!formData.orgSlug.trim() || formData.orgSlug.length < 3) {
-      setError("Completá el subdominio antes de registrarte con Google")
+      setError("Completá el subdominio antes de registrarte con Google", "google")
       return
     }
     if (slugStatus === "taken" || slugStatus === "invalid") {
-      setError(slugError || "El subdominio no está disponible")
+      setError(slugError || "El subdominio no está disponible", "google")
       return
     }
     if (slugStatus === "checking") {
-      setError("Esperá mientras verificamos el subdominio")
+      setError("Esperá mientras verificamos el subdominio", "google")
       return
     }
     // El alta con Google se va del formulario y vuelve por /google-auth, asi
     // que el rubro tiene que quedar resuelto antes de salir.
     const errorRubro = validarSeleccionRubro(formData.rubro, formData.rubroDetalle)
     if (errorRubro) {
-      setError(errorRubro)
+      setError(errorRubro, "google")
       return
     }
 
@@ -318,6 +327,16 @@ function RegistroForm() {
     }
   }
 
+  const avisoDeError = aviso && (
+    <div
+      ref={avisoRef}
+      role="alert"
+      className="bg-destructive/10 border border-destructive/30 text-destructive-text px-4 py-3 rounded-lg text-sm"
+    >
+      {aviso.texto}
+    </div>
+  )
+
   const slugBad = slugStatus === "taken" || slugStatus === "invalid"
 
   return (
@@ -334,12 +353,6 @@ function RegistroForm() {
             </p>
           </div>
         </div>
-
-        {error && (
-          <div role="alert" className="bg-destructive/10 border border-destructive/30 text-destructive-text px-4 py-3 rounded-lg text-sm">
-            {error}
-          </div>
-        )}
 
         <form onSubmit={handleSubmit} className="space-y-8">
           {/* Paso 1: el negocio */}
@@ -408,7 +421,7 @@ function RegistroForm() {
             </div>
 
             <div className="space-y-2">
-              <Label>¿Qué reparás?</Label>
+              <p className="text-sm font-medium leading-none">¿Qué reparás?</p>
               <RubroPicker
                 value={formData.rubro}
                 onChange={(rubro) => updateForm("rubro", rubro)}
@@ -429,6 +442,7 @@ function RegistroForm() {
 
             {googleOffered && process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
               <>
+                {aviso?.junto === "google" && avisoDeError}
                 <Button
                   type="button"
                   variant="outline"
@@ -510,6 +524,7 @@ function RegistroForm() {
               </div>
             </div>
 
+            {aviso?.junto === "email" && avisoDeError}
             <Button type="submit" className="w-full h-11" disabled={loading}>
               {loading ? (
                 <>

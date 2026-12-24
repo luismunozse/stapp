@@ -287,7 +287,7 @@ export function AnalisisInventario() {
             Stock crítico
           </CardTitle>
           <CardDescription>
-            Items con menos de 5 unidades en stock
+            Ítems con menos de 5 unidades en stock
           </CardDescription>
         </CardHeader>
         <CardContent>

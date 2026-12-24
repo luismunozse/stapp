@@ -158,7 +158,7 @@ export async function POST() {
     const productsCreated = inventarioCreado?.length ?? 0
 
     // 3. Órdenes de ejemplo: dos estados distintos para mostrar el flujo
-    let ordersCreated = 0
+    let ordenesIds: string[] = []
     if (clientesCreados && clientesCreados.length >= 2) {
       // Obtener próximo número de orden de forma atómica
       const { data: nextNumber } = await supabaseAdmin.rpc(
@@ -218,7 +218,7 @@ export async function POST() {
         .select("id")
 
       if (ordErr) throw ordErr
-      ordersCreated = ordenesCreadas?.length ?? 0
+      ordenesIds = ordenesCreadas?.map((o) => o.id) ?? []
     }
 
     // Marcar flag para que el usuario sepa que tiene datos de ejemplo
@@ -227,13 +227,28 @@ export async function POST() {
       .update({ has_sample_data: true })
       .eq("id", organizationId!)
 
+    // Qué se creó, para poder borrar justo eso (lib/onboarding/borrar-ejemplos).
+    const { error: anotarErr } = await supabaseAdmin.from("onboarding_progress").upsert(
+      {
+        organization_id: organizationId!,
+        sample_data_loaded: true,
+        sample_entity_ids: {
+          clientes: clientesCreados?.map((c) => c.id) ?? [],
+          inventario: inventarioCreado?.map((i) => i.id) ?? [],
+          ordenes: ordenesIds,
+        },
+      },
+      { onConflict: "organization_id" }
+    )
+    if (anotarErr) console.error("[seed-demo-data] no se anotó qué se creó:", anotarErr.message)
+
     return NextResponse.json({
       success: true,
       message:
         "Datos de ejemplo cargados. Podés identificarlos por el prefijo '[demo]' y borrarlos cuando quieras.",
       clientsCreated,
       productsCreated,
-      ordersCreated,
+      ordersCreated: ordenesIds.length,
     })
   } catch (err) {
     console.error("Error seeding demo data:", err)

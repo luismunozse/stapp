@@ -1,6 +1,7 @@
 import { Navbar } from "@/components/layout/navbar"
 import { SidebarProvider } from "@/components/layout/sidebar-context"
 import { SidebarMain } from "@/components/layout/sidebar-main"
+import { GuardiaDeCambios } from "@/components/layout/guardia-de-cambios"
 import { TrialBanner } from "@/components/subscription/trial-banner"
 import { TrialCountdownBanner } from "@/components/billing/trial-countdown-banner"
 import { UsageWarningBanner } from "@/components/subscription/usage-warning-banner"
@@ -96,7 +97,10 @@ export default async function DashboardLayout({
     .single()
 
   const hasSampleData = orgData?.has_sample_data || false
-  const showTrialBanner = trialInfo.isInTrial && !trialInfo.isPaid
+  const esAdmin = session.user.role === "ADMIN"
+  const enPrueba = trialInfo.isInTrial && !trialInfo.isPaid
+  // La suscripción la maneja el administrador: al resto no se le avisa.
+  const showTrialBanner = enPrueba && esAdmin
   // El aviso de cambio de políticas es sólo para cuentas previas al cambio:
   // las nuevas ya aceptaron la política vigente al registrarse.
   const showPolicyChange = showTrialBanner && debeVerAvisoCambioPolitica(orgData?.created_at)
@@ -146,8 +150,6 @@ export default async function DashboardLayout({
           {!showMaintenanceBanner && showTrialBanner && (
             <TrialBanner daysRemaining={trialInfo.daysRemaining} planNombre={planNombre} />
           )}
-          {/* Banner de datos de ejemplo */}
-          {hasSampleData && <SampleDataBannerWrapper />}
           {/* Banner de descarga APK para móvil (no se muestra en app nativa) */}
           {!showMaintenanceBanner && !showTrialBanner && !hasSampleData && <ApkDownloadBanner variant="top" />}
           <SidebarMain
@@ -157,14 +159,12 @@ export default async function DashboardLayout({
                 : "pt-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:pt-0"
             }
           >
-            {/* Banner contextual: countdown trial, trial expirado o nudge Free.
-                Se mantiene el TrialBanner (pill flotante) arriba — este es el
-                banner horizontal full-width consistente con el resto. Si ya hay
-                maintenance banner global, no mostrar este para no apilar. */}
-            {!showMaintenanceBanner && <TrialCountdownBanner />}
-            {/* Aviso de uso cuando se acerca a límites del plan Free (>=80%).
-                No se muestra si ya hay trial banner — ese ya empuja al upgrade. */}
-            {!showTrialBanner && !showMaintenanceBanner && <UsageWarningBanner />}
+            {/* Prueba vencida o plan Free. Durante la prueba ya avisa TrialBanner:
+                un solo aviso a la vez, y ninguno si hay uno de mantenimiento. */}
+            {esAdmin && !enPrueba && !showMaintenanceBanner && <TrialCountdownBanner />}
+            {/* Aviso de uso cuando se acerca a límites del plan Free (>=80%). */}
+            {!enPrueba && !showMaintenanceBanner && <UsageWarningBanner />}
+            {hasSampleData && <SampleDataBannerWrapper puedeBorrar={esAdmin} />}
             {children}
           </SidebarMain>
           {/* Modal de cambio de políticas - una sola vez, sólo cuentas previas al cambio */}
@@ -177,6 +177,8 @@ export default async function DashboardLayout({
           <SyncStatusIndicator />
           {/* Handler del botón "Atrás" hardware (Android/Capacitor) */}
           <CapacitorBackButtonHandler />
+          {/* Pregunta antes de salir de una pantalla con cambios sin guardar */}
+          <GuardiaDeCambios />
         </div>
         </AsistenteProvider>
       </OfflineProvider>
