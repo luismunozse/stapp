@@ -26,7 +26,7 @@ describe("CotizacionList: la carga falla", () => {
         <ModalProvider><CotizacionList ordenId="orden-1" /></ModalProvider>
       </SWRConfig>
     )
-    expect(await screen.findByText("No se pudieron cargar los presupuestos")).toBeInTheDocument()
+    expect(await screen.findByText("No pudimos cargar los presupuestos")).toBeInTheDocument()
     expect(screen.queryByText(/No hay presupuestos/)).not.toBeInTheDocument()
   })
 })

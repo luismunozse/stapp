@@ -50,6 +50,9 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+/** El resto de las acciones vive en el menú "⋯" de cada presupuesto. */
+const abrirMenu = () => fireEvent.click(screen.getByRole("button", { name: /Más acciones de/ }))
+
 function montar() {
   const onOrdenChanged = vi.fn()
   render(
@@ -101,7 +104,8 @@ describe("CotizacionList: compartir un borrador", () => {
 
   it("dice que se envió solo si quedó marcado como enviado", async () => {
     const onOrdenChanged = montar()
-    fireEvent.click(screen.getByRole("button", { name: /Enviar y compartir/ }))
+    abrirMenu()
+    fireEvent.click(screen.getByRole("button", { name: /Enviar y copiar link/ }))
     expect(await screen.findByText(/Presupuesto enviado\. Link copiado/)).toBeInTheDocument()
     expect(onOrdenChanged).toHaveBeenCalledTimes(1)
   })
@@ -109,7 +113,8 @@ describe("CotizacionList: compartir un borrador", () => {
   it("si no se pudo marcar, copia el link pero avisa que sigue en borrador", async () => {
     guardadoOk = false
     const onOrdenChanged = montar()
-    fireEvent.click(screen.getByRole("button", { name: /Enviar y compartir/ }))
+    abrirMenu()
+    fireEvent.click(screen.getByRole("button", { name: /Enviar y copiar link/ }))
     expect(await screen.findByText("Link copiado al portapapeles")).toBeInTheDocument()
     expect(screen.queryByText(/Presupuesto enviado/)).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: /Aceptar|Entendido|OK/ }))

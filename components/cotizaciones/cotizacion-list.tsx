@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import useSWR from "swr"
 import { puedeEditar, puedeRevisar } from "@/lib/cotizacion-puede-revisar"
 import { Button } from "@/components/ui/button"
@@ -11,14 +11,12 @@ import { StatusPill } from "@/components/ui/status-pill"
 import {
   FileText,
   Plus,
-  Send,
   Edit,
   Trash2,
   XCircle,
   Mail,
   PenTool,
   Download,
-  Share2,
   Link2,
   Copy,
   History,
@@ -30,7 +28,8 @@ import { precioVentaRepuesto } from "@/lib/db-utils"
 import { useCurrency } from "@/contexts/currency-context"
 import { generateWhatsAppUrl } from "@/lib/notifications/whatsapp-templates"
 import { useHasFeature } from "@/hooks/use-subscription"
-import { CotizacionForm } from "./cotizacion-form"
+import { CONFIRMAR_CERRAR_PRESUPUESTO, CotizacionForm } from "./cotizacion-form"
+import { AccionesPresupuesto, type AccionPresupuesto } from "./acciones-presupuesto"
 import { CotizacionApprovalDialog } from "./cotizacion-approval-dialog"
 import { CambiarCotizacionPresupuesto, CotizacionPresupuesto } from "./cotizacion-presupuesto"
 import { useMoneda } from "@/hooks/use-moneda"
@@ -39,6 +38,8 @@ import { SignatureDisplay } from "@/components/firma/signature-display"
 import { AVISO_SIGUE_EN_BORRADOR } from "@/lib/cotizaciones-aviso-borrador"
 import { useModal } from "@/contexts/modal-context"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { ListaAnimada } from "@/components/ui/lista-animada"
 
 interface Cotizacion {
@@ -113,12 +114,6 @@ interface CotizacionListProps {
   onOrdenChanged?: () => void
 }
 
-const fetcher = async (url: string) => {
-  const res = await fetch(url)
-  if (!res.ok) throw new Error("No se pudieron cargar los presupuestos")
-  return res.json()
-}
-
 export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repuestos = [], mostrarCostos, onOrdenChanged }: CotizacionListProps) {
   const { formatPrice, formatDate, pais } = useCurrency()
   const [showForm, setShowForm] = useState(false)
@@ -130,6 +125,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
   const [recotizandoId, setRecotizandoId] = useState<string | null>(null)
   const { config: configMoneda } = useMoneda()
   const [revisingId, setRevisingId] = useState<string | null>(null)
+  const sinGuardarRef = useRef(false)
   const { alert, confirm, showError, showSuccess, showWarning } = useModal()
   const { hasFeature: hasCotizaciones, loading: cotizacionesLoading } = useHasFeature("cotizaciones_online")
   const canCrear = cotizacionesLoading || hasCotizaciones
@@ -169,9 +165,15 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
 
   const { data: cotizaciones = [], error: errorCarga, isLoading: loading, mutate } = useSWR<Cotizacion[]>(
     `/api/cotizaciones?ordenId=${ordenId}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   )
+
+  /** Editar otro presupuesto reemplaza el formulario abierto: primero se pregunta. */
+  const abrirEdicion = async (cotizacion: Cotizacion) => {
+    if (sinGuardarRef.current && !(await confirm(CONFIRMAR_CERRAR_PRESUPUESTO))) return
+    setEditingCotizacion(cotizacion)
+  }
 
   const handleSend = async (cotizacionId: string) => {
     if (!clienteEmail) {
@@ -267,6 +269,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
       if (aviso) await showWarning(aviso)
     } catch (error) {
       console.error("Error:", error)
+      await showError("No se pudo actualizar el estado del presupuesto")
     }
   }
 
@@ -317,7 +320,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
     const mensaje =
       `Hola ${nombre}, te comparto el presupuesto ${cotizacion.numeroCotizacion}. ` +
       `Total: ${total}. ` +
-      `Podés verla acá: ${url}`
+      `Podés verlo acá: ${url}`
 
     const sigueEnBorrador = cotizacion.estado === "BORRADOR" && !(await marcarEnviado(cotizacion.id))
 
@@ -400,9 +403,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
       const { id: revisionId } = await res.json()
       const actualizadas = await mutate()
       const revision = actualizadas?.find((c) => c.id === revisionId)
-      if (revision) {
-        setEditingCotizacion(revision)
-      }
+      if (revision) await abrirEdicion(revision)
     } catch (error) {
       console.error("Error:", error)
       await showError("Error al crear la revisión")
@@ -477,8 +478,8 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
       {!readOnly && !showForm && !editingCotizacion && canCrear && repuestosSinPrecio > 0 && (
         <p className="text-xs text-muted-foreground">
           {repuestosSinPrecio === 1
-            ? "Hay 1 repuesto sin precio de venta cargado: no se incluye al crear el presupuesto desde repuestos. Agregalo como item manual."
-            : `Hay ${repuestosSinPrecio} repuestos sin precio de venta cargado: no se incluyen al crear el presupuesto desde repuestos. Agregalos como items manuales.`}
+            ? "Hay 1 repuesto sin precio de venta cargado: no se incluye al crear el presupuesto desde repuestos. Agregalo como ítem manual."
+            : `Hay ${repuestosSinPrecio} repuestos sin precio de venta cargado: no se incluyen al crear el presupuesto desde repuestos. Agregalos como ítems manuales.`}
         </p>
       )}
 
@@ -486,6 +487,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
         <CotizacionForm
           ordenId={ordenId}
           mostrarCostos={mostrarCostos}
+          onCambiosSinGuardar={(hay) => { sinGuardarRef.current = hay }}
           onClose={() => { setShowForm(false); setPrefillFromRepuestos(false) }}
           onSuccess={() => {
             setShowForm(false)
@@ -506,6 +508,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
           key={`edit-${editingCotizacion.id}`}
           ordenId={ordenId}
           mostrarCostos={mostrarCostos}
+          onCambiosSinGuardar={(hay) => { sinGuardarRef.current = hay }}
           initialData={{
             id: editingCotizacion.id,
             items: editingCotizacion.items,
@@ -530,12 +533,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
       )}
 
       {errorCarga && cotizaciones.length === 0 ? (
-        <EmptyState
-          icon={AlertTriangle}
-          title="No se pudieron cargar los presupuestos"
-          variant="error"
-          action={{ label: "Reintentar", onClick: () => void mutate() }}
-        />
+        <ErrorDeCarga que="los presupuestos" error={errorCarga} onReintentar={() => void mutate()} />
       ) : cotizaciones.length === 0 && !showForm ? (
         <EmptyState
           icon={FileText}
@@ -543,6 +541,10 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
           variant="search"
         />
       ) : (
+        <>
+        {errorCarga && (
+          <ErrorDeCarga que="los presupuestos" error={errorCarga} conDatos onReintentar={() => void mutate()} />
+        )}
         <ListaAnimada ids={cotizaciones.map((x) => x.id)} className="space-y-2 sm:space-y-3">
           {cotizaciones.map((cotizacion) => {
             const config = estadoConfig[cotizacion.estado] || estadoConfig.BORRADOR
@@ -557,8 +559,6 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
             // la firmada queda congelada — ver el diseño en docs/superpowers/specs/
             // 2026-08-25-revision-cotizacion-aceptada-design.md
             const canRevisar = puedeRevisar(cotizacion)
-            const canSend = ["BORRADOR", "ENVIADA"].includes(cotizacion.estado)
-            const canDelete = cotizacion.estado !== "ACEPTADA"
             const isSuperseded = !!cotizacion.reemplazadaPor
 
             // Una fila reemplazada ya no es la version vigente: se muestra
@@ -596,6 +596,70 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
               )
             }
 
+            const borrador = cotizacion.estado === "BORRADOR"
+            const acciones: AccionPresupuesto[] = []
+            if (cotizacion.publicToken && (canCrear || !borrador)) {
+              acciones.push(
+                {
+                  id: "whatsapp",
+                  label: borrador ? "Enviar por WhatsApp" : "WhatsApp",
+                  icono: WhatsAppIcon,
+                  onClick: () => void handleShareWhatsApp(cotizacion),
+                },
+                {
+                  id: "link",
+                  label: borrador ? "Enviar y copiar link" : "Copiar link",
+                  icono: Link2,
+                  onClick: () => void handleShare(cotizacion),
+                }
+              )
+            }
+            if (canCrear && (borrador || cotizacion.estado === "ENVIADA")) {
+              acciones.push({
+                id: "email",
+                label: sendingId === cotizacion.id ? "Enviando..." : clienteEmail ? "Enviar por email" : "Enviar por email (el cliente no tiene)",
+                icono: Mail,
+                onClick: () => void handleSend(cotizacion.id),
+                disabled: sendingId === cotizacion.id || !clienteEmail,
+              })
+            }
+            acciones.push({ id: "pdf", label: "Ver PDF", icono: Download, onClick: () => void handleDownloadPDF(cotizacion) })
+            if (!readOnly && canEdit && canCrear) {
+              acciones.push({ id: "editar", label: "Editar", icono: Edit, onClick: () => void abrirEdicion(cotizacion) })
+            }
+            if (!readOnly && canRevisar && canCrear) {
+              acciones.push({
+                id: "revisar",
+                label: revisingId === cotizacion.id ? "Creando revisión..." : "Revisar (el cliente firma de nuevo)",
+                icono: History,
+                onClick: () => void handleRevisar(cotizacion),
+                disabled: revisingId === cotizacion.id,
+              })
+            }
+            if (!readOnly && cotizacion.estado === "ENVIADA") {
+              acciones.push(
+                { id: "aprobar", label: "Aprobar con firma", icono: PenTool, onClick: () => setApprovingCotizacion(cotizacion) },
+                {
+                  id: "rechazar",
+                  label: "Marcar como rechazado",
+                  icono: XCircle,
+                  onClick: () => void handleUpdateEstado(cotizacion.id, "RECHAZADA"),
+                }
+              )
+            }
+            if (!readOnly && canCrear) {
+              acciones.push({
+                id: "duplicar",
+                label: duplicatingId === cotizacion.id ? "Duplicando..." : "Duplicar",
+                icono: Copy,
+                onClick: () => void handleDuplicate(cotizacion),
+                disabled: duplicatingId === cotizacion.id,
+              })
+            }
+            if (!readOnly && cotizacion.estado !== "ACEPTADA") {
+              acciones.push({ id: "eliminar", label: "Eliminar", icono: Trash2, onClick: () => void handleDelete(cotizacion.id) })
+            }
+
             return (
               <Card key={cotizacion.id}>
                 <CardHeader className="py-3 max-sm:px-3 max-sm:pb-1">
@@ -625,10 +689,10 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
 
                   {/* Items preview */}
                   <div className="text-xs sm:text-sm">
-                    <div className="font-medium mb-1 max-sm:hidden">Items:</div>
+                    <div className="font-medium mb-1 max-sm:hidden">Ítems:</div>
                     <ul className="list-disc list-inside text-muted-foreground">
                       {cotizacion.items.slice(0, 3).map((item) => (
-                        <li key={item.descripcion}>
+                        <li key={item.id}>
                           {item.descripcion} x{item.cantidad} - {formatPrice(item.subtotal)}
                         </li>
                       ))}
@@ -656,134 +720,13 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
                     </div>
                   )}
 
-                  {/* Actions */}
-                  {/* Mobile/app: one swipeable row of actions instead of 3-4 wrapped rows */}
-                  <div className="-mx-3 flex gap-2 overflow-x-auto border-t px-3 pt-2 [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-                    {canSend && canCrear && (
-                      !clienteEmail ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled
-                          className="opacity-60"
-                        >
-                          <Mail className="mr-2 h-3 w-3" />
-                          Sin email del cliente
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleSend(cotizacion.id)}
-                          disabled={sendingId === cotizacion.id}
-                        >
-                          <Send className="mr-2 h-3 w-3" />
-                          {sendingId === cotizacion.id ? "Enviando..." : "Enviar"}
-                        </Button>
-                      )
-                    )}
-                    {!readOnly && canEdit && canCrear && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setEditingCotizacion(cotizacion)}
-                      >
-                        <Edit className="mr-2 h-3 w-3" />
-                        Editar
-                      </Button>
-                    )}
-                    {!readOnly && canRevisar && canCrear && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleRevisar(cotizacion)}
-                        disabled={revisingId === cotizacion.id}
-                        title="Crea una versión nueva que el cliente tiene que volver a firmar"
-                      >
-                        <History className="mr-2 h-3 w-3" />
-                        {revisingId === cotizacion.id ? "Creando revisión..." : "Revisar"}
-                      </Button>
-                    )}
-                    {!readOnly && cotizacion.estado === "ENVIADA" && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-success-600 hover:text-success-700"
-                          onClick={() => setApprovingCotizacion(cotizacion)}
-                        >
-                          <PenTool className="mr-2 h-3 w-3" />
-                          Aprobar con firma
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-destructive-text hover:text-destructive-text/80"
-                          onClick={() => handleUpdateEstado(cotizacion.id, "RECHAZADA")}
-                        >
-                          <XCircle className="mr-2 h-3 w-3" />
-                          Rechazar
-                        </Button>
-                      </>
-                    )}
-                    {!readOnly && canCrear && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleDuplicate(cotizacion)}
-                        disabled={duplicatingId === cotizacion.id}
-                      >
-                        <Copy className="mr-2 h-3 w-3" />
-                        {duplicatingId === cotizacion.id ? "Duplicando..." : "Duplicar"}
-                      </Button>
-                    )}
-                    {!readOnly && canDelete && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-destructive-text hover:text-destructive-text"
-                        onClick={() => handleDelete(cotizacion.id)}
-                      >
-                        <Trash2 className="mr-2 h-3 w-3" />
-                        Eliminar
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleDownloadPDF(cotizacion)}
-                      title="Ver PDF"
-                    >
-                      <Download className="mr-2 h-3 w-3" />
-                      PDF
-                    </Button>
-                    {cotizacion.publicToken && (canCrear || cotizacion.estado !== "BORRADOR") && (
-                      <Button
-                        size="sm"
-                        variant={cotizacion.estado === "BORRADOR" ? "default" : "ghost"}
-                        onClick={() => handleShare(cotizacion)}
-                        title={cotizacion.estado === "BORRADOR" ? "Enviar y copiar link" : "Copiar link público"}
-                      >
-                        {cotizacion.estado === "BORRADOR" ? (
-                          <><Send className="mr-2 h-3 w-3" />Enviar y compartir</>
-                        ) : (
-                          <><Link2 className="mr-2 h-3 w-3" />Compartir</>
-                        )}
-                      </Button>
-                    )}
-                    {cotizacion.publicToken && (canCrear || cotizacion.estado !== "BORRADOR") && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-success-600 hover:text-success-700"
-                        onClick={() => handleShareWhatsApp(cotizacion)}
-                        title={cotizacion.clienteTelefono ? "Compartir por WhatsApp al cliente" : "Compartir por WhatsApp"}
-                      >
-                        <WhatsAppIcon className="mr-2 h-3 w-3" />
-                        WhatsApp
-                      </Button>
-                    )}
-                  </div>
+                  <AccionesPresupuesto
+                    className="flex-wrap border-t pt-2"
+                    estado={cotizacion.estado}
+                    numero={cotizacion.numeroCotizacion}
+                    acciones={acciones}
+                    tieneTelefono={!!cotizacion.clienteTelefono}
+                  />
                 </CardContent>
               </Card>
             )
@@ -800,6 +743,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
             </div>
           )}
         </ListaAnimada>
+        </>
       )}
 
       {recotizandoId && (
