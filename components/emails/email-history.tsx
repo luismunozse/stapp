@@ -26,6 +26,7 @@ export function EmailHistory() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [fallo, setFallo] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
 
   useEffect(() => {
@@ -34,15 +35,16 @@ export function EmailHistory() {
 
   const fetchEmails = async () => {
     setLoading(true)
+    setFallo(false)
     try {
       const res = await fetch(`/api/emails/history?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`)
-      if (res.ok) {
-        const data = await res.json()
-        setEmails(data.emails)
-        setTotal(data.total)
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json()
+      setEmails(data.emails)
+      setTotal(data.total)
     } catch {
-      // silently fail
+      // Un historial que no cargó no es un historial vacío.
+      setFallo(true)
     } finally {
       setLoading(false)
     }
@@ -93,6 +95,12 @@ export function EmailHistory() {
             {[...Array(3)].map((_, i) => (
               <div key={i} className="h-16 bg-muted animate-pulse rounded-md" />
             ))}
+          </div>
+        ) : fallo ? (
+          <div role="alert" className="text-center py-12">
+            <AlertCircle className="h-12 w-12 mx-auto text-destructive-text mb-3" />
+            <p className="text-muted-foreground mb-4">No pudimos cargar el historial de emails.</p>
+            <Button variant="outline" onClick={fetchEmails}>Reintentar</Button>
           </div>
         ) : emails.length === 0 ? (
           <div className="text-center py-12">
