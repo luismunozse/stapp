@@ -49,6 +49,7 @@ import { useCurrency } from "@/contexts/currency-context"
 import { getTaxIdLabel } from "@/lib/countries"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { ErrorDeApi, leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface Proveedor {
   id: string
@@ -94,7 +95,7 @@ const CONDICION_PAGO_LABEL: Record<string, string> = {
 function pagoLabel(p?: Proveedor | null): string {
   if (!p?.condicionPago) return "—"
   const base = CONDICION_PAGO_LABEL[p.condicionPago] || p.condicionPago
-  if (p.diasPago != null && p.diasPago > 0) return `${base} · ${p.diasPago} días`
+  if (p.diasPago != null && p.diasPago > 0) return `${base} · ${cuantos(p.diasPago, "día", "días")}`
   return base
 }
 
@@ -228,7 +229,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
     if (refs > 0) {
       const okForce = await confirm({
         title: "Eliminar permanentemente",
-        description: `Este proveedor tiene ${stats?.productosCount || 0} productos y ${stats?.ordenesCount || 0} órdenes asociadas. Al eliminarlo se desvincularán (no se borran). ¿Continuar?`,
+        description: `Este proveedor tiene ${cuantos(stats?.productosCount || 0, "producto", "productos")} y ${cuantos(stats?.ordenesCount || 0, "orden asociada", "órdenes asociadas")}. Al eliminarlo se desvincularán (no se borran). ¿Continuar?`,
         confirmText: "Eliminar igualmente",
         variant: "danger",
       })

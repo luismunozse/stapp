@@ -6,6 +6,7 @@ import { EstadoGarantiaPill } from "@/components/garantias/estado-garantia-pill"
 import { cn } from "@/lib/utils"
 import type { EstadoGarantia } from "@/lib/garantias/estado"
 import type { GarantiaPublica, FaseReclamoPublica } from "@/lib/garantias/seguimiento-publico"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface WarrantyInfoProps {
   garantia: GarantiaPublica
@@ -88,7 +89,7 @@ export function WarrantyInfo({ garantia, timezone }: WarrantyInfoProps) {
               <Clock className="h-4 w-4 text-muted-foreground" aria-hidden />
               <div>
                 <p className="text-muted-foreground">Duración</p>
-                <p className="font-medium">{garantia.diasValidez} días</p>
+                <p className="font-medium">{cuantos(garantia.diasValidez, "día", "días")}</p>
               </div>
             </div>
             <div className="flex items-center gap-2">

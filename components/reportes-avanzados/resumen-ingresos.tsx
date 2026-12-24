@@ -31,6 +31,7 @@ import { chartSeriesColor } from "@/lib/chart-colors"
 import { formatCompactCurrency } from "@/lib/utils"
 import { SoloServiciosTarjetas, type SoloServiciosData } from "./solo-servicios-tarjetas"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface ResumenData {
   resumen: {
@@ -204,7 +205,7 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
         <StatCard
           title="Ventas"
           value={formatPrice(data.resumen.totalVentas)}
-          description={`${data.resumen.cantidadVentas} ventas · ${100 - porcentajeServicios}%`}
+          description={`${cuantos(data.resumen.cantidadVentas, "venta", "ventas")} · ${100 - porcentajeServicios}%`}
           icon={ShoppingBag}
           tone="success"
         />

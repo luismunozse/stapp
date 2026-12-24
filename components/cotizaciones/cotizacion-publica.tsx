@@ -29,6 +29,7 @@ import { StatusBanner } from "@/components/ui/status-banner"
 import { TITULO_SIN_REVISAR, detalleSinRevisar } from "@/lib/cotizacion-sin-revisar"
 import { formatDateValue, dateNumberInTimeZone } from "@/lib/timezone"
 import { AroCarga } from "@/components/ui/spinner"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface CotizacionData {
   id: string
@@ -511,7 +512,7 @@ export function CotizacionPublica({ token }: { token: string }) {
                 {hasPlazo && (
                   <div>
                     <p className="text-muted-foreground text-xs">Plazo estimado</p>
-                    <p className="font-medium">{c.plazoEstimadoDias} días hábiles</p>
+                    <p className="font-medium">{cuantos(c.plazoEstimadoDias ?? 0, "día hábil", "días hábiles")}</p>
                   </div>
                 )}
                 {hasAnticipo && (
@@ -523,13 +524,13 @@ export function CotizacionPublica({ token }: { token: string }) {
                 {hasGarantia && (
                   <div>
                     <p className="text-muted-foreground text-xs">Garantía</p>
-                    <p className="font-medium">{c.garantiaDias} días — {alcanceLabel}</p>
+                    <p className="font-medium">{cuantos(c.garantiaDias, "día", "días")} — {alcanceLabel}</p>
                   </div>
                 )}
                 {hasRetiro && (
                   <div>
                     <p className="text-muted-foreground text-xs">Plazo de retiro</p>
-                    <p className="font-medium">{c.politicaAbandonoDias} días tras aviso de listo</p>
+                    <p className="font-medium">{cuantos(c.politicaAbandonoDias ?? 0, "día", "días")} tras aviso de listo</p>
                   </div>
                 )}
               </div>

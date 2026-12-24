@@ -274,7 +274,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
                           isTop ? "bg-primary" : "bg-primary/40"
                         )}
                         style={{ height: `${h}%`, minHeight: s.completadas ? 4 : 0 }}
-                        title={`${s.semana}: ${s.completadas} órdenes · ${formatPrice(s.ingresos)}`}
+                        title={`${s.semana}: ${cuantos(s.completadas, "orden", "órdenes")} · ${formatPrice(s.ingresos)}`}
                       />
                     </div>
                     <div className="text-xs text-muted-foreground">{s.semana}</div>

@@ -15,6 +15,7 @@ import {
 } from "recharts"
 import { ChartTooltipContent } from "@/components/ui/chart-tooltip"
 import { CHART_CONCEPT_COLORS, chartSeriesColor } from "@/lib/chart-colors"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface RetornoData {
   tasaRetorno: number
@@ -125,7 +126,7 @@ export function TasaRetornoChart() {
                     <p className="text-sm text-muted-foreground">{c.telefono}</p>
                   </div>
                   <span className="text-sm font-medium text-primary">
-                    {c.ordenes} ordenes
+                    {cuantos(c.ordenes, "orden", "órdenes")}
                   </span>
                 </div>
               ))}

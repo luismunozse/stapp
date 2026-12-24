@@ -26,6 +26,7 @@ import { useCurrency } from "@/contexts/currency-context"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import type { MonedaCatalogo } from "@/lib/currency/catalogo"
 import { AroCarga } from "@/components/ui/spinner"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 type Cell = string | number | null
 
@@ -714,7 +715,7 @@ export default function ImportarPreciosPage() {
                   <SelectContent>
                     {sheets.map((s) => (
                       <SelectItem key={s.name} value={s.name}>
-                        {s.name} ({s.totalRows} filas)
+                        {s.name} ({cuantos(s.totalRows, "fila", "filas")})
                       </SelectItem>
                     ))}
                   </SelectContent>

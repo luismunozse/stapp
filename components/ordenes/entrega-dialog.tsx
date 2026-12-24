@@ -29,6 +29,7 @@ import {
   type MotivoSinCobro,
 } from "@/lib/seguimiento-state"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 // Hints propios de este diálogo; los labels vienen del mapa compartido para
 // no divergir del texto usado en el timeline de eventos y el detalle de orden.
@@ -546,7 +547,7 @@ export function EntregaDialog({
                     />
                     {alcancePresupuesto && alcancePresupuesto !== "NINGUNA" && (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Del presupuesto: {diasPresupuesto ? `${diasPresupuesto} días · ` : ""}
+                        Del presupuesto: {diasPresupuesto ? `${cuantos(diasPresupuesto, "día", "días")} · ` : ""}
                         {ALCANCE_GARANTIA_LABELS[alcancePresupuesto].toLowerCase()}.
                       </p>
                     )}

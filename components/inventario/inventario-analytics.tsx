@@ -24,6 +24,7 @@ import { useCurrency } from "@/contexts/currency-context"
 import { AvisoExcluidos, prefijoAprox } from "@/components/inventario/aviso-valuacion"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { leerApi } from "@/lib/pedir-api"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 const TABS = [
   { id: "rotacion", label: "Rotación", icon: RotateCcw },
@@ -136,7 +137,7 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
                     <Package className="h-3.5 w-3.5 text-muted-foreground" />
                   </div>
                   <div className="text-lg font-bold">{data.valorizacion.totalUnidades}</div>
-                  <p className="text-xs text-muted-foreground">{data.valorizacion.totalItems} productos</p>
+                  <p className="text-xs text-muted-foreground">{cuantos(data.valorizacion.totalItems, "producto", "productos")}</p>
                 </CardContent>
               </Card>
             </div>
@@ -300,7 +301,7 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
                                 item.diasHastaAgotamiento <= 7 ? "text-destructive-text" :
                                 item.diasHastaAgotamiento <= 14 ? "text-warning-text" : ""
                               }`}>
-                                {item.diasHastaAgotamiento} días
+                                {cuantos(item.diasHastaAgotamiento, "día", "días")}
                               </span>
                             </td>
                             <td className="py-2 pr-2 text-right">{item.puntoReorden}</td>

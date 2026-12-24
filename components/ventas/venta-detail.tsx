@@ -647,7 +647,7 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
                   </div>
                   <div>
                     <div className="text-xs text-muted-foreground">Pendiente</div>
-                    <div className="font-medium text-base sm:text-lg text-destructive-text">
+                    <div className={cn("font-medium text-base sm:text-lg", saldoPendiente > 0 && "text-destructive-text")}>
                       {formatPrice(saldoPendiente)}
                     </div>
                   </div>

@@ -44,6 +44,7 @@ import type { DanoInput } from "@/lib/ordenes/danos"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 import { tipoUnico } from "@/lib/tipo-unico"
 import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 const recepcionFormSchema = z.object({
   clienteId: z.string().min(1, "Elegí el cliente"),
@@ -900,7 +901,7 @@ export function RecepcionForm() {
                   aria-live="polite"
                   data-testid="equipo-counter"
                 >
-                  {fields.length} equipos
+                  {cuantos(fields.length, "equipo", "equipos")}
                 </span>
               )}
               {isMobile && (

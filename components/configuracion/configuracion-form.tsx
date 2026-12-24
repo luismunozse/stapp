@@ -727,7 +727,7 @@ export function ConfiguracionForm({
                     <ImageIcon className="h-6 w-6 sm:h-8 sm:w-8 text-muted-foreground" />
                   )}
                 </div>
-                <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">
                   <input
                     type="file"
                     ref={fileInputRef}

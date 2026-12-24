@@ -28,6 +28,7 @@ import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { EmptyState } from "@/components/ui/empty-state"
 import { useCurrency } from "@/contexts/currency-context"
 import { formatPhoneForWhatsApp } from "@/lib/notifications/whatsapp-templates"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 const SEGMENT_CONFIG = {
   VIP: { label: "VIP", icon: Star, color: "bg-primary/10 text-primary border-primary/20" },
@@ -201,7 +202,7 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
                             <td className="py-2 pr-2 text-right">{formatPrice(c.ticketPromedio)}</td>
                             <td className="py-2 text-right text-muted-foreground">
                               <div>{formatDate(c.ultimaCompra)}</div>
-                              <div className="text-xs">hace {c.diasDesdeUltimaCompra} días</div>
+                              <div className="text-xs">hace {cuantos(c.diasDesdeUltimaCompra, "día", "días")}</div>
                             </td>
                           </tr>
                         ))}
@@ -244,7 +245,7 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
                             <td className="py-2 pr-2 text-right">{formatPrice(c.totalGastado)}</td>
                             <td className="py-2 pr-2 text-right">
                               <Badge variant={c.diasInactivo > 120 ? "destructive" : "secondary"} className="text-xs">
-                                {c.diasInactivo} días
+                                {cuantos(c.diasInactivo, "día", "días")}
                               </Badge>
                             </td>
                             <td className="py-2 text-center">
@@ -310,7 +311,7 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
                             className="h-full bg-info-200 dark:bg-info-600 rounded-full flex items-center px-2"
                             style={{ width: `${Math.max(pct, 8)}%` }}
                           >
-                            <span className="text-xs font-medium">{f.count} clientes</span>
+                            <span className="text-xs font-medium">{cuantos(f.count, "cliente", "clientes")}</span>
                           </div>
                         </div>
                       </div>

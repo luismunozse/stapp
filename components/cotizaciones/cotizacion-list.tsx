@@ -41,6 +41,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { leerApi } from "@/lib/pedir-api"
 import { ListaAnimada } from "@/components/ui/lista-animada"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface Cotizacion {
   id: string
@@ -736,7 +737,7 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
           {cotizaciones.length > 1 && (
             <div className="flex items-center justify-between border-t pt-3 px-1 mt-1">
               <span className="text-sm font-medium text-muted-foreground">
-                Total ({cotizaciones.length} presupuestos)
+                Total ({cuantos(cotizaciones.length, "presupuesto", "presupuestos")})
               </span>
               <span className="text-lg font-bold">
                 {formatPrice(cotizaciones.reduce((sum, c) => sum + c.total, 0))}

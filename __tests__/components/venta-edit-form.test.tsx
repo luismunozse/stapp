@@ -8,8 +8,9 @@ vi.mock("@/contexts/currency-context", () => ({
 }))
 const showError = vi.fn()
 const showSuccess = vi.fn()
+const confirm = vi.fn()
 vi.mock("@/contexts/modal-context", () => ({
-  useModal: () => ({ showError, showSuccess }),
+  useModal: () => ({ showError, showSuccess, confirm }),
 }))
 
 function stubFetch() {
@@ -61,6 +62,37 @@ describe("VentaEditForm", () => {
   beforeEach(() => {
     showError.mockClear()
     showSuccess.mockClear()
+    confirm.mockReset()
+  })
+
+  it("al abrir no despliega el buscador de clientes encima de los productos", async () => {
+    stubFetch()
+    render(<VentaEditForm open onOpenChange={() => {}} venta={venta} onSuccess={() => {}} />)
+
+    await waitFor(() => expect(screen.getByRole("dialog")).toHaveFocus())
+    expect(screen.queryByLabelText("Buscar cliente registrado")).not.toBeInTheDocument()
+  })
+
+  it("sin cambios cierra derecho; con cambios pregunta antes de descartarlos", async () => {
+    stubFetch()
+    const onOpenChange = vi.fn()
+    render(<VentaEditForm open onOpenChange={onOpenChange} venta={venta} onSuccess={() => {}} />)
+    const cancelar = await screen.findByRole("button", { name: "Cancelar" })
+
+    fireEvent.click(cancelar)
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(confirm).not.toHaveBeenCalled()
+
+    onOpenChange.mockClear()
+    fireEvent.change(screen.getByLabelText("Precio unit."), { target: { value: "1.500" } })
+    confirm.mockResolvedValueOnce(false)
+    fireEvent.click(cancelar)
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    confirm.mockResolvedValueOnce(true)
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })
 
   it("guarda sin cambios con el mismo total: el descuento de línea no se suma al global", async () => {

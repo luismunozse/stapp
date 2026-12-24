@@ -25,6 +25,7 @@ import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { leerApi } from "@/lib/pedir-api"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface RepoItem {
   inventarioId: string
@@ -352,7 +353,7 @@ export default function ReposicionPage() {
                                 )}
                                 {it.diasStockRestante !== null && (
                                   <span className={it.diasStockRestante <= (it.leadTimeDias ?? 7) ? "text-warning-text font-medium" : ""}>
-                                    Alcanza para {it.diasStockRestante.toFixed(0)} días
+                                    Alcanza para {cuantos(Math.round(it.diasStockRestante), "día", "días")}
                                   </span>
                                 )}
                               </div>

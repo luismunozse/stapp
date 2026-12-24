@@ -14,6 +14,7 @@ import { clienteBalanceChip } from "@/lib/clientes-list-state"
 import { useHasFeature } from "@/hooks/use-subscription"
 import { TipoPrecioBadge } from "./tipo-precio-badge"
 import { PracticaBadge } from "@/components/onboarding/practica-badge"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface ClienteMobileCardProps {
   cliente: Cliente
@@ -82,7 +83,7 @@ export function ClienteMobileCard({ cliente, onEdit, onDelete, onWhatsApp, onCue
           <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
             {cliente.telefono && <span className="tabular-nums text-foreground/80">{cliente.telefono}</span>}
             {cliente.telefono && <span aria-hidden>·</span>}
-            <span>{cliente.ordenesCount ?? 0} órdenes</span>
+            <span>{cuantos(cliente.ordenesCount ?? 0, "orden", "órdenes")}</span>
             <TipoPrecioBadge tipoPrecio={cliente.tipoPrecio} />
             {chip &&
               (showCobrar ? (

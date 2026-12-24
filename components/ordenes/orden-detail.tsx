@@ -59,6 +59,7 @@ import { FotoGallery } from "@/components/fotos/foto-gallery"
 import { ChecklistCard } from "@/components/checklist/checklist-card"
 import { WhatsAppDialog } from "@/components/ordenes/whatsapp-dialog"
 import { EntregaDialog } from "@/components/ordenes/entrega-dialog"
+import { CamposDelEquipo } from "@/components/ordenes/campos-del-equipo"
 import { OrdenImprimirMenu } from "@/components/ordenes/orden-imprimir-menu"
 import { NotificationHistory } from "@/components/ordenes/notification-history"
 import { OrdenAvances } from "@/components/ordenes/orden-avances"
@@ -1110,13 +1111,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                       </div>
                     )}
                     {orden.metadata && Object.keys(orden.metadata).length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 text-xs mt-1">
-                        {Object.entries(orden.metadata).map(([key, val]) => (
-                          <span key={key} className="px-2 py-0.5 bg-muted rounded-full">
-                            {key}: {String(val)}
-                          </span>
-                        ))}
-                      </div>
+                      <CamposDelEquipo tipo={orden.tipoDispositivo} valores={orden.metadata} />
                     )}
                   </div>
                 </div>

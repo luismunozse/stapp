@@ -20,6 +20,7 @@ import {
 } from "recharts"
 import { ChartTooltipContent } from "@/components/ui/chart-tooltip"
 import { CHART_STATUS_COLORS } from "@/lib/chart-colors"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface TecnicoData {
   tecnicoId: string
@@ -203,7 +204,7 @@ export function PerformanceTecnicos() {
                     <div className="min-w-0">
                       <p className="font-medium text-sm truncate">{tecnico.nombre}</p>
                       <p className="text-xs text-muted-foreground">
-                        {tecnico.ordenesCompletadas + tecnico.ordenesEnProceso} órdenes
+                        {cuantos(tecnico.ordenesCompletadas + tecnico.ordenesEnProceso, "orden", "órdenes")}
                       </p>
                     </div>
                   </div>

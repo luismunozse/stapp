@@ -39,6 +39,7 @@ import { leerApi } from "@/lib/pedir-api"
 import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/pagos/multi-pago-input"
 import type { PosCartItem, PosCliente, DescuentoConfig, FiscalConfig, CobroMostrador, ClaveCobro } from "./pos-types"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
+import { cuantos } from "@/lib/ordenes/cuantos"
 import { computeVentaTotals } from "./pos-types"
 import {
   condicionDeCobro,
@@ -469,7 +470,7 @@ export function PosCheckoutDialog({
           <div className="rounded-lg bg-muted/50 p-4">
             <div className="flex justify-between items-center mb-2">
               <span className="text-sm text-muted-foreground">
-                {items.reduce((s, i) => s + i.cantidad, 0)} productos
+                {cuantos(items.reduce((s, i) => s + i.cantidad, 0), "producto", "productos")}
               </span>
               {cliente.nombre && (
                 <Badge variant="outline" className="text-xs">
