@@ -1101,8 +1101,9 @@ interface OrdenPDFData {
   /** Diagrama de daños de la recepción. El bloque solo se dibuja si hay pins o "sin daños". */
   estadoFisico?: EstadoFisicoPDF | null
   /**
-   * Hoja de impresion. Sin valor (o cualquier cosa que no sea A5/A6) es A4: el dibujo de
-   * siempre, abajo. A5 y A6 usan el layout de una columna de lib/pdf-orden-compact.ts.
+   * Hoja de impresion. Sin valor (o con uno desconocido) es A4: el dibujo de siempre, abajo.
+   * A5 y A6 usan el layout de una columna de lib/pdf-orden-compact.ts; A4X2, el ingreso en
+   * dos hojas de lib/pdf-orden-dos-hojas.ts.
    */
   paperSize?: OrdenPapel | null
 }
@@ -1112,9 +1113,16 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   // Import dinamico porque ese modulo importa embedExpedienteFonts de este archivo; A4 no
   // pasa por aca y su camino queda sin tocar.
   const papel = normalizeOrdenPapel(data.paperSize)
-  if (papel !== "A4") {
+  if (papel === "A5" || papel === "A6") {
     const { generateOrdenCompactPDF } = await import("@/lib/pdf-orden-compact")
     return generateOrdenCompactPDF(data, papel)
+  }
+  // A4 en 2 hojas: solo la orden de ingreso que imprime el taller. La hoja de entrega ya ocupa
+  // la A4 entera y no lleva talón, y la versión para compartir no es una impresión.
+  const entregada = ESTADOS_COMPLETADOS.has(String(data.estado ?? "").trim().toUpperCase())
+  if (papel === "A4X2" && !data.soloCliente && !entregada) {
+    const { generateOrdenDosHojasPDF } = await import("@/lib/pdf-orden-dos-hojas")
+    return generateOrdenDosHojasPDF(data)
   }
 
   const term = resolveTerminologia(data.terminologia ?? null)
@@ -2144,6 +2152,14 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
     terminosFlat.push(...rxWrap(raw, archivoRegular, 6, rxContentW))
   }
   const shownTerminos = terminosFlat.slice(0, 6)
+  // Lo que no entra se avisa en un renglón más: los términos no pueden pasar por completos.
+  // soloCliente (la versión para compartir) queda como estaba.
+  const avisoTerminos =
+    terminosFlat.length > shownTerminos.length && !data.soloCliente
+      ? data.publicToken && data.baseUrl
+        ? "Hay más términos: leelos completos escaneando el código QR o pedilos en el local."
+        : "Hay más términos: pedilos completos en el local."
+      : ""
 
   let ry = height - rxMargin
 
@@ -2330,7 +2346,7 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   const zoneBContentH = trabajoH + (moneyPresent ? 34 : 0) + (moneyPresent && retiroPresent ? 8 : 0) + (retiroPresent ? 9 : 0)
   // Alto fijo de la zona QR/firma/términos, de su propio arranque (el hueco
   // de 4pt previo a la fila QR) hasta la línea de corte (6pt de respiro).
-  const zoneCH = 4 + 55 + shownTerminos.length * 8 + 6
+  const zoneCH = 4 + 55 + (shownTerminos.length + (avisoTerminos ? 1 : 0)) * 8 + 6
   const zoneCTopTarget = cutYTarget + zoneCH
   const MIN_GAP = 8
   // Estado físico al ingreso (diagrama de daños): va en la hoja si cabe en el hueco que
@@ -2485,6 +2501,10 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
       page.drawText(l, { x: rxMargin, y: ry, size: 6, font: archivoRegular, color: MONO.faint })
       ry -= 8
     }
+  }
+  if (avisoTerminos) {
+    page.drawText(avisoTerminos, { x: rxMargin, y: ry, size: 6.5, font: archivoBold, color: MONO.ink })
+    ry -= 8
   }
 
   // ============================================================

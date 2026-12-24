@@ -243,11 +243,19 @@ export function clampLines(lines: string[], n: number, measure: (s: string) => n
   return kept
 }
 
-const safe = (val: unknown): string => {
+export const safe = (val: unknown): string => {
   if (val === null || val === undefined) return ""
   if (typeof val === "string") return val.replace(/[\r\n]+/g, " ").trim()
   if (typeof val === "number") return String(val)
   return ""
+}
+
+/** Same rule as the A4 sheets: phones show IMEI, everything else the org's "serie" word. */
+export function etiquetaIdentificador(tipoDispositivo: unknown, serie: string): string {
+  const PHONE_TOKENS = new Set(["celular", "telefono", "smartphone", "movil"])
+  const plano = safe(tipoDispositivo).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  const isPhone = plano.split(/[^a-z0-9]+/).some((tok) => PHONE_TOKENS.has(tok))
+  return isPhone ? "IMEI" : serie
 }
 
 /** The checklist split by how each item stands: OK, NO (false) or with a written note. */
@@ -397,11 +405,7 @@ export async function generateOrdenCompactPDF(
   const colorDisp = safe(data.color)
   const imei = safe(data.imei)
   const equipoTitle = [[marca, dispositivo].filter(Boolean).join(" "), colorDisp].filter(Boolean).join(" · ")
-  // Same rule as the A4 sheets: phones show IMEI, everything else the org's "serie" word.
-  const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
-  const PHONE_TOKENS = new Set(["celular", "telefono", "smartphone", "movil"])
-  const isPhone = norm(safe(data.tipoDispositivo)).split(/[^a-z0-9]+/).filter(Boolean).some((tok) => PHONE_TOKENS.has(tok))
-  const identificadorLabel = isPhone ? "IMEI" : t(term, "serie")
+  const identificadorLabel = etiquetaIdentificador(data.tipoDispositivo, t(term, "serie"))
   const problema = safe(data.problemaReportado) || "Sin descripción"
   const accesorios = safe(data.accesorios)
   const metadataCampos = Array.isArray(data.metadataCampos) ? data.metadataCampos : []

@@ -33,6 +33,26 @@ describe.runIf(process.env.PDF_SAMPLES === "1")("pdf visual samples", () => {
     writeFileSync(`${OUT_DIR}/${TAG}-orden.pdf`, orden)
     expect(orden.length).toBeGreaterThan(1000)
 
+    // Orden de ingreso en dos hojas A4: con los términos de siempre, y con daños y términos largos.
+    const dosHojas = { ...buildOrdenFixture(), firmaRecepcion: pngBase64, paperSize: "A4X2" as const }
+    writeFileSync(`${OUT_DIR}/${TAG}-orden-2hojas.pdf`, await generateOrdenPDF(dosHojas))
+    const termino = "El taller no se responsabiliza por la pérdida de datos. Pasados los 60 días sin retirar el equipo, se cobra un cargo diario de depósito y, a los 90 días, se considera abandonado según la ley vigente."
+    writeFileSync(
+      `${OUT_DIR}/${TAG}-orden-2hojas-larga.pdf`,
+      await generateOrdenPDF({
+        ...dosHojas,
+        recepcionTerminos: Array.from({ length: 7 }, (_, i) => `${i + 1}. ${termino}`).join("\n"),
+        estadoFisico: {
+          diagrama: "celular@1",
+          sinDanos: false,
+          danos: [
+            { numero: 1, vista: "frente", x: 0.3, y: 0.4, tipo: "golpe", nota: "pantalla", momento: "recepcion" },
+            { numero: 2, vista: "dorso", x: 0.5, y: 0.5, tipo: "rayon", nota: null, momento: "recepcion" },
+          ],
+        },
+      }),
+    )
+
     const remito = await generateFacturaPDF({
       numeroFactura: "0001-00000007",
       fecha: new Date("2026-08-08"),

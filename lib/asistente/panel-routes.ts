@@ -35,7 +35,7 @@ export const panelRoutes: PanelRoute[] = [
   { ruta: "/configuracion", descripcion: "Configuración en pestañas: Secciones, Empresa, IVA y ARCA, Comprobantes, Comisiones, Avisos, Seguridad" },
   { ruta: "/configuracion?tab=empresa", descripcion: "Datos de la empresa, logo, país, moneda, zona horaria y módulos opcionales" },
   { ruta: "/configuracion?tab=facturacion", descripcion: "Pestaña IVA y ARCA: régimen de IVA, factura electrónica ARCA (activar, delegación, Probar conexión) y datos fiscales" },
-  { ruta: "/configuracion?tab=comprobantes", descripcion: "Comprobantes y tamaño de hoja de las órdenes (A4, A5, A6)" },
+  { ruta: "/configuracion?tab=comprobantes", descripcion: "Comprobantes y tamaño de hoja de las órdenes (A4, A4 en 2 hojas, A5, A6)" },
   { ruta: "/configuracion?tab=comisiones", descripcion: "Reglas de comisiones de reparaciones" },
   { ruta: "/configuracion/roles", descripcion: "Roles y permisos de técnicos y vendedores (tomar órdenes sin asignar, abrir y cerrar la caja)" },
   { ruta: "/configuracion/whatsapp", descripcion: "Conectar y configurar WhatsApp (Meta Cloud API o Evolution)" },

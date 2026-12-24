@@ -115,7 +115,7 @@ export function ConfiguracionForm({
   const [cotizacionValidezDias, setCotizacionValidezDias] = useState("30")
   const [cotizacionTerminos, setCotizacionTerminos] = useState("")
   const [recepcionTerminos, setRecepcionTerminos] = useState("")
-  // Hoja en la que se imprimen las órdenes. A4 es lo de siempre; A5 y A6 son opt-in.
+  // Hoja en la que se imprimen las órdenes. A4 es lo de siempre; A4 en 2 hojas, A5 y A6 son opt-in.
   const [ordenFormatoPapel, setOrdenFormatoPapel] = useState<OrdenPapel>("A4")
   const [comprobanteTerminos, setComprobanteTerminos] = useState("")
   const [garantiaDiasDefault, setGarantiaDiasDefault] = useState("30")
@@ -1428,6 +1428,9 @@ export function ConfiguracionForm({
                     </option>
                   ))}
                 </select>
+                <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+                  Con A4 en 2 hojas, la orden de ingreso sale en una hoja para el cliente, con los términos completos en letra grande, y otra para el taller, con el código de acceso. Imprimila en una sola cara. En A4 de una hoja entran 6 renglones de términos.
+                </p>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-1">
                   A6 es un cuarto de una hoja A4. Con A5 y A6 la orden sale en una sola columna y con letra más grande, y la orden de ingreso suma una segunda página, la copia para el local, con el código de acceso del equipo. Igual podés elegir otro tamaño cada vez que imprimís.
                 </p>

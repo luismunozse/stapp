@@ -2,7 +2,7 @@
  * Paper size of the order PDF, as the routes decide it.
  *
  * GET /api/ordenes/[id]/pdf prints on the organization's default size (organizations.orden_formato_papel)
- * unless the request names another one for THIS print (?papel=A4|A5|A6). The column is added by a
+ * unless the request names another one for THIS print (?papel=A4|A4X2|A5|A6). The column is added by a
  * migration applied by hand after the deploy, so the route reads the organization through `organizations (*)`:
  * a database without the column leaves the key undefined and the order prints on A4.
  *
@@ -59,7 +59,7 @@ describe("GET /api/ordenes/[id]/pdf: paper size", () => {
   })
 
   it("prints on the organization's default size", async () => {
-    for (const size of ["A4", "A5", "A6"]) {
+    for (const size of ["A4", "A4X2", "A5", "A6"]) {
       vi.mocked(generateOrdenPDF).mockClear()
       mockTables({ nombre: "Taller", orden_formato_papel: size })
       expect((await call()).status).toBe(200)
