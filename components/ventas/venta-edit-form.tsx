@@ -20,6 +20,7 @@ import { Plus, Trash2, Search, X } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { AvisoFallo } from "@/components/ventas/aviso-fallo"
 import { leerApi } from "@/lib/pedir-api"
+import { useCambiosSinGuardar } from "@/hooks/use-cambios-sin-guardar"
 import { useDebouncedValue } from "@/components/catalogo/use-debounced-value"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
 import {
@@ -174,6 +175,8 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
   })
 
   const { fields, append, remove } = useFieldArray({ control, name: "items" })
+
+  useCambiosSinGuardar(open && isDirty)
 
   const pedirCierre = async () => {
     if (loading) return

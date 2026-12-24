@@ -902,7 +902,7 @@ export function PlantillasWhatsappEditor() {
         </div>
 
         {/* Sticky save bar */}
-        <div className="sticky bottom-4 z-10">
+        <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:bottom-4 z-10">
           <div
             className={cn(
               "border rounded-lg p-3 shadow-lg flex items-center justify-between gap-3",

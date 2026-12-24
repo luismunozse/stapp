@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import { VentaEditForm } from "@/components/ventas/venta-edit-form"
+import { hayCambiosSinGuardar } from "@/lib/cambios-sin-guardar"
 
 vi.mock("@/contexts/currency-context", () => ({
   useCurrency: () => ({ formatPrice: (n: number) => `$${n}` }),
@@ -84,7 +85,9 @@ describe("VentaEditForm", () => {
     expect(confirm).not.toHaveBeenCalled()
 
     onOpenChange.mockClear()
+    expect(hayCambiosSinGuardar()).toBe(false)
     fireEvent.change(screen.getByLabelText("Precio unit."), { target: { value: "1.500" } })
+    await waitFor(() => expect(hayCambiosSinGuardar()).toBe(true))
     confirm.mockResolvedValueOnce(false)
     fireEvent.click(cancelar)
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))

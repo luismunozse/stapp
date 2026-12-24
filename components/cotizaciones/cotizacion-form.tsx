@@ -44,6 +44,7 @@ import { OrdenSelector, type OrdenLite } from "./orden-selector"
 import { ChecklistPicker, type ChecklistPickerValue } from "./checklist-picker"
 import { tipoUnico } from "@/lib/tipo-unico"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { marcarCambios } from "@/lib/cambios-sin-guardar"
 
 interface CotizacionItem {
   // Present on items loaded from an existing cotización (GET). Sent back on
@@ -321,6 +322,7 @@ export function CotizacionForm({
   const interactuoRef = useRef(false)
   const fotoInicialRef = useRef("")
   const sinGuardarRef = useRef(false)
+  const claveCambiosRef = useRef(Symbol("presupuesto"))
   const marcarInteraccion = () => { interactuoRef.current = true }
   useEffect(() => {
     const foto = JSON.stringify([
@@ -330,10 +332,18 @@ export function CotizacionForm({
     if (!interactuoRef.current) fotoInicialRef.current = foto
     sinGuardarRef.current = foto !== fotoInicialRef.current
     onCambiosSinGuardar?.(sinGuardarRef.current)
+    // El menú, Atrás y cerrar la ventana también preguntan: este formulario no guarda borrador.
+    marcarCambios(claveCambiosRef.current, sinGuardarRef.current)
   })
   const avisarCambiosRef = useRef(onCambiosSinGuardar)
   useEffect(() => { avisarCambiosRef.current = onCambiosSinGuardar })
-  useEffect(() => () => avisarCambiosRef.current?.(false), [])
+  useEffect(() => {
+    const clave = claveCambiosRef.current
+    return () => {
+      avisarCambiosRef.current?.(false)
+      marcarCambios(clave, false)
+    }
+  }, [])
 
   const pedirCierre = async () => {
     if (sinGuardarRef.current && !(await confirm(CONFIRMAR_CERRAR_PRESUPUESTO))) return

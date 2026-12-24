@@ -393,7 +393,7 @@ export default function ReposicionPage() {
       )}
 
       {itemsSeleccionados > 0 && (
-        <div className="sticky bottom-4 z-10 flex items-center justify-between gap-3 rounded-lg border bg-background shadow-lg p-3">
+        <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:bottom-4 z-10 flex items-center justify-between gap-3 rounded-lg border bg-background shadow-lg p-3">
           <div className="text-sm">
             <span className="font-semibold">{itemsSeleccionados} {itemsSeleccionados === 1 ? "ítem" : "ítems"}</span> en{" "}
             <span className="font-semibold">{seleccionados.length} {seleccionados.length === 1 ? "orden" : "órdenes"}</span> ·{" "}
