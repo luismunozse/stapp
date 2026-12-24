@@ -9,8 +9,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useCurrency } from "@/contexts/currency-context"
 import { Receipt, Landmark, Settings, Repeat, TrendingDown, AlertTriangle } from "lucide-react"
 import { StatusBanner } from "@/components/ui/status-banner"
-
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface EstadoResultadosData {
   gastos: {
@@ -41,9 +41,9 @@ interface GastosResumenProps {
 export function GastosResumen({ desde, hasta }: GastosResumenProps) {
   const { formatPrice } = useCurrency()
 
-  const { data, isLoading, error } = useSWR<EstadoResultadosData>(
+  const { data, isLoading, error, mutate } = useSWR<EstadoResultadosData>(
     `/api/reportes/estado-resultados?desde=${desde}&hasta=${hasta}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
@@ -54,7 +54,7 @@ export function GastosResumen({ desde, hasta }: GastosResumenProps) {
         <Link href="/caja">
           <Card className="hover:bg-muted/50 transition-colors cursor-pointer h-full">
             <CardContent className="pt-6 flex items-start gap-3">
-              <div className="p-2 rounded-lg bg-info-50 dark:bg-info/15 text-info-600">
+              <div className="p-2 rounded-lg bg-info-50 dark:bg-info/15 text-info-text">
                 <Landmark className="h-5 w-5" />
               </div>
               <div>
@@ -67,7 +67,7 @@ export function GastosResumen({ desde, hasta }: GastosResumenProps) {
         <Link href="/configuracion/gastos-recurrentes">
           <Card className="hover:bg-muted/50 transition-colors cursor-pointer h-full">
             <CardContent className="pt-6 flex items-start gap-3">
-              <div className="p-2 rounded-lg bg-purple-50 dark:bg-purple-950/30 text-purple-600">
+              <div className="p-2 rounded-lg bg-accent text-primary">
                 <Repeat className="h-5 w-5" />
               </div>
               <div>
@@ -100,12 +100,8 @@ export function GastosResumen({ desde, hasta }: GastosResumenProps) {
         </Card>
       )}
 
-      {error && (
-        <Card>
-          <CardContent className="py-6 text-center text-destructive-text">
-            Error al cargar los gastos
-          </CardContent>
-        </Card>
+      {!!error && (
+        <ErrorDeCarga que="los gastos" error={error} conDatos={!!data} onReintentar={() => mutate()} />
       )}
 
       {data && !isLoading && (
@@ -130,7 +126,7 @@ export function GastosResumen({ desde, hasta }: GastosResumenProps) {
             <Card>
               <CardContent className="pt-6">
                 <p className="text-xs text-muted-foreground">Gastos fijos</p>
-                <p className="text-2xl font-bold text-warning-600">
+                <p className="text-2xl font-bold text-warning-text">
                   {formatPrice(data.gastos.fijos)}
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
@@ -141,7 +137,7 @@ export function GastosResumen({ desde, hasta }: GastosResumenProps) {
             <Card>
               <CardContent className="pt-6">
                 <p className="text-xs text-muted-foreground">Gastos variables</p>
-                <p className="text-2xl font-bold text-warning-600">
+                <p className="text-2xl font-bold text-warning-text">
                   {formatPrice(data.gastos.variables)}
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
@@ -203,23 +199,23 @@ export function GastosResumen({ desde, hasta }: GastosResumenProps) {
           {data.meta.gastosNoComputables > 0 && (
             <div className="text-xs text-muted-foreground bg-muted/50 border rounded-lg p-3">
               Se excluyeron {formatPrice(data.meta.gastosNoComputables)} en movimientos marcados
-              como "no afecta resultado" (retiros de socio, transferencias internas, etc).
+              como "no afecta resultado" (retiros de socio, transferencias internas, etc.).
             </div>
           )}
 
-          {/* Diagnóstico: hay EGRESO en período pero $0 computables */}
+          {/* Diagnóstico: por qué el total da cero */}
           {data.gastos.total === 0 && (data.meta.movEgresosCount ?? 0) === 0 && (
             <StatusBanner tone="warning" icon={AlertTriangle}>
-              <span className="font-medium">No hay movimientos EGRESO en este período.</span>{" "}
-              Verificá el rango de fechas. Para registrar un gasto:{" "}
+              <span className="font-medium">No hay salidas de caja en este período.</span>{" "}
+              Fijate en las fechas elegidas. Para registrar un gasto:{" "}
               <Link href="/caja" className="underline">Caja → Movimientos → Nuevo</Link>
             </StatusBanner>
           )}
 
           {data.gastos.total === 0 && (data.meta.movEgresosCount ?? 0) > 0 && data.meta.gastosNoComputables === 0 && (
             <StatusBanner tone="warning" icon={AlertTriangle}>
-              <span className="font-medium">Hay {data.meta.movEgresosCount} EGRESO en el período pero suman $0 computable.</span>{" "}
-              Posible causa: monto cero, o problema de datos. Revisá{" "}
+              <span className="font-medium">Hay salidas de caja en el período, pero suman cero.</span>{" "}
+              Fijate si se cargaron sin monto en{" "}
               <Link href="/caja" className="underline">Caja → Movimientos</Link>.
             </StatusBanner>
           )}

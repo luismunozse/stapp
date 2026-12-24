@@ -14,15 +14,16 @@ import {
   Download,
 } from "lucide-react"
 import { StatCard } from "@/components/dashboard/stat-card"
-import type { StatChange } from "@/components/dashboard/stat-card"
 import { useCurrency } from "@/contexts/currency-context"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { useModal } from "@/contexts/modal-context"
 import { FINANZAS_CONCEPTS } from "@/lib/finanzas-theme"
+import { calcularCambio, etiquetaRango, rangoDeComparacion } from "@/components/finanzas/comparacion-periodo"
+import { todayInTimeZone } from "@/lib/timezone"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { AroCarga } from "@/components/ui/spinner"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
-
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
 interface EstadoResultadosData {
   periodo: { desde: string; hasta: string }
@@ -57,22 +58,10 @@ interface EstadoResultadosData {
   }
 }
 
-/**
- * Calcula el rango anterior de la misma duración (para comparativa).
- * Ej: si actual es marzo (31 días), anterior es febrero (28 días) → 28 días previos.
- */
-function previousRange(desde: string, hasta: string) {
-  const d = new Date(desde + "T00:00:00")
-  const h = new Date(hasta + "T00:00:00")
-  const diffDays = Math.round((h.getTime() - d.getTime()) / (1000 * 60 * 60 * 24)) + 1
-  const prevHasta = new Date(d)
-  prevHasta.setDate(prevHasta.getDate() - 1)
-  const prevDesde = new Date(prevHasta)
-  prevDesde.setDate(prevDesde.getDate() - diffDays + 1)
-  return {
-    desde: prevDesde.toISOString().split("T")[0],
-    hasta: prevHasta.toISOString().split("T")[0],
-  }
+function avisoSinCosto(n: number) {
+  return n === 1
+    ? "Vendiste 1 producto sin el costo cargado. Como no sabemos cuánto te costó, no lo restamos: la ganancia real puede ser menor que la que ves."
+    : `Vendiste ${n} productos sin el costo cargado. Como no sabemos cuánto te costaron, no los restamos: la ganancia real puede ser menor que la que ves.`
 }
 
 interface EstadoResultadosProps {
@@ -85,18 +74,20 @@ export function EstadoResultados({ desde, hasta }: EstadoResultadosProps) {
   const { showError } = useModal()
   const [exporting, setExporting] = useState(false)
 
-  const { data, isLoading, error } = useSWR<EstadoResultadosData>(
+  const { data, isLoading, error, mutate } = useSWR<EstadoResultadosData>(
     `/api/reportes/estado-resultados?desde=${desde}&hasta=${hasta}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
-  const prev = previousRange(desde, hasta)
+  const hoy = todayInTimeZone(timezone)
+  const prev = rangoDeComparacion({ desde, hasta }, hoy)
   const { data: dataPrev } = useSWR<EstadoResultadosData>(
-    `/api/reportes/estado-resultados?desde=${prev.desde}&hasta=${prev.hasta}`,
-    fetcher,
+    prev && `/api/reportes/estado-resultados?desde=${prev.desde}&hasta=${prev.hasta}`,
+    leerApi,
     { revalidateOnFocus: false }
   )
+  const comparacion = prev ? etiquetaRango(prev, hoy) : ""
 
   const handleExportPDF = useCallback(async () => {
     if (!data) return
@@ -106,12 +97,8 @@ export function EstadoResultados({ desde, hasta }: EstadoResultadosProps) {
       const autoTable = (await import("jspdf-autotable")).default
 
       const doc = new jsPDF()
-      const fmt = (n: number) =>
-        new Intl.NumberFormat("es-AR", {
-          style: "currency",
-          currency: "ARS",
-          minimumFractionDigits: 2,
-        }).format(n)
+      // La letra estándar del PDF no tiene estos símbolos y salían como basura.
+      const fmt = (n: number) => formatPrice(n).replace("₲", "Gs. ").replace("₡", "CRC ")
 
       const fechaTexto = `${new Date(desde + "T00:00:00").toLocaleDateString("es-AR", { timeZone: timezone })} – ${new Date(
         hasta + "T00:00:00"
@@ -196,7 +183,7 @@ export function EstadoResultados({ desde, hasta }: EstadoResultadosProps) {
         doc.setFontSize(9)
         doc.setTextColor(180, 83, 9)
         doc.text(
-          `* ${data.meta.itemsSinCostoConocido} items sin costo histórico (ventas previas a la migración 090).`,
+          doc.splitTextToSize(`* ${avisoSinCosto(data.meta.itemsSinCostoConocido)}`, 180),
           14,
           y
         )
@@ -209,7 +196,7 @@ export function EstadoResultados({ desde, hasta }: EstadoResultadosProps) {
     } finally {
       setExporting(false)
     }
-  }, [data, desde, hasta])
+  }, [data, desde, hasta, formatPrice, timezone, showError])
 
   return (
     <div className="space-y-3 sm:space-y-4">
@@ -236,12 +223,13 @@ export function EstadoResultados({ desde, hasta }: EstadoResultadosProps) {
         </div>
       )}
 
-      {error && (
-        <Card>
-          <CardContent className="py-6 text-center text-destructive-text">
-            Error al cargar el estado de resultados
-          </CardContent>
-        </Card>
+      {!!error && (
+        <ErrorDeCarga
+          que="el estado de resultados"
+          error={error}
+          conDatos={!!data}
+          onReintentar={() => mutate()}
+        />
       )}
 
       {data && !isLoading && (
@@ -253,13 +241,7 @@ export function EstadoResultados({ desde, hasta }: EstadoResultadosProps) {
               title="Ingresos"
               value={formatPrice(data.ingresos.total)}
               tone={FINANZAS_CONCEPTS.ingresos.tone}
-              change={(() => {
-                const prev = dataPrev?.ingresos.total
-                if (prev === undefined || prev === 0) return prev === 0 && data.ingresos.total !== 0 ? null : undefined
-                const pct = ((data.ingresos.total - prev) / Math.abs(prev)) * 100
-                if (Math.abs(pct) < 0.1) return undefined
-                return { pct: Math.round(pct * 10) / 10, direction: pct > 0 ? "up" : "down" } satisfies StatChange
-              })()}
+              change={calcularCambio(data.ingresos.total, dataPrev?.ingresos.total, comparacion)}
             />
             <StatCard
               icon={DollarSign}
@@ -267,27 +249,14 @@ export function EstadoResultados({ desde, hasta }: EstadoResultadosProps) {
               value={formatPrice(data.gananciaBruta)}
               description={`Margen ${data.margenBruto}%`}
               tone={FINANZAS_CONCEPTS.ganancia.tone}
-              change={(() => {
-                const prev = dataPrev?.gananciaBruta
-                if (prev === undefined || prev === 0) return prev === 0 && data.gananciaBruta !== 0 ? null : undefined
-                const pct = ((data.gananciaBruta - prev) / Math.abs(prev)) * 100
-                if (Math.abs(pct) < 0.1) return undefined
-                return { pct: Math.round(pct * 10) / 10, direction: pct > 0 ? "up" : "down" } satisfies StatChange
-              })()}
+              change={calcularCambio(data.gananciaBruta, dataPrev?.gananciaBruta, comparacion)}
             />
             <StatCard
               icon={TrendingDown}
               title="Gastos operativos"
               value={formatPrice(data.gastos.total)}
               tone={FINANZAS_CONCEPTS.gastos.tone}
-              change={(() => {
-                const prev = dataPrev?.gastos.total
-                if (prev === undefined || prev === 0) return prev === 0 && data.gastos.total !== 0 ? null : undefined
-                const pct = ((data.gastos.total - prev) / Math.abs(prev)) * 100
-                if (Math.abs(pct) < 0.1) return undefined
-                // positiveIsGood=false: spending more is bad, so direction flips
-                return { pct: Math.round(pct * 10) / 10, direction: pct > 0 ? "down" : "up" } satisfies StatChange
-              })()}
+              change={calcularCambio(data.gastos.total, dataPrev?.gastos.total, comparacion, { buenoSiBaja: true })}
             />
             <StatCard
               icon={Wallet}
@@ -296,13 +265,7 @@ export function EstadoResultados({ desde, hasta }: EstadoResultadosProps) {
               description={`Margen ${data.margenNeto}%`}
               tone={data.gananciaNeta >= 0 ? "success" : "danger"}
               urgent
-              change={(() => {
-                const prev = dataPrev?.gananciaNeta
-                if (prev === undefined || prev === 0) return prev === 0 && data.gananciaNeta !== 0 ? null : undefined
-                const pct = ((data.gananciaNeta - prev) / Math.abs(prev)) * 100
-                if (Math.abs(pct) < 0.1) return undefined
-                return { pct: Math.round(pct * 10) / 10, direction: pct > 0 ? "up" : "down" } satisfies StatChange
-              })()}
+              change={calcularCambio(data.gananciaNeta, dataPrev?.gananciaNeta, comparacion)}
             />
           </div>
 
@@ -391,16 +354,14 @@ export function EstadoResultados({ desde, hasta }: EstadoResultadosProps) {
             <div className="space-y-2">
               {data.meta.itemsSinCostoConocido > 0 && (
                 <StatusBanner tone="warning" icon={AlertTriangle}>
-                  Hay <strong>{data.meta.itemsSinCostoConocido}</strong> items vendidos sin costo
-                  histórico registrado (ventas previas a la migración 090). Su costo no se incluyó
-                  en el cálculo, por lo que la ganancia bruta puede estar sobreestimada.
+                  {avisoSinCosto(data.meta.itemsSinCostoConocido)}
                 </StatusBanner>
               )}
               {data.meta.gastosNoComputables > 0 && (
                 <StatusBanner tone="info" icon={Info}>
                   Se excluyeron {formatPrice(data.meta.gastosNoComputables)} en movimientos
                   marcados como "no afecta resultado" (retiros de socio, transferencias internas,
-                  etc).
+                  etc.).
                 </StatusBanner>
               )}
             </div>
@@ -438,7 +399,7 @@ function Row({
           highlight
             ? positive === false
               ? "text-destructive-text"
-              : "text-success-700"
+              : "text-success-text"
             : muted
             ? "text-muted-foreground"
             : ""

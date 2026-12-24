@@ -32,6 +32,7 @@ export function PeriodSelector({ value, onChange }: PeriodSelectorProps) {
                 key={p.id}
                 variant={activo === p.id ? "default" : "outline"}
                 size="sm"
+                aria-pressed={activo === p.id}
                 onClick={() => onChange(p.range(new Date()))}
               >
                 {p.label}
@@ -41,8 +42,9 @@ export function PeriodSelector({ value, onChange }: PeriodSelectorProps) {
 
           <div className="ml-auto flex flex-wrap items-end gap-3">
             <div>
-              <label className="text-xs text-muted-foreground">Desde</label>
+              <label htmlFor="finanzas-desde" className="text-xs text-muted-foreground">Desde</label>
               <Input
+                id="finanzas-desde"
                 type="date"
                 value={value.desde}
                 max={value.hasta}
@@ -51,8 +53,9 @@ export function PeriodSelector({ value, onChange }: PeriodSelectorProps) {
               />
             </div>
             <div>
-              <label className="text-xs text-muted-foreground">Hasta</label>
+              <label htmlFor="finanzas-hasta" className="text-xs text-muted-foreground">Hasta</label>
               <Input
+                id="finanzas-hasta"
                 type="date"
                 value={value.hasta}
                 min={value.desde}

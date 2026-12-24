@@ -8,6 +8,10 @@ export type StatTone = "default" | "info" | "success" | "warning" | "danger"
 export interface StatChange {
   pct: number
   direction: "up" | "down" | "neutral"
+  /** Contra qué se compara, sin el "vs.". Por defecto, "mes anterior". */
+  comparacion?: string
+  /** Gastos y costos: subir es malo (rojo) y bajar es bueno (verde). La flecha no cambia. */
+  buenoSiBaja?: boolean
 }
 
 export interface StatCardProps {
@@ -97,11 +101,11 @@ export function StatCard({
         <p
           className={cn(
             "mt-2 inline-flex items-center gap-1 text-xs font-medium",
-            change.direction === "up"
-              ? "text-success-600 dark:text-success-500"
-              : change.direction === "down"
-                ? "text-destructive-text"
-                : "text-muted-foreground"
+            change.direction === "neutral"
+              ? "text-muted-foreground"
+              : (change.direction === "up") !== !!change.buenoSiBaja
+                ? "text-success-text"
+                : "text-destructive-text"
           )}
         >
           {change.direction === "up"
@@ -109,7 +113,7 @@ export function StatCard({
             : change.direction === "down"
               ? "↓"
               : "→"}{" "}
-          {change.pct}% vs. mes anterior
+          {change.pct.toLocaleString("es-AR")}% vs. {change.comparacion ?? "mes anterior"}
         </p>
       ) : change === null ? (
         <p className="mt-2 text-xs text-muted-foreground/60">
