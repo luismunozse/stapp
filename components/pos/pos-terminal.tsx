@@ -229,6 +229,15 @@ export function PosTerminal() {
   // Item 5: scan feedback
   const [scanSuccess, setScanSuccess] = useState<{ nombre: string } | null>(null)
   const scanSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Una lectura puede responder después de salir del POS: ahí ya no agrega ni avisa nada.
+  const montado = useRef(false)
+  useEffect(() => {
+    montado.current = true
+    return () => {
+      montado.current = false
+      if (scanSuccessTimerRef.current) clearTimeout(scanSuccessTimerRef.current)
+    }
+  }, [])
   const [fiscal, setFiscal] = useState<FiscalConfig | null>(null)
   const [orgGarantiaDefault, setOrgGarantiaDefault] = useState<number>(0)
 
@@ -1122,6 +1131,7 @@ export function PosTerminal() {
   const resolverLectura = useCallback(
     (texto: string, { buscarPorTexto }: { buscarPorTexto: boolean }): Promise<ResultadoLectura> => {
       const resolver = async (): Promise<ResultadoLectura> => {
+        if (!montado.current) return "error"
         // Un pedido colgado no puede frenar a las lecturas que esperan detrás.
         const corte = new AbortController()
         const reloj = setTimeout(() => corte.abort(), ESPERA_MAXIMA_LECTURA_MS)
@@ -1132,12 +1142,14 @@ export function PosTerminal() {
         }
         try {
           const data = await pedir(`/api/inventario/barcode?code=${encodeURIComponent(texto)}&scope=venta`)
+          if (!montado.current) return "error"
           if (data.found && data.item) {
             agregarEscaneado(data.item)
             return "resuelta"
           }
           if (buscarPorTexto) {
             const filas = await pedir(`/api/inventario/search?q=${encodeURIComponent(texto)}&limit=20&scope=venta`)
+            if (!montado.current) return "error"
             if (Array.isArray(filas) && filas.length === 1) {
               agregarEscaneado(filas[0])
               return "resuelta"
@@ -1147,6 +1159,7 @@ export function PosTerminal() {
           avisarCodigoDesconocido(texto)
           return "desconocida"
         } catch {
+          if (!montado.current) return "error"
           avisarEscaneo(`No se pudo buscar el código ${texto}`, {
             descripcion: "Revisá la conexión y volvé a escanearlo. Si sigue fallando, buscalo a mano.",
           })

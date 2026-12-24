@@ -3,7 +3,7 @@
  * El buscador del POS toma el foco solo, así que el lector de código de barras escribe ahí:
  * letras muy rápido y un Enter que llega antes que cualquier resultado de búsqueda.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import { PosTerminal } from "@/components/pos/pos-terminal"
 
@@ -227,5 +227,52 @@ describe("POS: lector de código de barras sobre el buscador", () => {
     leer("REP077")
     await waitFor(() => expect(carrito()).toHaveLength(1))
     expect(carrito()[0].inventarioId).toBe("funda")
+  })
+
+  describe("al salir del POS", () => {
+    /** Temporizadores de la marca "leído" (1,2 s) que siguen vivos. */
+    function seguirMarcas() {
+      const vivas = new Set<unknown>()
+      const armar = globalThis.setTimeout
+      const parar = globalThis.clearTimeout
+      vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number, ...a: unknown[]) => {
+        const id = armar(fn, ms, ...a)
+        if (ms === 1200) vivas.add(id)
+        return id
+      }) as typeof setTimeout)
+      vi.spyOn(globalThis, "clearTimeout").mockImplementation(((id: ReturnType<typeof setTimeout>) => {
+        vivas.delete(id)
+        parar(id)
+      }) as typeof clearTimeout)
+      return vivas
+    }
+    afterEach(() => vi.restoreAllMocks())
+
+    it("no deja corriendo la marca de lectura", async () => {
+      const vivas = seguirMarcas()
+      const { unmount } = render(<PosTerminal />)
+      await act(async () => {})
+      campo().focus()
+      leer("REP076")
+      await waitFor(() => expect(vivas.size).toBe(1))
+      unmount()
+      expect(vivas.size).toBe(0)
+    })
+
+    it.each([["encontrada", false], ["con error", true]])("una lectura %s que responde tarde no hace nada", async (_, falla) => {
+      const vivas = seguirMarcas()
+      enEspera = []
+      codigoFalla = falla
+      const { unmount } = render(<PosTerminal />)
+      await act(async () => {})
+      campo().focus()
+      leer("REP076")
+      await waitFor(() => expect(enEspera).toHaveLength(1))
+      unmount()
+      await act(async () => enEspera!.forEach((r) => r()))
+      await new Promise((r) => setTimeout(r, 20))
+      expect(vivas.size).toBe(0)
+      expect(toastError).not.toHaveBeenCalled()
+    })
   })
 })
