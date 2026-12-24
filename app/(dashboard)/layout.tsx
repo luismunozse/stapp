@@ -147,8 +147,6 @@ export default async function DashboardLayout({
           {!showMaintenanceBanner && showTrialBanner && (
             <TrialBanner daysRemaining={trialInfo.daysRemaining} planNombre={planNombre} />
           )}
-          {/* Banner de datos de ejemplo */}
-          {hasSampleData && <SampleDataBannerWrapper />}
           {/* Banner de descarga APK para móvil (no se muestra en app nativa) */}
           {!showMaintenanceBanner && !showTrialBanner && !hasSampleData && <ApkDownloadBanner variant="top" />}
           <SidebarMain
@@ -166,6 +164,7 @@ export default async function DashboardLayout({
             {/* Aviso de uso cuando se acerca a límites del plan Free (>=80%).
                 No se muestra si ya hay trial banner — ese ya empuja al upgrade. */}
             {!showTrialBanner && !showMaintenanceBanner && <UsageWarningBanner />}
+            {hasSampleData && <SampleDataBannerWrapper puedeBorrar={session.user.role === "ADMIN"} />}
             {children}
           </SidebarMain>
           {/* Modal de cambio de políticas - una sola vez, sólo cuentas previas al cambio */}
