@@ -35,6 +35,7 @@ export async function GET(
         diagnostico,
         presupuesto,
         presupuesto_aprobado_portal,
+        presupuesto_fecha_aprobacion,
         public_token,
         costo_final,
         descuento_cobro,
@@ -205,6 +206,7 @@ export async function GET(
       fechaEntrega: orden.fecha_entrega,
       presupuesto: orden.presupuesto || null,
       presupuestoAprobadoPortal: orden.presupuesto_aprobado_portal || false,
+      presupuestoFechaAprobacion: orden.presupuesto_fecha_aprobacion || null,
       publicToken: orden.public_token,
       cotizaciones,
       cliente: {

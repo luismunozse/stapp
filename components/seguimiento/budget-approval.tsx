@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Textarea } from "@/components/ui/textarea"
 import { DollarSign, CheckCircle2, XCircle, PenTool, Search } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { formatMontoPublico } from "@/lib/monto-publico"
 
 interface BudgetApprovalProps {
   token: string
@@ -35,13 +36,7 @@ export function BudgetApproval({
   const [isDrawing, setIsDrawing] = useState(false)
   const [hasSignature, setHasSignature] = useState(false)
 
-  const formatPrice = (amount: number) => {
-    return new Intl.NumberFormat("es-AR", {
-      style: "currency",
-      currency: moneda,
-      minimumFractionDigits: 0,
-    }).format(amount)
-  }
+  const formatPrice = (amount: number) => formatMontoPublico(amount, moneda)
 
   // Canvas drawing handlers
   const getPos = (e: React.MouseEvent | React.TouchEvent) => {

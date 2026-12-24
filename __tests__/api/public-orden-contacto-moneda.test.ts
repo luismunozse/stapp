@@ -48,6 +48,11 @@ describe("GET /api/public/ordenes/[token]: moneda y contacto", () => {
     expect((await pedir()).moneda).toBe("USD")
   })
 
+  it("manda cuándo se aprobó el presupuesto, para no mostrar un rechazo viejo", async () => {
+    const fecha = "2026-12-05T12:00:00Z"
+    expect((await pedir({ presupuesto_fecha_aprobacion: fecha })).presupuestoFechaAprobacion).toBe(fecha)
+  })
+
   it("dice si el repuesto es original o alternativo, sin costos", async () => {
     const { cotizaciones } = await pedir()
     expect(cotizaciones[0].items[0].tipoRepuesto).toBe("ALTERNATIVO")

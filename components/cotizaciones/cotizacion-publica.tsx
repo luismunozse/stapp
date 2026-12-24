@@ -23,7 +23,7 @@ import {
   CalendarClock,
   ClipboardCheck,
 } from "lucide-react"
-import { formatCurrencyValue, type CurrencyCode } from "@/lib/currency"
+import { formatMontoPublico } from "@/lib/monto-publico"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { TITULO_SIN_REVISAR, detalleSinRevisar } from "@/lib/cotizacion-sin-revisar"
 import { formatDateValue, dateNumberInTimeZone } from "@/lib/timezone"
@@ -249,8 +249,7 @@ export function CotizacionPublica({ token }: { token: string }) {
   const isExpired = !!data.fechaVencimiento &&
     dateNumberInTimeZone(new Date(), data.zonaHoraria) >
       dateNumberInTimeZone(data.fechaVencimiento, data.zonaHoraria)
-  const moneda = (data.moneda as CurrencyCode) || "ARS"
-  const fmt = (v: number) => formatCurrencyValue(v, moneda)
+  const fmt = (v: number) => formatMontoPublico(v, data.moneda)
 
   const hasGlobalDiscount = (data.descuentoGlobalValor || 0) > 0
   const hasIVA = (data.ivaPorcentaje || 0) > 0
@@ -500,7 +499,7 @@ export function CotizacionPublica({ token }: { token: string }) {
               ? "Solo mano de obra"
               : ""
         const anticipoText = c.anticipoTipo === "fijo"
-          ? formatCurrencyValue(c.anticipoValor, (data.moneda as any) || "ARS")
+          ? fmt(c.anticipoValor)
           : `${c.anticipoValor}% del total`
         return (
           <Card>
@@ -821,8 +820,8 @@ export function CotizacionPublica({ token }: { token: string }) {
             </CardTitle>
             <p className="text-sm text-muted-foreground">
               {data.tipo === "PRESUPUESTO"
-                ? `Confirmá la aprobación del presupuesto por ${formatCurrencyValue(data.total, (data.moneda as CurrencyCode) || "ARS")}. La firma es opcional.`
-                : `Firmá a continuación para confirmar la aprobación del presupuesto por ${formatCurrencyValue(data.total, (data.moneda as CurrencyCode) || "ARS")}.`}
+                ? `Confirmá la aprobación del presupuesto por ${fmt(data.total)}. La firma es opcional.`
+                : `Firmá a continuación para confirmar la aprobación del presupuesto por ${fmt(data.total)}.`}
             </p>
           </CardHeader>
           <CardContent className="space-y-4">

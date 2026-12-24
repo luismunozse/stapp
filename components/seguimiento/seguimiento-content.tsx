@@ -43,9 +43,6 @@ import {
   Settings,
   Truck,
   Download,
-  Timer,
-  ArrowRight,
-  Sparkles,
   WifiOff,
   RefreshCw,
 } from "lucide-react"
@@ -54,7 +51,9 @@ import { EstadoFisico, type EstadoFisicoData } from "./estado-fisico"
 import { PagarOrden, type PagoSeguimiento } from "./pagar-orden"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { ESTADO_ORDEN_UI, getEstadoOrdenUi } from "@/lib/estado-orden-ui"
-import { STATUS_TONE_CLASSES } from "@/components/ui/status-pill"
+import { ResumenOrden, type AccionResumen } from "./resumen-orden"
+import { catalogoWhatsAppUrl } from "@/lib/catalogo/whatsapp"
+import { formatMontoPublico } from "@/lib/monto-publico"
 import { useVisibilityPolling } from "@/hooks/use-visibility-polling"
 import { resolveTerminologia, t, type Terminologia } from "@/lib/terminologia"
 import {
@@ -63,6 +62,7 @@ import {
   getTimeRemaining as computeTimeRemaining,
   getRetiroStepper,
   getRetiroLabel,
+  getRechazoVigente,
   ESTADO_FLOW,
 } from "@/lib/seguimiento-state"
 import { ShieldCheck, ThumbsDown } from "lucide-react"
@@ -213,6 +213,7 @@ interface TrackingData {
   presupuesto?: number
   moneda?: string
   presupuestoAprobadoPortal?: boolean
+  presupuestoFechaAprobacion?: string | null
   cotizaciones?: {
     id: string
     numeroCotizacion: string
@@ -242,6 +243,7 @@ interface TrackingData {
       unidad?: string
       descuentoTipo?: string
       descuentoValor?: number
+      tipoRepuesto?: string
     }[]
   }[]
   cliente: { nombre: string }
@@ -250,6 +252,8 @@ interface TrackingData {
     telefono?: string
     direccion?: string
     logoUrl?: string
+    /** Dígitos con código de país, o null si a ese número no se le puede escribir. */
+    whatsapp?: string | null
   }
   whatsappMensajeConsulta?: string
   pago?: PagoSeguimiento | null
@@ -398,25 +402,56 @@ export function SeguimientoContent({ token }: { token: string }) {
   const estadoClass = classifyEstado(data.estado)
   const { isRetiro, isTerminal, isCompleted, isReady, currentIndex, progressPercent } = estadoClass
   const activeCotizacion = data.cotizaciones?.find(c => c.estado === "ENVIADA")
-  const rejectedCotizacion = !activeCotizacion
-    ? data.cotizaciones?.find(c => c.estado === "RECHAZADA")
-    : undefined
+  const rejectedCotizacion = getRechazoVigente(data.cotizaciones, data.presupuestoFechaAprobacion)
   const showCotizacionApproval = data.estado === "PRESUPUESTADO" && !!activeCotizacion && !data.presupuestoAprobadoPortal
   const showBudgetApproval = data.estado === "PRESUPUESTADO" && data.presupuesto && !data.presupuestoAprobadoPortal && !activeCotizacion
   const estadoUi = getEstadoOrdenUi(data.estado)
-  const CurrentStateIcon = estadoUi.icon
-  const colors = STATUS_TONE_CLASSES[estadoUi.tone]
-
   const timeRemaining = shouldShowTimeRemaining(estadoClass)
     ? computeTimeRemaining(data.fechaPrometida, new Date(), data.zonaHoraria)
     : null
 
-  const whatsappUrl = data.organizacion.telefono
-    ? `https://wa.me/${data.organizacion.telefono.replace(/\D/g, "")}?text=${encodeURIComponent(
+  const whatsappUrl = data.organizacion.whatsapp
+    ? catalogoWhatsAppUrl(
+        data.organizacion.whatsapp,
         data.whatsappMensajeConsulta ||
           `Hola, consulto por la orden ${data.codigoOrden || `#${data.numeroOrden}`} (${data.dispositivo})`
-      )}`
+      )
     : null
+
+  const retiro = data.estado === "ENTREGADO_SIN_COBRO" ? getRetiroLabel(data.motivoSinCobro) : null
+  // El equipo sigue en el taller y ya no hay nada más que hacerle.
+  const paraRetirar = isReady || isTerminal
+  const accion = getAccion()
+
+  function getAccion(): AccionResumen | null {
+    if (!data || isCompleted) return null
+    const te = textosEquipo(term)
+    if (showCotizacionApproval || showBudgetApproval) {
+      const monto = formatMontoPublico(activeCotizacion ? activeCotizacion.total : data.presupuesto!, data.moneda)
+      const vencido = !!activeCotizacion?.fechaVencimiento && new Date(activeCotizacion.fechaVencimiento) < new Date()
+      return vencido
+        ? { texto: "El presupuesto venció. Pedile uno nuevo al taller." }
+        : {
+            texto: `Revisá el presupuesto de ${monto} y decinos si lo aprobás.`,
+            boton: { label: "Ver el presupuesto", href: "#presupuesto" },
+          }
+    }
+    // Presupuestada a mano, sin monto cargado: no hay nada para aprobar acá.
+    if (data.estado === "PRESUPUESTADO" && !data.presupuestoAprobadoPortal) {
+      return { texto: "Pedile el presupuesto al taller y decile si lo aprobás." }
+    }
+    if (isReady && data.pago && !data.pago.avisoPendiente) {
+      return {
+        texto: `Pagá el saldo y pasá a ${te.g("retirarlo", "retirarla")}.`,
+        boton: { label: "Pagar", href: "#pago" },
+      }
+    }
+    if (data.estado === "CANCELADO") {
+      return { texto: `Si tu ${te.equipo} sigue en el taller, coordiná el retiro.` }
+    }
+    if (paraRetirar) return { texto: `Coordiná con el taller cuándo pasar a ${te.g("retirarlo", "retirarla")}.` }
+    return { texto: "Por ahora, nada. Esta página se actualiza sola." }
+  }
 
   return (
     <div className="space-y-4">
@@ -458,13 +493,15 @@ export function SeguimientoContent({ token }: { token: string }) {
               <h1 className="text-base font-bold leading-tight">
                 {data.organizacion.nombre || "Servicio Técnico"}
               </h1>
-              <p className="text-xs text-primary-foreground/60">Seguimiento de orden</p>
+              <p className="text-sm text-primary-foreground/90">
+                {data.cliente?.nombre ? `Hola ${data.cliente.nombre.split(" ")[0]}, así va tu orden` : "Seguimiento de orden"}
+              </p>
             </div>
           </div>
 
           <div className="flex items-end justify-between gap-4">
             <div>
-              <p className="text-xs text-primary-foreground/60 uppercase tracking-wider font-medium mb-1">
+              <p className="text-xs text-primary-foreground/90 uppercase tracking-wider font-medium mb-1">
                 Orden
               </p>
               <p className="text-3xl font-extrabold tracking-tight leading-none">
@@ -477,144 +514,58 @@ export function SeguimientoContent({ token }: { token: string }) {
                 <span className="truncate max-w-[140px]">{data.dispositivo}</span>
               </div>
               {data.marca && (
-                <p className="text-xs text-primary-foreground/50 mt-1">{data.marca}</p>
+                <p className="text-xs text-primary-foreground/90 mt-1">{data.marca}</p>
               )}
             </div>
           </div>
         </div>
       </div>
 
-      {/* ══════════ GREETING ══════════ */}
-      {data.cliente?.nombre && (
-        <p className="text-sm text-muted-foreground px-1">
-          Hola <span className="font-semibold text-foreground">{data.cliente.nombre.split(" ")[0]}</span>, acá podés ver el estado de tu {term("equipo")}.
-        </p>
+      <ResumenOrden
+        icono={estadoUi.icon}
+        tono={estadoUi.tone}
+        titulo={retiro?.title ?? estadoUi.labelCliente}
+        descripcion={retiro?.description ?? estadoDescriptions[data.estado]}
+        enCurso={!isCompleted && !isReady && !isRetiro && !isTerminal}
+        tiempoRestante={timeRemaining}
+        accion={accion}
+        pago={data.pago}
+        direccion={paraRetirar ? data.organizacion.direccion || null : null}
+        whatsapp={whatsappUrl && !isCompleted ? { href: whatsappUrl, label: paraRetirar ? "Coordinar retiro" : "Consultar por WhatsApp" } : null}
+      />
+
+      {/* ══════════ APROBAR PRESUPUESTO ══════════ */}
+      <div id="presupuesto" className="scroll-mt-4 empty:hidden">
+        {showCotizacionApproval && activeCotizacion && (
+          <CotizacionApproval
+            token={token}
+            cotizacion={activeCotizacion}
+            dispositivo={data.dispositivo}
+            equipo={term("equipo")}
+            moneda={data.moneda}
+            zonaHoraria={data.zonaHoraria}
+            diagnostico={data.diagnostico || undefined}
+            onApproved={() => { fetchData() }}
+          />
+        )}
+        {showBudgetApproval && (
+          <BudgetApproval
+            token={token}
+            presupuesto={data.presupuesto!}
+            moneda={data.moneda}
+            dispositivo={data.dispositivo}
+            equipo={term("equipo")}
+            diagnostico={data.diagnostico || undefined}
+            onApproved={() => { fetchData() }}
+          />
+        )}
+      </div>
+
+      {data.pago && (
+        <div id="pago" className="scroll-mt-4">
+          <PagarOrden token={token} pago={data.pago} onInformado={() => { fetchData() }} />
+        </div>
       )}
-
-      {/* ══════════ STATUS CARD ══════════ */}
-      {isRetiro ? (
-        <Card className={`border ${colors.border}`}>
-          <CardContent className="p-5">
-            <div className="flex items-center gap-4">
-              <div className={`h-14 w-14 rounded-2xl ${colors.bg} flex items-center justify-center shrink-0`}>
-                <CurrentStateIcon className={`h-7 w-7 ${colors.text}`} />
-              </div>
-              <div>
-                <p className={`font-bold text-lg ${colors.text}`}>
-                  {data.estado === "ENTREGADO_SIN_COBRO"
-                    ? getRetiroLabel(data.motivoSinCobro).title
-                    : estadoUi.labelCliente}
-                </p>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  {data.estado === "ENTREGADO_SIN_COBRO"
-                    ? getRetiroLabel(data.motivoSinCobro).description
-                    : estadoDescriptions[data.estado] || estadoDescriptions.ENTREGADO_SIN_REPARACION}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      ) : isTerminal ? (
-        <Card className={`border ${colors.border}`}>
-          <CardContent className="p-5">
-            <div className="flex items-center gap-4">
-              <div className={`h-14 w-14 rounded-2xl ${colors.bg} flex items-center justify-center shrink-0`}>
-                <CurrentStateIcon className={`h-7 w-7 ${colors.text}`} />
-              </div>
-              <div>
-                <p className={`font-bold text-lg ${colors.text}`}>
-                  {estadoUi.labelCliente}
-                </p>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  {estadoDescriptions[data.estado]}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card className={`border ${colors.border} ${isReady ? "shadow-lg shadow-green-100 dark:shadow-none" : ""}`}>
-          <CardContent className="p-5">
-            <div className="flex items-center gap-4 mb-4">
-              <div className={`h-14 w-14 rounded-2xl ${colors.bg} flex items-center justify-center shrink-0 ${!isCompleted && !isReady ? "animate-pulse" : ""}`}>
-                <CurrentStateIcon className={`h-7 w-7 ${colors.text}`} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <p className={`font-bold text-lg ${colors.text}`}>
-                    {estadoUi.labelCliente}
-                  </p>
-                  {isReady && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-green-100 dark:bg-green-950 text-green-700 dark:text-green-400 text-xs font-bold rounded-full uppercase tracking-wider">
-                      <Sparkles className="h-3 w-3" />
-                      Listo
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  {estadoDescriptions[data.estado]}
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs text-muted-foreground font-medium">
-                <span>Progreso</span>
-                <span>{progressPercent}%</span>
-              </div>
-              <div className="h-2.5 bg-muted rounded-full overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-1000 ease-out ${
-                    isCompleted || isReady ? "bg-green-500" : "bg-primary"
-                  }`}
-                  style={{ width: `${progressPercent}%` }}
-                />
-              </div>
-            </div>
-
-            {timeRemaining && (
-              <div className={`mt-3 flex items-center gap-2 text-xs px-3 py-2 rounded-lg ${
-                timeRemaining.urgency === "overdue"
-                  ? "bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-400"
-                  : timeRemaining.urgency === "soon"
-                    ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400"
-                    : "bg-muted text-muted-foreground"
-              }`}>
-                <Timer className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  Estimado: <strong>{timeRemaining.text}</strong>
-                  {timeRemaining.urgency === "overdue" && " — Contactanos para más info"}
-                </span>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* ══════════ CTA: RETIRAR EQUIPO ══════════ */}
-      {isReady && whatsappUrl && (
-        <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="block">
-          <Card className="border-green-300 dark:border-green-800 bg-green-50 dark:bg-green-950/30 hover:bg-green-100 dark:hover:bg-green-950/50 transition-colors cursor-pointer">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-full bg-green-500 flex items-center justify-center shrink-0">
-                    <WhatsAppIcon className="h-5 w-5 text-white" />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-green-800 dark:text-green-300 text-sm">Coordinar retiro</p>
-                    <p className="text-xs text-green-600 dark:text-green-500">Escribinos por WhatsApp</p>
-                  </div>
-                </div>
-                <ArrowRight className="h-5 w-5 text-green-600 dark:text-green-400" />
-              </div>
-            </CardContent>
-          </Card>
-        </a>
-      )}
-
-      {/* ══════════ PAGO ══════════ */}
-      {data.pago && <PagarOrden token={token} pago={data.pago} onInformado={() => { fetchData() }} />}
 
       {/* ══════════ STEPPER HORIZONTAL ══════════ */}
       {isRetiro ? (
@@ -643,12 +594,12 @@ export function SeguimientoContent({ token }: { token: string }) {
                   return (
                     <div key={step.key} className="flex flex-col items-center relative flex-1 min-w-0">
                       {index < arr.length - 1 && (
-                        <div className="absolute top-[11px] left-[calc(50%+11px)] right-[calc(-50%+11px)] h-[2px] bg-amber-500" />
+                        <div className="absolute top-[11px] left-[calc(50%+11px)] right-[calc(-50%+11px)] h-[2px] bg-warning" />
                       )}
-                      <div className="relative z-10 flex items-center justify-center h-6 w-6 rounded-full bg-amber-500 text-white">
+                      <div className="relative z-10 flex items-center justify-center h-6 w-6 rounded-full bg-warning text-warning-foreground">
                         <StepIcon className="h-3.5 w-3.5" />
                       </div>
-                      <p className="mt-1 w-full text-center leading-tight break-words hyphens-auto text-amber-700 dark:text-amber-400 text-xs font-medium">
+                      <p className="mt-1 w-full text-center leading-tight break-words hyphens-auto text-warning-text text-xs font-medium">
                         {step.label}
                       </p>
                     </div>
@@ -661,6 +612,10 @@ export function SeguimientoContent({ token }: { token: string }) {
       ) : !isTerminal ? (
         <Card>
           <CardContent className="px-2 sm:px-3 py-4">
+            <div className="flex justify-between text-xs text-muted-foreground font-medium px-2 pb-3">
+              <span>Progreso</span>
+              <span>{progressPercent}%</span>
+            </div>
             <div className="flex items-start justify-between">
               {estadoFlow.map((estado, index) => {
                 // Si la orden está completada, todos los pasos cuentan como past
@@ -669,21 +624,21 @@ export function SeguimientoContent({ token }: { token: string }) {
                 const StepIcon = ESTADO_ORDEN_UI[estado].icon
 
                 return (
-                  <div key={estado} className="flex flex-col items-center relative flex-1 min-w-0">
+                  <div key={estado} aria-current={isCurrent ? "step" : undefined} className="flex flex-col items-center relative flex-1 min-w-0">
                     {index < estadoFlow.length - 1 && (
                       <div
                         className={`absolute top-[11px] left-[calc(50%+11px)] right-[calc(-50%+11px)] h-[2px] transition-colors duration-500 ${
-                          isPast ? "bg-green-500" : "bg-muted"
+                          isPast ? "bg-success" : "bg-muted"
                         }`}
                       />
                     )}
 
                     <div className={`relative z-10 flex items-center justify-center h-6 w-6 rounded-full transition-all duration-300
                       ${isPast
-                        ? "bg-green-500 text-white"
+                        ? "bg-success text-success-foreground"
                         : isCurrent
                           ? "bg-primary text-primary-foreground ring-[3px] ring-primary/20 scale-110"
-                          : "bg-muted text-muted-foreground/50"
+                          : "bg-muted text-muted-foreground"
                       }`}
                     >
                       {isPast ? (
@@ -695,10 +650,10 @@ export function SeguimientoContent({ token }: { token: string }) {
 
                     <p className={`mt-1 w-full text-center leading-tight break-words hyphens-auto ${
                       isPast
-                        ? "text-green-600 dark:text-green-400 text-xs font-medium"
+                        ? "text-success-text text-xs font-medium"
                         : isCurrent
                           ? "text-primary text-xs font-bold"
-                          : "text-muted-foreground/40 text-xs"
+                          : "text-muted-foreground text-xs"
                     }`}>
                       {estadoShortLabels[estado]}
                     </p>
@@ -716,7 +671,8 @@ export function SeguimientoContent({ token }: { token: string }) {
       )}
 
       {/* ══════════ DIAGNOSTICO DEL TECNICO ══════════ */}
-      {data.diagnostico && (
+      {/* La aprobación ya lo muestra. */}
+      {data.diagnostico && !showCotizacionApproval && !showBudgetApproval && (
         <Card className="border-blue-200 dark:border-blue-800">
           <CardContent className="p-4">
             <div className="flex items-start gap-3">
@@ -732,31 +688,6 @@ export function SeguimientoContent({ token }: { token: string }) {
             </div>
           </CardContent>
         </Card>
-      )}
-
-      {/* ══════════ COTIZACION / BUDGET APPROVAL ══════════ */}
-      {showCotizacionApproval && activeCotizacion && (
-        <CotizacionApproval
-          token={token}
-          cotizacion={activeCotizacion}
-          dispositivo={data.dispositivo}
-          equipo={term("equipo")}
-          moneda={data.moneda}
-          zonaHoraria={data.zonaHoraria}
-          diagnostico={data.diagnostico || undefined}
-          onApproved={() => { fetchData() }}
-        />
-      )}
-      {showBudgetApproval && (
-        <BudgetApproval
-          token={token}
-          presupuesto={data.presupuesto!}
-          moneda={data.moneda}
-          dispositivo={data.dispositivo}
-          equipo={term("equipo")}
-          diagnostico={data.diagnostico || undefined}
-          onApproved={() => { fetchData() }}
-        />
       )}
 
       {/* ══════════ COTIZACION RECHAZADA ══════════ */}
@@ -901,7 +832,7 @@ export function SeguimientoContent({ token }: { token: string }) {
 
           <div className="grid grid-cols-2 gap-2 pt-1">
             {whatsappUrl && (
-              <Button variant="outline" size="sm" className="h-12 flex-col gap-1 items-center justify-center text-center text-green-600 border-green-200 hover:bg-green-50 hover:text-green-700 hover:border-green-300" asChild>
+              <Button variant="outline" size="sm" className="h-12 flex-col gap-1 items-center justify-center text-center text-success-text border-success-200 hover:bg-success-50 hover:text-success-text" asChild>
                 <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="flex flex-col items-center justify-center text-center">
                   <WhatsAppIcon className="h-5 w-5" />
                   <span className="text-xs font-medium">WhatsApp</span>
@@ -933,7 +864,7 @@ export function SeguimientoContent({ token }: { token: string }) {
         </Card>
       )}
 
-      <p className="text-center text-xs text-muted-foreground/50 pb-6 pt-2">
+      <p className="text-center text-xs text-muted-foreground pb-6 pt-2">
         Powered by STApp
       </p>
     </div>

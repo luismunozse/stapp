@@ -14,7 +14,7 @@ import {
   Download,
   Search,
 } from "lucide-react"
-import { formatCurrencyValue, type CurrencyCode } from "@/lib/currency"
+import { formatMontoPublico } from "@/lib/monto-publico"
 import { formatDateValue } from "@/lib/timezone"
 import { AroCarga } from "@/components/ui/spinner"
 
@@ -82,7 +82,7 @@ export function CotizacionApproval({
   const [done, setDone] = useState(false)
   const [rejected, setRejected] = useState(false)
 
-  const fmt = (v: number) => formatCurrencyValue(v, moneda as CurrencyCode)
+  const fmt = (v: number) => formatMontoPublico(v, moneda)
   const formatDate = (d: string | null | undefined) => formatDateValue(d, zonaHoraria)
 
   const isExpired = cotizacion.fechaVencimiento && new Date(cotizacion.fechaVencimiento) < new Date()

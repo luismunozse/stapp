@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { MoneyInput } from "@/components/ui/money-input"
 import { cn } from "@/lib/utils"
+import { formatMontoPublico } from "@/lib/monto-publico"
 import {
   COMPROBANTE_MAX_BYTES,
   METODO_PAGO_INFORMADO_LABEL,
@@ -40,8 +41,7 @@ interface PagarOrdenProps {
  * entonces el saldo no cambia.
  */
 export function PagarOrden({ token, pago, onInformado }: PagarOrdenProps) {
-  const fmt = (n: number) =>
-    new Intl.NumberFormat("es-AR", { style: "currency", currency: pago.moneda || "ARS" }).format(n)
+  const fmt = (n: number) => formatMontoPublico(n, pago.moneda)
 
   const metodos: MetodoPagoInformado[] = pago.alias ? ["TRANSFERENCIA", "MERCADOPAGO", "EFECTIVO"] : ["EFECTIVO"]
   const [metodo, setMetodo] = useState<MetodoPagoInformado>(metodos[0])
