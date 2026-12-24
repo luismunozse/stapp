@@ -171,7 +171,7 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
                   <div key={it.id} className="flex items-center justify-between py-1">
                     <Label className="text-sm">
                       {it.label}
-                      {it.requerido && <span className="text-red-500 ml-1">*</span>}
+                      {it.requerido && <span className="text-destructive-text ml-1">*</span>}
                     </Label>
                     <div className="flex gap-1">
                       <Button
@@ -201,7 +201,7 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
                   <div key={it.id} className="py-1">
                     <Label className="text-sm">
                       {it.label}
-                      {it.requerido && <span className="text-red-500 ml-1">*</span>}
+                      {it.requerido && <span className="text-destructive-text ml-1">*</span>}
                     </Label>
                     <Input
                       value={(v as string) || ""}
@@ -218,7 +218,7 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
                   <div key={it.id} className="py-1">
                     <Label className="text-sm">
                       {it.label}
-                      {it.requerido && <span className="text-red-500 ml-1">*</span>}
+                      {it.requerido && <span className="text-destructive-text ml-1">*</span>}
                     </Label>
                     <Select
                       value={(v as string) || "__none"}

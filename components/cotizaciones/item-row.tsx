@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { parseMoneyInput } from "@/lib/parse-money"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -22,6 +23,8 @@ import { formatDivisa } from "@/lib/currency/formato-divisa"
 import { mensajeNoVendible } from "@/lib/currency/venta-divisa"
 import { claseDeRenglon } from "@/lib/reportes/clasificacion-ingresos"
 import { coincideBusqueda, leerVariantes, nombreConVariante } from "@/lib/servicios/variantes"
+import { cn } from "@/lib/utils"
+import type { CampoFaltante } from "./items-incompletos"
 
 const UNIDADES = [
   { value: "Unidad", label: "Unidad" },
@@ -59,6 +62,10 @@ interface ItemRowProps {
   mostrarCostos?: boolean
   /** Cotización con la que se convierten las líneas en divisa del presupuesto. */
   cotizacion?: CotizacionLineaNueva
+  /** Qué falta completar, después de intentar guardar. */
+  faltantes?: CampoFaltante[]
+  /** Id del aviso que lo explica. */
+  avisoId?: string
 }
 
 const CLASE_RESULTADO =
@@ -95,9 +102,12 @@ export function calcItemNeto(item: { cantidad: number; precioUnitario: number; d
   return Math.max(0, bruto * (1 - dv / 100))
 }
 
-export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRepuesto, mostrarCostos, cotizacion = SIN_COTIZACION }: ItemRowProps) {
+export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRepuesto, mostrarCostos, cotizacion = SIN_COTIZACION, faltantes, avisoId }: ItemRowProps) {
   const { formatPrice, ingresosSoloServicios } = useCurrency()
   const { confirm } = useModal()
+  const falta = (campo: CampoFaltante) =>
+    faltantes?.includes(campo) ? { "aria-invalid": true, "aria-describedby": avisoId } : {}
+  const bordeFalta = (campo: CampoFaltante) => (faltantes?.includes(campo) ? "border-destructive" : undefined)
   const bruto = item.cantidad * item.precioUnitario
   const neto = calcItemNeto(item)
   const [invSearch, setInvSearch] = useState("")
@@ -312,7 +322,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
         </p>
       )}
       {item.moneda && motivoLinea && (
-        <p role="alert" className="flex items-start gap-1.5 text-xs text-warning-700 dark:text-warning-500">
+        <p role="alert" className="flex items-start gap-1.5 text-xs text-warning-text">
           <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
           <span>
             {mensajeNoVendible(motivoLinea, item.descripcion || "La línea", item.moneda)}{" "}
@@ -368,6 +378,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
               <div>
                 <Input
                   placeholder="Buscar producto o servicio..."
+                aria-label="Buscar producto o servicio"
                   value={invSearch}
                   onChange={(e) => setInvSearch(e.target.value)}
                   autoFocus
@@ -381,7 +392,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
                             <div className="font-medium">{inv.nombre}</div>
                             <div className="text-xs text-muted-foreground">Servicio{inv.categoria ? ` · ${inv.categoria}` : ""}</div>
                             <div className="text-xs text-muted-foreground mt-0.5">Precio: {precioDe(Number(inv.precio) || 0, inv.moneda)}</div>
-                            {bloqueoDe(inv) && <div className="text-xs text-warning-700 dark:text-warning-500 mt-0.5">{bloqueoDe(inv)}</div>}
+                            {bloqueoDe(inv) && <div className="text-xs text-warning-text mt-0.5">{bloqueoDe(inv)}</div>}
                           </button>
                         )
                       }
@@ -404,7 +415,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
                               ? <>Costo: {precioDe(pc, inv.moneda)} · Venta: {precioDe(pv, inv.moneda)}{mPct !== null ? ` · ${mPct}%` : ""}</>
                               : <>Venta: {precioDe(pv, inv.moneda)}</>}
                           </div>
-                          {bloqueoDe(inv) && <div className="text-xs text-warning-700 dark:text-warning-500 mt-0.5">{bloqueoDe(inv)}</div>}
+                          {bloqueoDe(inv) && <div className="text-xs text-warning-text mt-0.5">{bloqueoDe(inv)}</div>}
                         </button>
                       )
                     })}
@@ -413,14 +424,17 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
               </div>
             ) : (
               <Input
-                placeholder="Descripción del item"
+                placeholder="Descripción del ítem"
+                aria-label="Descripción del ítem"
                 value={item.descripcion}
                 onChange={(e) => onUpdate(index, "descripcion", e.target.value)}
                 disabled={disabled}
+                className={bordeFalta("descripcion")}
+                {...falta("descripcion")}
               />
             )}
           </div>
-          <Button type="button" variant={vinculado ? "secondary" : "outline"} size="icon" className="h-8 w-8 shrink-0" onClick={() => vinculado ? clearLink() : setShowInvSearch(!showInvSearch)} disabled={disabled} title={vinculado ? "Desvincular del catálogo" : "Buscar producto o servicio"}>
+          <Button type="button" variant={vinculado ? "secondary" : "outline"} size="icon" className="h-8 w-8 shrink-0" onClick={() => vinculado ? clearLink() : setShowInvSearch(!showInvSearch)} disabled={disabled} title={vinculado ? "Desvincular del catálogo" : "Buscar producto o servicio"} aria-label={vinculado ? "Desvincular del catálogo" : "Buscar producto o servicio"}>
             {vinculado ? <X className="h-3.5 w-3.5" /> : <Package className="h-3.5 w-3.5" />}
           </Button>
           <IconButton
@@ -443,7 +457,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
               onValueChange={(v) => onUpdate(index, "tipoRepuesto", v)}
               disabled={disabled}
             >
-              <SelectTrigger className="h-9">
+              <SelectTrigger className="h-9" aria-label="Tipo de repuesto">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -466,6 +480,8 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
               value={cantidadStr}
               onChange={(e) => { setCantidadStr(e.target.value); onUpdate(index, "cantidad", parseInt(e.target.value) || 0) }}
               disabled={disabled}
+              className={bordeFalta("cantidad")}
+              {...falta("cantidad")}
             />
           </div>
           <div>
@@ -475,7 +491,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
               onValueChange={(v) => onUpdate(index, "unidad", v)}
               disabled={disabled}
             >
-              <SelectTrigger className="h-10">
+              <SelectTrigger className="h-10" aria-label="Unidad">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -497,32 +513,28 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
               value={precioStr}
               onChange={(e) => cambiarPrecio(e.target.value)}
               disabled={disabled || !!motivoLinea}
+              className={bordeFalta("precio")}
+              {...falta("precio")}
             />
           </div>
         </div>
         {divisaDeLinea}
         {mostrarCostos && !item.inventarioId && (
           <div>
-            <label className="text-xs text-muted-foreground">Costo unitario (opcional, para margen){item.moneda ? " en moneda local" : ""}</label>
-            <Input
-              type="text"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              placeholder="0.00"
-              value={item.costoUnitario ?? ""}
-              onChange={(e) => {
-                const v = e.target.value
-                onUpdate(index, "costoUnitario", v === "" ? null : (parseFloat(v) || 0))
-              }}
+            <label htmlFor={`item-costo-${index}`} className="text-xs text-muted-foreground">Costo unitario (opcional, para margen){item.moneda ? " en moneda local" : ""}</label>
+            <MoneyInput
+              id={`item-costo-${index}`}
+              value={item.costoUnitario ?? null}
+              onValueChange={(v) => onUpdate(index, "costoUnitario", v)}
               disabled={disabled}
               className="h-9"
             />
           </div>
         )}
         <div className="flex items-center gap-2">
-          <label className="text-xs text-muted-foreground shrink-0">Desc.</label>
+          <label htmlFor={`item-descuento-${index}`} className="text-xs text-muted-foreground shrink-0">Desc.</label>
           <Input
+            id={`item-descuento-${index}`}
             type="text"
             inputMode="decimal"
             min="0"
@@ -555,7 +567,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
         {showCostInfo && (
           <div className="text-xs text-muted-foreground flex justify-between">
             <span>Costo: {formatPrice(costoUnit)} · Total: {formatPrice(costoTotal)}</span>
-            {margenPct !== null && <span className="text-success-600">margen {margenPct}%</span>}
+            {margenPct !== null && <span className="text-success-text">margen {margenPct}%</span>}
           </div>
         )}
       </div>
@@ -567,6 +579,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
             {showInvSearch ? (
               <Input
                 placeholder="Buscar producto o servicio..."
+                aria-label="Buscar producto o servicio"
                 value={invSearch}
                 onChange={(e) => setInvSearch(e.target.value)}
                 autoFocus
@@ -574,14 +587,16 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
               />
             ) : (
               <Input
-                placeholder="Descripción del item"
+                placeholder="Descripción del ítem"
+                aria-label="Descripción del ítem"
                 value={item.descripcion}
                 onChange={(e) => onUpdate(index, "descripcion", e.target.value)}
                 disabled={disabled}
-                className="flex-1"
+                className={cn("flex-1", bordeFalta("descripcion"))}
+                {...falta("descripcion")}
               />
             )}
-            <Button type="button" variant={vinculado ? "secondary" : "ghost"} size="icon" className="h-10 w-8 shrink-0" onClick={() => vinculado ? clearLink() : setShowInvSearch(!showInvSearch)} disabled={disabled} title={vinculado ? "Desvincular del catálogo" : "Buscar producto o servicio"}>
+            <Button type="button" variant={vinculado ? "secondary" : "ghost"} size="icon" className="h-10 w-8 shrink-0" onClick={() => vinculado ? clearLink() : setShowInvSearch(!showInvSearch)} disabled={disabled} title={vinculado ? "Desvincular del catálogo" : "Buscar producto o servicio"} aria-label={vinculado ? "Desvincular del catálogo" : "Buscar producto o servicio"}>
               {vinculado ? <X className="h-3.5 w-3.5" /> : <Package className="h-3.5 w-3.5" />}
             </Button>
           </div>
@@ -601,7 +616,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
                       <div className="text-xs text-muted-foreground mt-0.5">
                         Precio: {precioDe(Number(inv.precio) || 0, inv.moneda)}{inv.categoria ? ` · ${inv.categoria}` : ""}
                       </div>
-                      {bloqueoDe(inv) && <div className="text-xs text-warning-700 dark:text-warning-500 mt-0.5">{bloqueoDe(inv)}</div>}
+                      {bloqueoDe(inv) && <div className="text-xs text-warning-text mt-0.5">{bloqueoDe(inv)}</div>}
                     </button>
                   )
                 }
@@ -629,7 +644,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
                         ? <>Costo: {precioDe(pc, inv.moneda)} · Venta: {precioDe(pv, inv.moneda)}{mPct !== null ? ` · margen ${mPct}%` : ""}</>
                         : <>Venta: {precioDe(pv, inv.moneda)}</>}
                     </div>
-                    {bloqueoDe(inv) && <div className="text-xs text-warning-700 dark:text-warning-500 mt-0.5">{bloqueoDe(inv)}</div>}
+                    {bloqueoDe(inv) && <div className="text-xs text-warning-text mt-0.5">{bloqueoDe(inv)}</div>}
                   </button>
                 )
               })}
@@ -640,23 +655,17 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
           {showCostInfo && (
             <div className="text-xs text-muted-foreground mt-1 flex justify-between gap-2">
               <span>Costo {formatPrice(costoUnit)} · Total {formatPrice(costoTotal)}</span>
-              {margenPct !== null && <span className="text-success-600">margen {margenPct}%</span>}
+              {margenPct !== null && <span className="text-success-text">margen {margenPct}%</span>}
             </div>
           )}
           {mostrarCostos && !item.inventarioId && (
             <div className="mt-1 flex items-center gap-1">
               <span className="text-xs text-muted-foreground shrink-0">{item.moneda ? "Costo (moneda local):" : "Costo:"}</span>
-              <Input
-                type="text"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
+              <MoneyInput
+                aria-label="Costo unitario del ítem"
                 placeholder="opcional"
-                value={item.costoUnitario ?? ""}
-                onChange={(e) => {
-                  const v = e.target.value
-                  onUpdate(index, "costoUnitario", v === "" ? null : (parseFloat(v) || 0))
-                }}
+                value={item.costoUnitario ?? null}
+                onValueChange={(v) => onUpdate(index, "costoUnitario", v)}
                 disabled={disabled}
                 className="h-7 text-xs"
               />
@@ -668,7 +677,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
               onValueChange={(v) => onUpdate(index, "tipoRepuesto", v)}
               disabled={disabled}
             >
-              <SelectTrigger className="h-7 mt-1 text-xs">
+              <SelectTrigger className="h-7 mt-1 text-xs" aria-label="Tipo de repuesto">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -685,7 +694,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
             onValueChange={(v) => onUpdate(index, "unidad", v)}
             disabled={disabled}
           >
-            <SelectTrigger className="h-10">
+            <SelectTrigger className="h-10" aria-label="Unidad">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -701,9 +710,12 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
             inputMode="numeric"
             min="1"
             placeholder="Cant."
+            aria-label="Cantidad del ítem"
             value={cantidadStr}
             onChange={(e) => { setCantidadStr(e.target.value); onUpdate(index, "cantidad", parseInt(e.target.value) || 0) }}
             disabled={disabled}
+            className={bordeFalta("cantidad")}
+            {...falta("cantidad")}
           />
         </div>
         <div>
@@ -716,7 +728,9 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
             value={precioStr}
             onChange={(e) => cambiarPrecio(e.target.value)}
             disabled={disabled || !!motivoLinea}
-            aria-label={item.moneda ? `Precio en ${item.moneda}` : undefined}
+            aria-label={item.moneda ? `Precio en ${item.moneda}` : "Precio unitario"}
+            className={bordeFalta("precio")}
+            {...falta("precio")}
           />
         </div>
         <div className="flex items-center gap-1">
@@ -726,6 +740,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
             min="0"
             step="0.01"
             placeholder="0"
+            aria-label="Descuento del ítem"
             value={descuentoStr}
             onChange={(e) => { setDescuentoStr(e.target.value); onUpdate(index, "descuentoValor", parseMoneyInput(e.target.value) || 0) }}
             disabled={disabled}

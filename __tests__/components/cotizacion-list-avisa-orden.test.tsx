@@ -73,7 +73,7 @@ describe("CotizacionList: avisa a la orden que cambió el monto", () => {
   it("al crear un presupuesto", async () => {
     const onOrdenChanged = montar()
     fireEvent.click(screen.getByRole("button", { name: /Nuevo presupuesto/ }))
-    fireEvent.change((await screen.findAllByPlaceholderText(/Descripción del item/))[0], { target: { value: "Cambio de aceite" } })
+    fireEvent.change((await screen.findAllByPlaceholderText(/Descripción del ítem/))[0], { target: { value: "Cambio de aceite" } })
     fireEvent.change(screen.getAllByPlaceholderText("Precio")[0], { target: { value: "500" } })
     fireEvent.click(screen.getByRole("button", { name: /Crear presupuesto/ }))
 
