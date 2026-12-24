@@ -30,7 +30,7 @@ const TIPOS = [
   { id: "t2", codigo: "NOTEBOOK", nombre: "Notebook" },
 ]
 const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
-  // La plantilla del checklist no carga: el selector avisa con onChange(null).
+  // La plantilla del checklist no carga.
   if (String(url).includes("checklist-templates")) return { ok: false, json: async () => ({}) } as Response
   return { ok: true, json: async () => (String(url).includes("tipos-dispositivo") ? TIPOS : {}) } as Response
 })
@@ -89,12 +89,12 @@ describe("CotizacionForm: vaciar un campo al editar", () => {
         />
       </ModalProvider>
     )
-    await screen.findByText("No se encontró checklist para este tipo")
+    await screen.findByText("No pudimos cargar el checklist.")
   }
 
   it("no borra el checklist guardado si la plantilla no cargó", async () => {
     await editarPresupuesto()
-    expect(await guardar()).not.toHaveProperty("checklist")
+    expect((await guardar()).checklist).toEqual({ templateId: "tpl-1", tipoDispositivoId: "t1", valores: { a: true } })
   })
 
   it("saca el checklist del tipo anterior al cambiar el tipo", async () => {

@@ -665,8 +665,8 @@ export function CotizacionForm({
           },
         }
         if (checklistValue) payload.checklist = checklistValue
-        // Solo si cambió el tipo: con el mismo tipo, null es que no se pudo
-        // cargar la plantilla y hay que conservar el checklist guardado.
+        // Solo si cambió el tipo: con el mismo tipo, null es que hoy no hay
+        // plantilla y hay que conservar el checklist guardado.
         else if (isEditing && equipo.tipoDispositivoId !== (initialData?.equipo?.tipoDispositivoId ?? null)) {
           payload.checklist = null
         }
@@ -1310,7 +1310,7 @@ export function CotizacionForm({
           </CollapsibleSection>
 
           {editaAceptada && (
-            <fieldset className="rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-950/30">
+            <fieldset className="rounded-lg border border-warning/40 bg-warning/10 p-4">
               <legend className="px-1 text-sm font-medium">
                 Este presupuesto ya fue aceptado por el cliente. ¿Cómo guardamos los cambios?
               </legend>

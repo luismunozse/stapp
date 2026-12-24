@@ -83,8 +83,8 @@ const depositosFetcher = async (url: string): Promise<DepositoLite[]> => {
 }
 
 const inventarioSchema = z.object({
-  nombre: z.string().min(1, "El nombre es requerido"),
-  categoria: z.string().min(1, "La categoría es requerida"),
+  nombre: z.string().min(1, "Escribí el nombre"),
+  categoria: z.string().min(1, "Elegí la categoría"),
   tipoDispositivo: z.string().min(1, "Elegí el tipo"),
   stock: z.number().int().min(0),
   precioCompra: z.number().min(0),
@@ -1323,7 +1323,7 @@ export function InventarioForm({
           await showWarning("El código generado ya existía. Se generó uno nuevo, intentá guardar de nuevo.")
           return
         }
-        await showError(errorData.error || "Error al guardar item")
+        await showError(errorData.error || "No se pudo guardar el ítem.")
         return
       }
 
@@ -1368,7 +1368,7 @@ export function InventarioForm({
       })
     } catch (error) {
       console.error("Error saving item:", error)
-      await showError("Error al guardar item")
+      await showError("No se pudo guardar el ítem.")
     } finally {
       setLoading(false)
     }
