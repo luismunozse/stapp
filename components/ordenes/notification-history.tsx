@@ -21,6 +21,7 @@ import {
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { useCurrency } from "@/contexts/currency-context"
 import { ESTADO_LABELS } from "@/lib/orden-state-machine"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
 
 interface NotificationLog {
   id: string
@@ -85,6 +86,7 @@ export function NotificationHistory({ ordenId }: NotificationHistoryProps) {
   const { formatDateTime } = useCurrency()
   const [timeline, setTimeline] = useState<TimelineEntry[]>([])
   const [loading, setLoading] = useState(true)
+  const [incompleto, setIncompleto] = useState(false)
 
   useEffect(() => {
     fetchTimeline()
@@ -134,8 +136,9 @@ export function NotificationHistory({ ordenId }: NotificationHistoryProps) {
 
       entries.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
       setTimeline(entries)
-    } catch (error) {
-      console.error("Error fetching timeline:", error)
+      setIncompleto(!eventosRes.ok || !notifsRes.ok)
+    } catch {
+      setIncompleto(true)
     } finally {
       setLoading(false)
     }
@@ -171,7 +174,12 @@ export function NotificationHistory({ ordenId }: NotificationHistoryProps) {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {timeline.length === 0 ? (
+        {incompleto && (
+          <div className="mb-3">
+            <AvisoNoCargo que="todo el historial" onReintentar={() => void fetchTimeline()} />
+          </div>
+        )}
+        {timeline.length === 0 && incompleto ? null : timeline.length === 0 ? (
           <div className="text-sm text-muted-foreground py-4 text-center">
             No hay actividad registrada para esta orden
           </div>
@@ -279,7 +287,7 @@ function NotificacionEntry({
           {entry.estadoEnvio === "ENVIADO" ? "Enviado" : "Fallido"}
         </Badge>
         {entry.estadoEntrega === "ENTREGADO" && (
-          <Badge variant="outline" className="text-xs font-normal text-green-700 border-green-300">Entregado</Badge>
+          <Badge variant="outline" className="text-xs font-normal text-success-text border-success-200">Entregado</Badge>
         )}
         {entry.estadoEntrega === "REBOTADO" && (
           <Badge variant="destructive" className="text-xs font-normal">Rebotó</Badge>

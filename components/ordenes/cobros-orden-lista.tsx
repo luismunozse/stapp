@@ -85,7 +85,7 @@ export function CobrosOrdenLista({ cobros, puedeAnular = false, onAnular, onCorr
                     className={
                       cobro.anulado
                         ? "font-semibold line-through text-muted-foreground"
-                        : "font-semibold text-green-600"
+                        : "font-semibold text-success-text"
                     }
                   >
                     {formatPrice(cobro.monto)}
@@ -129,7 +129,7 @@ export function CobrosOrdenLista({ cobros, puedeAnular = false, onAnular, onCorr
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="h-8 text-xs text-destructive hover:text-destructive"
+                      className="h-8 text-xs text-destructive-text hover:text-destructive-text"
                       onClick={() => { setAnulandoId(cobro.id); setMotivo("") }}
                     >
                       <Ban className="mr-1 h-3.5 w-3.5" />
@@ -151,7 +151,7 @@ export function CobrosOrdenLista({ cobros, puedeAnular = false, onAnular, onCorr
                   </div>
                 )}
                 {cobro.costoFinancieroMonto != null && cobro.costoFinancieroMonto > 0 && (
-                  <div className="text-red-500">
+                  <div className="text-destructive-text">
                     Costo terminal ({cobro.costoFinancieroPorcentaje}%): -{formatPrice(cobro.costoFinancieroMonto)}
                     {" · "}Ingreso real: {formatPrice(cobro.monto - cobro.costoFinancieroMonto)}
                   </div>
@@ -175,6 +175,7 @@ export function CobrosOrdenLista({ cobros, puedeAnular = false, onAnular, onCorr
                   Anular saca este cobro de la orden y de los ingresos. No se puede deshacer.
                 </p>
                 <Input
+                  aria-label="Motivo de la anulación (opcional)"
                   value={motivo}
                   onChange={(e) => setMotivo(e.target.value)}
                   placeholder="Motivo de la anulación (opcional)"
@@ -183,7 +184,7 @@ export function CobrosOrdenLista({ cobros, puedeAnular = false, onAnular, onCorr
                 />
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="ghost" size="sm" onClick={cancelarAnulacion} disabled={enviando}>
-                    Cancelar
+                    Volver
                   </Button>
                   <Button
                     type="button"

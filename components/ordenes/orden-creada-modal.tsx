@@ -279,7 +279,7 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && handleClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-green-600">
+          <DialogTitle className="flex items-center gap-2 text-success-text">
             <Check className="h-5 w-5" />
             Orden {orden.codigoOrden || `#${orden.numeroOrden}`} creada
           </DialogTitle>
@@ -349,11 +349,12 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
 
           {/* Mensaje para WhatsApp */}
           <div>
-            <Label className="flex items-center gap-2 mb-2">
+            <Label htmlFor="orden-creada-mensaje" className="flex items-center gap-2 mb-2">
               <WhatsAppIcon className="h-4 w-4 text-green-600" />
               Mensaje para WhatsApp
             </Label>
             <Textarea
+              id="orden-creada-mensaje"
               value={mensaje}
               onChange={(e) => setMensaje(e.target.value)}
               rows={8}
@@ -380,7 +381,7 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
               onClick={handleOpenWhatsApp}
               // Sin número (cliente sin teléfono, o teléfono oculto para el técnico) el link abre un chat roto.
               disabled={!(orden?.telefonoContacto || orden?.cliente.telefono)}
-              className="flex-1 bg-green-600 hover:bg-green-700"
+              className="flex-1 bg-green-700 hover:bg-green-800"
             >
               <WhatsAppIcon className="mr-2 h-4 w-4" />
               Abrir WhatsApp

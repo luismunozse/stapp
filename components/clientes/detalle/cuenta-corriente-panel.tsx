@@ -2,9 +2,12 @@
 
 import { useState, useEffect } from "react"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { useSession } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
@@ -94,15 +97,15 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
 
   const [showDeposito, setShowDeposito] = useState(false)
   const [depositoLoading, setDepositoLoading] = useState(false)
-  const [depositoMonto, setDepositoMonto] = useState<string>("")
+  const [depositoMonto, setDepositoMonto] = useState<number | null>(null)
   const [depositoMetodo, setDepositoMetodo] = useState<MetodoDeposito>("EFECTIVO")
   const [depositoReferencia, setDepositoReferencia] = useState("")
   const [depositoObservaciones, setDepositoObservaciones] = useState("")
   const [revertirTarget, setRevertirTarget] = useState<Movimiento | null>(null)
 
-  const { data, isLoading: loading, mutate } = useSWR<{ saldo: number; movimientos: Movimiento[] }>(
+  const { data, error, isLoading: loading, mutate } = useSWR<{ saldo: number; movimientos: Movimiento[] }>(
     `/api/clientes/${cliente.id}/cuenta-corriente?limit=50`,
-    (url: string) => fetch(url).then((r) => r.json()),
+    leerApi,
     { revalidateOnFocus: false }
   )
   const saldo = data?.saldo ?? 0
@@ -111,15 +114,14 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
 
   useEffect(() => {
     setShowDeposito(false)
-    setDepositoMonto("")
+    setDepositoMonto(null)
     setDepositoMetodo("EFECTIVO")
     setDepositoReferencia("")
     setDepositoObservaciones("")
   }, [cliente.id])
 
   const handleDeposito = async () => {
-    const depositoMontoNum = parseFloat(depositoMonto) || 0
-    if (!depositoMontoNum || depositoMontoNum <= 0) {
+    if (!depositoMonto) {
       await showError("El monto debe ser mayor a 0")
       return
     }
@@ -129,7 +131,7 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          monto: depositoMontoNum,
+          monto: depositoMonto,
           metodoPago: depositoMetodo,
           numeroReferencia: depositoReferencia || undefined,
           observaciones: depositoObservaciones || undefined,
@@ -140,7 +142,7 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
         await showError(error.error || "Error al registrar depósito")
         return
       }
-      setDepositoMonto("")
+      setDepositoMonto(null)
       setDepositoMetodo("EFECTIVO")
       setDepositoReferencia("")
       setDepositoObservaciones("")
@@ -157,8 +159,14 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
 
   const showReferencia = depositoMetodo === "TRANSFERENCIA" || depositoMetodo === "MERCADOPAGO"
 
+  // Sin el saldo no se muestra ni se opera: decir $0 es decirle que no debe nada.
+  if (error && !data) {
+    return <ErrorDeCarga que="la cuenta corriente" error={error} onReintentar={() => void mutate()} />
+  }
+
   return (
     <div className="space-y-4">
+      {!!error && <ErrorDeCarga que="la cuenta corriente" error={error} conDatos onReintentar={() => void mutate()} />}
       <Card>
         <CardContent className="pt-6">
           <div className="text-center">
@@ -166,10 +174,10 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
             <div className={cn(
               "text-2xl font-bold tabular-nums mt-1",
               saldoView.tone === "destructive" && "text-destructive-text",
-              saldoView.tone === "info" && "text-info-600",
+              saldoView.tone === "info" && "text-info-text",
               saldoView.tone === "muted" && "text-muted-foreground"
             )}>
-              {formatPrice(saldoView.amount)}
+              {data ? formatPrice(saldoView.amount) : "—"}
             </div>
             {saldoGlobal && (
               <div className="text-xs text-muted-foreground mt-1">todas las sucursales</div>
@@ -197,6 +205,7 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
               <button
                 key={value}
                 type="button"
+                aria-pressed={depositoMetodo === value}
                 onClick={() => setDepositoMetodo(value)}
                 className={cn(
                   "flex flex-col items-center gap-0.5 p-2 rounded-lg border-2 text-center transition-all text-xs leading-tight",
@@ -211,20 +220,19 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
             ))}
           </div>
           <div>
-            <Label className="text-xs">Monto *</Label>
-            <Input type="number" step="0.01" min="0" value={depositoMonto}
-              onChange={(e) => setDepositoMonto(e.target.value)} placeholder="0.00" />
+            <Label htmlFor="deposito-monto" className="text-xs">Monto *</Label>
+            <MoneyInput id="deposito-monto" value={depositoMonto} onValueChange={setDepositoMonto} />
           </div>
           {showReferencia && (
             <div>
-              <Label className="text-xs">Nro. de referencia</Label>
-              <Input value={depositoReferencia} onChange={(e) => setDepositoReferencia(e.target.value)}
+              <Label htmlFor="deposito-referencia" className="text-xs">Nro. de referencia</Label>
+              <Input id="deposito-referencia" value={depositoReferencia} onChange={(e) => setDepositoReferencia(e.target.value)}
                 placeholder={depositoMetodo === "TRANSFERENCIA" ? "CBU, alias o nro. de operación" : "Nro. de operación MercadoPago"} />
             </div>
           )}
           <div>
-            <Label className="text-xs">Observaciones</Label>
-            <Textarea value={depositoObservaciones} onChange={(e) => setDepositoObservaciones(e.target.value)}
+            <Label htmlFor="deposito-observaciones" className="text-xs">Observaciones</Label>
+            <Textarea id="deposito-observaciones" value={depositoObservaciones} onChange={(e) => setDepositoObservaciones(e.target.value)}
               placeholder="Notas del depósito..." rows={2} />
           </div>
           <div className="flex gap-2 justify-end">
@@ -249,12 +257,12 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
           <div className="rounded-lg border p-3 space-y-3">
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <Label className="text-xs">Desde</Label>
-                <Input type="date" value={resumenDesde} onChange={(e) => setResumenDesde(e.target.value)} />
+                <Label htmlFor="resumen-desde" className="text-xs">Desde</Label>
+                <Input id="resumen-desde" type="date" value={resumenDesde} onChange={(e) => setResumenDesde(e.target.value)} />
               </div>
               <div>
-                <Label className="text-xs">Hasta</Label>
-                <Input type="date" value={resumenHasta} onChange={(e) => setResumenHasta(e.target.value)} />
+                <Label htmlFor="resumen-hasta" className="text-xs">Hasta</Label>
+                <Input id="resumen-hasta" type="date" value={resumenHasta} onChange={(e) => setResumenHasta(e.target.value)} />
               </div>
             </div>
             <div className="flex justify-end">

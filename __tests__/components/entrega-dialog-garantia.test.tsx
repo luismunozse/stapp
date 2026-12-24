@@ -5,6 +5,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import { toast } from "sonner"
 import { EntregaDialog } from "@/components/ordenes/entrega-dialog"
 
+vi.mock("@/contexts/modal-context", () => ({ useModal: () => ({ confirm: vi.fn() }) }))
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: null }) }))
 vi.mock("sonner", () => ({ toast: { warning: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 vi.mock("@/components/firma/signature-pad", () => ({ SignaturePad: () => null }))

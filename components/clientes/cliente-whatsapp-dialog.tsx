@@ -210,8 +210,9 @@ export function ClienteWhatsAppDialog({
           </div>
 
           <div>
-            <label className="text-sm font-medium">Mensaje:</label>
+            <label htmlFor="whatsapp-mensaje-cliente" className="text-sm font-medium">Mensaje:</label>
             <Textarea
+              id="whatsapp-mensaje-cliente"
               value={customMessage}
               onChange={(e) => {
                 setCustomMessage(e.target.value)

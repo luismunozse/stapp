@@ -206,9 +206,9 @@ export function OrdenEstadoCard({
             </div>
           ) : fechaPrometida ? (
             <div className="flex justify-between items-center">
-              <span className={`text-muted-foreground ${fechaPrometidaVencida ? "text-red-600 dark:text-red-400" : ""}`}>Prometida</span>
+              <span className={`text-muted-foreground ${fechaPrometidaVencida ? "text-destructive-text" : ""}`}>Prometida</span>
               <span className="flex items-center gap-1.5">
-                <span className={fechaPrometidaVencida ? "text-red-600 dark:text-red-400 font-medium" : ""}>
+                <span className={fechaPrometidaVencida ? "text-destructive-text font-medium" : ""}>
                   {formatDate(fechaPrometida)}
                 </span>
                 {puedeEditarFecha && (

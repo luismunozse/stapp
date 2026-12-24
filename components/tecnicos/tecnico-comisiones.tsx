@@ -39,6 +39,7 @@ import { round2 } from "@/lib/precios"
 import { orderBaseBreakdown } from "@/lib/commissions/breakdown"
 import { AroCarga } from "@/components/ui/spinner"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface Item {
   clave: string
@@ -227,7 +228,7 @@ export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault,
       description:
         totalSeleccionado < 0
           ? `El total es negativo (${formatPrice(totalSeleccionado)}): se registra como descuento a favor del taller. ¿Confirmás?`
-          : `¿Marcar ${selectedItems.length} comisión(es) como pagadas a ${tecnicoNombre}? Total: ${formatPrice(totalSeleccionado)}`,
+          : `¿Marcar ${cuantos(selectedItems.length, "comisión como pagada", "comisiones como pagadas")} a ${tecnicoNombre}? Total: ${formatPrice(totalSeleccionado)}`,
       confirmText: "Confirmar pago",
       variant: "info",
     })
@@ -345,8 +346,9 @@ export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault,
         </div>
         <div className="flex gap-2 items-end">
           <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground">Desde</Label>
+            <Label htmlFor="comisiones-desde" className="text-xs text-muted-foreground">Desde</Label>
             <Input
+              id="comisiones-desde"
               type="date"
               value={desde}
               onChange={(e) => { setDesde(e.target.value); setPreset("custom") }}
@@ -354,8 +356,9 @@ export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault,
             />
           </div>
           <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground">Hasta</Label>
+            <Label htmlFor="comisiones-hasta" className="text-xs text-muted-foreground">Hasta</Label>
             <Input
+              id="comisiones-hasta"
               type="date"
               value={hasta}
               onChange={(e) => { setHasta(e.target.value); setPreset("custom") }}
@@ -376,14 +379,14 @@ export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault,
           icon={Wallet}
           title="Comisión pendiente"
           value={formatPrice(totalPendiente)}
-          description={`${countOrders(pendientes)} orden(es)`}
+          description={cuantos(countOrders(pendientes), "orden", "órdenes")}
           tone="default"
         />
         <StatCard
           icon={CheckCircle2}
           title="Comisión pagada"
           value={formatPrice(totalPagado)}
-          description={`${countOrders(pagadas)} orden(es)`}
+          description={cuantos(countOrders(pagadas), "orden", "órdenes")}
           tone="success"
         />
         <StatCard
@@ -407,7 +410,7 @@ export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault,
       {!readOnly && selectedItems.length > 0 && (
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 p-3 rounded-md bg-info-50 border border-info/30">
           <div className="text-sm text-info-700">
-            <strong>{selectedItems.length}</strong> seleccionada(s) · Total a pagar:{" "}
+            <strong>{selectedItems.length}</strong> {selectedItems.length === 1 ? "seleccionada" : "seleccionadas"} · Total a pagar:{" "}
             <strong>{formatPrice(totalSeleccionado)}</strong>
           </div>
           <div className="flex gap-2">
@@ -445,13 +448,14 @@ export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault,
               {!readOnly && pendientesIds.length > 0 && (
                 <div className="flex items-center gap-2 px-4 py-2 border-b bg-muted/30">
                   <input
+                    aria-label="Seleccionar todas las pendientes"
                     type="checkbox"
                     className="h-4 w-4 accent-primary"
                     checked={allSelected}
                     onChange={toggleAll}
                   />
                   <span className="text-xs text-muted-foreground">
-                    Seleccionar {pendientesIds.length} pendiente(s) ({formatPrice(totalPendiente)})
+                    Seleccionar {cuantos(pendientesIds.length, "pendiente", "pendientes")} ({formatPrice(totalPendiente)})
                   </span>
                 </div>
               )}
@@ -592,7 +596,7 @@ export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault,
                       <div className="font-semibold text-lg">{formatPrice(p.total)}</div>
                     </div>
                     <Badge variant="outline" className="text-xs">
-                      {countOrders(p.ordenes)} orden(es)
+                      {cuantos(countOrders(p.ordenes), "orden", "órdenes")}
                     </Badge>
                   </div>
                 </CardContent>

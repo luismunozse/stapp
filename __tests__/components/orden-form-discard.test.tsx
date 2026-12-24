@@ -9,8 +9,12 @@
  * hasta el paso 3 y hasta el submit.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { useState } from "react"
 import { render, screen, fireEvent, act, waitFor } from "@testing-library/react"
 import { ModalProvider } from "@/contexts/modal-context"
+
+// jsdom no lo implementa; al cambiar de paso el alta sube al inicio.
+Element.prototype.scrollTo = () => {}
 
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: { user: { id: "user-1", organizationId: "org-1" } } }),
@@ -230,6 +234,55 @@ describe("OrdenForm — descartar un borrador", () => {
       window.dispatchEvent(new Event("app:back", { cancelable: true }))
     })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it("el alta es una ventana: con nombre, el foco adentro, Escape cierra y el foco vuelve", async () => {
+    const { OrdenForm } = await import("@/components/ordenes/orden-form")
+    function Pantalla() {
+      const [abierta, setAbierta] = useState(false)
+      return (
+        <ModalProvider>
+          <button onClick={() => setAbierta(true)}>Nueva</button>
+          {abierta && <OrdenForm inSheet onClose={() => setAbierta(false)} onSuccess={vi.fn()} />}
+        </ModalProvider>
+      )
+    }
+    render(<Pantalla />)
+    const abrir = screen.getByRole("button", { name: "Nueva" })
+    abrir.focus()
+    fireEvent.click(abrir)
+
+    const ventana = await screen.findByRole("dialog", { name: /^Nueva/ })
+    expect(ventana.contains(document.activeElement)).toBe(true)
+    // El Atrás de Android cierra con Escape lo que tenga data-state="open"; acá vuelve un paso.
+    expect(ventana).not.toHaveAttribute("data-state", "open")
+
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    await waitFor(() => expect(document.activeElement).toBe(abrir))
+  })
+
+  it("con una firma cargada pregunta antes de cerrar: el borrador no la guarda", async () => {
+    window.localStorage.setItem(DRAFT_KEY, draftDelClienteX())
+    const onClose = vi.fn()
+    const { OrdenForm } = await import("@/components/ordenes/orden-form")
+    render(
+      <ModalProvider>
+        <OrdenForm inSheet onClose={onClose} onSuccess={vi.fn()} />
+      </ModalProvider>,
+    )
+    await screen.findByText(/se restauró un borrador no guardado/i)
+    await irAlPaso3()
+    fireEvent.click(screen.getByRole("button", { name: "Firmar" }))
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Seguir cargando" }))
+    await act(async () => {})
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Sí, cerrar" }))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 
   it("no arrastra la firma del cliente descartado a la orden siguiente", async () => {

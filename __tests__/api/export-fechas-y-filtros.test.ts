@@ -62,6 +62,28 @@ describe("GET /api/export/ordenes", () => {
     expect(texto).not.toContain("SOBRA")
   })
 
+  // Con "Pendientes de cobro" (o cualquier chip, búsqueda o fecha) el archivo traía todo.
+  it.each([
+    ["cobroPendiente=true", { estado: "ENTREGADO", costo_final: 100 }, { estado: "RECIBIDO", costo_final: null }],
+    ["cobroPendiente=true", { estado: "ENTREGADO", costo_final: 100 }, { estado: "ENTREGADO", costo_final: 100, estado_cobro: "COBRADO" }],
+    ["activas=true", {}, { estado: "ENTREGADO" }],
+    ["sinTecnico=true", { tecnico_id: null }, {}],
+    ["conSena=si", { sena: 500 }, { sena: 0 }],
+    ["conPresupuesto=no", { presupuesto: null }, { presupuesto: 900 }],
+    ["search=moto", { dispositivo: "Moto G9" }, { dispositivo: "Galaxy" }],
+    ["search=moto&conSena=no", { dispositivo: "Moto G9", sena: 0 }, { dispositivo: "Moto G8", sena: 500 }],
+    ["fechaPrometidaDesde=2026-12-15", { fecha_prometida: "2026-12-16T12:00:00.000Z" }, { fecha_prometida: "2026-12-14T12:00:00.000Z" }],
+    ["fechaEntregaHasta=2026-12-15", { fecha_entrega: "2026-12-15T12:00:00.000Z" }, { fecha_entrega: "2026-12-16T12:00:00.000Z" }],
+  ])("respeta el filtro de la lista %s", async (query, entra, sobra) => {
+    const base = { costo_final: null, sena: 0, presupuesto: null, fecha_prometida: null, fecha_entrega: null, imei: null }
+    montar(null, [orden("ENTRA", { ...base, ...entra }), orden("SOBRA", { ...base, ...sobra })])
+
+    const { texto } = await exportar("ordenes", `?${query}`)
+
+    expect(texto).toContain("ENTRA")
+    expect(texto).not.toContain("SOBRA")
+  })
+
   it("desde y hasta son días completos del taller", async () => {
     montar(null, [
       orden("NOCHE-9", { fecha_ingreso: "2026-12-10T01:00:00.000Z" }), // 22:00 del 9

@@ -140,6 +140,7 @@ export function HorarioLaboralEditor({ tecnicoId, initial, onSaved }: HorarioLab
                     {franjas.map((f, idx) => (
                       <div key={idx} className="flex items-center gap-2">
                         <Input
+                          aria-label={`${label}: desde`}
                           type="time"
                           value={f.de}
                           onChange={(e) => updateFranja(key, idx, "de", e.target.value)}
@@ -147,6 +148,7 @@ export function HorarioLaboralEditor({ tecnicoId, initial, onSaved }: HorarioLab
                         />
                         <span className="text-xs text-muted-foreground">a</span>
                         <Input
+                          aria-label={`${label}: hasta`}
                           type="time"
                           value={f.a}
                           onChange={(e) => updateFranja(key, idx, "a", e.target.value)}

@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import Link from "next/link"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -79,7 +81,7 @@ interface Row {
   porcentajeComision: number
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
+const SIN_TECNICOS: Tecnico[] = []
 
 function formatHoras(h: number): string {
   if (!h) return "—"
@@ -107,17 +109,23 @@ export function TecnicosRanking() {
   const [sortDir, setSortDir] = useState<SortDir>("desc")
   const [onlyActivos, setOnlyActivos] = useState(true)
 
-  const { data: tecnicos = [], isLoading: loadingT } = useSWR<Tecnico[]>(
+  const { data: tecnicosData, error: errorT, isLoading: loadingT, mutate: mutateT } = useSWR<Tecnico[]>(
     "/api/tecnicos",
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
-  const { data: summary, isLoading: loadingS } = useSWR<Summary>(
+  const { data: summary, error: errorS, isLoading: loadingS, mutate: mutateS } = useSWR<Summary>(
     `/api/tecnicos/summary?dias=${dias}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
+
+  const tecnicos = tecnicosData ?? SIN_TECNICOS
+  const error = errorT || errorS
+  // Sin el resumen, todos los técnicos salían con $0 de ingresos.
+  const faltanDatos = !tecnicosData || !summary
+  const reintentar = () => { void mutateT(); void mutateS() }
 
   const kpiById = useMemo(() => {
     const m = new Map<string, Summary["tecnicos"][number]>()
@@ -275,7 +283,7 @@ export function TecnicosRanking() {
             Solo activos
           </label>
           <Select value={dias} onValueChange={setDias}>
-            <SelectTrigger className="h-9 w-[160px] text-xs">
+            <SelectTrigger aria-label="Período" className="h-9 w-[160px] text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -290,7 +298,7 @@ export function TecnicosRanking() {
             variant="outline"
             size="sm"
             onClick={exportCSV}
-            disabled={sorted.length === 0}
+            disabled={sorted.length === 0 || faltanDatos}
           >
             <Download className="h-4 w-4 mr-1.5" />
             CSV
@@ -298,9 +306,13 @@ export function TecnicosRanking() {
         </div>
       </div>
 
+      {!!error && !faltanDatos && <ErrorDeCarga que="el ranking" error={error} conDatos onReintentar={reintentar} />}
+
       <Card>
         <CardContent className="p-0">
-          {loading ? (
+          {error && faltanDatos ? (
+            <ErrorDeCarga que="el ranking" error={error} onReintentar={reintentar} />
+          ) : loading ? (
             <div className="py-12 text-center text-muted-foreground flex items-center justify-center gap-2 text-sm">
               <AroCarga className="h-4 w-4" /> Cargando ranking…
             </div>
@@ -445,12 +457,12 @@ export function TecnicosRanking() {
                         <td
                           className={cn(
                             "px-3 py-2 text-right tabular-nums font-medium",
-                            slaBajo && "text-red-600 dark:text-red-400"
+                            slaBajo && "text-destructive-text"
                           )}
                         >
                           {formatPct(r.tasaSla)}
                           {r.vencidas > 0 && (
-                            <span className="text-xs text-red-600 ml-1">
+                            <span className="text-xs text-destructive-text ml-1">
                               ({r.vencidas} venc.)
                             </span>
                           )}
@@ -458,7 +470,7 @@ export function TecnicosRanking() {
                         <td
                           className={cn(
                             "px-3 py-2 text-right tabular-nums",
-                            muchosReingresos && "text-amber-700 dark:text-amber-400 font-medium"
+                            muchosReingresos && "text-warning-text font-medium"
                           )}
                         >
                           {r.completadas > 0 ? formatPct(r.tasaReingresos) : "—"}
@@ -519,14 +531,14 @@ export function TecnicosRanking() {
                       </div>
                       <div>
                         <span className="text-muted-foreground">SLA</span>
-                        <div className={cn("font-medium tabular-nums", slaBajo && "text-red-600 dark:text-red-400")}>
+                        <div className={cn("font-medium tabular-nums", slaBajo && "text-destructive-text")}>
                           {formatPct(r.tasaSla)}
-                          {r.vencidas > 0 && <span className="text-xs text-red-600 ml-1">({r.vencidas} venc.)</span>}
+                          {r.vencidas > 0 && <span className="text-xs text-destructive-text ml-1">({r.vencidas} venc.)</span>}
                         </div>
                       </div>
                       <div>
                         <span className="text-muted-foreground">Reingresos</span>
-                        <div className={cn("tabular-nums", muchosReingresos && "text-amber-700 dark:text-amber-400 font-medium")}>
+                        <div className={cn("tabular-nums", muchosReingresos && "text-warning-text font-medium")}>
                           {r.completadas > 0 ? formatPct(r.tasaReingresos) : "—"}
                         </div>
                       </div>

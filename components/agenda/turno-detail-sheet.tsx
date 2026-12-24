@@ -246,7 +246,7 @@ export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit, solo
                 onValueChange={(v) => updateEstado(v as EstadoTurno)}
                 disabled={busy}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Cambiar estado del turno">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

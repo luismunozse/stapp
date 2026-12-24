@@ -2,6 +2,8 @@
 
 import { useState } from "react"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -27,13 +29,11 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { useCurrency } from "@/contexts/currency-context"
 import { formatPhoneForWhatsApp } from "@/lib/notifications/whatsapp-templates"
 
-const fetcher = (url: string) => fetch(url).then(res => res.json())
-
 const SEGMENT_CONFIG = {
   VIP: { label: "VIP", icon: Star, color: "bg-primary/10 text-primary border-primary/20" },
   FRECUENTE: { label: "Frecuente", icon: RefreshCw, color: "bg-info-50 text-info-700 dark:bg-info/15 border-info-200" },
   REGULAR: { label: "Regular", icon: UserCheck, color: "bg-success-50 text-success-700 dark:bg-success/15 border-success-200" },
-  NUEVO: { label: "Nuevo", icon: Sparkles, color: "bg-info-50 text-info-600 dark:bg-info/10 border-info-200" },
+  NUEVO: { label: "Nuevo", icon: Sparkles, color: "bg-info-50 text-info-text dark:bg-info/10 border-info-200" },
   INACTIVO: { label: "Inactivo", icon: UserX, color: "bg-muted text-muted-foreground border-border" },
 } as const
 
@@ -58,9 +58,9 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
   const [activeTab, setActiveTab] = useState<TabId>("top")
   const [selectedSegment, setSelectedSegment] = useState<SegmentKey | null>(null)
 
-  const { data, isLoading } = useSWR(
+  const { data, error, isLoading, mutate } = useSWR(
     open ? "/api/reportes/clientes-analytics" : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, dedupingInterval: 30000 }
   )
 
@@ -85,8 +85,8 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
             </div>
             <div className="h-48 bg-muted animate-pulse rounded" />
           </div>
-        ) : !data || data.error ? (
-          <EmptyState icon={AlertTriangle} title="Error al cargar datos" variant="error" />
+        ) : !data ? (
+          <ErrorDeCarga que="la segmentación" error={error} onReintentar={() => void mutate()} />
         ) : (
           <div className="space-y-4">
             {/* Segment Cards */}
@@ -253,7 +253,7 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
                                   href={formatWhatsAppLink(c.telefono)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-xs text-success-600 hover:text-success-700"
+                                  className="inline-flex items-center gap-1 text-xs text-success-text hover:underline"
                                 >
                                   <WhatsAppIcon className="h-3.5 w-3.5" />
                                 </a>

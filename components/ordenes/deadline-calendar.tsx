@@ -2,6 +2,8 @@
 
 import { useState, useMemo } from "react"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { CalendarClock, ChevronRight, ChevronLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -17,8 +19,6 @@ import { useCurrency } from "@/contexts/currency-context"
 import Link from "next/link"
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, addMonths, subMonths, isSameMonth, isSameDay, isToday } from "date-fns"
 import { es } from "date-fns/locale"
-
-const fetcher = (url: string) => fetch(url).then(res => res.json())
 
 interface CompromisoOrden {
   id: string
@@ -57,16 +57,16 @@ export function DeadlineCalendar() {
   const apiDesde = format(startOfMonth(subMonths(currentMonth, 6)), "yyyy-MM-dd")
   const apiHasta = format(monthEnd, "yyyy-MM-dd")
 
-  const { data, isLoading } = useSWR<CompromisosResponse>(
+  const { data, error, isLoading, mutate } = useSWR<CompromisosResponse>(
     open ? `/api/ordenes/compromisos?desde=${apiDesde}&hasta=${apiHasta}` : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: true, refreshInterval: 60000 }
   )
 
   // Also fetch urgentes count for badge (always active)
   const { data: badgeData } = useSWR<CompromisosResponse>(
     "/api/ordenes/compromisos",
-    fetcher,
+    leerApi,
     { revalidateOnFocus: true, refreshInterval: 60000 }
   )
 
@@ -136,12 +136,12 @@ export function DeadlineCalendar() {
         onClick={() => setOpen(true)}
         aria-label={`Compromisos de entrega${totalUrgentes > 0 ? ` (${totalUrgentes} urgentes)` : ""}`}
       >
-        <CalendarClock className={`h-5 w-5 ${hasVencidas ? "text-red-500" : ""}`} />
+        <CalendarClock className={`h-5 w-5 ${hasVencidas ? "text-destructive-text" : ""}`} />
         {totalUrgentes > 0 && (
           <span className={`absolute -top-1 -right-1 h-4 min-w-4 px-0.5 rounded-full text-xs leading-none font-medium flex items-center justify-center ${
             hasVencidas
-              ? "bg-red-500 text-white"
-              : "bg-orange-500 text-white"
+              ? "bg-destructive text-destructive-foreground"
+              : "bg-warning text-warning-foreground"
           }`}>
             {totalUrgentes > 99 ? "99+" : totalUrgentes}
           </span>
@@ -196,7 +196,14 @@ export function DeadlineCalendar() {
               </div>
 
               {/* Day grid */}
-              {isLoading ? (
+              {!!error && !!data && (
+                <div className="mb-2">
+                  <ErrorDeCarga que="los compromisos" error={error} conDatos onReintentar={() => void mutate()} />
+                </div>
+              )}
+              {error && !data ? (
+                <ErrorDeCarga que="los compromisos" error={error} onReintentar={() => void mutate()} />
+              ) : isLoading ? (
                 <div className="grid grid-cols-7 gap-px">
                   {Array.from({ length: 35 }).map((_, i) => (
                     <div key={i} className="h-10 bg-muted/30 animate-pulse rounded" />
@@ -230,9 +237,9 @@ export function DeadlineCalendar() {
                         {/* Dots indicator */}
                         {dots && (
                           <div className="flex items-center gap-0.5 mt-0.5">
-                            {dots.hasVencida && <span className="w-1.5 h-1.5 rounded-full bg-red-500" />}
-                            {dots.hasHoy && <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />}
-                            {dots.hasFuturo && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
+                            {dots.hasVencida && <span className="w-1.5 h-1.5 rounded-full bg-destructive" />}
+                            {dots.hasHoy && <span className="w-1.5 h-1.5 rounded-full bg-warning" />}
+                            {dots.hasFuturo && <span className="w-1.5 h-1.5 rounded-full bg-info" />}
                             {dots.count > 1 && (
                               <span className={`text-xs leading-none font-bold ml-0.5 ${isSelected ? "text-primary-foreground" : "text-muted-foreground"}`}>
                                 {dots.count}
@@ -250,15 +257,15 @@ export function DeadlineCalendar() {
               <div className="flex items-center justify-between mt-3 pt-3 border-t">
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-red-500" />
+                    <span className="w-2 h-2 rounded-full bg-destructive" />
                     Vencida
                   </span>
                   <span className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-orange-500" />
+                    <span className="w-2 h-2 rounded-full bg-warning" />
                     Hoy
                   </span>
                   <span className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-blue-500" />
+                    <span className="w-2 h-2 rounded-full bg-info" />
                     Futuro
                   </span>
                 </div>
@@ -267,11 +274,11 @@ export function DeadlineCalendar() {
                     onClick={() => setSelectedDate(new Date(0))}
                     className={`text-xs font-medium px-2 py-0.5 rounded-full transition-colors ${
                       selectedDate?.getTime() === 0
-                        ? "bg-red-500 text-white"
-                        : "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900"
+                        ? "bg-destructive text-destructive-foreground"
+                        : "bg-destructive/10 text-destructive-text hover:bg-destructive/20"
                     }`}
                   >
-                    {vencidasPrevias.length} vencida{vencidasPrevias.length !== 1 ? "s" : ""} anteriores
+                    {vencidasPrevias.length} {vencidasPrevias.length === 1 ? "vencida anterior" : "vencidas anteriores"}
                   </button>
                 )}
               </div>
@@ -299,9 +306,9 @@ export function DeadlineCalendar() {
                         className="group flex items-center gap-3 p-2.5 rounded-lg border bg-card transition-colors hover:bg-accent/50"
                       >
                         <div className={`shrink-0 w-1 h-10 rounded-full ${
-                          orden.urgencia === "vencida" ? "bg-red-500" :
-                          orden.urgencia === "hoy" ? "bg-orange-500" :
-                          "bg-blue-500"
+                          orden.urgencia === "vencida" ? "bg-destructive" :
+                          orden.urgencia === "hoy" ? "bg-warning" :
+                          "bg-info"
                         }`} />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-0.5">

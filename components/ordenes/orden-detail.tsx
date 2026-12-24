@@ -19,7 +19,6 @@ import {
   Hammer,
   Trash2,
   FileText,
-  FileDown,
   Smartphone,
   Camera,
   ClipboardCheck,
@@ -34,9 +33,6 @@ import {
   MoreHorizontal,
   Search,
   Receipt,
-  Printer,
-  Tag,
-  BadgeCheck,
   HandCoins,
   Lock,
   AlertTriangle,
@@ -53,7 +49,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import Link from "next/link"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
-import { etiquetaIdentificadorCorta } from "@/lib/textos-equipo"
 import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { generateWhatsAppUrl } from "@/lib/notifications/whatsapp-templates"
 import { monedaDelPresupuestoOrigen } from "@/lib/currency/presupuesto-divisa"
@@ -64,14 +59,7 @@ import { FotoGallery } from "@/components/fotos/foto-gallery"
 import { ChecklistCard } from "@/components/checklist/checklist-card"
 import { WhatsAppDialog } from "@/components/ordenes/whatsapp-dialog"
 import { EntregaDialog } from "@/components/ordenes/entrega-dialog"
-import {
-  printDeviceLabel,
-  LABEL_SIZE_OPTIONS,
-  type LabelSize,
-} from "@/components/ordenes/print-label"
-import { useEtiquetaSize } from "@/components/ordenes/use-etiqueta-size"
-import { ThermalPrintOrden } from "@/components/ordenes/thermal-print-orden"
-import { OrdenPapelSelect, useOrdenPapel } from "@/components/ordenes/orden-papel-select"
+import { OrdenImprimirMenu } from "@/components/ordenes/orden-imprimir-menu"
 import { NotificationHistory } from "@/components/ordenes/notification-history"
 import { OrdenAvances } from "@/components/ordenes/orden-avances"
 import { EstadoFisicoCard } from "@/components/ordenes/danos/estado-fisico-card"
@@ -111,6 +99,8 @@ import { remitoActivo } from "@/lib/facturacion/remito-activo"
 
 import { ESTADO_LABELS } from "@/lib/orden-state-machine"
 import { cn } from "@/lib/utils"
+import { ErrorDeApi, pedirApi } from "@/lib/pedir-api"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { AppTitleSync } from "@/components/layout/app-title"
 import { MobileSectionTabs, mobileSectionClass, type MobileSection } from "@/components/ui/mobile-section-tabs"
 import { CotizacionOrden } from "./cotizacion-orden"
@@ -154,15 +144,11 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
   const [orden, setOrden] = useState<OrdenServicio | null>(null)
   const [tecnicosDe, setTecnicosDe] = useState<{ para: string; lista: UserType[] } | null>(null)
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [updating, setUpdating] = useState(false)
   const [showReingreso, setShowReingreso] = useState(false)
   const [editarEquipoOpen, setEditarEquipoOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [downloadingPdf, setDownloadingPdf] = useState(false)
-  const [descargandoInforme, setDescargandoInforme] = useState(false)
-  const [printingPdf, setPrintingPdf] = useState(false)
-  // Hoja de esta impresión: arranca en la del taller y solo cambia lo que se le pide al server.
-  const ordenPapel = useOrdenPapel()
   const [activeTab, setActiveTab] = useState("repuestos")
   // Mobile/app only: the detail is split into sections so the screen isn't one
   // endless scroll. Desktop (lg+) ignores this and shows the two-column layout.
@@ -174,9 +160,6 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
   const [showReparadoDialog, setShowReparadoDialog] = useState(false)
   const [showNCDialog, setShowNCDialog] = useState(false)
   const [linkCopied, setLinkCopied] = useState(false)
-  const { size: etiquetaSize, ready: etiquetaSizeReady, update: updateEtiquetaSize } = useEtiquetaSize()
-  // Antes de que la org responda, no se fuerza el default: printDeviceLabel lo resuelve.
-  const etiquetaOpts = etiquetaSizeReady ? { size: etiquetaSize } : undefined
 
   const isAdmin = session?.user?.role === "ADMIN"
   const puedeCobrar = usePuedeCobrar()
@@ -329,18 +312,17 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
 
   const fetchOrden = useCallback(async () => {
     try {
-      const res = await fetch(`/api/ordenes/${ordenId}`)
-      if (!res.ok) {
+      const res = await pedirApi(`/api/ordenes/${ordenId}`, undefined, "No pudimos cargar la orden.")
+      setOrden(await res.json())
+      setErrorCarga(null)
+    } catch (error) {
+      // Solo se sale si la orden no existe o no la puede ver. Cualquier otro error es
+      // pasajero: el refresco de 15 s no puede tirar lo que se está escribiendo.
+      if (error instanceof ErrorDeApi && (error.status === 404 || error.status === 403)) {
         router.push("/ordenes")
         return
       }
-      const data = await res.json()
-      setOrden(data)
-    } catch (error) {
-      console.error("Error fetching orden:", error)
-      // `id` fijo: evita apilar un toast por cada intento fallido del polling
-      // de 15s (useVisibilityPolling), en vez de solo loguear en consola.
-      toast.error("No se pudo actualizar la orden", { id: "fetch-orden-error" })
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -415,16 +397,18 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
     }
 
     if (nuevoEstado === "CANCELADO" || nuevoEstado === "SIN_REPARACION") {
-      const label = nuevoEstado === "CANCELADO" ? "Cancelar" : "Marcar sin reparación"
+      const cancela = nuevoEstado === "CANCELADO"
       const totalCobrado = orden?.totalCobrado || 0
       const tieneCobros = totalCobrado > 0
       const desc = tieneCobros
-        ? `⚠️ Esta orden tiene ${formatPrice(totalCobrado)} cobrados. Si cancelás sin anular esos cobros, quedan como ingreso real en finanzas (no se descuentan automáticamente). Abrí el botón de cobros de la orden y anulá los que correspondan o registrá un reembolso manual en Caja antes de proceder.`
+        ? `Esta orden tiene ${formatPrice(totalCobrado)} cobrados. Si cancelás sin anular esos cobros, quedan como ingreso real en finanzas (no se descuentan automáticamente). Abrí el botón de cobros de la orden y anulá los que correspondan o registrá un reembolso manual en Caja antes de proceder.`
         : `¿Estás seguro de cambiar el estado a "${ESTADO_LABELS[nuevoEstado]}"? Esta acción puede ser difícil de revertir.`
       const confirmed = await confirm({
-        title: label,
+        title: cancela ? "Cancelar la orden" : "Marcar sin reparación",
         description: desc,
-        confirmText: label,
+        // "Cancelar" a secas acá no dice si cancela la orden o el diálogo.
+        confirmText: cancela ? "Sí, cancelar la orden" : "Marcar sin reparación",
+        cancelText: "Volver",
         variant: "danger",
       })
       if (!confirmed) return
@@ -579,68 +563,6 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
     }
   }
 
-  const handleDownloadPdf = async () => {
-    setDownloadingPdf(true)
-    try {
-      const res = await fetch(ordenPapel.pdfUrl(ordenId))
-      if (!res.ok) throw new Error("Error al generar PDF")
-      const blob = await res.blob()
-      const url = window.URL.createObjectURL(blob)
-      window.open(url, "_blank")
-    } catch (error) {
-      await alert({
-        title: "Error",
-        description: "No se pudo abrir el PDF",
-        variant: "error",
-      })
-    } finally {
-      setDownloadingPdf(false)
-    }
-  }
-
-  const handleInformeTecnico = async () => {
-    setDescargandoInforme(true)
-    try {
-      const res = await fetch(`/api/ordenes/${ordenId}/informe`)
-      if (!res.ok) throw new Error("Error al generar el informe")
-      const blob = await res.blob()
-      const url = window.URL.createObjectURL(blob)
-      window.open(url, "_blank")
-    } catch {
-      await alert({
-        title: "Error",
-        description: "No se pudo generar el informe técnico",
-        variant: "error",
-      })
-    } finally {
-      setDescargandoInforme(false)
-    }
-  }
-
-  const handlePrintPdf = async () => {
-    setPrintingPdf(true)
-    try {
-      const res = await fetch(ordenPapel.pdfUrl(ordenId))
-      if (!res.ok) throw new Error("Error al generar PDF")
-      const blob = await res.blob()
-      const url = window.URL.createObjectURL(blob)
-      const printWindow = window.open(url, "_blank")
-      if (printWindow) {
-        printWindow.addEventListener("load", () => {
-          printWindow.print()
-        })
-      }
-    } catch (error) {
-      await alert({
-        title: "Error",
-        description: "No se pudo imprimir el PDF",
-        variant: "error",
-      })
-    } finally {
-      setPrintingPdf(false)
-    }
-  }
-
   const handleDeleteOrden = async () => {
     if (!orden) return
     const codigoDisplay = orden.codigoOrden || `#${orden.numeroOrden}`
@@ -694,6 +616,10 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
         </div>
       </div>
     )
+  }
+
+  if (!orden && errorCarga) {
+    return <ErrorDeCarga que="la orden" error={errorCarga} onReintentar={() => void fetchOrden()} />
   }
 
   if (!orden) {
@@ -776,6 +702,9 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
 
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
+      {errorCarga != null && (
+        <ErrorDeCarga que="la orden" error={errorCarga} conDatos onReintentar={() => void fetchOrden()} />
+      )}
       {/* Header */}
       <div className="flex flex-col gap-3 lg:gap-4">
         <div className="flex items-start gap-3 lg:items-center lg:gap-4">
@@ -809,11 +738,11 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
               )}
               {costoFinalNum > 0 && !estadoSinCobro && (
                 saldoPendiente > 0 ? (
-                  <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                  <span className="inline-flex items-center rounded-full border border-warning-200 bg-warning-50 px-2 py-0.5 text-xs font-semibold text-warning-text">
                     Saldo {formatPrice(saldoPendiente)}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center rounded-full border border-green-300 bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-900 dark:border-green-800 dark:bg-green-950/40 dark:text-green-200">
+                  <span className="inline-flex items-center rounded-full border border-success-200 bg-success-50 px-2 py-0.5 text-xs font-semibold text-success-text">
                     Cobrado
                   </span>
                 )
@@ -833,8 +762,8 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
             )}
           </div>
         </div>
-        {/* Mobile/app: one swipeable row instead of 3–4 wrapped rows of buttons */}
-        <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:pb-0">
+        {/* La acción principal va en la tarjeta Estado y en la barra del celular */}
+        <div className="flex flex-wrap items-center gap-2">
           {/* Sin el número en el navegador no hay a quién escribirle (permiso 416). */}
           {!telefonoOculto && (
           <WhatsAppDialog
@@ -851,10 +780,6 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
               const gActiva = garantiasArr
                 .filter((g) => g && g.estado === "ACTIVA")
                 .sort((a, b) => new Date(b.fecha_vencimiento).getTime() - new Date(a.fecha_vencimiento).getTime())[0]
-              // Saldo pendiente derivado de cobros vs costo
-              const baseTotal = Number(o.costoFinal ?? o.presupuesto ?? 0)
-              const cobrado = Number(o.totalCobrado ?? 0) + Number(o.sena ?? 0) - Number(o.descuentoCobro ?? 0)
-              const saldoPendiente = Math.max(0, baseTotal - cobrado)
               // Demora: fechaPrometida pasada y no entregada
               const fechaPromTs = o.fechaPrometida ? new Date(o.fechaPrometida).getTime() : null
               const entregada = ["ENTREGADO", "ENTREGADO_SIN_REPARACION", "ENTREGADO_SIN_COBRO", "CANCELADO"].includes(o.estado)
@@ -889,7 +814,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                     fechaVencimiento: new Date(gActiva.fecha_vencimiento),
                   },
                 }),
-                ...(saldoPendiente > 0 && {
+                ...(saldoPendiente > 0 && !estadoSinCobro && {
                   pago: {
                     monto: 0,
                     saldoPendiente,
@@ -904,106 +829,15 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
             })()}
           />
           )}
-          <Button variant="outline" size="sm" onClick={handleDownloadPdf} disabled={downloadingPdf}>
-            <FileDown className="h-4 w-4 mr-2" />
-            {downloadingPdf ? "..." : "PDF"}
-          </Button>
-          <Button variant="outline" size="sm" onClick={handlePrintPdf} disabled={printingPdf}>
-            <Printer className="h-4 w-4 mr-2" />
-            {printingPdf ? "..." : "Imprimir"}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleInformeTecnico}
-            disabled={descargandoInforme}
-            title="Informe técnico para el cliente: diagnóstico, avances, trabajo y fotos"
-          >
-            <FileText className="h-4 w-4 mr-2" />
-            {descargandoInforme ? "..." : "Informe técnico"}
-          </Button>
-          <OrdenPapelSelect
-            value={ordenPapel.papel}
-            onChange={ordenPapel.setPapel}
-            orgDefault={ordenPapel.orgDefault}
-            disabled={downloadingPdf || printingPdf}
+          <OrdenImprimirMenu
+            orden={orden}
+            estadoFisico={estadoFisicoTicket}
+            className="max-lg:h-11 max-lg:flex-1"
           />
-          <ThermalPrintOrden orden={{ ...(orden as any), estadoFisico: estadoFisicoTicket }} />
-          <select
-            value={etiquetaSize}
-            onChange={(e) => {
-              const s = e.target.value as LabelSize
-              void updateEtiquetaSize(s).then((guardado) => {
-                if (!guardado) toast.warning("No se pudo guardar para todo el taller. Queda solo en este equipo.")
-              })
-            }}
-            className="h-9 rounded-md border bg-background px-2 text-xs"
-            title="Tamaño de etiqueta (térmica): se guarda para todo el taller"
-          >
-            {LABEL_SIZE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const fecha = orden.fechaIngreso
-                ? new Date(orden.fechaIngreso).toLocaleDateString("es-AR", { timeZone: timezone })
-                : new Date().toLocaleDateString("es-AR", { timeZone: timezone })
-              printDeviceLabel({
-                codigoOrden: orden.codigoOrden || `#${orden.numeroOrden}`,
-                numeroOrden: orden.numeroOrden,
-                clienteNombre: orden.cliente?.nombre || "",
-                telefono: orden.telefonoContacto || orden.cliente?.telefono,
-                imei: orden.imei,
-                identificadorLabel: etiquetaIdentificadorCorta(orden.tipoDispositivo, term("serie")),
-                problemaReportado: orden.problemaReportado,
-                fechaIngreso: fecha,
-                organizationName: (orden as any).organizationName || undefined,
-                logoUrl: (orden as any).organizationLogoUrl ?? null,
-              }, etiquetaOpts)
-            }}
-            title={`Imprimir etiqueta para ${te.el}`}
-          >
-            <Tag className="h-4 w-4 mr-2" />
-            Etiqueta
-          </Button>
-          {orden.estado === "REPARADO" && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const fechaRep = orden.fechaCompletado
-                  ? new Date(orden.fechaCompletado).toLocaleDateString("es-AR", { timeZone: timezone })
-                  : new Date().toLocaleDateString("es-AR", { timeZone: timezone })
-                printDeviceLabel({
-                  codigoOrden: orden.codigoOrden || `#${orden.numeroOrden}`,
-                  numeroOrden: orden.numeroOrden,
-                  clienteNombre: orden.cliente?.nombre || "",
-                  telefono: orden.telefonoContacto || orden.cliente?.telefono,
-                  imei: orden.imei,
-                  identificadorLabel: etiquetaIdentificadorCorta(orden.tipoDispositivo, term("serie")),
-                  problemaReportado: orden.problemaReportado,
-                  fechaIngreso: fechaRep,
-                  organizationName: (orden as any).organizationName || undefined,
-                  logoUrl: (orden as any).organizationLogoUrl ?? null,
-                  variant: "reparado",
-                  fechaReparacion: fechaRep,
-                }, etiquetaOpts)
-              }}
-              title={`Imprimir etiqueta de reparado para pegar en ${te.el}`}
-            >
-              <BadgeCheck className="h-4 w-4 mr-2" />
-              Etiqueta reparado
-            </Button>
-          )}
           {isAdmin && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button aria-label="Más acciones" variant="outline" size="sm">
+                <Button aria-label="Más acciones" variant="outline" size="icon" className="max-lg:h-11 max-lg:w-11">
                   <MoreHorizontal className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
@@ -1159,7 +993,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
               </div>
               <div className="flex gap-2">
                 <Button variant="outline" size="sm" className="flex-1" onClick={handleCopyLink}>
-                  {linkCopied ? <Check className="h-4 w-4 mr-1.5 text-green-500" /> : <Copy className="h-4 w-4 mr-1.5" />}
+                  {linkCopied ? <Check className="h-4 w-4 mr-1.5 text-success-text" /> : <Copy className="h-4 w-4 mr-1.5" />}
                   {linkCopied ? "Copiado" : "Copiar link"}
                 </Button>
                 {!telefonoOculto && (
@@ -1520,7 +1354,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                 </div>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" className="flex-1" onClick={handleCopyLink}>
-                    {linkCopied ? <Check className="h-4 w-4 mr-1.5 text-green-500" /> : <Copy className="h-4 w-4 mr-1.5" />}
+                    {linkCopied ? <Check className="h-4 w-4 mr-1.5 text-success-text" /> : <Copy className="h-4 w-4 mr-1.5" />}
                     {linkCopied ? "Copiado" : "Copiar"}
                   </Button>
                   {!telefonoOculto && (
@@ -1530,7 +1364,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                     </Button>
                   )}
                   <Button variant="ghost" size="icon" className="shrink-0" asChild>
-                    <a href={seguimientoUrl} target="_blank" rel="noopener noreferrer">
+                    <a href={seguimientoUrl} target="_blank" rel="noopener noreferrer" aria-label="Abrir el seguimiento en otra pestaña">
                       <ExternalLink className="h-4 w-4" />
                     </a>
                   </Button>
@@ -1669,6 +1503,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
             sena: orden.sena || 0,
             totalCobrado: orden.totalCobrado || 0,
             descuentoCobro: orden.descuentoCobro || 0,
+            aplicadoNotasCredito: orden.aplicadoNotasCredito ?? 0,
             clienteNombre: orden.cliente?.nombre,
             telefono: orden.telefonoContacto || orden.cliente?.telefono,
             imei: orden.imei,
@@ -1724,7 +1559,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
               telefono: orden.cliente?.telefono || "",
             },
             estadoCobro: orden.estadoCobro,
-            pendienteCobro: (orden.costoFinal || 0) - (orden.descuentoCobro || 0) - (orden.totalCobrado || 0),
+            pendienteCobro: saldoPendiente,
             costoFinal: orden.costoFinal,
             repuestos: (orden as any).repuestos || [],
           }}
@@ -1744,12 +1579,21 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
       {accionPrincipal && (
         <FormActionBar alwaysSticky className="lg:hidden">
           {acciones.cobrarSecundario && (
-            <Button variant="outline" className="h-11 flex-1" onClick={() => setShowCobrarDialog(true)}>
-              <DollarSign className="h-4 w-4 mr-2" />
-              Cobrar {formatPrice(saldoPendiente)}
+            // En dos renglones: a 360 px "Cobrar $ 60.000,00" no entra al lado del paso siguiente.
+            <Button
+              variant="outline"
+              className="h-11 shrink-0 flex-col gap-0 px-3 leading-tight"
+              onClick={() => setShowCobrarDialog(true)}
+            >
+              <span>Cobrar</span>{" "}
+              <span className="text-xs font-semibold tabular-nums">{formatPrice(saldoPendiente)}</span>
             </Button>
           )}
-          <Button className="h-11 flex-1" onClick={ejecutarAccionPrincipal} loading={updating && accionPrincipal.tipo !== "cobrar"}>
+          <Button
+            className="h-11 min-w-0 flex-1 whitespace-normal px-3 leading-tight"
+            onClick={ejecutarAccionPrincipal}
+            loading={updating && accionPrincipal.tipo !== "cobrar"}
+          >
             {accionPrincipal.tipo === "cobrar" ? (
               <>
                 <DollarSign className="h-4 w-4 mr-2" />
@@ -1758,7 +1602,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
             ) : (
               <>
                 {accionPrincipal.label}
-                <ArrowRight className="h-4 w-4 ml-2" />
+                <ArrowRight className="h-4 w-4 ml-2 shrink-0" />
               </>
             )}
           </Button>
@@ -1791,7 +1635,7 @@ function DobleCargaWarning({ orden }: { orden: any }) {
   }
   if (duplicados.length === 0) return null
   return (
-    <div className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg p-3">
+    <div className="flex items-start gap-2 text-xs text-warning-text bg-warning-50 border border-warning-200 rounded-lg p-3">
       <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
       <div>
         <div className="font-medium mb-1">Posible doble carga de repuestos</div>

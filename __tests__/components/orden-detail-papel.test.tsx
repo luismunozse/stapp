@@ -1,7 +1,7 @@
 /**
  * Order screen: the paper size of ONE print.
  *
- * Next to "PDF" and "Imprimir" there is a selector that starts on the workshop's default size and
+ * Inside the "Imprimir" menu there is a selector that starts on the workshop's default size and
  * only changes what this print asks the server for (?papel=). Choosing nothing asks for nothing,
  * so the server uses the default; choosing a size sends it, even if it equals the default.
  */
@@ -80,9 +80,15 @@ function pdfRequests() {
   return fetchMock.mock.calls.map((c) => String(c[0])).filter((u) => u.includes("/pdf"))
 }
 
+/** The menu closes after each print: it is reopened to choose again. */
+async function abrirMenu() {
+  fireEvent.click(await screen.findByRole("button", { name: "Imprimir" }))
+  return screen.findByRole("combobox", { name: /Tamaño de hoja para imprimir/i }) as Promise<HTMLSelectElement>
+}
+
 async function renderOrden() {
   render(<OrdenDetail ordenId="ord-1" />)
-  return screen.findByRole("combobox", { name: /Tamaño de hoja para imprimir/i }) as Promise<HTMLSelectElement>
+  return abrirMenu()
 }
 
 beforeEach(() => {
@@ -117,7 +123,7 @@ describe("OrdenDetail: paper size of this print", () => {
     const select = await renderOrden()
     expect(select.value).toBe("A6")
 
-    fireEvent.click(screen.getByRole("button", { name: /Imprimir/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Imprimir orden" }))
 
     await waitFor(() => expect(pdfRequests()).toEqual(["/api/ordenes/ord-1/pdf?papel=A6"]))
   })
@@ -129,7 +135,7 @@ describe("OrdenDetail: paper size of this print", () => {
     const select = await renderOrden()
     expect(select.value).toBe("A4")
 
-    fireEvent.click(screen.getByRole("button", { name: /Imprimir/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Imprimir orden" }))
 
     await waitFor(() => expect(pdfRequests()).toEqual(["/api/ordenes/ord-1/pdf?papel=A4"]))
   })
@@ -138,7 +144,7 @@ describe("OrdenDetail: paper size of this print", () => {
     const select = await renderOrden()
 
     fireEvent.change(select, { target: { value: "A6" } })
-    fireEvent.click(screen.getByRole("button", { name: /Imprimir/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Imprimir orden" }))
 
     await waitFor(() => expect(pdfRequests()).toEqual(["/api/ordenes/ord-1/pdf?papel=A6"]))
   })
@@ -148,7 +154,7 @@ describe("OrdenDetail: paper size of this print", () => {
     const select = await renderOrden()
 
     fireEvent.change(select, { target: { value: "A4" } })
-    fireEvent.click(screen.getByRole("button", { name: /^PDF$/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Ver PDF" }))
 
     await waitFor(() => expect(pdfRequests()).toEqual(["/api/ordenes/ord-1/pdf?papel=A4"]))
   })
@@ -157,11 +163,13 @@ describe("OrdenDetail: paper size of this print", () => {
     const select = await renderOrden()
 
     fireEvent.change(select, { target: { value: "A5" } })
-    fireEvent.click(screen.getByRole("button", { name: /Imprimir/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Imprimir orden" }))
     await waitFor(() => expect(pdfRequests()).toHaveLength(1))
 
-    fireEvent.change(select, { target: { value: "A6" } })
-    fireEvent.click(screen.getByRole("button", { name: /Imprimir/ }))
+    const otraVez = await abrirMenu()
+    expect(otraVez.value).toBe("A5")
+    fireEvent.change(otraVez, { target: { value: "A6" } })
+    fireEvent.click(screen.getByRole("button", { name: "Imprimir orden" }))
     await waitFor(() => expect(pdfRequests()).toHaveLength(2))
 
     expect(pdfRequests()).toEqual(["/api/ordenes/ord-1/pdf?papel=A5", "/api/ordenes/ord-1/pdf?papel=A6"])
@@ -183,8 +191,10 @@ describe("OrdenDetail: device label carries the workshop", () => {
     })
     render(<OrdenDetail ordenId="ord-1" />)
 
-    fireEvent.click(await screen.findByRole("button", { name: /^Etiqueta$/ }))
-    fireEvent.click(screen.getByRole("button", { name: /Etiqueta reparado/ }))
+    await abrirMenu()
+    fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }))
+    await abrirMenu()
+    fireEvent.click(screen.getByRole("button", { name: "Etiqueta de reparado" }))
 
     const calls = vi.mocked(printDeviceLabel).mock.calls.map((c) => c[0])
     expect(calls).toHaveLength(2)

@@ -2,6 +2,8 @@
 
 import { useState } from "react"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -30,6 +32,7 @@ import {
 import { useCurrency } from "@/contexts/currency-context"
 import { cn } from "@/lib/utils"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 function formatPlazo(horasRestantes: number, vencida: boolean): string {
   const horas = Math.abs(horasRestantes)
@@ -85,8 +88,6 @@ interface Insights {
   }>
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 function formatHoras(h: number): string {
   if (h < 1) return `${Math.round(h * 60)} min`
   if (h < 48) return `${h.toFixed(1)} h`
@@ -102,11 +103,15 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
   const te = useTextosEquipo()
   const [dias, setDias] = useState("90")
 
-  const { data, isLoading } = useSWR<Insights>(
+  const { data, error, isLoading, mutate } = useSWR<Insights>(
     `/api/tecnicos/${tecnicoId}/insights?dias=${dias}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
+
+  if (error && !data) {
+    return <ErrorDeCarga que="las métricas" error={error} onReintentar={() => void mutate()} />
+  }
 
   if (isLoading || !data) {
     return (
@@ -120,6 +125,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
 
   return (
     <div className="space-y-4">
+      {!!error && <ErrorDeCarga que="las métricas" error={error} conDatos onReintentar={() => void mutate()} />}
       {/* Selector de período */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -127,7 +133,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
           <span className="text-sm font-medium">Métricas operativas</span>
         </div>
         <Select value={dias} onValueChange={setDias}>
-          <SelectTrigger className="w-[160px] h-8 text-xs">
+          <SelectTrigger aria-label="Período" className="w-[160px] h-8 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -151,7 +157,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
           icon={<DollarSign className="h-4 w-4" />}
           label="Ingresos generados"
           value={formatPrice(totales.ingresos)}
-          hint={`${totales.completadas} orden(es) completadas`}
+          hint={cuantos(totales.completadas, "orden completada", "órdenes completadas")}
           accent="success"
         />
         <Kpi
@@ -165,7 +171,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
           icon={<ShieldAlert className="h-4 w-4" />}
           label="Cumplimiento SLA"
           value={calidad.tasaSla == null ? "—" : formatPct(calidad.tasaSla)}
-          hint={`${totales.vencidas} vencida(s)`}
+          hint={cuantos(totales.vencidas, "vencida", "vencidas")}
           accent={calidad.tasaSla != null && calidad.tasaSla < 0.8 ? "danger" : "default"}
         />
       </div>
@@ -402,8 +408,8 @@ function Kpi({
         <div
           className={cn(
             "text-xl sm:text-2xl font-bold",
-            accent === "success" && "text-green-600",
-            accent === "danger" && "text-red-600"
+            accent === "success" && "text-success-text",
+            accent === "danger" && "text-destructive-text"
           )}
         >
           {value}
