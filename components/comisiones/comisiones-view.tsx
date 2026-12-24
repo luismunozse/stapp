@@ -366,7 +366,7 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
       {/* Acciones bulk */}
       {selectedItems.length > 0 && (
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 p-3 rounded-md bg-info-50 border border-info/30">
-          <div className="text-sm text-info-700">
+          <div className="text-sm text-info-text">
             <strong>{selectedItems.length}</strong> seleccionada(s) ·{" "}
             Total: <strong>{formatPrice(totalSeleccionado)}</strong>
             {mixedPeople && (
@@ -483,7 +483,7 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
                       {i.comisionPagada ? (
                         <button
                           onClick={() => setAnular({ pagoId: i.pagoId, fecha: i.fechaPagoComision })}
-                          className="inline-flex items-center gap-1 text-xs text-success-700 dark:text-success-500 hover:underline"
+                          className="inline-flex items-center gap-1 text-xs text-success-text hover:underline"
                         >
                           <CheckCircle2 className="h-3 w-3" />
                           Pagada
@@ -521,7 +521,7 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
                     {i.comisionPagada ? (
                       <button
                         onClick={() => setAnular({ pagoId: i.pagoId, fecha: i.fechaPagoComision })}
-                        className="inline-flex items-center gap-1 text-xs text-success-700 dark:text-success-500 hover:underline shrink-0"
+                        className="inline-flex items-center gap-1 text-xs text-success-text hover:underline shrink-0"
                       >
                         <CheckCircle2 className="h-3 w-3" />
                         Pagada

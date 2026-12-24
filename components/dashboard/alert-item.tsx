@@ -24,14 +24,14 @@ const TONE: Record<
   info: {
     box: "bg-info-50 border-info/30 dark:bg-info-100/40 dark:border-info/20",
     hover: "hover:bg-info-100 dark:hover:bg-info-200/40",
-    head: "text-info-700 dark:text-info-500",
-    sub: "text-info-600 dark:text-info-500",
+    head: "text-info-text",
+    sub: "text-info-text",
   },
   warning: {
     box: "bg-warning-50 border-warning/30 dark:bg-warning-100/40 dark:border-warning/20",
     hover: "hover:bg-warning-100 dark:hover:bg-warning-200/40",
-    head: "text-warning-700 dark:text-warning-600",
-    sub: "text-warning-700/80 dark:text-warning-600/80",
+    head: "text-warning-text",
+    sub: "text-warning-text",
   },
   danger: {
     box: "bg-destructive/10 border-destructive/25",
@@ -42,8 +42,8 @@ const TONE: Record<
   success: {
     box: "bg-success-50 border-success/30 dark:bg-success-100/40 dark:border-success/20",
     hover: "hover:bg-success-100 dark:hover:bg-success-200/40",
-    head: "text-success-700 dark:text-success-500",
-    sub: "text-success-600 dark:text-success-500",
+    head: "text-success-text",
+    sub: "text-success-text",
   },
 }
 
