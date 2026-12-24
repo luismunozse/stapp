@@ -107,7 +107,7 @@ describe("ComisionesConfig", () => {
     mockFetch.mockResolvedValue(respond({ error: "Prohibido" }, false, 403))
     await renderScreen()
 
-    expect(await screen.findByText("No se pudieron cargar las reglas de comisiones.")).toBeInTheDocument()
+    expect(await screen.findByText("No pudimos cargar las reglas de comisiones")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Guardar reglas" })).not.toBeInTheDocument()
   })
 

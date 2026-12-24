@@ -11,6 +11,9 @@ import Link from "next/link"
 import { ESTADOS_AVISABLES } from "@/lib/notifications/avisos-estado"
 import { getEstadoOrdenLabel } from "@/lib/estado-orden-ui"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { useCambiosSinGuardar } from "@/hooks/use-cambios-sin-guardar"
+import { leerApi } from "@/lib/pedir-api"
 
 interface NotificationConfig {
   notificacionesEmail: boolean
@@ -27,6 +30,8 @@ interface NotificationSettingsProps {
 export function NotificationSettings({ allowEdit = true }: NotificationSettingsProps) {
   const te = useTextosEquipo()
   const [config, setConfig] = useState<NotificationConfig | null>(null)
+  const [guardada, setGuardada] = useState<NotificationConfig | null>(null)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<{
@@ -38,15 +43,18 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
     fetchConfig()
   }, [])
 
+  useCambiosSinGuardar(allowEdit && config !== null && JSON.stringify(config) !== JSON.stringify(guardada))
+
   const fetchConfig = async () => {
     try {
-      const res = await fetch("/api/notificaciones/config")
-      if (res.ok) {
-        const data = await res.json()
-        setConfig({ ...data, avisosEstadoOmitidos: data.avisosEstadoOmitidos ?? [] })
-      }
+      const data = await leerApi("/api/notificaciones/config")
+      const leida = { ...data, avisosEstadoOmitidos: data.avisosEstadoOmitidos ?? [] }
+      setConfig(leida)
+      setGuardada(leida)
+      setErrorCarga(null)
     } catch (error) {
       console.error("Error fetching config:", error)
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -66,6 +74,7 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
       })
 
       if (res.ok) {
+        setGuardada(config)
         setMessage({ type: "success", text: "Configuración guardada" })
         setTimeout(() => setMessage(null), 3000)
       } else {
@@ -105,9 +114,14 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="text-muted-foreground">
-            Error al cargar la configuración
-          </div>
+          <ErrorDeCarga
+            que="los avisos"
+            error={errorCarga}
+            onReintentar={() => {
+              setLoading(true)
+              void fetchConfig()
+            }}
+          />
         </CardContent>
       </Card>
     )

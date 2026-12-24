@@ -40,6 +40,9 @@ import { cn } from "@/lib/utils"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { useCambiosSinGuardar } from "@/hooks/use-cambios-sin-guardar"
+import { leerApi } from "@/lib/pedir-api"
 
 type PlantillasMap = Record<string, string>
 
@@ -482,6 +485,8 @@ export function PlantillasWhatsappEditor() {
   const [originalPlantillas, setOriginalPlantillas] = useState<PlantillasMap>({})
   const [organizationName, setOrganizationName] = useState<string>("")
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
+  const [intento, setIntento] = useState(0)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null)
   const [activeKey, setActiveKey] = useState<string>(PLANTILLAS_CATALOG[0]?.key ?? "")
@@ -546,10 +551,10 @@ export function PlantillasWhatsappEditor() {
   // Initial fetch
   useEffect(() => {
     let cancelled = false
-    fetch("/api/notificaciones/config")
-      .then((r) => (r.ok ? r.json() : null))
+    leerApi("/api/notificaciones/config")
       .then((data) => {
         if (cancelled) return
+        setErrorCarga(null)
         const initial = (data?.plantillasWhatsapp ?? {}) as PlantillasMap
         setPlantillas(initial)
         setOriginalPlantillas(initial)
@@ -557,25 +562,18 @@ export function PlantillasWhatsappEditor() {
           setOrganizationName(data.organizationName)
         }
       })
-      .catch(() => {})
+      .catch((err) => {
+        if (!cancelled) setErrorCarga(err)
+      })
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [intento])
 
-  // Warn on navigation if unsaved changes
-  useEffect(() => {
-    if (!hasChanges) return
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = ""
-    }
-    window.addEventListener("beforeunload", handler)
-    return () => window.removeEventListener("beforeunload", handler)
-  }, [hasChanges])
+  useCambiosSinGuardar(hasChanges)
 
   // Auto-select first filtered if active not in filtered list
   useEffect(() => {
@@ -658,6 +656,22 @@ export function PlantillasWhatsappEditor() {
       <div className="border rounded-lg p-12 text-center text-muted-foreground">
         <AroCarga className="h-6 w-6 mx-auto mb-2" />
         <p className="text-sm">Cargando plantillas...</p>
+      </div>
+    )
+  }
+
+  // Sin lo guardado no se edita: "Guardar" mandaría solo lo escrito ahora y borraría el resto.
+  if (errorCarga) {
+    return (
+      <div className="border rounded-lg">
+        <ErrorDeCarga
+          que="las plantillas"
+          error={errorCarga}
+          onReintentar={() => {
+            setLoading(true)
+            setIntento((n) => n + 1)
+          }}
+        />
       </div>
     )
   }

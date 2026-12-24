@@ -16,6 +16,8 @@ import { antiguedad } from "@/lib/currency/antiguedad"
 import { fuentesPara, type ConfigMoneda, type FuenteTipoCambio } from "@/lib/currency/config-moneda"
 import type { MonedaExtranjera } from "@/lib/currency/convert"
 import type { ResultadoTipoCambio } from "@/lib/currency/tipo-cambio"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { useCambiosSinGuardar } from "@/hooks/use-cambios-sin-guardar"
 
 const CONFIG_URL = "/api/configuracion/moneda"
 const SAVE_ERROR = "No se pudo guardar la configuración de moneda"
@@ -68,14 +70,14 @@ function CotizacionVigente({ tipoCambio, config }: { tipoCambio: ResultadoTipoCa
   if (!tipoCambio || (!tipoCambio.disponible && tipoCambio.motivo === "DESHABILITADA")) return null
   if (!tipoCambio.disponible) {
     return (
-      <p className="text-sm text-warning-700" role="status">
+      <p className="text-sm text-warning-text" role="status">
         No hay cotización disponible: cargá una manual.
       </p>
     )
   }
   if (tipoCambio.estado === "referencia") {
     return (
-      <p className="text-sm text-warning-700" role="status">
+      <p className="text-sm text-warning-text" role="status">
         Cotización de hace {antiguedad(tipoCambio.en)}
       </p>
     )
@@ -89,7 +91,7 @@ function CotizacionVigente({ tipoCambio, config }: { tipoCambio: ResultadoTipoCa
 }
 
 export function MonedaConfig({ allowEdit }: { allowEdit: boolean }) {
-  const { config, tipoCambio, itemsEnDivisa, isLoading, mutate } = useMoneda()
+  const { config, tipoCambio, itemsEnDivisa, isLoading, error: errorCarga, mutate } = useMoneda()
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -99,6 +101,10 @@ export function MonedaConfig({ allowEdit }: { allowEdit: boolean }) {
   useEffect(() => {
     if (config && !draft) setDraft(draftDe(config))
   }, [config, draft])
+
+  useCambiosSinGuardar(
+    allowEdit && !!config && !!draft && JSON.stringify(draft) !== JSON.stringify(draftDe(config))
+  )
 
   if (isLoading || (config && !draft)) {
     return (
@@ -113,8 +119,8 @@ export function MonedaConfig({ allowEdit }: { allowEdit: boolean }) {
   if (!config || !draft) {
     return (
       <Card>
-        <CardContent className="p-4 sm:p-6 text-sm text-destructive-text" role="alert">
-          No se pudo cargar la configuración de moneda.
+        <CardContent className="p-2">
+          <ErrorDeCarga que="la configuración de moneda" error={errorCarga} onReintentar={() => void mutate()} />
         </CardContent>
       </Card>
     )

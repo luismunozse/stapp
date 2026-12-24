@@ -22,12 +22,14 @@ import { TipoConfigEditor } from "@/components/configuracion/tipo-config-editor"
 import type { TipoDispositivoCustom, TipoDispositivoConfig } from "@/types"
 import { AroCarga } from "@/components/ui/spinner"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
-import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 export function TiposDispositivoEditor() {
   const te = useTextosEquipo()
   const { confirm, showError } = useModal()
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
   const [tipos, setTipos] = useState<TipoDispositivoCustom[]>([])
   const [showForm, setShowForm] = useState(false)
@@ -40,12 +42,11 @@ export function TiposDispositivoEditor() {
 
   const fetchTipos = async () => {
     try {
-      const res = await fetch("/api/tipos-dispositivo?soloActivos=false&incluirTodos=true")
-      if (!res.ok) throw new Error("Error fetching tipos")
-      const data = await res.json()
-      setTipos(data)
+      setTipos(await leerApi("/api/tipos-dispositivo?soloActivos=false&incluirTodos=true"))
+      setErrorCarga(null)
     } catch (error) {
       console.error("Error:", error)
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -217,6 +218,23 @@ export function TiposDispositivoEditor() {
     )
   }
 
+  if (errorCarga) {
+    return (
+      <Card>
+        <CardContent className="py-4">
+          <ErrorDeCarga
+            que={`los tipos de ${te.equipo}`}
+            error={errorCarga}
+            onReintentar={() => {
+              setLoading(true)
+              void fetchTipos()
+            }}
+          />
+        </CardContent>
+      </Card>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <Card>
@@ -362,6 +380,7 @@ export function TiposDispositivoEditor() {
                         size="icon"
                         onClick={() => setEditingConfigId(editingConfigId === tipo.id ? null : tipo.id)}
                         title="Configurar campos, accesorios, marcas..."
+                        aria-label={`Configurar ${tipo.nombre}`}
                         className={editingConfigId === tipo.id ? "bg-primary/10" : ""}
                       >
                         <Settings className="h-4 w-4" />
@@ -371,6 +390,7 @@ export function TiposDispositivoEditor() {
                         size="icon"
                         onClick={() => handleToggleActivo(tipo)}
                         title={tipo.activo ? "Desactivar" : "Activar"}
+                        aria-label={`${tipo.activo ? "Desactivar" : "Activar"} ${tipo.nombre}`}
                       >
                         {tipo.activo ? (
                           <Power className="h-4 w-4 text-success-600" />
@@ -384,6 +404,7 @@ export function TiposDispositivoEditor() {
                         onClick={() => handleDelete(tipo)}
                         className="text-destructive-text hover:text-destructive-text hover:bg-destructive/10"
                         title={tipo.esBase ? "Desactivar tipo" : "Eliminar tipo"}
+                        aria-label={`Eliminar ${tipo.nombre}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>

@@ -29,8 +29,11 @@ import { COUNTRY_OPTIONS, getCountryConfig, getIvaGeneral } from "@/lib/countrie
 import { ignoreSelectEcho } from "@/lib/radix-select-echo"
 import { ORDEN_PAPEL_OPCIONES, normalizeOrdenPapel, type OrdenPapel } from "@/lib/orden-papel"
 import { useCurrency } from "@/contexts/currency-context"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { useCambiosSinGuardar } from "@/hooks/use-cambios-sin-guardar"
 
 // Condición frente al IVA del emisor: texto libre (organizations.condicion_iva
 // es TEXT, sin enum en DB) impreso tal cual en el remito — a diferencia de
@@ -65,6 +68,9 @@ interface ConfiguracionFormProps {
   seguridad?: React.ReactNode
 }
 
+/** Tarjetas del formulario que se leen y se guardan por su propia ruta. */
+type TarjetaAparte = "garantias" | "danos" | "caja" | "ingresos"
+
 // Todos los paneles quedan montados (ocultos si están inactivos) para que lo
 // editado en una pestaña no se pierda al cambiar a otra antes de guardar.
 const PANEL_CLASS = "space-y-4 sm:space-y-6 max-w-2xl"
@@ -88,8 +94,13 @@ export function ConfiguracionForm({
   const [tab, setTab] = useState<ConfigTab>(() => parseConfigTab(initialTab))
   const [config, setConfig] = useState<Config | null>(null)
   const [loading, setLoading] = useState(true)
+  // Sin datos reales no hay formulario ni guardado: los valores de abajo son de relleno y
+  // guardarlos borraría los del negocio.
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
+  const [erroresAparte, setErroresAparte] = useState<Partial<Record<TarjetaAparte, unknown>>>({})
   const [saving, setSaving] = useState(false)
   const [preview, setPreview] = useState<string | null>(null)
+  const [logoGuardado, setLogoGuardado] = useState<string | null>(null)
   const [nombreEmpresa, setNombreEmpresa] = useState("Servicio Técnico")
   const [telefono, setTelefono] = useState("")
   const [direccion, setDireccion] = useState("")
@@ -190,6 +201,8 @@ export function ConfiguracionForm({
     estado: null,
     condicionFiscal: null,
   })
+  // Sin esto, una lectura fallida se veía como "sin conectar" e invitaba a cargar todo de nuevo.
+  const [errorCredenciales, setErrorCredenciales] = useState<unknown>(null)
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   // Horizontal tab strip: keeps the active tab visible when it starts off-screen on a phone.
@@ -222,13 +235,42 @@ export function ConfiguracionForm({
     setTab(parseConfigTab(initialTab))
   }, [initialTab])
 
-  const showSaveBar = !loading && FORM_TABS.includes(tab)
+  // Lo que se manda al guardar (menos el logo). También es la referencia para saber si hay cambios.
+  const camposDelForm = { nombreEmpresa, telefono, direccion, ciudad, provincia, codigoPostal, moneda, zonaHoraria, ivaPorcentaje, cotizacionValidezDias, cotizacionTerminos, recepcionTerminos, comprobanteTerminos, garantiaDiasDefault, politicaAbandonoDiasDefault, anticipoPorcentajeDefault, pais, moduloAgenda, posAgrupaVariantes, ordenFormatoPapel, ivaRegimen, ivaTasa, ...(ivaTasasElegidas !== null ? { ivaTasas: ivaTasasMarcadas } : {}), redondeoEfectivo, cuit, condicionIva, domicilioFiscal, ingresosBrutos, inicioActividades, cbuAlias, mediosPagoTexto, plazoPagoDias }
+  const huella = JSON.stringify(camposDelForm)
+  const [huellaGuardada, setHuellaGuardada] = useState<string | null>(null)
+  // `config` cambia en el mismo render que los campos leídos: acá la huella es la del servidor.
+  useEffect(() => {
+    if (config) setHuellaGuardada(huella)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config])
+  const logoSinGuardar = !!preview && preview.startsWith("data:") && preview !== logoGuardado
+  useCambiosSinGuardar(
+    allowEdit &&
+      ((huellaGuardada !== null && huella !== huellaGuardada) ||
+        logoSinGuardar ||
+        (garantiasConfigGuardada.current !== null && garantiasConfigGuardada.current !== JSON.stringify(garantiasConfig)) ||
+        (danosObligatorioGuardado.current !== null && danosObligatorioGuardado.current !== danosObligatorio) ||
+        (exigeCajaAbiertaGuardado.current !== null && exigeCajaAbiertaGuardado.current !== exigeCajaAbierta) ||
+        (ingresosSoloServiciosGuardado.current !== null &&
+          ingresosSoloServiciosGuardado.current !== ingresosSoloServicios))
+  )
 
-  const fetchGarantiasConfig = async () => {
+  const showSaveBar = !loading && config !== null && FORM_TABS.includes(tab)
+
+  const leerAparte = async (tarjeta: TarjetaAparte, aplicar: (data: any) => void) => {
     try {
-      const res = await fetch("/api/configuracion/garantias")
-      if (!res.ok) return
-      const data = await res.json()
+      aplicar(await leerApi(`/api/configuracion/${tarjeta}`))
+      setErroresAparte((prev) => ({ ...prev, [tarjeta]: null }))
+    } catch (error) {
+      console.error(`Error al leer la configuración de ${tarjeta}:`, error)
+      // null = ya se leyó una vez: lo que está a la vista es lo último guardado y se deja.
+      setErroresAparte((prev) => (prev[tarjeta] === null ? prev : { ...prev, [tarjeta]: error }))
+    }
+  }
+
+  const fetchGarantiasConfig = () =>
+    leerAparte("garantias", (data) => {
       const valor: GarantiasConfigValor = {
         terminos: data.terminos ?? "",
         ventanaPorVencer: String(data.ventanaPorVencer ?? 7),
@@ -237,10 +279,7 @@ export function ConfiguracionForm({
       }
       setGarantiasConfig(valor)
       garantiasConfigGuardada.current = JSON.stringify(valor)
-    } catch (error) {
-      console.error("Error fetching garantías config:", error)
-    }
-  }
+    })
 
   /** Guarda la configuración de garantías. Devuelve el error para mostrar, o null. */
   const saveGarantiasConfig = async (): Promise<string | null> => {
@@ -267,18 +306,12 @@ export function ConfiguracionForm({
     }
   }
 
-  const fetchDanosConfig = async () => {
-    try {
-      const res = await fetch("/api/configuracion/danos")
-      if (!res.ok) return
-      const data = await res.json()
+  const fetchDanosConfig = () =>
+    leerAparte("danos", (data) => {
       const valor = data.obligatorio === true
       setDanosObligatorio(valor)
       danosObligatorioGuardado.current = valor
-    } catch (error) {
-      console.error("Error fetching daños config:", error)
-    }
-  }
+    })
 
   /** Guarda "exigir estado físico". Devuelve el error para mostrar, o null. */
   const saveDanosConfig = async (): Promise<string | null> => {
@@ -300,18 +333,12 @@ export function ConfiguracionForm({
     }
   }
 
-  const fetchCajaConfig = async () => {
-    try {
-      const res = await fetch("/api/configuracion/caja")
-      if (!res.ok) return
-      const data = await res.json()
+  const fetchCajaConfig = () =>
+    leerAparte("caja", (data) => {
       const valor = data.exigeCajaAbierta === true
       setExigeCajaAbierta(valor)
       exigeCajaAbiertaGuardado.current = valor
-    } catch (error) {
-      console.error("Error fetching caja config:", error)
-    }
-  }
+    })
 
   /** Guarda "exigir caja abierta para vender". Devuelve el error para mostrar, o null. */
   const saveCajaConfig = async (): Promise<string | null> => {
@@ -333,18 +360,12 @@ export function ConfiguracionForm({
     }
   }
 
-  const fetchIngresosConfig = async () => {
-    try {
-      const res = await fetch("/api/configuracion/ingresos")
-      if (!res.ok) return
-      const data = await res.json()
+  const fetchIngresosConfig = () =>
+    leerAparte("ingresos", (data) => {
       const valor = data.soloServicios === true
       setIngresosSoloServicios(valor)
       ingresosSoloServiciosGuardado.current = valor
-    } catch (error) {
-      console.error("Error fetching ingresos config:", error)
-    }
-  }
+    })
 
   /** Guarda "contar como ingreso solo los servicios". Devuelve el error para mostrar, o null. */
   const saveIngresosConfig = async (): Promise<string | null> => {
@@ -378,58 +399,57 @@ export function ConfiguracionForm({
     void fetchCajaConfig()
     void fetchIngresosConfig()
     try {
-      const res = await fetch("/api/configuracion")
-      if (res.ok) {
-        const data = await res.json()
-        setConfig(data)
-        setNombreEmpresa(data.nombreEmpresa || "Servicio Técnico")
-        setTelefono(data.telefono || "")
-        setDireccion(data.direccion || "")
-        setCiudad(data.ciudad || "")
-        setProvincia(data.provincia || "")
-        setCodigoPostal(data.codigoPostal || "")
-        setPais(data.pais || "AR")
-        setMoneda(data.moneda || "ARS")
-        setZonaHoraria(data.zonaHoraria || "America/Argentina/Buenos_Aires")
-        setIvaPorcentaje(String(data.ivaPorcentaje ?? 0))
-        setCotizacionValidezDias(String(data.cotizacionValidezDias ?? 30))
-        setCotizacionTerminos(data.cotizacionTerminos || "")
-        setRecepcionTerminos(data.recepcionTerminos || "")
-        setOrdenFormatoPapel(normalizeOrdenPapel(data.ordenFormatoPapel))
-        setComprobanteTerminos(data.comprobanteTerminos || "")
-        setGarantiaDiasDefault(String(data.garantiaDiasDefault ?? 30))
-        setPoliticaAbandonoDiasDefault(String(data.politicaAbandonoDiasDefault ?? 60))
-        setAnticipoPorcentajeDefault(String(data.anticipoPorcentajeDefault ?? 50))
-        setModuloAgenda(!!data.moduloAgenda)
-        setPosAgrupaVariantes(data.posAgrupaVariantes !== false)
-        setIvaRegimen(data.ivaRegimen ?? "EXENTO")
-        setIvaTasa(String(data.ivaTasa ?? getIvaGeneral(data.pais)))
-        setRedondeoEfectivo(String(data.redondeoEfectivo ?? 0))
-        setCuit(data.cuit || "")
-        setCondicionIva(data.condicionIva || "")
-        setDomicilioFiscal(data.domicilioFiscal || "")
-        setIngresosBrutos(data.ingresosBrutos || "")
-        setInicioActividades(data.inicioActividades || "")
-        setCbuAlias(data.cbuAlias || "")
-        setMediosPagoTexto(data.mediosPagoTexto || "")
-        setPlazoPagoDias(data.plazoPagoDias != null ? String(data.plazoPagoDias) : "")
-        setFacturacionDisponible(!!data.facturacionElectronicaDisponible)
-        if (facturacionEpoch.current === epochAlIniciar && epochAlIniciar % 2 === 0) {
-          facturacionPersistida.current = !!data.facturacionElectronicaHabilitada
-          setFacturacionHabilitada(!!data.facturacionElectronicaHabilitada)
-        }
-        if (data.facturacionElectronicaDisponible) {
-          fetchCredencialesFE()
-        }
-        // Usar logoUrl si existe, o logoData para compatibilidad
-        if (data.logoUrl) {
-          setPreview(data.logoUrl)
-        } else if (data.logoData && data.logoMime) {
-          setPreview(`data:${data.logoMime};base64,${data.logoData}`)
-        }
+      const data = await leerApi("/api/configuracion")
+      setConfig(data)
+      setErrorCarga(null)
+      setNombreEmpresa(data.nombreEmpresa || "Servicio Técnico")
+      setTelefono(data.telefono || "")
+      setDireccion(data.direccion || "")
+      setCiudad(data.ciudad || "")
+      setProvincia(data.provincia || "")
+      setCodigoPostal(data.codigoPostal || "")
+      setPais(data.pais || "AR")
+      setMoneda(data.moneda || "ARS")
+      setZonaHoraria(data.zonaHoraria || "America/Argentina/Buenos_Aires")
+      setIvaPorcentaje(String(data.ivaPorcentaje ?? 0))
+      setCotizacionValidezDias(String(data.cotizacionValidezDias ?? 30))
+      setCotizacionTerminos(data.cotizacionTerminos || "")
+      setRecepcionTerminos(data.recepcionTerminos || "")
+      setOrdenFormatoPapel(normalizeOrdenPapel(data.ordenFormatoPapel))
+      setComprobanteTerminos(data.comprobanteTerminos || "")
+      setGarantiaDiasDefault(String(data.garantiaDiasDefault ?? 30))
+      setPoliticaAbandonoDiasDefault(String(data.politicaAbandonoDiasDefault ?? 60))
+      setAnticipoPorcentajeDefault(String(data.anticipoPorcentajeDefault ?? 50))
+      setModuloAgenda(!!data.moduloAgenda)
+      setPosAgrupaVariantes(data.posAgrupaVariantes !== false)
+      setIvaRegimen(data.ivaRegimen ?? "EXENTO")
+      setIvaTasa(String(data.ivaTasa ?? getIvaGeneral(data.pais)))
+      setRedondeoEfectivo(String(data.redondeoEfectivo ?? 0))
+      setCuit(data.cuit || "")
+      setCondicionIva(data.condicionIva || "")
+      setDomicilioFiscal(data.domicilioFiscal || "")
+      setIngresosBrutos(data.ingresosBrutos || "")
+      setInicioActividades(data.inicioActividades || "")
+      setCbuAlias(data.cbuAlias || "")
+      setMediosPagoTexto(data.mediosPagoTexto || "")
+      setPlazoPagoDias(data.plazoPagoDias != null ? String(data.plazoPagoDias) : "")
+      setFacturacionDisponible(!!data.facturacionElectronicaDisponible)
+      if (facturacionEpoch.current === epochAlIniciar && epochAlIniciar % 2 === 0) {
+        facturacionPersistida.current = !!data.facturacionElectronicaHabilitada
+        setFacturacionHabilitada(!!data.facturacionElectronicaHabilitada)
+      }
+      if (data.facturacionElectronicaDisponible) {
+        fetchCredencialesFE()
+      }
+      // Usar logoUrl si existe, o logoData para compatibilidad
+      const logo = data.logoUrl || (data.logoData && data.logoMime ? `data:${data.logoMime};base64,${data.logoData}` : null)
+      if (logo) {
+        setPreview(logo)
+        setLogoGuardado(logo)
       }
     } catch (error) {
       console.error("Error fetching config:", error)
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -437,31 +457,30 @@ export function ConfiguracionForm({
 
   const fetchCredencialesFE = async () => {
     try {
-      const res = await fetch("/api/facturacion-electronica/credenciales")
-      if (res.ok) {
-        const data = await res.json()
-        // Un proveedor que no sea ARCA (fila vieja) se trata como sin configurar.
-        setFeProvider(data.provider === "arca" || data.provider === "arca_delegado" ? data.provider : null)
-        setFeCuitPlataforma(data.cuitPlataforma ?? null)
-        setFeEstadoDelegacion({
-          conectado: data.provider === "arca_delegado" && !!data.conectado,
-          cuit: data.cuit ?? null,
-          puntoVenta: data.puntoVenta ?? null,
-          condicionFiscal: data.condicionFiscal ?? null,
-          pendienteVerificacion: data.estado === "pendiente_verificacion",
-        })
-        setFeEstadoArca({
-          conectado: !!data.conectado,
-          cuit: data.cuit ?? null,
-          puntoVenta: data.puntoVenta ?? null,
-          certSubject: data.certSubject ?? null,
-          certNotAfter: data.certNotAfter ?? null,
-          estado: data.estado ?? null,
-          condicionFiscal: data.condicionFiscal ?? null,
-        })
-      }
+      const data = await leerApi("/api/facturacion-electronica/credenciales")
+      setErrorCredenciales(null)
+      // Un proveedor que no sea ARCA (fila vieja) se trata como sin configurar.
+      setFeProvider(data.provider === "arca" || data.provider === "arca_delegado" ? data.provider : null)
+      setFeCuitPlataforma(data.cuitPlataforma ?? null)
+      setFeEstadoDelegacion({
+        conectado: data.provider === "arca_delegado" && !!data.conectado,
+        cuit: data.cuit ?? null,
+        puntoVenta: data.puntoVenta ?? null,
+        condicionFiscal: data.condicionFiscal ?? null,
+        pendienteVerificacion: data.estado === "pendiente_verificacion",
+      })
+      setFeEstadoArca({
+        conectado: !!data.conectado,
+        cuit: data.cuit ?? null,
+        puntoVenta: data.puntoVenta ?? null,
+        certSubject: data.certSubject ?? null,
+        certNotAfter: data.certNotAfter ?? null,
+        estado: data.estado ?? null,
+        condicionFiscal: data.condicionFiscal ?? null,
+      })
     } catch (error) {
       console.error("Error fetching credenciales de facturación electrónica:", error)
+      setErrorCredenciales(error)
     }
   }
 
@@ -519,6 +538,7 @@ export function ConfiguracionForm({
   }
 
   const handleSave = async () => {
+    if (!config) return
     setSaving(true)
     setMessage(null)
     try {
@@ -534,10 +554,12 @@ export function ConfiguracionForm({
       const res = await fetch("/api/configuracion", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ logoData, logoMime, nombreEmpresa, telefono, direccion, ciudad, provincia, codigoPostal, moneda, zonaHoraria, ivaPorcentaje, cotizacionValidezDias, cotizacionTerminos, recepcionTerminos, comprobanteTerminos, garantiaDiasDefault, politicaAbandonoDiasDefault, anticipoPorcentajeDefault, pais, moduloAgenda, posAgrupaVariantes, ordenFormatoPapel, ivaRegimen, ivaTasa, ...(ivaTasasElegidas !== null ? { ivaTasas: ivaTasasMarcadas } : {}), redondeoEfectivo, cuit, condicionIva, domicilioFiscal, ingresosBrutos, inicioActividades, cbuAlias, mediosPagoTexto, plazoPagoDias }),
+        body: JSON.stringify({ logoData, logoMime, ...camposDelForm }),
       })
 
       if (res.ok) {
+        setHuellaGuardada(huella)
+        setLogoGuardado(preview)
         const errorGarantias = await saveGarantiasConfig()
         const errorDanos = await saveDanosConfig()
         const errorCaja = await saveCajaConfig()
@@ -583,9 +605,12 @@ export function ConfiguracionForm({
     try {
       const res = await fetch("/api/configuracion", { method: "DELETE" })
       if (res.ok) {
+        // Sin releer la configuración: pisaría lo que se haya escrito en los otros campos.
         setPreview(null)
+        setLogoGuardado(null)
         setMessage({ type: "success", text: "Logo eliminado" })
-        fetchConfig()
+      } else {
+        setMessage({ type: "error", text: "Error al eliminar logo" })
       }
     } catch (error) {
       console.error("Error deleting logo:", error)
@@ -600,6 +625,32 @@ export function ConfiguracionForm({
       <STAppSpinner />
     </div>
   )
+
+  // Lo que va en lugar del formulario mientras no están los datos reales (null = ya están).
+  const sinDatos = loading ? (
+    spinner
+  ) : config === null ? (
+    <ErrorDeCarga
+      que="la configuración"
+      error={errorCarga}
+      onReintentar={() => {
+        setLoading(true)
+        void fetchConfig()
+      }}
+    />
+  ) : null
+
+  /** La tarjeta, o el error si no se pudo leer: con los valores de relleno parecería apagada. */
+  const tarjetaAparte = (tarjeta: TarjetaAparte, que: string, leer: () => Promise<void>, nodo: React.ReactNode) =>
+    erroresAparte[tarjeta] ? (
+      <Card>
+        <CardContent className="p-2">
+          <ErrorDeCarga que={que} error={erroresAparte[tarjeta]} onReintentar={() => void leer()} />
+        </CardContent>
+      </Card>
+    ) : (
+      nodo
+    )
 
   return (
     <Tabs value={tab} onValueChange={handleTabChange} className="space-y-3 sm:space-y-4">
@@ -633,9 +684,7 @@ export function ConfiguracionForm({
       </TabsContent>
 
       <TabsContent value="empresa" forceMount className={PANEL_CLASS}>
-        {loading ? (
-          spinner
-        ) : (
+        {sinDatos ?? (
           <>
           <Card>
             <CardHeader className="p-4 sm:p-6">
@@ -862,7 +911,7 @@ export function ConfiguracionForm({
                   </SelectContent>
                 </Select>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-                  Se utilizara en toda la app, PDFs y notificaciones
+                  Se utilizará en toda la app, PDFs y notificaciones
                 </p>
               </div>
             </CardContent>
@@ -921,17 +970,25 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <CajaConfig exigeCajaAbierta={exigeCajaAbierta} onChange={setExigeCajaAbierta} allowEdit={allowEdit} />
+          {tarjetaAparte(
+            "caja",
+            "la configuración de caja",
+            fetchCajaConfig,
+            <CajaConfig exigeCajaAbierta={exigeCajaAbierta} onChange={setExigeCajaAbierta} allowEdit={allowEdit} />
+          )}
 
-          <IngresosConfig soloServicios={ingresosSoloServicios} onChange={setIngresosSoloServicios} allowEdit={allowEdit} />
+          {tarjetaAparte(
+            "ingresos",
+            "la configuración de ingresos",
+            fetchIngresosConfig,
+            <IngresosConfig soloServicios={ingresosSoloServicios} onChange={setIngresosSoloServicios} allowEdit={allowEdit} />
+          )}
           </>
         )}
       </TabsContent>
 
       <TabsContent value="facturacion" forceMount className={PANEL_CLASS}>
-        {loading ? (
-          spinner
-        ) : (
+        {sinDatos ?? (
           <>
           <Card>
             <CardHeader className="p-4 sm:p-6">
@@ -1063,7 +1120,13 @@ export function ConfiguracionForm({
 
                 {facturacionHabilitada && (
                   <div className="space-y-4 pt-2 border-t">
-                    {feProvider === "arca" ? (
+                    {errorCredenciales ? (
+                      <ErrorDeCarga
+                        que="tus datos de ARCA"
+                        error={errorCredenciales}
+                        onReintentar={() => void fetchCredencialesFE()}
+                      />
+                    ) : feProvider === "arca" ? (
                       // BYO: solo para la org que YA tiene su propio certificado
                       // cargado. Una org nueva no puede elegir este camino — son
                       // seis pasos tecnicos y la adopcion real tiende a cero.
@@ -1203,9 +1266,7 @@ export function ConfiguracionForm({
       </TabsContent>
 
       <TabsContent value="comprobantes" forceMount className={PANEL_CLASS}>
-        {loading ? (
-          spinner
-        ) : (
+        {sinDatos ?? (
           <>
           <Card>
             <CardHeader className="p-4 sm:p-6">
@@ -1307,9 +1368,19 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <GarantiasConfig valor={garantiasConfig} onChange={setGarantiasConfig} allowEdit={allowEdit} />
+          {tarjetaAparte(
+            "garantias",
+            "la configuración de garantías",
+            fetchGarantiasConfig,
+            <GarantiasConfig valor={garantiasConfig} onChange={setGarantiasConfig} allowEdit={allowEdit} />
+          )}
 
-          <DanosConfig obligatorio={danosObligatorio} onChange={setDanosObligatorio} allowEdit={allowEdit} />
+          {tarjetaAparte(
+            "danos",
+            "la configuración del estado físico",
+            fetchDanosConfig,
+            <DanosConfig obligatorio={danosObligatorio} onChange={setDanosObligatorio} allowEdit={allowEdit} />
+          )}
 
           <Card>
             <CardHeader className="p-4 sm:p-6">
@@ -1397,7 +1468,7 @@ export function ConfiguracionForm({
 
       <TabsContent value="avisos" forceMount className={PANEL_CLASS}>
         {/* Se guarda por separado (botón propio), por eso esta pestaña no tiene la barra de guardado */}
-        {loading ? spinner : <NotificationSettings allowEdit={allowEdit} />}
+        <NotificationSettings allowEdit={allowEdit} />
       </TabsContent>
 
       <TabsContent value="seguridad" forceMount className="space-y-4 sm:space-y-6">

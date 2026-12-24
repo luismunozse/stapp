@@ -1,29 +1,42 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { TERMINOS } from "@/lib/terminologia"
-import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { AroCarga } from "@/components/ui/spinner"
+import { useCambiosSinGuardar } from "@/hooks/use-cambios-sin-guardar"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 export function VocabularioForm() {
   const [overrides, setOverrides] = useState<Record<string, string>>({})
+  const [guardados, setGuardados] = useState<Record<string, string> | null>(null)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [resuelto, setResuelto] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
 
-  useEffect(() => {
-    fetch("/api/configuracion")
-      .then((r) => r.json())
-      .then((d) => {
-        setResuelto(d.terminologia || {})
-        setOverrides(d.terminologiaOverrides || {})
-      })
-      .catch(() => {
-        // fail silently; placeholders fall back to catalog defaults
-      })
+  const cargar = useCallback(async () => {
+    setErrorCarga(null)
+    try {
+      const d = await leerApi("/api/configuracion")
+      setResuelto(d.terminologia || {})
+      setOverrides(d.terminologiaOverrides || {})
+      setGuardados(d.terminologiaOverrides || {})
+    } catch (err) {
+      setErrorCarga(err)
+    }
   }, [])
+
+  useEffect(() => {
+    void cargar()
+  }, [cargar])
+
+  useCambiosSinGuardar(
+    guardados !== null && TERMINOS.some((t) => (overrides[t.key] ?? "").trim() !== (guardados[t.key] ?? "").trim())
+  )
 
   const setVal = (key: string, val: string) =>
     setOverrides((prev) => ({ ...prev, [key]: val }))
@@ -45,12 +58,27 @@ export function VocabularioForm() {
         },
         "Error al guardar"
       )
+      setGuardados(clean)
       setMsg("Guardado")
     } catch (err) {
       setMsg(mensajeDeError(err, "Error al guardar"))
     } finally {
       setSaving(false)
     }
+  }
+
+  if (errorCarga) {
+    return <ErrorDeCarga que="el vocabulario" error={errorCarga} onReintentar={() => void cargar()} />
+  }
+
+  // Hasta tener lo guardado no hay formulario: guardar los campos vacíos borraría los términos del taller.
+  if (!guardados) {
+    return (
+      <div className="flex max-w-lg items-center justify-center py-10" role="status">
+        <AroCarga className="h-5 w-5 text-muted-foreground" />
+        <span className="sr-only">Cargando el vocabulario…</span>
+      </div>
+    )
   }
 
   return (
@@ -77,7 +105,7 @@ export function VocabularioForm() {
       <Button onClick={guardar} disabled={saving}>
         {saving ? "Guardando…" : "Guardar"}
       </Button>
-      {msg && <p className="text-sm">{msg}</p>}
+      {msg && <p role="status" className="text-sm">{msg}</p>}
     </div>
   )
 }
