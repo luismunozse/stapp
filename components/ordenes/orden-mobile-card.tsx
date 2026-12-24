@@ -15,6 +15,7 @@ import {
 import { useCurrency } from "@/contexts/currency-context"
 import { PracticaBadge } from "@/components/onboarding/practica-badge"
 import { CobroResumen } from "@/components/ui/cobro-resumen"
+import { PrecioOrden } from "./precio-orden"
 import { diasParaVencer } from "@/lib/ordenes/vencimiento"
 import type { OrdenServicio } from "@/types"
 
@@ -31,7 +32,7 @@ interface OrdenMobileCardProps {
 }
 
 export function OrdenMobileCard({ orden, onDelete, onPrint, deleting, onClick, hideDelete, onBorrarPractica, borrandoPractica }: OrdenMobileCardProps) {
-  const { formatPrice, formatDate, timezone } = useCurrency()
+  const { formatDate, timezone } = useCurrency()
 
   // Días calendario en la zona de la organización; null si no hay fecha o la orden ya cerró.
   const diasParaVencerOrden = diasParaVencer(orden.fechaPrometida, orden.estado, timezone)
@@ -86,20 +87,18 @@ export function OrdenMobileCard({ orden, onDelete, onPrint, deleting, onClick, h
               {formatDate(orden.fechaIngreso)}
             </span>
             {vencida && (
-              <span className="flex items-center gap-1 text-red-600 font-medium">
+              <span className="flex items-center gap-1 text-destructive-text font-medium">
                 <AlertTriangle className="h-3 w-3" />
                 Vencida
               </span>
             )}
             {porVencer && (
-              <span className="flex items-center gap-1 text-amber-600">
+              <span className="flex items-center gap-1 text-warning-text">
                 <Clock className="h-3 w-3" />
                 {diasParaVencerOrden === 0 ? "Hoy" : diasParaVencerOrden === 1 ? "Mañana" : `${diasParaVencerOrden} días`}
               </span>
             )}
-            {orden.presupuesto && (
-              <span className="font-medium text-foreground">{formatPrice(orden.presupuesto)}</span>
-            )}
+            <PrecioOrden orden={orden} enLinea />
           </div>
 
           <div role="group" className="-my-1 -mr-1 flex shrink-0 items-center" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>

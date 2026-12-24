@@ -30,6 +30,7 @@ import { compressImage } from "@/lib/image-compression"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
 import { useTipoDispositivoConfig } from "@/hooks/use-tipo-dispositivo-config"
 import { useFormDraft } from "@/hooks/use-form-draft"
+import { HojaAlta } from "@/components/ordenes/hoja-alta"
 import { TrabajosARealizarInput } from "@/components/ordenes/trabajos-a-realizar-input"
 import {
   stripSensitiveClienteFields,
@@ -1609,6 +1610,22 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     direccionPaso === "adelante" ? "max-sm:motion-safe:slide-in-from-right-8" : "max-sm:motion-safe:slide-in-from-left-8"
   )
 
+  /** Cerrar por decisión de la persona. El borrador guarda lo escrito, pero no las fotos ni
+   *  la firma: si hay, se pregunta. */
+  const pedirCierre = async () => {
+    if (fotos.length > 0 || checklistFirma) {
+      const cerrar = await confirm({
+        title: "¿Cerrar sin crear la orden?",
+        description: "Lo que escribiste queda guardado como borrador, pero las fotos y la firma se pierden.",
+        confirmText: "Sí, cerrar",
+        cancelText: "Seguir cargando",
+        variant: "warning",
+      })
+      if (!cerrar) return
+    }
+    onClose()
+  }
+
   // Android hardware back (native app) while the form is open: step back, or
   // close on step 1 — never leave the page behind the form. The draft keeps
   // what was typed. See CapacitorBackButtonHandler ("app:back").
@@ -1617,7 +1634,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     const onBack = (e: Event) => {
       e.preventDefault()
       if (currentStep > 1) handlePrevStep()
-      else onClose()
+      else void pedirCierre()
     }
     window.addEventListener("app:back", onBack)
     return () => window.removeEventListener("app:back", onBack)
@@ -1654,7 +1671,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     { step: 3, label: "Fotos y checklist (opcional)" },
   ]
 
-  return (
+  const alta = (
     <Card
       className={cn(
         // Phones: a full-screen app screen, not a card floating in the page
@@ -1677,7 +1694,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
             label={currentStep > 1 ? "Paso anterior" : "Volver"}
             variant="ghost"
             className="shrink-0 sm:hidden"
-            onClick={() => (currentStep > 1 ? handlePrevStep() : onClose())}
+            onClick={() => (currentStep > 1 ? handlePrevStep() : void pedirCierre())}
             tooltip={false}
           >
             <ArrowLeft className="h-5 w-5" />
@@ -1695,7 +1712,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
               )
             })()}
           </div>
-          <IconButton label="Cerrar" variant="ghost" onClick={onClose} className="max-sm:hidden">
+          <IconButton label="Cerrar" variant="ghost" onClick={() => void pedirCierre()} className="max-sm:hidden">
             <X className="h-4 w-4" />
           </IconButton>
         </div>
@@ -2611,7 +2628,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   Anterior
                 </Button>
               ) : (
-                <Button type="button" variant="ghost" onClick={onClose}>
+                <Button type="button" variant="ghost" onClick={() => void pedirCierre()}>
                   Cancelar
                 </Button>
               )}
@@ -2656,5 +2673,12 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         onClose={() => setShowUpgradeModal(false)}
       />
     </Card>
+  )
+
+  if (!inSheet) return alta
+  return (
+    <HojaAlta titulo={`Nueva ${term("orden")}`} onPedirCierre={() => void pedirCierre()}>
+      {alta}
+    </HojaAlta>
   )
 }
