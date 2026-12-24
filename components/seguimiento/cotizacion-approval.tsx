@@ -15,19 +15,9 @@ import {
   Search,
 } from "lucide-react"
 import { formatMontoPublico } from "@/lib/monto-publico"
+import { ItemsPresupuestoPublico, type ItemPresupuestoPublico } from "@/components/cotizaciones/items-presupuesto-publico"
 import { formatDateValue } from "@/lib/timezone"
 import { AroCarga } from "@/components/ui/spinner"
-
-interface CotizacionItem {
-  id: string
-  descripcion: string
-  cantidad: number
-  precioUnitario: number
-  subtotal: number
-  unidad?: string
-  descuentoTipo?: string
-  descuentoValor?: number
-}
 
 interface CotizacionData {
   id: string
@@ -47,7 +37,7 @@ interface CotizacionData {
   descuentoGlobalValor?: number | null
   ivaPorcentaje?: number | null
   terminos?: string | null
-  items: CotizacionItem[]
+  items: ItemPresupuestoPublico[]
 }
 
 interface CotizacionApprovalProps {
@@ -221,52 +211,7 @@ export function CotizacionApproval({
           <p className="font-medium">{dispositivo}</p>
         </div>
 
-        {/* Items table */}
-        <div>
-          {/* Header */}
-          <div className="grid grid-cols-12 gap-1 text-xs font-medium text-muted-foreground pb-2 border-b uppercase tracking-wider">
-            <div className="col-span-5">Descripción</div>
-            <div className="col-span-1 text-center">Cant.</div>
-            <div className="col-span-2 text-right">P. Unit.</div>
-            <div className="col-span-1 text-center">Dto.</div>
-            <div className="col-span-3 text-right">Subtotal</div>
-          </div>
-          {/* Items */}
-          {cotizacion.items.map((item) => {
-            const bruto = item.cantidad * item.precioUnitario
-            const hasDiscount = (item.descuentoValor || 0) > 0
-            return (
-              <div
-                key={item.id}
-                className="grid grid-cols-12 gap-1 text-sm py-2 border-b last:border-b-0"
-              >
-                <div className="col-span-5">
-                  <div className="text-sm">{item.descripcion}</div>
-                  {item.unidad && item.unidad !== "Unidad" && (
-                    <div className="text-xs text-muted-foreground">{item.unidad}</div>
-                  )}
-                </div>
-                <div className="col-span-1 text-center text-sm">{item.cantidad}</div>
-                <div className="col-span-2 text-right text-sm">{fmt(item.precioUnitario)}</div>
-                <div className="col-span-1 text-center text-xs text-muted-foreground">
-                  {hasDiscount
-                    ? item.descuentoTipo === "fijo"
-                      ? `-${fmt(item.descuentoValor || 0)}`
-                      : `-${item.descuentoValor}%`
-                    : "-"}
-                </div>
-                <div className="col-span-3 text-right">
-                  {hasDiscount && (
-                    <span className="text-xs text-muted-foreground line-through mr-1">
-                      {fmt(bruto)}
-                    </span>
-                  )}
-                  <span className="font-medium text-sm">{fmt(item.subtotal)}</span>
-                </div>
-              </div>
-            )
-          })}
-        </div>
+        <ItemsPresupuestoPublico items={cotizacion.items} moneda={moneda} />
 
         {/* Totals */}
         <div className="border-t-2 pt-3 space-y-1">

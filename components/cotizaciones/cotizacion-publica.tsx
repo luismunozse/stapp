@@ -24,6 +24,7 @@ import {
   ClipboardCheck,
 } from "lucide-react"
 import { formatMontoPublico } from "@/lib/monto-publico"
+import { ItemsPresupuestoPublico, type ItemPresupuestoPublico } from "./items-presupuesto-publico"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { TITULO_SIN_REVISAR, detalleSinRevisar } from "@/lib/cotizacion-sin-revisar"
 import { formatDateValue, dateNumberInTimeZone } from "@/lib/timezone"
@@ -97,17 +98,7 @@ interface CotizacionData {
     direccion: string | null
     logoUrl: string | null
   }
-  items: {
-    id: string
-    descripcion: string
-    cantidad: number
-    precioUnitario: number
-    subtotal: number
-    unidad?: string
-    descuentoTipo?: string
-    descuentoValor?: number
-    tipoRepuesto?: string
-  }[]
+  items: ItemPresupuestoPublico[]
 }
 
 // Tono e ícono compartidos con el panel; la etiqueta está pensada para el cliente.
@@ -288,11 +279,11 @@ export function CotizacionPublica({ token }: { token: string }) {
       {approved && (
         <Card className="border-success/30 bg-success-50 dark:bg-success/15">
           <CardContent className="flex items-center gap-3 py-4">
-            <CheckCircle className="h-6 w-6 text-success-600 flex-shrink-0" />
+            <CheckCircle className="h-6 w-6 text-success-text flex-shrink-0" />
             <div>
-              <p className="font-medium text-success-700">Presupuesto aprobado</p>
-              <p className="text-sm text-success-600">
-                La firma fue registrada correctamente.
+              <p className="font-medium text-success-text">Presupuesto aprobado</p>
+              <p className="text-sm text-success-text">
+                {data.firmaAprobacion ? "Tu firma quedó registrada." : "Ya le avisamos al taller."}
               </p>
             </div>
           </CardContent>
@@ -553,60 +544,7 @@ export function CotizacionPublica({ token }: { token: string }) {
           <CardTitle className="text-lg">Detalle del presupuesto</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="space-y-0">
-            {/* Header */}
-            <div className="grid grid-cols-12 gap-2 text-xs font-medium text-muted-foreground pb-2 border-b">
-              <div className="col-span-4">Descripción</div>
-              <div className="col-span-2 text-center">Cant.</div>
-              <div className="col-span-2 text-right">P. Unit.</div>
-              <div className="col-span-1 text-center">Dto.</div>
-              <div className="col-span-3 text-right">Subtotal</div>
-            </div>
-            {/* Items */}
-            {data.items.map((item) => {
-              const bruto = item.cantidad * item.precioUnitario
-              const hasDiscount = (item.descuentoValor || 0) > 0
-              return (
-                <div
-                  key={item.id}
-                  className="grid grid-cols-12 gap-2 text-sm py-2.5 border-b last:border-b-0"
-                >
-                  <div className="col-span-4">
-                    <div>{item.descripcion}</div>
-                    {item.tipoRepuesto && item.tipoRepuesto !== "NO_APLICA" && (
-                      <div className="text-xs text-muted-foreground">
-                        {item.tipoRepuesto === "ORIGINAL" ? "Repuesto original"
-                          : item.tipoRepuesto === "ALTERNATIVO" ? "Repuesto alternativo"
-                          : "Repuesto reciclado"}
-                      </div>
-                    )}
-                    {item.unidad && item.unidad !== "Unidad" && (
-                      <div className="text-xs text-muted-foreground">{item.unidad}</div>
-                    )}
-                  </div>
-                  <div className="col-span-2 text-center">{item.cantidad}</div>
-                  <div className="col-span-2 text-right">
-                    {fmt(item.precioUnitario)}
-                  </div>
-                  <div className="col-span-1 text-center text-xs text-muted-foreground">
-                    {hasDiscount
-                      ? item.descuentoTipo === "fijo"
-                        ? `-${fmt(item.descuentoValor || 0)}`
-                        : `-${item.descuentoValor}%`
-                      : "-"}
-                  </div>
-                  <div className="col-span-3 text-right font-medium">
-                    {hasDiscount && (
-                      <span className="text-xs text-muted-foreground line-through mr-1">
-                        {fmt(bruto)}
-                      </span>
-                    )}
-                    {fmt(item.subtotal)}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+          <ItemsPresupuestoPublico items={data.items} moneda={data.moneda} />
 
           {/* Totales desglosados */}
           <div className="mt-4 pt-4 border-t-2 space-y-1.5">
@@ -668,10 +606,10 @@ export function CotizacionPublica({ token }: { token: string }) {
       {isExpired && data.estado === "ENVIADA" && (
         <Card className="border-warning/30 bg-warning-50 dark:bg-warning/15">
           <CardContent className="flex items-center gap-3 py-4">
-            <CalendarClock className="h-6 w-6 text-warning-600 flex-shrink-0" />
+            <CalendarClock className="h-6 w-6 text-warning-text flex-shrink-0" />
             <div>
-              <p className="font-medium text-warning-700">Presupuesto vencido</p>
-              <p className="text-sm text-warning-600">
+              <p className="font-medium text-warning-text">Presupuesto vencido</p>
+              <p className="text-sm text-warning-text">
                 Este presupuesto venció el {formatDate(data.fechaVencimiento)}.
                 Contactá al servicio técnico para pedir un presupuesto nuevo.
               </p>
@@ -684,7 +622,7 @@ export function CotizacionPublica({ token }: { token: string }) {
       {data.estado === "ACEPTADA" && (
         <Card className="border-success/30">
           <CardHeader className="pb-3">
-            <CardTitle className="text-lg flex items-center gap-2 text-success-700">
+            <CardTitle className="text-lg flex items-center gap-2 text-success-text">
               <CheckCircle className="h-5 w-5" />
               Presupuesto aprobado
             </CardTitle>
