@@ -1,12 +1,14 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import useSWR from "swr"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DataTable, type Column } from "@/components/ui/data-table"
 import { Badge } from "@/components/ui/badge"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { FileText, CheckCircle2, AlertCircle, Clock } from "lucide-react"
 import type { Importacion, EntityImportType } from "@/types"
 import { useCurrency } from "@/contexts/currency-context"
+import { leerApi } from "@/lib/pedir-api"
 
 interface ImportHistoryProps {
   entityType?: EntityImportType
@@ -14,31 +16,10 @@ interface ImportHistoryProps {
 
 export function ImportHistory({ entityType }: ImportHistoryProps) {
   const { formatDate } = useCurrency()
-  const [importaciones, setImportaciones] = useState<Importacion[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    fetchHistory()
-  }, [entityType])
-
-  const fetchHistory = async () => {
-    setLoading(true)
-    try {
-      const params = new URLSearchParams()
-      if (entityType) params.append('entityType', entityType)
-
-      const res = await fetch(`/api/import/history?${params.toString()}`)
-      const data = await res.json()
-
-      if (Array.isArray(data)) {
-        setImportaciones(data)
-      }
-    } catch (error) {
-      console.error('Error fetching import history:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const { data, error, isLoading, mutate } = useSWR<Importacion[]>(
+    `/api/import/history${entityType ? `?entityType=${entityType}` : ""}`,
+    leerApi,
+  )
 
   const columns: Column<Importacion>[] = [
     {
@@ -74,7 +55,7 @@ export function ImportHistory({ entityType }: ImportHistoryProps) {
       key: 'successCount',
       header: 'Exitosos',
       render: (imp) => (
-        <span className="text-green-600 flex items-center gap-1">
+        <span className="text-success-text flex items-center gap-1">
           <CheckCircle2 className="h-3 w-3" />
           {imp.successCount}
         </span>
@@ -84,7 +65,7 @@ export function ImportHistory({ entityType }: ImportHistoryProps) {
       key: 'skippedCount',
       header: 'Omitidos',
       render: (imp) => (
-        <span className="text-yellow-600 flex items-center gap-1">
+        <span className="text-warning-text flex items-center gap-1">
           <Clock className="h-3 w-3" />
           {imp.skippedCount}
         </span>
@@ -94,7 +75,7 @@ export function ImportHistory({ entityType }: ImportHistoryProps) {
       key: 'errorCount',
       header: 'Errores',
       render: (imp) => (
-        <span className="text-red-600 flex items-center gap-1">
+        <span className="text-destructive-text flex items-center gap-1">
           <AlertCircle className="h-3 w-3" />
           {imp.errorCount}
         </span>
@@ -119,13 +100,18 @@ export function ImportHistory({ entityType }: ImportHistoryProps) {
         <CardTitle>Historial de importaciones</CardTitle>
       </CardHeader>
       <CardContent>
-        <DataTable
-          data={importaciones}
-          columns={columns}
-          keyExtractor={(imp) => imp.id}
-          loading={loading}
-          emptyMessage="No hay importaciones registradas"
-        />
+        {error && (
+          <ErrorDeCarga que="las importaciones" error={error} conDatos={!!data} onReintentar={() => mutate()} />
+        )}
+        {(data || !error) && (
+          <DataTable
+            data={data ?? []}
+            columns={columns}
+            keyExtractor={(imp) => imp.id}
+            loading={isLoading}
+            emptyMessage="No hay importaciones registradas"
+          />
+        )}
       </CardContent>
     </Card>
   )

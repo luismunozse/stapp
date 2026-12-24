@@ -91,6 +91,8 @@ export interface DataTableProps<T> {
   selectable?: boolean
   selectedKeys?: string[]
   onSelectionChange?: (keys: string[]) => void
+  /** Cómo nombrar una fila al elegirla ("orden CEL082"). Lo lee el lector de pantalla. */
+  rowLabel?: (item: T) => string
   // Expandable rows
   renderExpandedRow?: (item: T) => React.ReactNode | null
   expandedKeys?: Set<string>
@@ -119,6 +121,7 @@ export function DataTable<T>({
   selectable,
   selectedKeys = EMPTY_KEYS,
   onSelectionChange,
+  rowLabel,
   renderExpandedRow,
   expandedKeys,
   compact = false,
@@ -154,9 +157,14 @@ export function DataTable<T>({
     }
   }
 
+  // Contra las filas que se ven: comparar cantidades daba "todas" cuando lo
+  // elegido era de otra página.
+  const elegidasVisibles = data.filter((item) => selectedKeys.includes(keyExtractor(item))).length
+  const todasElegidas = data.length > 0 && elegidasVisibles === data.length
+
   const handleSelectAll = () => {
     if (!onSelectionChange) return
-    if (selectedKeys.length === data.length) {
+    if (todasElegidas) {
       onSelectionChange([])
     } else {
       onSelectionChange(data.map(keyExtractor))
@@ -174,12 +182,12 @@ export function DataTable<T>({
 
   const renderSortIcon = (key: string) => {
     if (sortKey !== key) {
-      return <ChevronsUpDown className="h-4 w-4 text-muted-foreground/50" />
+      return <ChevronsUpDown aria-hidden="true" className="h-4 w-4 text-muted-foreground/50" />
     }
     return sortDirection === "asc" ? (
-      <ChevronUp className="h-4 w-4" />
+      <ChevronUp aria-hidden="true" className="h-4 w-4" />
     ) : (
-      <ChevronDown className="h-4 w-4" />
+      <ChevronDown aria-hidden="true" className="h-4 w-4" />
     )
   }
 
@@ -249,7 +257,11 @@ export function DataTable<T>({
                   <th className={cn("w-12 text-left", cellPad)}>
                     <input
                       type="checkbox"
-                      checked={data.length > 0 && selectedKeys.length === data.length}
+                      aria-label="Seleccionar todas las filas"
+                      checked={todasElegidas}
+                      ref={(el) => {
+                        if (el) el.indeterminate = elegidasVisibles > 0 && !todasElegidas
+                      }}
                       onChange={handleSelectAll}
                       className="h-4 w-4 rounded border-input"
                     />
@@ -258,20 +270,31 @@ export function DataTable<T>({
                 {columns.map((column) => (
                   <th
                     key={column.key}
+                    aria-sort={
+                      column.sortable && sortKey === column.key
+                        ? sortDirection === "asc" ? "ascending" : "descending"
+                        : undefined
+                    }
                     className={cn(
                       cellPad,
                       "text-left font-medium text-muted-foreground",
-                      column.sortable && "cursor-pointer select-none hover:text-foreground",
                       column.hideOnMobile && "hidden sm:table-cell",
                       column.hideOnTablet && "hidden md:table-cell",
                       column.headerClassName
                     )}
-                    onClick={() => column.sortable && handleSort(column.key)}
                   >
-                    <div className="flex items-center gap-1">
-                      {column.header}
-                      {column.sortable && renderSortIcon(column.key)}
-                    </div>
+                    {column.sortable ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSort(column.key)}
+                        className="-mx-1 inline-flex select-none items-center gap-1 rounded px-1 font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {column.header}
+                        {renderSortIcon(column.key)}
+                      </button>
+                    ) : (
+                      <div className="inline-flex items-center gap-1">{column.header}</div>
+                    )}
                   </th>
                 ))}
               </tr>
@@ -319,6 +342,7 @@ export function DataTable<T>({
                           <td className={cellPad} onClick={(e) => e.stopPropagation()}>
                             <input
                               type="checkbox"
+                              aria-label={`Seleccionar ${rowLabel ? rowLabel(item) : "fila"}`}
                               checked={isSelected}
                               onChange={() => handleSelectRow(key)}
                               className="h-4 w-4 rounded border-input"

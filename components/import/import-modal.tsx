@@ -2,12 +2,13 @@
 
 import { useState, useRef } from "react"
 import { Button } from "@/components/ui/button"
-import { IconButton } from "@/components/ui/icon-button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Card, CardContent } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
-import { X, Upload, Download, AlertCircle, CheckCircle2, FileSpreadsheet } from "lucide-react"
+import { Upload, Download, AlertCircle, CheckCircle2, FileSpreadsheet } from "lucide-react"
 import { Progress } from "@/components/ui/progress"
 import type { EntityImportType } from "@/types"
+import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
 import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_FILE_LABEL } from "@/lib/import-limits"
 
 interface ImportModalProps {
@@ -206,7 +207,7 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
 
   const downloadTemplate = async () => {
     try {
-      const res = await fetch(`/api/import/template/${entityType}`)
+      const res = await pedirApi(`/api/import/template/${entityType}`, undefined, 'No se pudo descargar la plantilla.')
       const blob = await res.blob()
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -217,24 +218,23 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
       document.body.removeChild(a)
       window.URL.revokeObjectURL(url)
     } catch (error) {
-      setError('Error al descargar plantilla')
+      setError(mensajeDeError(error, 'No se pudo descargar la plantilla.'))
     }
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <Card className="w-full max-w-4xl max-h-[90vh] overflow-y-auto">
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle>Importar {entityLabel}</CardTitle>
-            <IconButton label="Cerrar" variant="ghost" onClick={onClose}>
-              <X className="h-4 w-4" />
-            </IconButton>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-6">
+    // Mientras se importa no se cierra: el archivo ya se está cargando y no se podría ver el resultado.
+    <Dialog open onOpenChange={(abierto) => { if (!abierto && !importing) onClose() }}>
+      <DialogContent className="max-w-4xl max-h-[90vh]" hideClose={importing}>
+        <DialogHeader>
+          <DialogTitle>Importar {entityLabel}</DialogTitle>
+          <DialogDescription className="sr-only">
+            Descargá la plantilla, subí el archivo y revisá los datos antes de importarlos.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-6">
           {error && (
-            <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-400 px-4 py-3 rounded-lg flex items-start gap-2">
+            <div role="alert" className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-400 px-4 py-3 rounded-lg flex items-start gap-2">
               <AlertCircle className="h-5 w-5 flex-shrink-0 mt-0.5" />
               <p className="text-sm">{error}</p>
             </div>
@@ -393,12 +393,12 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
                             <td className="px-4 py-2">{row.row}</td>
                             <td className="px-4 py-2">
                               {row.valid ? (
-                                <span className="flex items-center gap-1 text-green-600">
+                                <span className="flex items-center gap-1 text-success-text">
                                   <CheckCircle2 className="h-4 w-4" />
                                   Válido
                                 </span>
                               ) : (
-                                <span className="flex items-center gap-1 text-red-600">
+                                <span className="flex items-center gap-1 text-destructive-text">
                                   <AlertCircle className="h-4 w-4" />
                                   Error
                                 </span>
@@ -410,7 +410,7 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
                                   {JSON.stringify(row.parsed ?? row.data).slice(0, 100)}...
                                 </span>
                               ) : (
-                                <span className="text-red-600 text-xs">
+                                <span className="text-destructive-text text-xs">
                                   {row.error}
                                 </span>
                               )}
@@ -457,17 +457,17 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
               <div className="text-center py-4">
                 {results.success === 0 ? (
                   <>
-                    <AlertCircle className="h-12 w-12 mx-auto mb-4 text-red-600" />
+                    <AlertCircle className="h-12 w-12 mx-auto mb-4 text-destructive-text" />
                     <p className="font-medium text-lg">No se importó ningún registro</p>
                   </>
                 ) : results.errors > 0 || results.skipped > 0 ? (
                   <>
-                    <AlertCircle className="h-12 w-12 mx-auto mb-4 text-amber-600" />
+                    <AlertCircle className="h-12 w-12 mx-auto mb-4 text-warning-text" />
                     <p className="font-medium text-lg">Importación parcial</p>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="h-12 w-12 mx-auto mb-4 text-green-600" />
+                    <CheckCircle2 className="h-12 w-12 mx-auto mb-4 text-success-text" />
                     <p className="font-medium text-lg">Importación completada</p>
                   </>
                 )}
@@ -494,19 +494,19 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
                 </Card>
                 <Card>
                   <CardContent className="pt-6 text-center">
-                    <p className="text-2xl font-bold text-green-600">{results.success}</p>
+                    <p className="text-2xl font-bold text-success-text">{results.success}</p>
                     <p className="text-sm text-muted-foreground">Exitosos</p>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardContent className="pt-6 text-center">
-                    <p className="text-2xl font-bold text-yellow-600">{results.skipped}</p>
+                    <p className="text-2xl font-bold text-warning-text">{results.skipped}</p>
                     <p className="text-sm text-muted-foreground">Omitidos</p>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardContent className="pt-6 text-center">
-                    <p className="text-2xl font-bold text-red-600">{results.errors}</p>
+                    <p className="text-2xl font-bold text-destructive-text">{results.errors}</p>
                     <p className="text-sm text-muted-foreground">Errores</p>
                   </CardContent>
                 </Card>
@@ -518,7 +518,7 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
                   <div className="border rounded-lg max-h-64 overflow-y-auto">
                     {results.errorDetails.map((err) => (
                       <div key={`error-${err.row}`} className="p-3 border-b last:border-0 text-sm">
-                        <p className="text-red-600 font-medium">
+                        <p className="text-destructive-text font-medium">
                           Fila {err.row}: {err.error}
                         </p>
                         <p className="text-muted-foreground text-xs mt-1">
@@ -528,7 +528,7 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
                     ))}
                     {results.skippedDetails.map((skip) => (
                       <div key={`skip-${skip.row}`} className="p-3 border-b last:border-0 text-sm">
-                        <p className="text-yellow-600 font-medium">
+                        <p className="text-warning-text font-medium">
                           Fila {skip.row}: {skip.reason}
                         </p>
                         <p className="text-muted-foreground text-xs mt-1">
@@ -547,8 +547,8 @@ export function ImportModal({ entityType, onClose, onSuccess }: ImportModalProps
               </div>
             </div>
           )}
-        </CardContent>
-      </Card>
-    </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
