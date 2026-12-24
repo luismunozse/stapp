@@ -23,6 +23,8 @@ import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface RepoItem {
   inventarioId: string
@@ -74,16 +76,14 @@ interface ReposicionResp {
   puedeGenerarOC?: boolean
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 function prioridadBadge(p: RepoItem["prioridad"]) {
   switch (p) {
     case "CRITICA":
       return <Badge variant="outline" className="gap-1 border-destructive text-destructive-text bg-destructive/10"><Flame className="h-3 w-3" /> Crítica</Badge>
     case "ALTA":
-      return <Badge variant="outline" className="gap-1 border-amber-500 text-amber-600 bg-amber-500/10"><AlertTriangle className="h-3 w-3" /> Alta</Badge>
+      return <Badge variant="outline" className="gap-1 border-warning text-warning-text bg-warning/10"><AlertTriangle className="h-3 w-3" /> Alta</Badge>
     case "MEDIA":
-      return <Badge variant="outline" className="gap-1 border-blue-500/60 text-blue-600"><TrendingDown className="h-3 w-3" /> Media</Badge>
+      return <Badge variant="outline" className="gap-1 border-info/60 text-info-text"><TrendingDown className="h-3 w-3" /> Media</Badge>
     case "BAJA":
       return <Badge variant="outline" className="gap-1 text-muted-foreground">Baja</Badge>
   }
@@ -97,7 +97,7 @@ export default function ReposicionPage() {
   const [soloCriticos, setSoloCriticos] = useState(false)
 
   const url = `/api/inventario/reposicion?coberturaDias=${coberturaDias}&soloCriticos=${soloCriticos}`
-  const { data, isLoading, mutate } = useSWR<ReposicionResp>(url, fetcher)
+  const { data, error, isLoading, mutate } = useSWR<ReposicionResp>(url, leerApi)
 
   // Local edits: { [inventarioId]: cantidad } y selección { [inventarioId]: boolean }
   const [cantidades, setCantidades] = useState<Record<string, number>>({})
@@ -153,8 +153,8 @@ export default function ReposicionPage() {
     if (seleccionados.length === 0) return
     const ok = await confirm({
       title: "¿Generar órdenes de compra?",
-      description: `Se van a crear ${seleccionados.length} OC en borrador con ${itemsSeleccionados} ítems por ${formatPrice(totalSeleccionado)}.`,
-      confirmText: "Generar OC",
+      description: `${seleccionados.length === 1 ? "Se va a crear 1 orden" : `Se van a crear ${seleccionados.length} órdenes`} en borrador con ${itemsSeleccionados} ${itemsSeleccionados === 1 ? "ítem" : "ítems"} por ${formatPrice(totalSeleccionado)}.`,
+      confirmText: "Generar",
       variant: "info",
     })
     if (!ok) return
@@ -179,15 +179,19 @@ export default function ReposicionPage() {
       })
       const json = await res.json()
       if (!res.ok && res.status !== 207) {
-        toast.error(json.error || "No se pudieron generar las OC")
+        toast.error(json.error || "No se pudieron generar las órdenes de compra")
         return
       }
       if (json.errores > 0) {
-        toast.warning(`${json.creadas} OC creadas, ${json.errores} fallaron`)
+        toast.warning(`Órdenes creadas: ${json.creadas}. No se pudieron crear: ${json.errores}.`)
       } else {
-        toast.success(`${json.creadas} OC creadas en borrador`)
+        toast.success(json.creadas === 1 ? "Se creó 1 orden en borrador" : `Se crearon ${json.creadas} órdenes en borrador`)
       }
       router.push("/ordenes-compra")
+    } catch {
+      toast.error("No pudimos confirmar si se crearon las órdenes", {
+        description: "Revisalas en Órdenes de compra antes de intentarlo de nuevo.",
+      })
     } finally {
       setGenerating(false)
     }
@@ -203,9 +207,9 @@ export default function ReposicionPage() {
     >
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-2">
-          <label className="text-xs text-muted-foreground">Cobertura</label>
+          <label htmlFor="cobertura" className="text-xs text-muted-foreground">Cobertura</label>
           <Select value={String(coberturaDias)} onValueChange={(v) => setCoberturaDias(Number(v))}>
-            <SelectTrigger className="w-32 h-8"><SelectValue /></SelectTrigger>
+            <SelectTrigger id="cobertura" className="w-32 h-8"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="7">7 días</SelectItem>
               <SelectItem value="14">14 días</SelectItem>
@@ -219,6 +223,7 @@ export default function ReposicionPage() {
         <Button
           variant={soloCriticos ? "default" : "outline"}
           size="sm"
+          aria-pressed={soloCriticos}
           onClick={() => setSoloCriticos((v) => !v)}
         >
           <Flame className="h-3.5 w-3.5 mr-1" />
@@ -229,10 +234,11 @@ export default function ReposicionPage() {
         </Button>
       </div>
 
+      {error && data && <ErrorDeCarga que="la reposición sugerida" error={error} conDatos onReintentar={() => mutate()} />}
       {data && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <Card><CardContent className="p-3">
-            <div className="text-xs uppercase text-muted-foreground">Items</div>
+            <div className="text-xs uppercase text-muted-foreground">Ítems</div>
             <div className="text-xl font-bold">{data.totales.items}</div>
           </CardContent></Card>
           <Card><CardContent className="p-3">
@@ -241,7 +247,7 @@ export default function ReposicionPage() {
           </CardContent></Card>
           <Card><CardContent className="p-3">
             <div className="text-xs uppercase text-muted-foreground">Altos</div>
-            <div className="text-xl font-bold text-amber-600">{data.totales.altos}</div>
+            <div className="text-xl font-bold text-warning-text">{data.totales.altos}</div>
           </CardContent></Card>
           <Card><CardContent className="p-3">
             <div className="text-xs uppercase text-muted-foreground">Costo total</div>
@@ -253,9 +259,9 @@ export default function ReposicionPage() {
       {data && ((data.totales.convertidos ?? 0) > 0 || (data.totales.sinCotizacion ?? 0) > 0) && (
         <p className="text-xs text-muted-foreground">
           {(data.totales.convertidos ?? 0) > 0 &&
-            `${data.totales.convertidos} artículo(s) con costo en moneda extranjera se pasaron a moneda local a la cotización de hoy. `}
+            `Costos en moneda extranjera pasados a moneda local a la cotización de hoy: ${data.totales.convertidos}. `}
           {(data.totales.sinCotizacion ?? 0) > 0 &&
-            `${data.totales.sinCotizacion} artículo(s) en moneda extranjera no tienen cotización: figuran con costo 0, completá el precio en la orden de compra.`}
+            `Sin cotización: ${data.totales.sinCotizacion}. Figuran con costo 0, completá el precio en la orden de compra.`}
         </p>
       )}
 
@@ -263,7 +269,9 @@ export default function ReposicionPage() {
         <div className="flex items-center justify-center py-12">
           <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
-      ) : !data || data.proveedores.length === 0 ? (
+      ) : !data ? (
+        <ErrorDeCarga que="la reposición sugerida" error={error} onReintentar={() => mutate()} />
+      ) : data.proveedores.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-muted-foreground">
             Nada que reponer. Todo el stock está por encima del umbral.
@@ -284,9 +292,18 @@ export default function ReposicionPage() {
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 min-w-0">
-                      {expanded ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+                      {/* El clic sube a la cabecera: el botón está para el teclado y el lector de pantalla. */}
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        aria-label={`${expanded ? "Ocultar" : "Mostrar"} ítems de ${g.proveedorNombre || "sin proveedor"}`}
+                        className="shrink-0 rounded"
+                      >
+                        {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                      </button>
                       <input
                         type="checkbox"
+                        aria-label={`Seleccionar todos los ítems de ${g.proveedorNombre || "sin proveedor"}`}
                         checked={allSelected}
                         ref={(el) => { if (el) el.indeterminate = seleccionadosGrupo > 0 && !allSelected }}
                         onChange={(e) => toggleGrupo(key, e.target.checked)}
@@ -300,7 +317,7 @@ export default function ReposicionPage() {
                       {g.leadTimeDias !== null && (
                         <Badge variant="secondary" className="text-xs">Entrega en {g.leadTimeDias} {g.leadTimeDias === 1 ? "día" : "días"}</Badge>
                       )}
-                      <Badge variant="outline" className="text-xs shrink-0 whitespace-nowrap">{g.items.length} items</Badge>
+                      <Badge variant="outline" className="text-xs shrink-0 whitespace-nowrap">{g.items.length} {g.items.length === 1 ? "ítem" : "ítems"}</Badge>
                     </div>
                     <div className="text-sm font-semibold shrink-0">{formatPrice(g.subtotal)}</div>
                   </div>
@@ -315,6 +332,7 @@ export default function ReposicionPage() {
                           <div key={it.inventarioId} className="flex flex-wrap sm:flex-nowrap items-center gap-2 px-3 py-2">
                             <input
                               type="checkbox"
+                              aria-label={`Seleccionar ${it.nombre}`}
                               checked={checked}
                               onChange={(e) =>
                                 setSeleccion((p) => ({ ...p, [it.inventarioId]: e.target.checked }))
@@ -330,11 +348,11 @@ export default function ReposicionPage() {
                               <div className="text-xs text-muted-foreground mt-0.5 flex items-center gap-3 flex-wrap">
                                 <span>Stock {it.stockActual} / umbral {it.umbralAplicado}</span>
                                 {it.demanda30d > 0 && (
-                                  <span>{it.demanda30d} vendidos / 30d ({it.demandaDiariaAvg.toFixed(2)}/día)</span>
+                                  <span>{it.demanda30d} vendidos en 30 días ({it.demandaDiariaAvg.toFixed(2)} por día)</span>
                                 )}
                                 {it.diasStockRestante !== null && (
-                                  <span className={it.diasStockRestante <= (it.leadTimeDias ?? 7) ? "text-amber-600 font-medium" : ""}>
-                                    {it.diasStockRestante.toFixed(0)}d restantes
+                                  <span className={it.diasStockRestante <= (it.leadTimeDias ?? 7) ? "text-warning-text font-medium" : ""}>
+                                    Alcanza para {it.diasStockRestante.toFixed(0)} días
                                   </span>
                                 )}
                               </div>
@@ -345,6 +363,7 @@ export default function ReposicionPage() {
                                   type="number"
                                   min={0}
                                   step={1}
+                                  aria-label={`Cantidad a pedir de ${it.nombre}`}
                                   value={qty}
                                   onChange={(e) =>
                                     setCantidades((p) => ({
@@ -374,8 +393,8 @@ export default function ReposicionPage() {
       {itemsSeleccionados > 0 && (
         <div className="sticky bottom-4 z-10 flex items-center justify-between gap-3 rounded-lg border bg-background shadow-lg p-3">
           <div className="text-sm">
-            <span className="font-semibold">{itemsSeleccionados} items</span> en{" "}
-            <span className="font-semibold">{seleccionados.length} OC</span> ·{" "}
+            <span className="font-semibold">{itemsSeleccionados} {itemsSeleccionados === 1 ? "ítem" : "ítems"}</span> en{" "}
+            <span className="font-semibold">{seleccionados.length} {seleccionados.length === 1 ? "orden" : "órdenes"}</span> ·{" "}
             <span className="font-bold">{formatPrice(totalSeleccionado)}</span>
           </div>
           {data?.puedeGenerarOC === false ? (
@@ -385,7 +404,7 @@ export default function ReposicionPage() {
           ) : (
             <Button onClick={handleGenerar} disabled={generating}>
               {generating && <AroCarga className="h-4 w-4 mr-1" />}
-              <Truck className="h-4 w-4 mr-1" /> Generar {seleccionados.length} OC
+              <Truck className="h-4 w-4 mr-1" /> Generar {seleccionados.length} {seleccionados.length === 1 ? "orden" : "órdenes"}
             </Button>
           )}
         </div>
