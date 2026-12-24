@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion"
 import { useRouter } from "next/navigation"
 import {
   X, Plus, Minus, Trash2, ShoppingCart, CheckCircle2,
-  ImagePlus, MessageSquare, Camera, Ticket, AlertCircle,
+  MessageSquare, Camera, Ticket, AlertCircle,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -19,6 +19,8 @@ import { useCatalogoUpload } from "./use-catalogo-upload"
 import { catalogoWhatsAppUrl } from "@/lib/catalogo/whatsapp"
 import { construirMensajePedidoWhatsApp, NOTAS_PEDIDO_MAX } from "@/lib/catalogo/pedido-whatsapp"
 import { AroCarga } from "@/components/ui/spinner"
+import { useFocusTrap } from "@/hooks/use-focus-trap"
+import { useEscapeKey } from "@/hooks/use-escape-key"
 
 interface Props {
   open: boolean
@@ -62,6 +64,18 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
   const [extras, setExtras] = useState<Record<string, ItemExtras>>({})
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const fileInputsRef = useRef<Record<string, HTMLInputElement | null>>({})
+
+  const panelRef = useRef<HTMLDivElement>(null)
+  const tituloRef = useRef<HTMLHeadingElement>(null)
+  useFocusTrap(panelRef, open)
+  useEscapeKey(onClose, open)
+
+  // Al cambiar de paso o quitar un producto desaparece el botón que tenía el
+  // foco: sin esto cae al body y el próximo Tab sale del carrito.
+  const cantidadDeItems = cart.items.length
+  useEffect(() => {
+    if (open && !panelRef.current?.contains(document.activeElement)) tituloRef.current?.focus()
+  }, [open, step, waEnviado, cantidadDeItems])
 
   // Cupón + upload encapsulados en hooks; reusables y testeables aparte.
   const getSubtotalCb = useCallback(() => cart.total, [cart.total])
@@ -294,7 +308,11 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
             exit={{ opacity: 0 }}
             onClick={onClose}
           />
-          <motion.aside
+          <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="carrito-titulo"
             className="fixed right-0 top-0 bottom-0 z-50 w-full sm:max-w-md bg-background shadow-2xl flex flex-col pb-[env(safe-area-inset-bottom,0px)]"
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
@@ -302,14 +320,15 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
             transition={{ type: "spring", damping: 30, stiffness: 300 }}
           >
             <header className="border-b">
-              <div className="flex items-center justify-between p-4">
-                <h2 className="font-semibold flex items-center gap-2">
-                  <ShoppingCart className="h-5 w-5" />
-                  {step === "cart" || soloWhatsapp ? (soloWhatsapp ? "Tu pedido" : "Tu solicitud") : "Tus datos"}
-                </h2>
-                <IconButton label="Cerrar" variant="ghost" onClick={onClose} className="h-10 w-10">
+              {/* "Cerrar" va primero en el orden de Tab, así Shift+Tab desde el título no sale del carrito. */}
+              <div className="flex flex-row-reverse items-center justify-between p-4">
+                <IconButton label="Cerrar" tooltip={false} variant="ghost" onClick={onClose} className="h-11 w-11">
                   <X className="h-4 w-4" />
                 </IconButton>
+                <h2 id="carrito-titulo" ref={tituloRef} tabIndex={-1} className="font-semibold flex items-center gap-2 outline-none">
+                  <ShoppingCart className="h-5 w-5" aria-hidden="true" />
+                  {step === "cart" || soloWhatsapp ? (soloWhatsapp ? "Tu pedido" : "Tu solicitud") : "Tus datos"}
+                </h2>
               </div>
               {cart.items.length > 0 && !soloWhatsapp && (
                 <ol className="px-4 pb-3 flex items-center gap-2 text-xs">
@@ -324,7 +343,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                   </li>
                   <li
                     className="h-px flex-1 transition-colors"
-                    style={{ backgroundColor: step === "checkout" ? brandColor : "var(--border)" }}
+                    style={{ backgroundColor: step === "checkout" ? brandColor : "hsl(var(--border))" }}
                   />
                   <li
                     className={`flex items-center gap-1.5 ${
@@ -346,7 +365,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
               )}
             </header>
 
-            <div className="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom,1rem)]">
+            <div className="flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,1rem)]">
               {waEnviado ? (
                 <div className="p-6 text-center space-y-4">
                   <CheckCircle2 className="h-10 w-10 mx-auto" style={{ color: brandColor }} />
@@ -415,8 +434,8 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                                 <button
                                   type="button"
                                   onClick={() => cart.setCantidad(k, item.cantidad - 1)}
-                                  className="h-9 w-9 inline-flex items-center justify-center hover:bg-muted active:scale-95 transition disabled:opacity-40"
-                                  aria-label="Disminuir"
+                                  className="h-11 w-11 inline-flex items-center justify-center hover:bg-muted active:scale-95 transition disabled:opacity-40"
+                                  aria-label={`Restar uno a ${item.nombre}`}
                                 >
                                   <Minus className="h-3.5 w-3.5" />
                                 </button>
@@ -425,8 +444,8 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                                   type="button"
                                   onClick={() => cart.setCantidad(k, item.cantidad + 1)}
                                   disabled={item.stock_disponible != null && item.cantidad >= item.stock_disponible}
-                                  className="h-9 w-9 inline-flex items-center justify-center hover:bg-muted active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed"
-                                  aria-label="Aumentar"
+                                  className="h-11 w-11 inline-flex items-center justify-center hover:bg-muted active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                                  aria-label={`Sumar uno a ${item.nombre}`}
                                 >
                                   <Plus className="h-3.5 w-3.5" />
                                 </button>
@@ -435,8 +454,8 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                             <button
                               type="button"
                               onClick={() => cart.remove(k)}
-                              className="h-9 w-9 inline-flex items-center justify-center rounded-md hover:bg-destructive/10 text-muted-foreground hover:text-destructive-text transition shrink-0"
-                              aria-label="Quitar"
+                              className="h-11 w-11 inline-flex items-center justify-center rounded-md hover:bg-destructive/10 text-muted-foreground hover:text-destructive-text transition shrink-0"
+                              aria-label={`Quitar ${item.nombre}`}
                               title="Quitar del carrito"
                             >
                               <Trash2 className="h-4 w-4" />
@@ -460,6 +479,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                                 onChange={(e) => setExtra(k, { comentario: e.target.value })}
                                 rows={2}
                                 maxLength={500}
+                                aria-label={`Comentario sobre ${item.nombre}`}
                                 placeholder="Detalles del producto (ej: pantalla rota lado superior, talle XL)"
                                 className="text-xs resize-none"
                               />
@@ -471,7 +491,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                                     <button
                                       type="button"
                                       onClick={() => removeAdjunto(k, url)}
-                                      className="absolute inset-0 bg-black/60 sm:opacity-0 sm:group-hover/img:opacity-100 flex items-center justify-center transition-opacity"
+                                      className="absolute inset-0 bg-black/60 [@media(hover:hover)_and_(min-width:640px)]:opacity-0 group-hover/img:opacity-100 focus-visible:opacity-100 flex items-center justify-center transition-opacity"
                                       aria-label="Quitar foto"
                                     >
                                       <X className="h-3.5 w-3.5 text-white" />
@@ -484,15 +504,14 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                                       type="button"
                                       onClick={() => fileInputsRef.current[k]?.click()}
                                       disabled={isUploading}
-                                      className="inline-flex items-center gap-1 h-9 px-2.5 rounded-md border border-dashed text-xs text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors disabled:opacity-50 active:scale-95"
-                                      aria-label="Agregar foto"
+                                      className="inline-flex items-center gap-1 h-11 px-2.5 rounded-md border border-dashed text-xs text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors disabled:opacity-50 active:scale-95"
                                     >
                                       {isUploading ? (
                                         <AroCarga className="h-3.5 w-3.5" />
                                       ) : (
                                         <Camera className="h-3.5 w-3.5" />
                                       )}
-                                      <span>{ex.adjuntos.length === 0 ? "Agregar foto" : "Otra"}</span>
+                                      <span>{ex.adjuntos.length === 0 ? "Agregar foto" : "Agregar otra"}</span>
                                     </button>
                                     <input
                                       ref={(el) => {
@@ -502,6 +521,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                                       accept="image/jpeg,image/png,image/webp"
                                       capture="environment"
                                       className="hidden"
+                                      aria-hidden="true"
                                       onChange={(e) => {
                                         const f = e.target.files?.[0]
                                         if (f) handleUpload(k, f)
@@ -563,7 +583,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                       <span>{formatPrecio(cart.total)}</span>
                     </div>
                     {cuponAplicado && (
-                      <div className="flex items-center justify-between text-green-700 dark:text-green-400">
+                      <div className="flex items-center justify-between text-success-text">
                         <span className="inline-flex items-center gap-1">
                           <Ticket className="h-3.5 w-3.5" />
                           {cuponAplicado.codigo}
@@ -584,11 +604,11 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                       Cupón de descuento
                     </Label>
                     {cuponAplicado ? (
-                      <div className="mt-1 flex items-center justify-between rounded-md border border-green-200 bg-green-50 dark:bg-green-950/30 dark:border-green-900 px-3 py-2">
-                        <span className="font-mono text-sm font-semibold text-green-800 dark:text-green-300">
+                      <div className="mt-1 flex items-center justify-between rounded-md border border-success-200 bg-success-50 px-3 py-2">
+                        <span className="font-mono text-sm font-semibold text-success-text">
                           {cuponAplicado.codigo}
                         </span>
-                        <Button type="button" variant="ghost" size="sm" onClick={quitarCupon} className="h-7 text-xs">
+                        <Button type="button" variant="ghost" size="sm" onClick={quitarCupon} aria-label="Quitar cupón" className="h-11 text-xs">
                           Quitar
                         </Button>
                       </div>
@@ -623,7 +643,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                       </div>
                     )}
                     {cuponError && (
-                      <p className="text-xs text-destructive-text mt-1 inline-flex items-center gap-1">
+                      <p role="alert" className="text-xs text-destructive-text mt-1 inline-flex items-center gap-1">
                         <AlertCircle className="h-3 w-3" />
                         {cuponError}
                       </p>
@@ -686,7 +706,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                   </div>
 
                   {soloWhatsapp ? (
-                    <div className="rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 p-3 text-xs text-blue-900 dark:text-blue-200 flex gap-2">
+                    <div className="rounded-lg bg-info-50 border border-info-200 p-3 text-xs text-info-text flex gap-2">
                       <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
                       <span>
                         Tu pedido se envía por WhatsApp a {titulo}. No queda registrado en el catálogo ni reserva
@@ -694,7 +714,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                       </span>
                     </div>
                   ) : (<>
-                  <div className="rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 p-3 text-xs text-blue-900 dark:text-blue-200 flex gap-2">
+                  <div className="rounded-lg bg-info-50 border border-info-200 p-3 text-xs text-info-text flex gap-2">
                     <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
                     <span>Esta solicitud genera un presupuesto en {titulo}. Te van a contactar para confirmar.</span>
                   </div>
@@ -749,7 +769,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                 ) : (
                   <>
                   {avisoLimite && (
-                    <p role="alert" className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg p-3 inline-flex items-start gap-1.5">
+                    <p role="alert" className="text-xs text-warning-text bg-warning-50 border border-warning-200 rounded-lg p-3 inline-flex items-start gap-1.5">
                       <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                       {avisoLimite}
                     </p>
@@ -784,7 +804,7 @@ export function CartDrawer({ open, onClose, cart, slug, titulo, formatPrecio, br
                 )}
               </footer>
             )}
-          </motion.aside>
+          </motion.div>
         </>
       )}
     </AnimatePresence>
