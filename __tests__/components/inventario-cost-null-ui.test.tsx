@@ -144,7 +144,7 @@ describe("KitDialog — costos nulos en la receta", () => {
 
     await waitFor(() => expect(screen.getByText("Tornillo")).toBeInTheDocument())
 
-    expect(screen.queryByText("Costo total receta")).not.toBeInTheDocument()
+    expect(screen.queryByText("Costo total de la receta")).not.toBeInTheDocument()
     expect(screen.queryByText(/Costo \$/)).not.toBeInTheDocument()
     expect(screen.queryByText("$0")).not.toBeInTheDocument()
     // Lo que no es costo sigue disponible.
@@ -158,7 +158,7 @@ describe("KitDialog — costos nulos en la receta", () => {
       <KitDialog open onOpenChange={vi.fn()} inventarioId="kit-2" inventarioNombre="Kit reparacion" />,
     )
 
-    await waitFor(() => expect(screen.getByText("Costo total receta")).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText("Costo total de la receta")).toBeInTheDocument())
     // $900 aparece dos veces: costo total de la receta y subtotal del componente.
     expect(screen.getAllByText("$900").length).toBeGreaterThan(0)
   })
