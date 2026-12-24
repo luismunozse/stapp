@@ -102,8 +102,8 @@ describe("InventarioBulkForm — borrador local", () => {
     await screen.findByText(/se restauró un borrador no guardado/i)
 
     expect(screen.getByLabelText("Stock por defecto")).toHaveValue(5)
-    expect(screen.getByLabelText("Precio compra por defecto")).toHaveValue(100)
-    expect(screen.getByLabelText("Precio venta por defecto")).toHaveValue(250)
+    expect(screen.getByLabelText("Precio compra por defecto")).toHaveValue("100")
+    expect(screen.getByLabelText("Precio venta por defecto")).toHaveValue("250")
   })
 
   it("le da a cada fila restaurada un id propio", async () => {

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import useSWR from "swr"
 import { Button } from "@/components/ui/button"
-import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -13,9 +12,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
-  X,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { MoneyInput } from "@/components/ui/money-input"
+import {
   Plus,
   Trash2,
   Copy,
@@ -30,6 +36,9 @@ import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { SelectorIvaProducto } from "@/components/inventario/selector-iva-producto"
 import { useFormDraft } from "@/hooks/use-form-draft"
 import { ignoreSelectEcho } from "@/lib/radix-select-echo"
+import { formatMontoInput, parseMonto } from "@/lib/parse-money"
+import { leerApi } from "@/lib/pedir-api"
+import { round2 } from "@/lib/ventas/totales"
 
 interface ProveedorLite {
   id: string
@@ -95,11 +104,15 @@ const categoriasPorTipo: Record<string, string[]> = {
 }
 
 const proveedoresFetcher = async (url: string): Promise<ProveedorLite[]> => {
-  // Endpoint puede devolver `{error}` ante 401/500. Sin guard, .filter()
-  // rompe en runtime.
-  const res = await fetch(url)
-  const data = await res.json().catch(() => null)
+  const data = await leerApi(url)
   return Array.isArray(data) ? data : []
+}
+
+/** Vacío vale 0 (todavía sin precio). Un texto que no es un monto da null. */
+function leerPrecio(texto: string): number | null {
+  if (!texto.trim()) return 0
+  const monto = parseMonto(texto)
+  return monto === null ? null : round2(monto)
 }
 
 function newRow(overrides: Partial<Row> = {}): Row {
@@ -163,7 +176,7 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
   const { tipos: tiposDispositivo, loading: tiposLoading } = useTiposDispositivo({
     incluirTodos: true,
   })
-  const { data: proveedores = [] } = useSWR<ProveedorLite[]>(
+  const { data: proveedores = [], error: errorProveedores } = useSWR<ProveedorLite[]>(
     "/api/proveedores",
     proveedoresFetcher,
     { revalidateOnFocus: false }
@@ -481,14 +494,14 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
     for (const r of nonEmpty) {
       const re: RowError = {}
       const stock = Number(r.stock)
-      const pc = Number(r.precioCompra)
-      const pv = Number(r.precioVenta)
+      const pc = leerPrecio(r.precioCompra)
+      const pv = leerPrecio(r.precioVenta)
       if (!Number.isFinite(stock) || stock < 0 || !Number.isInteger(stock)) {
         re.stock = "Stock inválido"
       }
-      if (!Number.isFinite(pc) || pc < 0) re.precioCompra = "Precio inválido"
-      if (!Number.isFinite(pv) || pv < 0) re.precioVenta = "Precio inválido"
-      if (Object.keys(re).length > 0) {
+      if (pc === null || pc < 0) re.precioCompra = "Precio inválido"
+      if (pv === null || pv < 0) re.precioVenta = "Precio inválido"
+      if (pc === null || pv === null || Object.keys(re).length > 0) {
         errs[r.id] = re
         continue
       }
@@ -595,20 +608,19 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
   const totalConNombre = rows.filter((r) => r.nombre.trim().length > 0).length
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
-      <Card className="relative w-full max-w-6xl max-h-[95vh] overflow-hidden flex flex-col">
-        <CardHeader className="flex flex-row items-center justify-between border-b">
-          <div>
-            <CardTitle className="text-lg">Carga en lista</CardTitle>
-            <p className="text-sm text-muted-foreground mt-1">
-              Creá varios productos a la vez. Ideal para fundas o accesorios con
-              el mismo precio y distinto modelo.
-            </p>
-          </div>
-          <IconButton label="Cerrar" variant="ghost" onClick={onClose} disabled={submitting}>
-            <X className="h-4 w-4" />
-          </IconButton>
-        </CardHeader>
+    <Dialog open onOpenChange={(abierto) => { if (!abierto && !submitting) onClose() }}>
+      <DialogContent
+        // Un toque afuera no la cierra: hay una tabla entera a medio escribir.
+        onInteractOutside={(e) => e.preventDefault()}
+        className="flex max-h-[95dvh] max-w-6xl flex-col gap-0 overflow-hidden p-0 pb-0"
+      >
+        <DialogHeader className="border-b p-4 pr-14 text-left sm:p-6 sm:pr-14">
+          <DialogTitle>Carga en lista</DialogTitle>
+          <DialogDescription>
+            Creá varios productos a la vez. Ideal para fundas o accesorios con
+            el mismo precio y distinto modelo.
+          </DialogDescription>
+        </DialogHeader>
 
         {/*
           El <form> no envia nada -- la accion primaria es el boton del pie, con
@@ -628,9 +640,9 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
           con type="button" explicito: adentro de un <form>, el default del
           navegador es "submit".
 
-          `contents` y no un espaciado propio: el Card es `flex flex-col` y sus
-          hijos dependen de serlo (el CardContent con `flex-1` es el que scrollea
-          y el pie es `shrink-0`). Un form con caja se meteria en el medio de esa
+          `contents` y no un espaciado propio: el diálogo es `flex flex-col` y sus
+          hijos dependen de serlo (el cuerpo con `flex-1` es el que scrollea y el
+          pie es `shrink-0`). Un form con caja se meteria en el medio de esa
           columna. Distinto del asistente de importar precios, donde el form SI
           es el que tiene que llevar el `space-y` del stack de PageShell.
         */}
@@ -639,13 +651,13 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
           onSubmit={(e) => e.preventDefault()}
           className="contents"
         >
-        <CardContent className="overflow-y-auto flex-1 space-y-4 pt-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
           {draftNoticeVisible && <DraftRestoredNotice onDiscard={discardDraft} />}
 
           {/* Defaults compartidos */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 bg-muted/40 rounded-md">
             <div>
-              <Label className="text-xs">Tipo de {term("equipo").toLowerCase()} *</Label>
+              <Label htmlFor="bulk-tipo" className="text-xs">Tipo de {term("equipo").toLowerCase()} *</Label>
               <Select
                 value={tipoDispositivo}
                 onValueChange={ignoreSelectEcho((v) => {
@@ -654,7 +666,7 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
                 })}
                 disabled={tiposLoading}
               >
-                <SelectTrigger>
+                <SelectTrigger id="bulk-tipo">
                   <SelectValue placeholder="Seleccionar" />
                 </SelectTrigger>
                 <SelectContent>
@@ -667,13 +679,13 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
               </Select>
             </div>
             <div>
-              <Label className="text-xs">Categoría *</Label>
+              <Label htmlFor="bulk-categoria" className="text-xs">Categoría *</Label>
               <Select
                 value={categoria}
                 onValueChange={ignoreSelectEcho(setCategoria)}
                 disabled={!tipoDispositivo || categoriasDisponibles.length === 0}
               >
-                <SelectTrigger>
+                <SelectTrigger id="bulk-categoria">
                   <SelectValue placeholder="Seleccionar" />
                 </SelectTrigger>
                 <SelectContent>
@@ -686,12 +698,12 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
               </Select>
             </div>
             <div>
-              <Label className="text-xs">Proveedor</Label>
+              <Label htmlFor="bulk-proveedor" className="text-xs">Proveedor</Label>
               <Select
                 value={proveedorId || "none"}
                 onValueChange={ignoreSelectEcho((v) => setProveedorId(v === "none" ? "" : v))}
               >
-                <SelectTrigger>
+                <SelectTrigger id="bulk-proveedor">
                   <SelectValue placeholder="Sin proveedor" />
                 </SelectTrigger>
                 <SelectContent>
@@ -703,6 +715,11 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
                   ))}
                 </SelectContent>
               </Select>
+              {errorProveedores && proveedores.length === 0 && (
+                <p role="alert" className="mt-1 text-xs text-destructive-text">
+                  No pudimos cargar los proveedores. Podés crear los productos y asignarlo después.
+                </p>
+              )}
             </div>
             {ivaPorProductoVisible && (
               <div>
@@ -725,24 +742,18 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
             </div>
             <div>
               <Label htmlFor="bulk-default-precio-compra" className="text-xs">Precio compra por defecto</Label>
-              <Input
+              <MoneyInput
                 id="bulk-default-precio-compra"
-                type="number"
-                min={0}
-                step="0.01"
-                value={defaultPrecioCompra}
-                onChange={(e) => setDefaultPrecioCompra(e.target.value)}
+                value={parseMonto(defaultPrecioCompra)}
+                onValueChange={(_, { texto }) => setDefaultPrecioCompra(texto)}
               />
             </div>
             <div>
               <Label htmlFor="bulk-default-precio-venta" className="text-xs">Precio venta por defecto</Label>
-              <Input
+              <MoneyInput
                 id="bulk-default-precio-venta"
-                type="number"
-                min={0}
-                step="0.01"
-                value={defaultPrecioVenta}
-                onChange={(e) => setDefaultPrecioVenta(e.target.value)}
+                value={parseMonto(defaultPrecioVenta)}
+                onValueChange={(_, { texto }) => setDefaultPrecioVenta(texto)}
               />
             </div>
           </div>
@@ -759,8 +770,8 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
                   <th className="text-left px-2 py-2 font-medium w-24">Stock</th>
                   <th className="text-left px-2 py-2 font-medium w-28">P. compra</th>
                   <th className="text-left px-2 py-2 font-medium w-28">P. venta</th>
-                  <th className="text-left px-2 py-2 font-medium w-32">Barcode</th>
-                  <th className="px-2 py-2 w-24"></th>
+                  <th className="text-left px-2 py-2 font-medium w-32">Código de barras</th>
+                  <th className="px-2 py-2 w-24"><span className="sr-only">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -775,20 +786,21 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
                       <td className="px-2 py-1">
                         <div className="relative">
                           <Input
+                            aria-label={`Nombre del producto ${idx + 1}`}
                             value={r.nombre}
                             onChange={(e) => updateRow(r.id, { nombre: e.target.value })}
                             placeholder={ejemplosTextos(rubro).producto}
                             className={
                               err.nombre
-                                ? "border-red-500"
+                                ? "border-destructive"
                                 : topMatch || inBatchDup
-                                ? "border-amber-500 pr-8"
+                                ? "border-warning pr-8"
                                 : ""
                             }
                           />
                           {(topMatch || inBatchDup) && (
                             <div
-                              className="absolute right-2 top-1/2 -translate-y-1/2 text-amber-600"
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-warning-text"
                               title={
                                 inBatchDup
                                   ? "Otra fila de este lote tiene el mismo nombre"
@@ -800,13 +812,13 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
                           )}
                         </div>
                         {topMatch && !inBatchDup && (
-                          <div className="text-xs text-amber-700 mt-0.5">
+                          <div className="text-xs text-warning-text mt-0.5">
                             Ya existe: {topMatch.nombre} ({topMatch.codigo}) · stock{" "}
                             {topMatch.stock}
                           </div>
                         )}
                         {inBatchDup && (
-                          <div className="text-xs text-amber-700 mt-0.5">
+                          <div className="text-xs text-warning-text mt-0.5">
                             Nombre repetido en este lote
                           </div>
                         )}
@@ -815,39 +827,37 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
                         <Input
                           type="number"
                           min={0}
+                          aria-label={`Stock del producto ${idx + 1}`}
+                          aria-invalid={!!err.stock || undefined}
                           value={r.stock}
                           onChange={(e) => updateRow(r.id, { stock: e.target.value })}
-                          className={err.stock ? "border-red-500" : ""}
+                          className={err.stock ? "border-destructive" : ""}
                         />
+                        <ErrorDeCelda texto={err.stock} />
+                      </td>
+                      <td className="px-2 py-1">
+                        <MoneyInput
+                          aria-label={`Precio de compra del producto ${idx + 1}`}
+                          value={parseMonto(r.precioCompra)}
+                          onValueChange={(_, { texto }) => updateRow(r.id, { precioCompra: texto })}
+                          placeholder={formatMontoInput(parseMonto(defaultPrecioCompra)) || "0,00"}
+                          className={err.precioCompra ? "border-destructive" : ""}
+                        />
+                        <ErrorDeCelda texto={err.precioCompra} />
+                      </td>
+                      <td className="px-2 py-1">
+                        <MoneyInput
+                          aria-label={`Precio de venta del producto ${idx + 1}`}
+                          value={parseMonto(r.precioVenta)}
+                          onValueChange={(_, { texto }) => updateRow(r.id, { precioVenta: texto })}
+                          placeholder={formatMontoInput(parseMonto(defaultPrecioVenta)) || "0,00"}
+                          className={err.precioVenta ? "border-destructive" : ""}
+                        />
+                        <ErrorDeCelda texto={err.precioVenta} />
                       </td>
                       <td className="px-2 py-1">
                         <Input
-                          type="number"
-                          min={0}
-                          step="0.01"
-                          value={r.precioCompra}
-                          onChange={(e) =>
-                            updateRow(r.id, { precioCompra: e.target.value })
-                          }
-                          placeholder={defaultPrecioCompra || "0"}
-                          className={err.precioCompra ? "border-red-500" : ""}
-                        />
-                      </td>
-                      <td className="px-2 py-1">
-                        <Input
-                          type="number"
-                          min={0}
-                          step="0.01"
-                          value={r.precioVenta}
-                          onChange={(e) =>
-                            updateRow(r.id, { precioVenta: e.target.value })
-                          }
-                          placeholder={defaultPrecioVenta || "0"}
-                          className={err.precioVenta ? "border-red-500" : ""}
-                        />
-                      </td>
-                      <td className="px-2 py-1">
-                        <Input
+                          aria-label={`Código de barras del producto ${idx + 1}`}
                           value={r.barcode}
                           onChange={(e) =>
                             updateRow(r.id, { barcode: e.target.value })
@@ -864,6 +874,7 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
                             className="h-8 w-8"
                             onClick={() => duplicateRow(r.id)}
                             title="Duplicar fila"
+                            aria-label={`Duplicar la fila ${idx + 1}`}
                           >
                             <Copy className="h-4 w-4" />
                           </Button>
@@ -871,10 +882,11 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 text-red-600 hover:text-red-700"
+                            className="h-8 w-8 text-destructive-text hover:text-destructive-text"
                             onClick={() => removeRow(r.id)}
                             disabled={rows.length === 1}
                             title="Eliminar fila"
+                            aria-label={`Eliminar la fila ${idx + 1}`}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -898,7 +910,7 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
           </div>
 
           {globalError && (
-            <div className="flex items-center gap-2 p-3 bg-red-50 text-red-700 border border-red-200 rounded-md text-sm">
+            <div role="alert" className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive-text">
               <AlertCircle className="h-4 w-4 shrink-0" />
               {globalError}
             </div>
@@ -907,14 +919,14 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
           {result && (
             <div className="space-y-2">
               {result.createdCount > 0 && (
-                <div className="flex items-center gap-2 p-3 bg-green-50 text-green-700 border border-green-200 rounded-md text-sm">
+                <div role="status" className="flex items-center gap-2 rounded-md border border-success/30 bg-success/5 p-3 text-sm text-success-text">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
                   Se crearon {result.createdCount} producto
                   {result.createdCount === 1 ? "" : "s"}.
                 </div>
               )}
               {result.errors.length > 0 && (
-                <div className="p-3 bg-red-50 text-red-700 border border-red-200 rounded-md text-sm">
+                <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive-text">
                   <div className="flex items-center gap-2 font-medium mb-1">
                     <AlertCircle className="h-4 w-4" />
                     {result.errors.length} fila
@@ -931,22 +943,20 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
               )}
             </div>
           )}
-        </CardContent>
+        </div>
 
-        {showDuplicateConfirm && (
-          <div className="absolute inset-0 bg-black/40 flex items-center justify-center p-4 z-10">
-            <Card className="w-full max-w-lg">
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2 text-amber-700">
-                  <AlertTriangle className="h-5 w-5" />
-                  Posibles duplicados detectados
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                <p className="text-muted-foreground">
-                  Algunos nombres ya existen en el inventario o están repetidos en
-                  este lote:
-                </p>
+        <Dialog open={showDuplicateConfirm} onOpenChange={setShowDuplicateConfirm}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-warning-text">
+                <AlertTriangle className="h-5 w-5" />
+                Posibles duplicados detectados
+              </DialogTitle>
+              <DialogDescription>
+                Algunos nombres ya existen en el inventario o están repetidos en este lote:
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 text-sm">
                 <ul className="list-disc pl-6 space-y-1 max-h-56 overflow-y-auto">
                   {rows
                     .filter(
@@ -960,7 +970,7 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
                         <li key={r.id}>
                           <span className="font-medium">{r.nombre}</span>
                           {inBatchDuplicates.has(r.id) && (
-                            <span className="text-amber-700"> — repetido en el lote</span>
+                            <span className="text-warning-text"> — repetido en el lote</span>
                           )}
                           {top && !inBatchDuplicates.has(r.id) && (
                             <span className="text-muted-foreground">
@@ -976,8 +986,8 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
                 <p className="text-muted-foreground">
                   ¿Querés crearlos igual? Los productos existentes no se modifican.
                 </p>
-              </CardContent>
-              <div className="border-t p-3 flex justify-end gap-2">
+            </div>
+            <DialogFooter className="gap-2 sm:space-x-0">
                 <Button
                   type="button"
                   variant="outline"
@@ -988,12 +998,11 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
                 <Button type="button" onClick={doSubmit} loading={submitting}>
                   Crear igual
                 </Button>
-              </div>
-            </Card>
-          </div>
-        )}
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
-        <div className="border-t p-3 flex justify-end gap-2 shrink-0">
+        <div className="flex shrink-0 justify-end gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]">
           <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
             {result && result.createdCount > 0 ? "Cerrar" : "Cancelar"}
           </Button>
@@ -1008,7 +1017,11 @@ export function InventarioBulkForm({ onClose, onSuccess }: InventarioBulkFormPro
           </Button>
         </div>
         </form>
-      </Card>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
+}
+
+function ErrorDeCelda({ texto }: { texto?: string }) {
+  return texto ? <p className="mt-0.5 text-xs text-destructive-text">{texto}</p> : null
 }
