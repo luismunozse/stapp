@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { useCurrency } from "@/contexts/currency-context"
@@ -44,14 +45,15 @@ interface Draft {
   nombre: string
   codigoProveedor: string
   descripcion: string
-  precioReferencia: string
+  /** null = sin precio; NaN = mal escrito, no deja guardar. */
+  precioReferencia: number | null
   unidad: string
   notas: string
   inventarioId: string
 }
 
 const empty: Draft = {
-  nombre: "", codigoProveedor: "", descripcion: "", precioReferencia: "", unidad: "", notas: "", inventarioId: "",
+  nombre: "", codigoProveedor: "", descripcion: "", precioReferencia: null, unidad: "", notas: "", inventarioId: "",
 }
 
 function fmtDate(iso: string | null, timezone: string) {
@@ -105,7 +107,7 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
       nombre: i.nombre,
       codigoProveedor: i.codigoProveedor || "",
       descripcion: i.descripcion || "",
-      precioReferencia: i.precioReferencia != null ? String(i.precioReferencia) : "",
+      precioReferencia: i.precioReferencia,
       unidad: i.unidad || "",
       notas: i.notas || "",
       inventarioId: i.inventarioId || "",
@@ -123,6 +125,10 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
       toast.error("Nombre requerido")
       return
     }
+    if (Number.isNaN(draft.precioReferencia)) {
+      toast.error("El precio está mal escrito: revisalo antes de guardar.")
+      return
+    }
     setSaving(true)
     try {
       // Sin permiso de costo el input ni se muestra, así que el draft queda
@@ -134,7 +140,7 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
         codigoProveedor: draft.codigoProveedor || undefined,
         descripcion: draft.descripcion || undefined,
         ...(canViewCost
-          ? { precioReferencia: draft.precioReferencia !== "" ? Number(draft.precioReferencia) : null }
+          ? { precioReferencia: draft.precioReferencia }
           : {}),
         unidad: draft.unidad || undefined,
         notas: draft.notas || undefined,
@@ -235,13 +241,12 @@ export function ProveedorCatalogoTab({ proveedorId }: { proveedorId: string }) {
               {canViewCost && (
                 <div className="space-y-1">
                   <Label htmlFor="catalogo-precio">Precio referencia</Label>
-                  <Input
+                  <MoneyInput
+                    // Al pasar de editar un producto a otro el campo arranca de cero.
+                    key={editingId ?? "nuevo"}
                     id="catalogo-precio"
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={draft.precioReferencia}
-                    onChange={(e) => setDraft({ ...draft, precioReferencia: e.target.value })}
+                    value={Number.isNaN(draft.precioReferencia) ? null : draft.precioReferencia}
+                    onValueChange={(v, info) => setDraft({ ...draft, precioReferencia: info.invalido ? NaN : v })}
                   />
                 </div>
               )}

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { useForm, useFieldArray } from "react-hook-form"
+import { Controller, useForm, useFieldArray } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import {
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { MoneyInput, type MontoInfo } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { useModal } from "@/contexts/modal-context"
@@ -47,7 +48,8 @@ const ventaEditSchema = z.object({
   clienteTelefono: z.string().optional(),
   items: z.array(itemSchema).min(1, "Agregá al menos un producto"),
   tipoDescuentoGlobal: z.enum(["MONTO", "PORCENTAJE"]),
-  descuentoGlobal: z.number({ error: "Descuento inválido" }).min(0),
+  // Vacío = sin descuento; mal escrito llega como NaN y no deja guardar.
+  descuentoGlobal: z.number({ error: "Descuento inválido" }).min(0).nullable().transform((v) => v ?? 0),
   observaciones: z.string().optional(),
 })
 
@@ -108,6 +110,9 @@ interface VentaEditFormProps {
   venta: VentaData
   onSuccess: () => void
 }
+
+/** Un monto mal escrito se guarda como NaN: así la validación lo rechaza en vez de tomarlo como vacío. */
+const montoDeCampo = (valor: number | null, info: MontoInfo) => (info.invalido ? NaN : valor)
 
 function valoresIniciales(venta: VentaData): VentaEditFormData {
   return {
@@ -490,8 +495,9 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
                 <div key={field.id} className="space-y-3 rounded border bg-muted/30 p-3">
                   <div className="flex items-start gap-2">
                     <div className="flex-1 space-y-2">
-                      <Label>Producto *</Label>
+                      <Label htmlFor={`edit-item-${index}-descripcion`}>Producto *</Label>
                       <Input
+                        id={`edit-item-${index}-descripcion`}
                         {...register(`items.${index}.descripcion`)}
                         placeholder="Descripción del producto"
                       />
@@ -518,8 +524,9 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
 
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <div className="space-y-1">
-                      <Label className="text-xs">Cantidad</Label>
+                      <Label htmlFor={`edit-item-${index}-cantidad`} className="text-xs">Cantidad</Label>
                       <Input
+                        id={`edit-item-${index}-cantidad`}
                         type="number"
                         min="1"
                         step="1"
@@ -527,17 +534,25 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Precio unit.</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        {...register(`items.${index}.precioUnitario`, { valueAsNumber: true })}
+                      <Label htmlFor={`edit-item-${index}-precio`} className="text-xs">Precio unit.</Label>
+                      <Controller
+                        control={control}
+                        name={`items.${index}.precioUnitario`}
+                        render={({ field }) => (
+                          <MoneyInput
+                            id={`edit-item-${index}-precio`}
+                            ref={field.ref}
+                            value={Number.isFinite(field.value) ? field.value : null}
+                            onValueChange={(v) => field.onChange(v ?? NaN)}
+                            onBlur={field.onBlur}
+                          />
+                        )}
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Garantía (días)</Label>
+                      <Label htmlFor={`edit-item-${index}-garantia`} className="text-xs">Garantía (días)</Label>
                       <Input
+                        id={`edit-item-${index}-garantia`}
                         type="number"
                         min="0"
                         {...register(`items.${index}.diasGarantia`, { valueAsNumber: true })}
@@ -585,12 +600,18 @@ export function VentaEditForm({ open, onOpenChange, venta, onSuccess }: VentaEdi
                     <option value="MONTO">$</option>
                     <option value="PORCENTAJE">%</option>
                   </select>
-                  <Input
-                    id="edit-descuento"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    {...register("descuentoGlobal", { valueAsNumber: true })}
+                  <Controller
+                    control={control}
+                    name="descuentoGlobal"
+                    render={({ field }) => (
+                      <MoneyInput
+                        id="edit-descuento"
+                        ref={field.ref}
+                        value={Number.isFinite(field.value) ? field.value : null}
+                        onValueChange={(v, info) => field.onChange(montoDeCampo(v, info))}
+                        onBlur={field.onBlur}
+                      />
+                    )}
                   />
                 </div>
                 {errors.descuentoGlobal && (

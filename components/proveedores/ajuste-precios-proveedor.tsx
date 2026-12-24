@@ -9,6 +9,7 @@ import { Calculator, Check, X, Package } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import {
@@ -22,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useCurrency } from "@/contexts/currency-context"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import type { MonedaCatalogo } from "@/lib/currency/catalogo"
+import { formatMontoInput } from "@/lib/parse-money"
 import { PageShell } from "@/components/ui/page-shell"
 import { EmptyState } from "@/components/ui/empty-state"
 import { AroCarga } from "@/components/ui/spinner"
@@ -107,7 +109,8 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
   const [roundMode, setRoundMode] = useState<RoundMode>("none")
   const [updateVentaFromCompra, setUpdateVentaFromCompra] = useState(false)
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
-  const [overrides, setOverrides] = useState<Record<string, { compra?: string; venta?: string }>>({})
+  // Precio escrito a mano por producto: null = vacío (vale el porcentaje), NaN = mal escrito.
+  const [overrides, setOverrides] = useState<Record<string, { compra?: number | null; venta?: number | null }>>({})
   const [motivo, setMotivo] = useState("")
   const [search, setSearch] = useState("")
   const [applying, setApplying] = useState(false)
@@ -122,8 +125,8 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
     return items.map((it) => {
       const ov = overrides[it.id] || {}
       const mon = it.moneda ?? null
-      const ovCompra = ov.compra !== undefined && ov.compra !== "" ? parseFloat(ov.compra) : null
-      const ovVenta = ov.venta !== undefined && ov.venta !== "" ? parseFloat(ov.venta) : null
+      const ovCompra = ov.compra ?? null
+      const ovVenta = ov.venta ?? null
 
       const baseCompraNuevo = pctCompra !== "" ? applyPct(it.precioCompra, pcCompra, roundMode, mon) : null
       const compraNuevo = ovCompra !== null && !isNaN(ovCompra) ? round(ovCompra, roundMode, mon) : baseCompraNuevo
@@ -172,11 +175,21 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
     })
   }
 
-  const setOverride = (id: string, key: "compra" | "venta", val: string) => {
+  const malEscritos = computed.filter((r) => {
+    const ov = overrides[r.item.id]
+    return (Number.isNaN(ov?.compra) || Number.isNaN(ov?.venta)) && !excluded.has(r.item.id)
+  }).length
+
+  const setOverride = (id: string, key: "compra" | "venta", val: number | null) => {
     setOverrides((prev) => ({ ...prev, [id]: { ...prev[id], [key]: val } }))
   }
 
   const applyAll = async () => {
+    // Sin esto, un precio mal escrito se aplicaba con el porcentaje general.
+    if (malEscritos > 0) {
+      toast.error("Hay precios mal escritos: están marcados en rojo.")
+      return
+    }
     const updates = computed
       .filter((r) => r.cambia && !excluded.has(r.item.id))
       .map((r) => ({
@@ -367,13 +380,12 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
                         </td>
                         <td className="px-2 py-1.5 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1">
-                            <Input
-                              type="number"
-                              step="0.01"
+                            <MoneyInput
                               className="h-7 w-24 text-right text-xs tabular-nums"
-                              placeholder={compraNuevo != null ? String(compraNuevo) : ""}
-                              value={ov.compra ?? ""}
-                              onChange={(e) => setOverride(item.id, "compra", e.target.value)}
+                              placeholder={formatMontoInput(compraNuevo)}
+                              value={Number.isNaN(ov.compra) ? null : ov.compra ?? null}
+                              onValueChange={(v, info) => setOverride(item.id, "compra", info.invalido ? NaN : v)}
+                              aria-label={`Costo nuevo de ${item.nombre}`}
                             />
                             <span className="text-xs text-muted-foreground w-12 text-right">
                               {compraNuevo != null ? deltaPct(item.precioCompra, compraNuevo) : ""}
@@ -385,13 +397,12 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
                         </td>
                         <td className="px-2 py-1.5 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1">
-                            <Input
-                              type="number"
-                              step="0.01"
+                            <MoneyInput
                               className="h-7 w-24 text-right text-xs tabular-nums"
-                              placeholder={ventaNuevo != null ? String(ventaNuevo) : ""}
-                              value={ov.venta ?? ""}
-                              onChange={(e) => setOverride(item.id, "venta", e.target.value)}
+                              placeholder={formatMontoInput(ventaNuevo)}
+                              value={Number.isNaN(ov.venta) ? null : ov.venta ?? null}
+                              onValueChange={(v, info) => setOverride(item.id, "venta", info.invalido ? NaN : v)}
+                              aria-label={`Venta nueva de ${item.nombre}`}
                             />
                             <span className="text-xs text-muted-foreground w-12 text-right">
                               {ventaNuevo != null ? deltaPct(item.precioVenta, ventaNuevo) : ""}
