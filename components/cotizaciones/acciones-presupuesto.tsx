@@ -35,7 +35,10 @@ export interface AccionPresupuesto {
   label: string
   icono: ComponentType<{ className?: string }>
   onClick: () => void
+  /** En curso: se queda en su lugar, sin poder tocarla de nuevo. */
   disabled?: boolean
+  /** No se puede hacer (el cliente no tiene email): nunca es la principal. */
+  imposible?: boolean
 }
 
 /**
@@ -52,7 +55,7 @@ const PASOS: Record<string, IdAccionPresupuesto[]> = {
 const DESTRUCTIVAS: ReadonlySet<IdAccionPresupuesto> = new Set<IdAccionPresupuesto>(["rechazar", "eliminar"])
 
 export function repartirAcciones(estado: string, acciones: AccionPresupuesto[], tieneTelefono: boolean) {
-  const disponible = (id: IdAccionPresupuesto) => acciones.find((a) => a.id === id && !a.disabled)
+  const disponible = (id: IdAccionPresupuesto) => acciones.find((a) => a.id === id && !a.imposible)
   let pasos = PASOS[estado] ?? PASOS.BORRADOR
   if (pasos === PASOS.BORRADOR) {
     // Un solo canal de envío a la vista: el que el cliente tiene cargado.
@@ -88,7 +91,7 @@ export function AccionesPresupuesto({ estado, numero, acciones, tieneTelefono, c
     <DropdownMenuItem
       key={a.id}
       type="button"
-      disabled={a.disabled}
+      disabled={a.disabled || a.imposible}
       className={cn("gap-2", TACTIL, DESTRUCTIVAS.has(a.id) && "text-destructive-text")}
       onClick={() => {
         setAbierto(false)
@@ -109,13 +112,14 @@ export function AccionesPresupuesto({ estado, numero, acciones, tieneTelefono, c
           variant={principal.id === "pdf" || compacto ? "outline" : "default"}
           className={cn("whitespace-nowrap", TACTIL)}
           onClick={principal.onClick}
+          disabled={principal.disabled}
         >
           <principal.icono className={cn("mr-2 h-4 w-4 shrink-0", !compacto && "max-sm:hidden")} />
           {principal.label}
         </Button>
       )}
       {!compacto && secundaria && (
-        <Button size="sm" variant="outline" className={cn("whitespace-nowrap", TACTIL)} onClick={secundaria.onClick}>
+        <Button size="sm" variant="outline" className={cn("whitespace-nowrap", TACTIL)} onClick={secundaria.onClick} disabled={secundaria.disabled}>
           <secundaria.icono className="mr-2 h-4 w-4 shrink-0 max-sm:hidden" />
           {secundaria.label}
         </Button>

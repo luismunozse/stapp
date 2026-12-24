@@ -27,7 +27,7 @@ describe("repartirAcciones", () => {
   })
 
   it("sin email del cliente no ofrece un envío imposible", () => {
-    const acciones = [accion("whatsapp"), accion("email", { disabled: true }), accion("editar")]
+    const acciones = [accion("whatsapp"), accion("email", { imposible: true }), accion("editar")]
     expect(repartirAcciones("BORRADOR", acciones, false).principal?.id).toBe("whatsapp")
   })
 

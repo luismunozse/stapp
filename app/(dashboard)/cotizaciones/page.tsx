@@ -648,7 +648,8 @@ export default function CotizacionesPage() {
         label: sendingId === c.id ? "Enviando..." : c.clienteEmail ? "Enviar por email" : "Enviar por email (el cliente no tiene)",
         icono: Mail,
         onClick: () => void handleSend(c),
-        disabled: sendingId === c.id || !c.clienteEmail,
+        disabled: sendingId === c.id,
+        imposible: !c.clienteEmail,
       })
     }
     if (c.publicToken) acciones.push({ id: "link", label: "Copiar link", icono: Link2, onClick: () => void handleShare(c) })

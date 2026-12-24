@@ -466,8 +466,8 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
       {revisionPendiente && (
         <Card className="border-warning/30 bg-warning-50 dark:bg-warning/15">
           <CardContent className="flex items-center gap-3 py-4 max-sm:p-3">
-            <AlertTriangle className="h-5 w-5 text-warning-600 flex-shrink-0" />
-            <p className="text-sm text-warning-700">
+            <AlertTriangle className="h-5 w-5 text-warning-text flex-shrink-0" />
+            <p className="text-sm text-warning-text">
               Hay una revisión pendiente de firma del cliente. La orden sigue su curso con lo ya
               aceptado hasta que la nueva versión se firme.
             </p>
@@ -620,7 +620,8 @@ export function CotizacionList({ ordenId, clienteEmail, readOnly = false, repues
                 label: sendingId === cotizacion.id ? "Enviando..." : clienteEmail ? "Enviar por email" : "Enviar por email (el cliente no tiene)",
                 icono: Mail,
                 onClick: () => void handleSend(cotizacion.id),
-                disabled: sendingId === cotizacion.id || !clienteEmail,
+                disabled: sendingId === cotizacion.id,
+                imposible: !clienteEmail,
               })
             }
             acciones.push({ id: "pdf", label: "Ver PDF", icono: Download, onClick: () => void handleDownloadPDF(cotizacion) })
