@@ -152,7 +152,7 @@ describe("un formulario avisa qué no pudo cargar", () => {
   })
 
   it("el catálogo de servicios de la orden, y Reintentar lo vuelve a pedir", async () => {
-    await mostrar(<OrdenServiciosTab ordenId="o1" servicios={[]} estado="EN_REPARACION" onServiciosChanged={nada} />)
+    await mostrar(<OrdenServiciosTab ordenId="o1" servicios={[]} estado="EN_REPARACION" costoFinal={null} presupuesto={null} totalCobrado={0} onServiciosChanged={nada} />)
     fireEvent.click(screen.getByRole("button", { name: "Agregar" }))
     expect(await screen.findByText(/No pudimos cargar los servicios/)).toBeInTheDocument()
 

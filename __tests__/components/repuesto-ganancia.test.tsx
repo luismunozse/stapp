@@ -6,8 +6,8 @@ import { PrecioVentaRepuesto } from "@/components/ordenes/precio-venta-repuesto"
 import { OrdenRepuestosTab } from "@/components/ordenes/orden-repuestos-tab"
 
 function Prueba({ costo }: { costo: number | null }) {
-  const [venta, setVenta] = useState("")
-  return <PrecioVentaRepuesto id="p" venta={venta} onVentaChange={setVenta} costo={costo} />
+  const [venta, setVenta] = useState<number | null>(null)
+  return <PrecioVentaRepuesto id="p" venta={venta} onVentaChange={(monto) => setVenta(monto)} costo={costo} />
 }
 const venta = () => screen.getByLabelText("Precio de venta")
 const ganancia = () => screen.getByLabelText("Ganancia sobre el costo (%)")

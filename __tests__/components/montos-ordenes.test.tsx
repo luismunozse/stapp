@@ -118,7 +118,7 @@ describe("tarjeta de costos (se guarda sola al salir del campo)", () => {
 describe("repuestos y servicios de la orden", () => {
   it("repuesto manual: costo y precio de venta", async () => {
     await mostrar(
-      <OrdenRepuestosTab ordenId="o1" repuestos={[]} estado="EN_REPARACION" mostrarCostos puedeCambiarPrecio onRepuestosChanged={nada} />
+      <OrdenRepuestosTab ordenId="o1" repuestos={[]} ordenEstado="EN_REPARACION" mostrarCostos puedeCambiarPrecio onRepuestosChanged={nada} />
     )
     tocar("Agregar")
     tocar("Manual")
@@ -133,7 +133,7 @@ describe("repuestos y servicios de la orden", () => {
 
   it("un precio que no se entiende frena el alta en vez de cobrar el costo", async () => {
     await mostrar(
-      <OrdenRepuestosTab ordenId="o1" repuestos={[]} estado="EN_REPARACION" mostrarCostos puedeCambiarPrecio onRepuestosChanged={nada} />
+      <OrdenRepuestosTab ordenId="o1" repuestos={[]} ordenEstado="EN_REPARACION" mostrarCostos puedeCambiarPrecio onRepuestosChanged={nada} />
     )
     tocar("Agregar")
     tocar("Manual")
@@ -146,7 +146,7 @@ describe("repuestos y servicios de la orden", () => {
   })
 
   it("servicio manual", async () => {
-    await mostrar(<OrdenServiciosTab ordenId="o1" servicios={[]} estado="EN_REPARACION" onServiciosChanged={nada} />)
+    await mostrar(<OrdenServiciosTab ordenId="o1" servicios={[]} estado="EN_REPARACION" costoFinal={null} presupuesto={null} totalCobrado={0} onServiciosChanged={nada} />)
     tocar("Agregar")
     tocar("Manual")
     fireEvent.change(screen.getByLabelText("Nombre del servicio"), { target: { value: "Limpieza" } })
