@@ -167,7 +167,7 @@ function FilaDeOpcion({ opcion, dispatch, deshabilitado }: { opcion: OpcionDeEst
           </li>
         ))}
       </ul>
-      {opcion.valores.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-400">Agregá al menos un valor</p>}
+      {opcion.valores.length === 0 && <p className="text-xs text-warning-text">Agregá al menos un valor</p>}
       <AgregarValor opcion={opcion} dispatch={dispatch} deshabilitado={deshabilitado} />
     </div>
   )

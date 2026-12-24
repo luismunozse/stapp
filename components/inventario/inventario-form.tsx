@@ -42,6 +42,7 @@ import { useCurrency } from "@/contexts/currency-context"
 import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { SelectorIvaProducto } from "@/components/inventario/selector-iva-producto"
 import { AroCarga } from "@/components/ui/spinner"
+import { leerApi } from "@/lib/pedir-api"
 
 interface ProveedorLite {
   id: string
@@ -63,10 +64,7 @@ interface DuplicateMatch {
 }
 
 const proveedoresFetcher = async (url: string): Promise<ProveedorLite[]> => {
-  // El endpoint puede devolver `{error: ...}` (401, 500, etc). Sin guard,
-  // SWR setea data = objeto y .filter()/.map() rompen en runtime.
-  const res = await fetch(url)
-  const data = await res.json().catch(() => null)
+  const data = await leerApi(url)
   return Array.isArray(data) ? data : []
 }
 
@@ -80,10 +78,7 @@ interface DepositoLite {
 }
 
 const depositosFetcher = async (url: string): Promise<DepositoLite[]> => {
-  // /api/depositos responde `{ data: [...] }`; ante un error (401, 500) llega
-  // `{ error }`. Sin guard, .filter() rompe en runtime.
-  const res = await fetch(url)
-  const json = await res.json().catch(() => null)
+  const json = await leerApi(url)
   return Array.isArray(json?.data) ? json.data : []
 }
 
@@ -394,7 +389,7 @@ export function InventarioForm({
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Proveedores
-  const { data: proveedores = [] } = useSWR<ProveedorLite[]>("/api/proveedores", proveedoresFetcher, {
+  const { data: proveedores = [], error: errorProveedores } = useSWR<ProveedorLite[]>("/api/proveedores", proveedoresFetcher, {
     revalidateOnFocus: false,
   })
 
@@ -536,7 +531,7 @@ export function InventarioForm({
 
   // Depósito del stock inicial (solo alta, o filas nuevas de un grupo). Se muestra con 2+
   // depósitos activos; con uno solo no hay nada que elegir y el servidor usa el principal.
-  const { data: depositos = [] } = useSWR<DepositoLite[]>(
+  const { data: depositos = [], error: errorDepositos } = useSWR<DepositoLite[]>(
     // With the feature off nothing changes: only a new product needs them.
     (permiteVariantes ? item && !item.grupoId && !variantesActivo : !!item) ? null : "/api/depositos",
     depositosFetcher,
@@ -1335,7 +1330,7 @@ export function InventarioForm({
       const savedItem = await res.json()
       const savedId = savedItem?.id || item?.id
       if (!savedId) {
-        throw new Error("No se pudo obtener el id del item guardado")
+        throw new Error("No se pudo obtener el id del ítem guardado")
       }
 
       // El item existe pero el servidor no pudo mover el stock al depósito
@@ -1357,7 +1352,7 @@ export function InventarioForm({
           await uploadPendingImage(savedId)
         } catch (err) {
           console.error("Error subiendo imagen:", err)
-          await showWarning("El item se guardó pero hubo un error al subir la imagen")
+          await showWarning("El ítem se guardó, pero no pudimos subir la imagen")
         }
       }
 
@@ -1429,8 +1424,11 @@ export function InventarioForm({
                     <button
                       type="button"
                       onClick={handleImageRemove}
-                      className="absolute top-1 right-1 h-5 w-5 rounded-full bg-destructive/90 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                      data-touch-icon=""
+                      // z-10: el selector de archivo ocupa todo el cuadro y tapaba el botón.
+                      className="absolute top-1 right-1 z-10 h-6 w-6 rounded-full bg-destructive/90 text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
                       title="Quitar imagen"
+                      aria-label="Quitar imagen"
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
@@ -1476,9 +1474,9 @@ export function InventarioForm({
           </div>
 
           {duplicates.length > 0 && (!item || (permiteVariantes && item.grupoId)) && (
-            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
+            <div className="rounded-md border border-warning/40 bg-warning/10 p-3 space-y-2">
               <div className="flex items-start gap-2 text-sm">
-                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-warning-text" />
                 <div className="flex-1">
                   <p className="font-medium">
                     {duplicates.length === 1
@@ -1547,6 +1545,7 @@ export function InventarioForm({
               {showNewTipo ? (
                 <div className="flex gap-1.5">
                   <Input
+                    id="tipoDispositivo"
                     value={newTipo}
                     onChange={(e) => setNewTipo(e.target.value)}
                     placeholder="Ej: Drone, Cafetera..."
@@ -1588,7 +1587,7 @@ export function InventarioForm({
                     )}
                     disabled={tiposLoading}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="tipoDispositivo">
                       <SelectValue placeholder={tiposLoading ? "Cargando tipos..." : "Seleccionar..."} />
                     </SelectTrigger>
                     <SelectContent>
@@ -1606,6 +1605,7 @@ export function InventarioForm({
                     className="shrink-0 h-9 w-9"
                     onClick={() => setShowNewTipo(true)}
                     title="Agregar tipo"
+                    aria-label="Agregar tipo"
                   >
                     <Plus className="h-4 w-4" />
                   </Button>
@@ -1617,9 +1617,9 @@ export function InventarioForm({
                 </p>
               )}
               {tiposError && (
-                <p className="text-sm text-destructive-text mt-1 cursor-pointer" onClick={refetchTipos}>
-                  No se pudieron cargar los tipos. Tocá para reintentar.
-                </p>
+                <button type="button" className="text-left text-sm text-destructive-text mt-1 underline" onClick={refetchTipos}>
+                  No pudimos cargar los tipos. Tocá para reintentar.
+                </button>
               )}
             </div>
 
@@ -1628,6 +1628,7 @@ export function InventarioForm({
               {showNewCategoria ? (
                 <div className="flex gap-1.5">
                   <Input
+                    id="categoria"
                     value={newCategoria}
                     onChange={(e) => setNewCategoria(e.target.value)}
                     placeholder="Nueva categoría..."
@@ -1669,7 +1670,7 @@ export function InventarioForm({
                     )}
                     disabled={!tipoDispositivo}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="categoria">
                       <SelectValue placeholder={tipoDispositivo ? "Seleccionar..." : "Elegí tipo primero"} />
                     </SelectTrigger>
                     <SelectContent>
@@ -1688,6 +1689,7 @@ export function InventarioForm({
                     onClick={() => setShowNewCategoria(true)}
                     disabled={!tipoDispositivo}
                     title="Agregar categoría"
+                    aria-label="Agregar categoría"
                   >
                     <Plus className="h-4 w-4" />
                   </Button>
@@ -1880,6 +1882,11 @@ export function InventarioForm({
                   ))}
               </SelectContent>
             </Select>
+            {errorProveedores && proveedores.length === 0 && (
+              <p role="alert" className="mt-1 text-sm text-destructive-text">
+                No pudimos cargar los proveedores. Podés guardar y asignarlo después.
+              </p>
+            )}
           </div>
 
           {/* Stock thresholds (collapsible). Con variantes cada una trae los suyos. */}
@@ -1936,6 +1943,12 @@ export function InventarioForm({
               </div>
             )}
           </div>}
+
+          {errorDepositos && depositos.length === 0 && (
+            <p role="alert" className="text-sm text-destructive-text">
+              No pudimos cargar los depósitos: el stock inicial va al principal.
+            </p>
+          )}
 
           {mostrarDeposito && (
             <div className="space-y-1.5">
@@ -2009,8 +2022,8 @@ export function InventarioForm({
               if (err) {
                 const label = err.kind === "invalid_ean13" ? "EAN-13" : err.kind === "invalid_ean8" ? "EAN-8" : "UPC-A"
                 return (
-                  <div className="mt-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200 dark:border-amber-800">
-                    Dígito verificador {label} no cierra. Sugerido:{" "}
+                  <div className="mt-1 rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-xs text-warning-text">
+                    El último dígito no coincide con un {label}. Probá con:{" "}
                     <button
                       type="button"
                       className="font-mono underline hover:opacity-80"
@@ -2018,7 +2031,7 @@ export function InventarioForm({
                     >
                       {err.expected}
                     </button>
-                    . Podés guardar tal cual si es un código interno.
+                    . Si es un código interno, guardalo así.
                   </div>
                 )
               }
@@ -2080,7 +2093,7 @@ export function InventarioForm({
             </div>
           )}
 
-          {/* Tracking avanzado — opt-in por item */}
+          {/* Seguimiento avanzado: opcional por ítem */}
           <details className="border rounded-md">
             <summary className="cursor-pointer text-sm font-medium px-3 py-2 hover:bg-muted/40">
               Seguimiento avanzado
@@ -2092,7 +2105,7 @@ export function InventarioForm({
               <label className="flex items-center justify-between gap-3 p-2 rounded hover:bg-muted/30 cursor-pointer">
                 <div>
                   <div className="text-sm">Seguir lotes y vencimientos</div>
-                  <div className="text-xs text-muted-foreground">Cada entrada asocia un # de lote y fecha de vencimiento.</div>
+                  <div className="text-xs text-muted-foreground">Cada entrada lleva número de lote y fecha de vencimiento.</div>
                 </div>
                 <input
                   type="checkbox"
@@ -2103,7 +2116,7 @@ export function InventarioForm({
               <label className="flex items-center justify-between gap-3 p-2 rounded hover:bg-muted/30 cursor-pointer">
                 <div>
                   <div className="text-sm">Seguir números de serie</div>
-                  <div className="text-xs text-muted-foreground">1 fila por unidad con S/N único. Útil para garantías.</div>
+                  <div className="text-xs text-muted-foreground">Cada unidad lleva su número de serie. Sirve para las garantías.</div>
                 </div>
                 <input
                   type="checkbox"
@@ -2114,7 +2127,7 @@ export function InventarioForm({
               <label className="flex items-center justify-between gap-3 p-2 rounded hover:bg-muted/30 cursor-pointer">
                 <div>
                   <div className="text-sm">Es kit / combo</div>
-                  <div className="text-xs text-muted-foreground">Item compuesto por N componentes con cantidades.</div>
+                  <div className="text-xs text-muted-foreground">Se arma con otros ítems del inventario.</div>
                 </div>
                 <input
                   type="checkbox"
@@ -2135,7 +2148,7 @@ export function InventarioForm({
                     <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="ENSAMBLADO">Ensamblado (stock propio)</SelectItem>
-                      <SelectItem value="VIRTUAL">Virtual (descuenta componentes)</SelectItem>
+                      <SelectItem value="VIRTUAL">Virtual (sin stock propio)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

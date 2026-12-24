@@ -251,4 +251,17 @@ describe("InventarioForm — deposito del stock inicial", () => {
     expect(body.referenciaTipo).toBe("CONSOLIDACION")
     expect(body.depositoId).toBe("dep-2")
   })
+
+  it("avisa si no pudo cargar los depósitos o los proveedores", async () => {
+    const normal = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url: unknown, init?: RequestInit) =>
+      /\/api\/(depositos|proveedores)/.test(String(url))
+        ? Promise.resolve({ ok: false, status: 500, json: async () => ({ error: "x" }) } as Response)
+        : normal(url, init)
+    )
+    renderForm()
+
+    expect(await screen.findByText(/No pudimos cargar los proveedores/)).toBeInTheDocument()
+    expect(await screen.findByText(/No pudimos cargar los depósitos/)).toBeInTheDocument()
+  })
 })
