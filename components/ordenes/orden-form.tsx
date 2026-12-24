@@ -255,7 +255,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
   const te = useTextosEquipo()
   const { pais, danosRecepcionObligatorio, rubro, timezone } = useCurrency()
   const { offlineFetch } = useOffline()
-  const { showError, showInfo, confirm } = useModal()
+  const { showError, showInfo, confirm, alert } = useModal()
   const { data: session } = useSession()
   const isTecnicoRole = session?.user?.role === "TECNICO"
   const [loading, setLoading] = useState(false)
@@ -1370,11 +1370,31 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       }
 
       if (!res.ok) {
-        // Detectar errores de límite de plan y abrir el upgrade modal en vez
-        // de un alert genérico. Si no es plan-limit, fallback al alert.
+        // Tope del plan: la orden no se creó y no hay nada que corregir en el
+        // formulario. Se dice eso primero; contratar es una de las salidas.
         const handled = await planLimitError.handle(res)
         if (handled.shouldUpgrade) {
-          setShowUpgradeModal(true)
+          const tope = handled.payload?.limit
+          const motivo = `${
+            tope ? `Tu plan llega hasta ${tope} órdenes por mes y ya las usaste.` : "Llegaste al tope de órdenes de tu plan."
+          } Lo que cargaste sigue acá.`
+          if (session?.user?.role === "ADMIN") {
+            const verPlan = await confirm({
+              title: "La orden no se creó",
+              description: `${motivo} Podés pasar al plan Profesional, que no tiene tope, o crearla cuando empiece el mes.`,
+              confirmText: "Ver el plan Profesional",
+              cancelText: "Volver a la orden",
+              variant: "warning",
+            })
+            if (verPlan) setShowUpgradeModal(true)
+          } else {
+            await alert({
+              title: "La orden no se creó",
+              description: `${motivo} Avisale al administrador del taller: puede pasar al plan Profesional, que no tiene tope.`,
+              buttonText: "Volver a la orden",
+              variant: "warning",
+            })
+          }
           return
         }
         const error = await res.json().catch(() => ({}))
