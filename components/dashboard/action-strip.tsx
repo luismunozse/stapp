@@ -35,6 +35,9 @@ export interface AdminActionInput {
 // Pure helper — unit tested
 // ---------------------------------------------------------------------------
 
+/** "1 orden", "3 órdenes": el plural lleva tilde, no alcanza con sumar "es". */
+export const contarOrdenes = (n: number) => `${n} ${n === 1 ? "orden" : "órdenes"}`
+
 export function buildAdminActions(input: AdminActionInput): ActionItem[] {
   const items: ActionItem[] = []
 
@@ -44,7 +47,7 @@ export function buildAdminActions(input: AdminActionInput): ActionItem[] {
       tone: "danger",
       icon: DollarSign,
       label: "Cobros pendientes",
-      value: `${formatCurrency(input.deudaTotal, input.moneda)} · ${input.cobrosCount} orden${input.cobrosCount !== 1 ? "es" : ""}`,
+      value: `${formatCurrency(input.deudaTotal, input.moneda)} · ${contarOrdenes(input.cobrosCount)}`,
       href: ordenesHref({ filtro: "pendientesCobro" }),
     })
   }
@@ -55,7 +58,7 @@ export function buildAdminActions(input: AdminActionInput): ActionItem[] {
       tone: "danger",
       icon: AlertTriangle,
       label: "Fecha prometida vencida",
-      value: `${input.slaVencidasCount} orden${input.slaVencidasCount !== 1 ? "es" : ""}`,
+      value: contarOrdenes(input.slaVencidasCount),
       href: ordenesHref({ filtro: "vencidas" }),
     })
   }

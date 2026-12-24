@@ -39,4 +39,11 @@ describe("buildAdminActions", () => {
       href: "/garantias?tab=reclamos&sucursal=todas",
     })
   })
+
+  it("escribe bien el plural de orden", () => {
+    const valores = (n: number) =>
+      buildAdminActions({ ...base, cobrosCount: n, slaVencidasCount: n }).map((i) => i.value)
+    expect(valores(1)).toEqual([expect.stringMatching(/ 1 orden$/), "1 orden"])
+    expect(valores(3)).toEqual([expect.stringMatching(/ 3 órdenes$/), "3 órdenes"])
+  })
 })
