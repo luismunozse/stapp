@@ -33,11 +33,14 @@ export async function GET() {
     const { error, organizationId } = await requireAdmin()
     if (error) return error
 
-    const { data: org } = await supabaseAdmin
+    const { data: org, error: dbError } = await supabaseAdmin
       .from("organizations")
       .select("nombre, nombre_mostrar, notificaciones_email, notificaciones_whatsapp, dias_recordatorio, notif_stock_bajo, plantillas_whatsapp, avisos_estado_omitidos")
       .eq("id", organizationId!)
       .single()
+
+    // Sin la fila, las plantillas saldrían vacías y el siguiente "Guardar" borraría las del taller.
+    if (dbError || !org) throw dbError ?? new Error("Organización no encontrada")
 
     return NextResponse.json({
       organizationName: org?.nombre_mostrar || org?.nombre || "",

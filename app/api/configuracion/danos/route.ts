@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
+import { isMissingColumnError } from "@/lib/db-errors"
 
 /**
  * GET/PUT /api/configuracion/danos — si la org exige registrar el estado físico
@@ -21,7 +22,8 @@ export async function GET() {
       .single()
 
     // Columna inexistente (408 sin correr): se lee como "no obligatorio".
-    if (dbError || !data) return NextResponse.json({ obligatorio: false })
+    if (isMissingColumnError(dbError)) return NextResponse.json({ obligatorio: false })
+    if (dbError || !data) throw dbError ?? new Error("Organización no encontrada")
 
     return NextResponse.json({ obligatorio: data.danos_recepcion_obligatorio === true })
   } catch (err) {
