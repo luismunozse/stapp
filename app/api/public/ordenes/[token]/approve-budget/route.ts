@@ -7,7 +7,8 @@ import { getOrderByPublicToken } from "@/lib/public-token"
 import { transicionarOrden } from "@/lib/orden-transicion"
 
 const approveSchema = z.object({
-  firma: z.string().max(2 * 1024 * 1024, "La firma excede el tamaño máximo").optional(),
+  // Opcional: sin firma la página manda null.
+  firma: z.string().max(2 * 1024 * 1024, "La firma excede el tamaño máximo").nullish(),
 })
 
 export async function POST(

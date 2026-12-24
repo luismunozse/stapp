@@ -287,7 +287,7 @@ export function CotizacionApproval({
                   ? `(${cotizacion.descuentoGlobalValor}%)`
                   : ""}
               </span>
-              <span className="text-red-500">-{fmt(globalDiscountAmount)}</span>
+              <span className="text-destructive-text">-{fmt(globalDiscountAmount)}</span>
             </div>
           )}
           {hasIVA && (
@@ -322,7 +322,7 @@ export function CotizacionApproval({
         {cotizacion.fechaVencimiento && (
           <div className="text-xs text-muted-foreground">
             Válido hasta: {formatDate(cotizacion.fechaVencimiento)}
-            {isExpired && <span className="text-red-500 font-medium ml-1">(Vencido)</span>}
+            {isExpired && <span className="text-destructive-text font-medium ml-1">(Vencido)</span>}
           </div>
         )}
 
@@ -358,7 +358,7 @@ export function CotizacionApproval({
             <div className="flex gap-2">
               <Button
                 variant="outline"
-                className="flex-1 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                className="flex-1 border-destructive/25 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
                 onClick={() => setShowReject(true)}
               >
                 <XCircle className="mr-2 h-4 w-4" />
@@ -366,7 +366,7 @@ export function CotizacionApproval({
               </Button>
               <Button
                 onClick={() => setShowApproval(true)}
-                className="flex-1 bg-amber-600 hover:bg-amber-700"
+                className="flex-1"
               >
                 <PenTool className="mr-2 h-4 w-4" />
                 Aprobar presupuesto
@@ -395,7 +395,7 @@ export function CotizacionApproval({
               className="text-sm"
             />
 
-            {error && <p className="text-sm text-red-500">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
 
             <div className="flex gap-2">
               <Button
@@ -444,7 +444,7 @@ export function CotizacionApproval({
               disabled={loading}
             />
 
-            {error && <p className="text-sm text-red-500">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
 
             <div className="flex gap-2">
               <Button
@@ -460,7 +460,7 @@ export function CotizacionApproval({
                 Cancelar
               </Button>
               <Button
-                className="flex-1 bg-green-600 hover:bg-green-700"
+                className="flex-1"
                 onClick={handleApprove}
                 disabled={loading || !firma}
               >
