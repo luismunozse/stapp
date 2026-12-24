@@ -212,7 +212,7 @@ describe("orden A4 en 2 hojas", () => {
     expectNoClippingNoOverlap(r.runs, [595, 842])
   })
 
-  it("la orden entregada y el PDF que se comparte siguen siendo los de A4", async () => {
+  it("el PDF que se comparte no depende del papel, y la entrega solo cambia los términos por un renglón", async () => {
     const plano = async (o: Record<string, unknown>) => {
       const r = await render(o)
       return { medidas: r.medidas, runs: r.runs.map((x) => [x.text, x.x, x.y, x.size, x.page]) }
@@ -220,9 +220,15 @@ describe("orden A4 en 2 hojas", () => {
     const garantia = { dias: 90, fechaVencimiento: new Date("2026-06-08T15:00:00.000Z"), notas: null }
     const cobros = [{ fecha: FIXED, metodo: "EFECTIVO", referencia: null, monto: 10000 }]
     const timeline = [{ estado: "RECIBIDO", fecha: FIXED }]
-    for (const o of [{ estado: "ENTREGADO", fechaEntrega: FIXED }, { soloCliente: true }]) {
-      const base = { ...o, garantia, cobros, timeline }
-      expect(await plano(base)).toEqual(await plano({ ...base, paperSize: "A4" }))
+    const datos = { garantia, cobros, timeline }
+    for (const o of [{ soloCliente: true }, { soloCliente: true, estado: "ENTREGADO", fechaEntrega: FIXED }]) {
+      expect(await plano({ ...datos, ...o })).toEqual(await plano({ ...datos, ...o, paperSize: "A4" }))
     }
+
+    const entregada = { ...datos, estado: "ENTREGADO", fechaEntrega: FIXED }
+    const textos = async (paperSize: string) => (await render({ ...entregada, paperSize })).runs.map((x) => x.text)
+    const [dosHojas, unaHoja] = [await textos("A4X2"), await textos("A4")]
+    expect(dosHojas.filter((x) => !unaHoja.includes(x))).toEqual(["Términos y condiciones completos: escaneá el código QR."])
+    expect(unaHoja.filter((x) => !dosHojas.includes(x))).toHaveLength(4)
   })
 })
