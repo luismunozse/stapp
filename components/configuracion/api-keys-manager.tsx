@@ -25,6 +25,8 @@ import {
 import { toast } from "sonner"
 import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface ApiKey {
   id: string
@@ -52,14 +54,16 @@ export function ApiKeysManager() {
   const [newKey, setNewKey] = useState<string | null>(null)
   const [keyCopied, setKeyCopied] = useState(false)
 
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
+
   const fetchKeys = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch("/api/keys")
-      const json = await res.json()
+      const json = await leerApi("/api/keys")
       setKeys(json.data || [])
-    } catch {
-      toast.error("Error al cargar las API keys")
+      setErrorCarga(null)
+    } catch (err) {
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -139,10 +143,16 @@ export function ApiKeysManager() {
         <Plus className="h-4 w-4 mr-1" /> Crear API key
       </Button>
 
+      {!!errorCarga && keys.length > 0 && (
+        <ErrorDeCarga que="las claves" error={errorCarga} conDatos onReintentar={fetchKeys} />
+      )}
+
       {loading ? (
         <div className="flex items-center justify-center py-12">
           <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
+      ) : errorCarga && keys.length === 0 ? (
+        <ErrorDeCarga que="las claves" error={errorCarga} onReintentar={fetchKeys} />
       ) : keys.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-muted-foreground">

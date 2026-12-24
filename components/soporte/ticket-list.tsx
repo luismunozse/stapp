@@ -26,6 +26,8 @@ import { TicketCreateDialog } from "./ticket-create-dialog"
 import { useCurrency } from "@/contexts/currency-context"
 import { TICKET_ESTADO, TICKET_PRIORIDAD, TICKET_TIPO } from "@/components/soporte/ticket-config"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface TicketListItem {
   id: string
@@ -51,18 +53,18 @@ export function TicketList() {
   const [search, setSearch] = useState("")
   const [showCreate, setShowCreate] = useState(false)
 
-  const fetcher = (url: string) => fetch(url).then(res => res.ok ? res.json() : [])
   const apiUrl = useMemo(() => {
     const params = new URLSearchParams()
-    if (filtroEstado) params.append("estado", filtroEstado)
+    if (filtroEstado && filtroEstado !== "all") params.append("estado", filtroEstado)
     return `/api/soporte?${params}`
   }, [filtroEstado])
 
-  const { data: tickets = [], isLoading: loading, mutate } = useSWR<TicketListItem[]>(
-    apiUrl, fetcher,
+  const { data, error, isLoading: loading, mutate } = useSWR<TicketListItem[]>(
+    apiUrl, leerApi,
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   )
 
+  const tickets = data ?? []
   const filteredTickets = search
     ? tickets.filter(t => t.asunto.toLowerCase().includes(search.toLowerCase()))
     : tickets
@@ -95,13 +97,14 @@ export function TicketList() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Buscar por asunto..."
+                aria-label="Buscar tickets por asunto"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9"
               />
             </div>
             <Select value={filtroEstado} onValueChange={setFiltroEstado}>
-              <SelectTrigger className="w-full sm:w-[180px]">
+              <SelectTrigger aria-label="Filtrar por estado" className="w-full sm:w-[180px]">
                 <SelectValue placeholder="Todos los estados" />
               </SelectTrigger>
               <SelectContent>
@@ -115,10 +118,17 @@ export function TicketList() {
           </div>
         </CardHeader>
         <CardContent>
+          {!!error && data && (
+            <div className="mb-3">
+              <ErrorDeCarga que="tus tickets" error={error} conDatos onReintentar={() => mutate()} />
+            </div>
+          )}
           {loading ? (
             <div className="flex justify-center py-12">
               <AroCarga className="h-6 w-6 text-muted-foreground" />
             </div>
+          ) : error && !data ? (
+            <ErrorDeCarga que="tus tickets" error={error} onReintentar={() => mutate()} />
           ) : filteredTickets.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <Headset className="h-12 w-12 mx-auto mb-3 opacity-30" />

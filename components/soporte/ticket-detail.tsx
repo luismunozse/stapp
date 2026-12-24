@@ -25,7 +25,8 @@ import { useCurrency } from "@/contexts/currency-context"
 import { TICKET_ESTADO, TICKET_PRIORIDAD, TICKET_TIPO } from "@/components/soporte/ticket-config"
 import { TextoConEnlaces } from "@/components/soporte/texto-con-enlaces"
 import { AroCarga } from "@/components/ui/spinner"
-import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { ErrorDeApi, leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface TicketData {
   id: string
@@ -50,6 +51,7 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
   const { timezone } = useCurrency()
   const [ticket, setTicket] = useState<TicketData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [newMessage, setNewMessage] = useState("")
   const [sending, setSending] = useState(false)
   const [selectedImages, setSelectedImages] = useState<string[]>([])
@@ -58,13 +60,11 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
 
   const fetchTicket = async () => {
     try {
-      const res = await fetch(`/api/soporte/${ticketId}`)
-      if (res.ok) {
-        const data = await res.json()
-        setTicket(data)
-      }
+      setTicket(await leerApi(`/api/soporte/${ticketId}`))
+      setErrorCarga(null)
     } catch (err) {
       console.error("Error fetching ticket:", err)
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -191,6 +191,10 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
         <AroCarga className="h-6 w-6 text-muted-foreground" />
       </div>
     )
+  }
+
+  if (!ticket && !(errorCarga instanceof ErrorDeApi && errorCarga.status === 404)) {
+    return <ErrorDeCarga que="el ticket" error={errorCarga} onReintentar={fetchTicket} />
   }
 
   if (!ticket) {

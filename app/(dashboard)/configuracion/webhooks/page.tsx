@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { toast } from "sonner"
-import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 import { PageShell } from "@/components/ui/page-shell"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -108,14 +109,19 @@ export default function WebhooksPage() {
   const [deliveriesFor, setDeliveriesFor] = useState<Webhook | null>(null)
   const [deliveries, setDeliveries] = useState<Delivery[]>([])
   const [deliveriesLoading, setDeliveriesLoading] = useState(false)
+  const [errorEntregas, setErrorEntregas] = useState<unknown>(null)
   const [retryingId, setRetryingId] = useState<string | null>(null)
+
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
 
   const fetchWebhooks = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch("/api/webhooks")
-      const json = await res.json()
+      const json = await leerApi("/api/webhooks")
       setWebhooks(json.data || [])
+      setErrorCarga(null)
+    } catch (err) {
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -272,10 +278,12 @@ export default function WebhooksPage() {
     setDeliveriesFor(w)
     setDeliveriesLoading(true)
     setDeliveries([])
+    setErrorEntregas(null)
     try {
-      const res = await fetch(`/api/webhooks/${w.id}/deliveries?limit=50`)
-      const json = await res.json()
+      const json = await leerApi(`/api/webhooks/${w.id}/deliveries?limit=50`)
       setDeliveries(json.data || [])
+    } catch (err) {
+      setErrorEntregas(err)
     } finally {
       setDeliveriesLoading(false)
     }
@@ -291,8 +299,7 @@ export default function WebhooksPage() {
       )
       // Re-fetch lista para reflejar nuevo estado
       if (deliveriesFor) {
-        const res = await fetch(`/api/webhooks/${deliveriesFor.id}/deliveries?limit=50`)
-        const json = await res.json()
+        const json = await leerApi(`/api/webhooks/${deliveriesFor.id}/deliveries?limit=50`)
         setDeliveries(json.data || [])
       }
       fetchWebhooks()
@@ -324,10 +331,16 @@ export default function WebhooksPage() {
       }
     >
 
+      {!!errorCarga && webhooks.length > 0 && (
+        <ErrorDeCarga que="los webhooks" error={errorCarga} conDatos onReintentar={fetchWebhooks} />
+      )}
+
       {loading ? (
         <div className="flex items-center justify-center py-12">
           <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
+      ) : errorCarga && webhooks.length === 0 ? (
+        <ErrorDeCarga que="los webhooks" error={errorCarga} onReintentar={fetchWebhooks} />
       ) : webhooks.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-muted-foreground">
@@ -654,6 +667,8 @@ export default function WebhooksPage() {
             <div className="flex items-center justify-center py-6">
               <AroCarga className="h-6 w-6 text-muted-foreground" />
             </div>
+          ) : errorEntregas && deliveriesFor ? (
+            <ErrorDeCarga que="las entregas" error={errorEntregas} onReintentar={() => openDeliveries(deliveriesFor)} />
           ) : deliveries.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-6">
               Sin entregas todavía.

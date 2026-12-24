@@ -6,8 +6,8 @@ import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import type { UserNotification } from "@/types/database"
-
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
+import { leerApi } from "@/lib/pedir-api"
+import { confirmarSalida } from "@/lib/cambios-sin-guardar"
 
 type CountData = { count: number }
 type ListData = { notifications: UserNotification[]; nextCursor: string | null }
@@ -42,7 +42,12 @@ export function useNotifications() {
       toast(n.title, {
         description: n.body,
         duration: 6000,
-        action: { label: "Ver", onClick: () => router.push(n.action_url!) },
+        action: {
+          label: "Ver",
+          onClick: async () => {
+            if (await confirmarSalida()) router.push(n.action_url!)
+          },
+        },
       })
     } else {
       toast(n.title, { description: n.body, duration: 5000 })
@@ -52,11 +57,12 @@ export function useNotifications() {
   // Lista de notificaciones
   const {
     data: listData,
+    error: errorLista,
     mutate: mutateList,
     isLoading,
   } = useSWR<ListData>(
     organizationId && userId ? "/api/user-notifications?limit=20" : null,
-    fetcher,
+    leerApi,
     {
       onSuccess: (data) => {
         const lista = data?.notifications ?? []
@@ -77,7 +83,7 @@ export function useNotifications() {
     mutate: mutateCount,
   } = useSWR<CountData>(
     organizationId && userId ? "/api/user-notifications/unread-count" : null,
-    fetcher,
+    leerApi,
     {
       refreshInterval: INTERVALO_NOTIFICACIONES_MS,
       onSuccess: (data) => {
@@ -171,6 +177,8 @@ export function useNotifications() {
     notifications: listData?.notifications || [],
     nextCursor: listData?.nextCursor || null,
     isLoading,
+    error: errorLista as unknown,
+    conDatos: !!listData,
     markAsRead,
     markAllAsRead,
     dismiss,

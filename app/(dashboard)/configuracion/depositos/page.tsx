@@ -13,6 +13,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Plus, Pencil, Trash2, Warehouse, Star } from "lucide-react"
 import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface Deposito {
   id: string
@@ -42,12 +44,16 @@ export default function DepositosPage() {
   const [activo, setActivo] = useState(true)
   const [error, setError] = useState("")
 
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
+
   const fetchDepositos = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch("/api/depositos?includeInactive=true")
-      const json = await res.json()
+      const json = await leerApi("/api/depositos?includeInactive=true")
       setDepositos(json.data || [])
+      setErrorCarga(null)
+    } catch (err) {
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -158,10 +164,16 @@ export default function DepositosPage() {
       }
     >
 
+      {!!errorCarga && depositos.length > 0 && (
+        <ErrorDeCarga que="los depósitos" error={errorCarga} conDatos onReintentar={fetchDepositos} />
+      )}
+
       {loading ? (
         <div className="flex items-center justify-center py-12">
           <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
+      ) : errorCarga && depositos.length === 0 ? (
+        <ErrorDeCarga que="los depósitos" error={errorCarga} onReintentar={fetchDepositos} />
       ) : (
         <div className="space-y-4">
           <DepositoList items={activos} variasSucursales={variasSucursales} onEdit={openEdit} onArchive={(id) => setArchiveId(id)} />

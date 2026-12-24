@@ -1,6 +1,8 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useCallback, useState, useEffect } from "react"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import Link from "next/link"
 import { signOut } from "next-auth/react"
 
@@ -91,13 +93,15 @@ export function SubscriptionRequiredView({
   // Base: precio Profesional (para fallback con multiplier)
   const [baseProfesionalPrice, setBaseProfesionalPrice] = useState({ monthly: 19999, yearly: 149999 })
 
+  const [errorPrecios, setErrorPrecios] = useState<unknown>(null)
+
   const message = hasAccess ? null : reasonMessages[reason]
   const Icon = message?.icon || CheckCircle2
 
-  useEffect(() => {
-    fetch("/api/subscriptions")
-      .then((res) => res.json())
+  const leerPrecios = useCallback(() => {
+    return leerApi("/api/subscriptions")
       .then((data) => {
+        setErrorPrecios(null)
         const plansList: any[] = data.plans || []
         const prices: Record<string, { monthly: number; yearly: number }> = {}
         for (const p of plansList) {
@@ -118,8 +122,12 @@ export function SubscriptionRequiredView({
           })
         }
       })
-      .catch(() => {})
+      .catch(setErrorPrecios)
   }, [])
+
+  useEffect(() => {
+    void leerPrecios()
+  }, [leerPrecios])
 
   const getPlanPrice = (card: PlanCardData): number => {
     if (allPrices[card.slug]) {
@@ -193,9 +201,13 @@ export function SubscriptionRequiredView({
           </div>
         )}
 
+        {!!errorPrecios && (
+          <ErrorDeCarga que="los precios" error={errorPrecios} onReintentar={() => void leerPrecios()} />
+        )}
+
         {/* 3-tier plan grid */}
         <div className="grid grid-cols-1 gap-6 max-w-md mx-auto items-start">
-          {planCards.map((card) => {
+          {!errorPrecios && planCards.map((card) => {
             const priceArs = getPlanPrice(card)
             return (
               <Card

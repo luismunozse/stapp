@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useCallback, useState, useEffect } from "react"
 import Image from "next/image"
 import {
   Dialog,
@@ -14,6 +14,8 @@ import { Check, Crown, Shield, Zap, Globe } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useModal } from "@/contexts/modal-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 type PaymentMethod = "mercadopago" | "creem"
 
@@ -44,6 +46,7 @@ export function UpgradeModal({
   // preseleccionada empuja a darla sin decidirlo. Ver spec §3.2.
   const [modoCobro, setModoCobro] = useState<"unico" | "automatico">(modoCobroInicial)
   const [loading, setLoading] = useState(false)
+  const [errorPrecios, setErrorPrecios] = useState<unknown>(null)
   const [planName, setPlanName] = useState("Profesional")
   const [pricesArs, setPricesArs] = useState({ MONTHLY: 19999, YEARLY: 149999 })
   const [pricesUsd, setPricesUsd] = useState({ MONTHLY: 14, YEARLY: 107 })
@@ -64,11 +67,10 @@ export function UpgradeModal({
     }
   }, [open, modoCobroInicial])
 
-  useEffect(() => {
-    if (!open) return
-    fetch("/api/subscriptions")
-      .then((res) => res.json())
+  const leerPrecios = useCallback(() => {
+    return leerApi("/api/subscriptions")
       .then((data) => {
+        setErrorPrecios(null)
         // Primero intentar buscar por slug exacto
         const plansList: any[] = data.plans || []
         let targetPlan = plansList.find((p) => p.slug === planSlug)
@@ -97,8 +99,12 @@ export function UpgradeModal({
             Number(targetPlan?.precio_anual_usd) > 0
         )
       })
-      .catch(() => {})
-  }, [open, planSlug])
+      .catch(setErrorPrecios)
+  }, [planSlug])
+
+  useEffect(() => {
+    if (open) void leerPrecios()
+  }, [open, leerPrecios])
 
   const formatPriceArs = (price: number) => {
     return price.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")
@@ -213,6 +219,12 @@ export function UpgradeModal({
           </DialogHeader>
         </div>
 
+        {errorPrecios ? (
+          // Sin los precios reales no se ofrece pagar: los de arriba son de relleno.
+          <div className="px-6 pb-6">
+            <ErrorDeCarga que="los precios" error={errorPrecios} onReintentar={() => void leerPrecios()} />
+          </div>
+        ) : (
         <div className="px-6 pb-6 space-y-5">
           {creemDisponible ? (
             <div className="space-y-2.5">
@@ -299,7 +311,7 @@ export function UpgradeModal({
                     : "border-border hover:border-muted-foreground/30 hover:bg-muted/50"
                 )}
               >
-                <div className="absolute -top-2.5 -right-2 bg-green-500 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-sm">
+                <div className="absolute -top-2.5 -right-2 bg-success text-success-foreground text-xs font-bold px-2 py-0.5 rounded-full shadow-sm">
                   AHORRA {monthlySavings}%
                 </div>
                 <div className="text-xs font-medium text-muted-foreground mb-1">Anual</div>
@@ -318,7 +330,7 @@ export function UpgradeModal({
             <div className="grid grid-cols-2 gap-x-4 gap-y-2">
               {features.map(({ text }) => (
                 <div key={text} className="flex items-center gap-2 text-sm">
-                  <Check className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />
+                  <Check className="h-3.5 w-3.5 text-success-text flex-shrink-0" />
                   <span className="text-muted-foreground">{text}</span>
                 </div>
               ))}
@@ -401,6 +413,7 @@ export function UpgradeModal({
             <span>Garantía 30 días</span>
           </div>
         </div>
+        )}
       </DialogContent>
     </Dialog>
   )
