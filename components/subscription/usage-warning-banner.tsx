@@ -114,12 +114,10 @@ export function UsageWarningBanner() {
   const top = sorted[0]
   const isCritical = top.percentage >= CRITICAL_THRESHOLD
 
-  // Padding derecho en lg para no quedar debajo del toolbar fijo top-3 right-4
-  // que contiene PlanBadge + GlobalSearch + DeadlineCalendar + Notif + Theme + Avatar.
   return (
     <div
       className={cn(
-        "w-full pl-4 pr-3 lg:pr-[34rem] py-1.5 border-b flex items-center gap-2 sm:gap-3 text-xs",
+        "w-full pl-4 pr-3 py-1.5 border-b flex items-center gap-2 sm:gap-3 text-xs",
         isCritical
           ? "bg-red-50/70 dark:bg-red-950/20 border-red-200/70 dark:border-red-900/40 text-red-900 dark:text-red-200"
           : "bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/70 dark:border-amber-900/40 text-amber-900 dark:text-amber-200"

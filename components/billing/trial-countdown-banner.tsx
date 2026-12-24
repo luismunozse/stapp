@@ -124,7 +124,7 @@ export function TrialCountdownBanner() {
   if (kind === "trial-expired") {
     return (
       <div
-        className="w-full pl-4 pr-3 lg:pr-[34rem] py-1.5 border-b flex items-center gap-2 sm:gap-3 text-xs bg-red-50/70 dark:bg-red-950/20 border-red-200/70 dark:border-red-900/40 text-red-900 dark:text-red-200"
+        className="w-full pl-4 pr-3 py-1.5 border-b flex items-center gap-2 sm:gap-3 text-xs bg-red-50/70 dark:bg-red-950/20 border-red-200/70 dark:border-red-900/40 text-red-900 dark:text-red-200"
         role="alert"
       >
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -146,7 +146,7 @@ export function TrialCountdownBanner() {
   // Free nudge: dismiss permanente
   return (
     <div
-      className="w-full pl-4 pr-3 lg:pr-[34rem] py-1.5 border-b flex items-center gap-2 sm:gap-3 text-xs bg-blue-50/70 dark:bg-blue-950/20 border-blue-200/70 dark:border-blue-900/40 text-blue-900 dark:text-blue-200"
+      className="w-full pl-4 pr-3 py-1.5 border-b flex items-center gap-2 sm:gap-3 text-xs bg-blue-50/70 dark:bg-blue-950/20 border-blue-200/70 dark:border-blue-900/40 text-blue-900 dark:text-blue-200"
       role="status"
     >
       <Zap className="h-3.5 w-3.5 shrink-0" />

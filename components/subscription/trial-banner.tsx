@@ -41,7 +41,9 @@ export function TrialBanner({ daysRemaining, planNombre = "Profesional" }: Trial
   if (isDismissed) return null
 
   return (
-    <div className="lg:ml-64 fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:top-2 left-0 right-0 z-40 flex justify-center px-2 sm:px-4">
+    // En el celular, fijo bajo el encabezado; en computadora, en su lugar de
+    // AvisosBajoLaBarra: flotando arriba tapaba la barra y no dejaba tocarla.
+    <div className="fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] left-0 right-0 z-40 flex justify-center px-2 sm:px-4 lg:static">
       <div
         className={cn(
           "px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-medium rounded-full shadow-lg flex items-center gap-1.5 sm:gap-2 max-w-full",
