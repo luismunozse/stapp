@@ -29,6 +29,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog"
+import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 import { PosProductSearch, type PosProductSearchRef, type ResultadoLectura, type VentaSucursalInfo } from "./pos-product-search"
 import { PosCart } from "./pos-cart"
@@ -216,6 +224,7 @@ export function PosTerminal() {
   // Item 1: hold-sale note dialog
   const [holdNoteOpen, setHoldNoteOpen] = useState(false)
   const [holdNote, setHoldNote] = useState("")
+  const holdNoteRef = useRef<HTMLInputElement>(null)
 
   // Item 5: scan feedback
   const [scanSuccess, setScanSuccess] = useState<{ nombre: string } | null>(null)
@@ -351,6 +360,8 @@ export function PosTerminal() {
   // Thermal printer
   const printer = useThermalPrinter()
   const [printing, setPrinting] = useState(false)
+  // Cómo salió el ticket de la venta en pantalla (null = no se mandó a la térmica).
+  const [ticketImpreso, setTicketImpreso] = useState<boolean | null>(null)
 
   // Printer width setting (58mm or 80mm)
   type PrinterWidth = 58 | 80
@@ -950,7 +961,9 @@ export function PosTerminal() {
     const html = buildTicketHTML(ventaData, { timezone, printerWidth, formatPrice })
 
     const printWindow = window.open("", "_blank", "width=320,height=600")
-    if (printWindow) {
+    if (!printWindow) {
+      void showError("El navegador bloqueó la ventana para imprimir. Permití las ventanas emergentes de este sitio y probá de nuevo.")
+    } else {
       printWindow.document.write(html)
       printWindow.document.close()
 
@@ -967,7 +980,7 @@ export function PosTerminal() {
         printWindow.onload = () => { void triggerPrint() }
       }
     }
-  }, [timezone, printerWidth, formatPrice])
+  }, [timezone, printerWidth, formatPrice, showError])
 
   // --- Checkout ---
   const handleCheckoutComplete = useCallback(async (ventaData: any, cobro?: CobroMostrador) => {
@@ -987,12 +1000,10 @@ export function PosTerminal() {
     setComprobanteFE(null)
     setErrorFE(null)
 
-    // Auto-print ticket if printer connected
-    if (printer.connected) {
-      const impreso = await printTicket(ventaData)
-      if (!impreso) await showError("La venta se registró, pero no se pudo imprimir el ticket. Revisá la impresora y usá Reimprimir.")
-    }
-  }, [printer.connected, printTicket, showError])
+    // Auto-print ticket if printer connected. Si falla lo dice la pantalla de venta registrada.
+    setTicketImpreso(null)
+    if (printer.connected) setTicketImpreso(await printTicket(ventaData))
+  }, [printer.connected, printTicket])
 
   const handleSuccessClose = useCallback(() => {
     setSuccessData(null)
@@ -1011,8 +1022,8 @@ export function PosTerminal() {
     setEmitiendoFE(true)
     setErrorFE(null)
     const resultado = await emitirComprobanteArca(successData.id)
-    if (resultado.kind === "error") {
-      setErrorFE(resultado.message)
+    if (resultado.kind === "error" || (resultado.kind === "yaEmitido" && !resultado.comprobante && resultado.message)) {
+      setErrorFE(resultado.message ?? null)
     } else {
       setComprobanteFE(resultado.comprobante)
     }
@@ -1641,38 +1652,47 @@ export function PosTerminal() {
       />
 
       {/* ===== Item 1: Hold-sale note dialog ===== */}
-      {holdNoteOpen && (
-        <div className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-background border rounded-xl shadow-lg p-5 w-full max-w-sm space-y-4">
-            <h3 className="font-semibold text-base">Apartar venta</h3>
-            <div className="space-y-1.5">
-              <label className="text-sm text-muted-foreground">Nota (opcional)</label>
-              <Input
-                value={holdNote}
-                onChange={(e) => setHoldNote(e.target.value)}
-                placeholder="Ej: Cliente vuelve en 20 min..."
-                className="h-10"
-                autoFocus
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") confirmHoldSale(holdNote)
-                  if (e.key === "Escape") setHoldNoteOpen(false)
-                }}
-              />
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" className="flex-1" onClick={() => setHoldNoteOpen(false)}>
-                Cancelar
-              </Button>
-              <Button variant="outline" className="flex-1" onClick={() => confirmHoldSale("")}>
-                Sin nota
-              </Button>
-              <Button className="flex-1" onClick={() => confirmHoldSale(holdNote)}>
-                Apartar
-              </Button>
-            </div>
+      <ResponsiveDialog open={holdNoteOpen} onOpenChange={setHoldNoteOpen}>
+        <ResponsiveDialogContent
+          className="sm:max-w-sm"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            holdNoteRef.current?.focus()
+          }}
+        >
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle>Apartar venta</ResponsiveDialogTitle>
+            <ResponsiveDialogDescription>
+              Queda guardada para cobrarla después. La recuperás con F6 o con el botón Recuperar.
+            </ResponsiveDialogDescription>
+          </ResponsiveDialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="pos-nota-apartar">Nota (opcional)</Label>
+            <Input
+              id="pos-nota-apartar"
+              ref={holdNoteRef}
+              value={holdNote}
+              onChange={(e) => setHoldNote(e.target.value)}
+              placeholder="Ej: Cliente vuelve en 20 min..."
+              className="h-11"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") confirmHoldSale(holdNote)
+              }}
+            />
           </div>
-        </div>
-      )}
+          <div className="flex gap-2">
+            <Button variant="outline" className="h-11 flex-1" onClick={() => setHoldNoteOpen(false)}>
+              Cancelar
+            </Button>
+            <Button variant="outline" className="h-11 flex-1" onClick={() => confirmHoldSale("")}>
+              Sin nota
+            </Button>
+            <Button className="h-11 flex-1" onClick={() => confirmHoldSale(holdNote)}>
+              Apartar
+            </Button>
+          </div>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
 
       {/* ===== Success overlay ===== */}
       {successData && (
@@ -1681,10 +1701,10 @@ export function PosTerminal() {
           cobro={successCobro}
           onClose={handleSuccessClose}
           onPrint={() => {
-            if (printer.connected) void printTicket(successData)
+            if (printer.connected) void printTicket(successData).then(setTicketImpreso)
             else printTicketHTML(successData)
           }}
-          printer={{ connected: printer.connected, printing }}
+          printer={{ connected: printer.connected, printing, impreso: ticketImpreso }}
           facturacion={{
             disponible: facturacionDisponible,
             emitiendo: emitiendoFE,

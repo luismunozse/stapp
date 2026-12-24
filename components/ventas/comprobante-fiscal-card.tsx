@@ -6,11 +6,10 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { AnularFacturaDialog } from "@/components/ventas/anular-factura-dialog"
+import { ConfirmarEmisionDialog } from "@/components/ventas/confirmar-emision-dialog"
 import { CONTACT_EMAIL } from "@/lib/contact"
-import { formatCurrencyValue } from "@/lib/currency"
 import {
   etiquetaMotivoAnulacion,
   mensajeFacturaAnulada,
@@ -45,8 +44,6 @@ interface ComprobanteFiscalCardProps {
   clienteNombre: string | null
   total: number
 }
-
-const AVISO_EMISION_IRREVERSIBLE = "Una vez emitida, la factura solo se puede anular con una nota de crédito."
 
 /** Una venta tiene pocas facturas, pero cada anulada suma su nota: alcanza de sobra para ver todo el historial reciente. */
 const COMPROBANTES_POR_VENTA = 20
@@ -266,18 +263,14 @@ export function ComprobanteFiscalCard({
         )}
       </CardContent>
 
-      <ConfirmDialog
+      <ConfirmarEmisionDialog
         open={confirmandoEmision}
         onOpenChange={setConfirmandoEmision}
-        title="¿Emitir la factura electrónica?"
-        description={AVISO_EMISION_IRREVERSIBLE}
-        confirmText="Emitir factura"
-        cancelText="Cancelar"
-        variant="warning"
+        tipo={tipoEmision}
+        clienteNombre={clienteNombre}
+        total={total}
         onConfirm={handleConfirmarEmision}
-      >
-        <ResumenEmision tipo={tipoEmision} clienteNombre={clienteNombre} total={total} />
-      </ConfirmDialog>
+      />
 
       {dialogo && (
         <AnularFacturaDialog
@@ -288,38 +281,6 @@ export function ComprobanteFiscalCard({
         />
       )}
     </Card>
-  )
-}
-
-/**
- * Lo que se va a facturar, tal como lo arma el servidor: el receptor siempre es
- * consumidor final (sin CUIT ni DNI) y la letra sale de la condición fiscal del
- * emisor (Monotributo emite C; Responsable Inscripto, B). El listado trae esa
- * letra (`tipoEmision`); si no vino, se explica la regla en vez de adivinarla.
- */
-function ResumenEmision({
-  tipo,
-  clienteNombre,
-  total,
-}: {
-  tipo: TipoComprobante | null
-  clienteNombre: string | null
-  total: number
-}) {
-  const nombre = clienteNombre?.trim()
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-md border bg-muted/30 p-3 text-sm">
-      <dt className="text-muted-foreground">Comprobante</dt>
-      <dd>
-        {tipo
-          ? `Factura ${tipo}`
-          : "Factura B o C: la elige el sistema según tu condición frente al IVA (Monotributo emite C)."}
-      </dd>
-      <dt className="text-muted-foreground">Receptor</dt>
-      <dd>{nombre ? `${nombre} (consumidor final, sin CUIT ni DNI)` : "Consumidor final"}</dd>
-      <dt className="text-muted-foreground">Total</dt>
-      <dd className="font-medium">{formatCurrencyValue(total, "ARS")}</dd>
-    </dl>
   )
 }
 
