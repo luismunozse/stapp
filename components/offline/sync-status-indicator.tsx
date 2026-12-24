@@ -94,7 +94,7 @@ export function SyncStatusIndicator() {
           <div className="max-h-60 overflow-y-auto">
             {pendingOperations.length === 0 ? (
               <div className="p-4 text-center text-sm text-muted-foreground">
-                <Check className="h-5 w-5 mx-auto mb-1 text-green-500" />
+                <Check className="h-5 w-5 mx-auto mb-1 text-success-text" />
                 Todo sincronizado
               </div>
             ) : (
@@ -140,7 +140,7 @@ export function SyncStatusIndicator() {
                         </p>
                       )}
                       {propiedad === "propia" && op.lastError && (abandonada || op.status === "conflict") && (
-                        <p className="text-xs text-red-500 mt-0.5 break-words">{op.lastError}</p>
+                        <p className="text-xs text-destructive-text mt-0.5 break-words">{op.lastError}</p>
                       )}
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {new Date(op.createdAt).toLocaleTimeString()}
@@ -158,7 +158,7 @@ export function SyncStatusIndicator() {
                                   setConfirmandoDescarte(null)
                                   await discardOperation(op)
                                 }}
-                                className="text-red-600 hover:underline"
+                                className="text-destructive-text hover:underline"
                               >
                                 Sí, descartar
                               </button>
@@ -195,7 +195,7 @@ export function SyncStatusIndicator() {
                                   e.stopPropagation()
                                   setConfirmandoDescarte(clave)
                                 }}
-                                className="flex items-center gap-1 text-red-600 hover:underline"
+                                className="flex items-center gap-1 text-destructive-text hover:underline"
                               >
                                 <Trash2 className="h-3 w-3" />
                                 Descartar

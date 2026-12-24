@@ -279,7 +279,7 @@ export function MoverSucursal({ usuarioId, sucursales }: MoverSucursalProps) {
       <p
         role="status"
         aria-live="polite"
-        className={cn(mensaje ? "text-xs text-green-700 dark:text-green-400" : "sr-only", TEXTO_LARGO)}
+        className={cn(mensaje ? "text-xs text-success-text" : "sr-only", TEXTO_LARGO)}
       >
         {mensaje}
       </p>
@@ -330,7 +330,7 @@ export function MoverSucursal({ usuarioId, sucursales }: MoverSucursalProps) {
           </div>
 
           {errorMover && (
-            <p role="alert" className={cn("text-sm text-red-700 dark:text-red-400", TEXTO_LARGO)}>
+            <p role="alert" className={cn("text-sm text-destructive-text", TEXTO_LARGO)}>
               {errorMover.texto}
             </p>
           )}

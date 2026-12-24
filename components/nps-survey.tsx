@@ -86,10 +86,10 @@ export function NpsSurvey() {
                       "hover:scale-110 focus:outline-none focus:ring-2 focus:ring-primary",
                       score === i
                         ? i <= 6
-                          ? "bg-red-500 text-white shadow-lg"
+                          ? "bg-destructive text-destructive-foreground shadow-lg"
                           : i <= 8
-                            ? "bg-amber-500 text-white shadow-lg"
-                            : "bg-green-500 text-white shadow-lg"
+                            ? "bg-warning text-warning-foreground shadow-lg"
+                            : "bg-success text-success-foreground shadow-lg"
                         : "bg-muted hover:bg-muted/80 text-foreground"
                     )}
                   >
