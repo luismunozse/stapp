@@ -25,13 +25,17 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useDragReorder } from "./use-drag-reorder"
 import { InlineEditCell } from "./inline-edit-cell"
-import { parseStock, parsePrecio } from "@/lib/catalogo/inline-edit"
+import { parseStock, type ParseResult } from "@/lib/catalogo/inline-edit"
 import { buildItemsQuery } from "@/lib/catalogo/items-query"
 import { useDebouncedValue } from "./use-debounced-value"
 import { subirImagenCatalogo, dataUrlAFile } from "@/lib/catalogo/upload-imagen"
 import { isNativePlatform } from "@/lib/capacitor"
 import { linkWhatsAppCompartir } from "./catalogo-estado-card"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { AvisoNoCargo } from "@/components/inventario/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
+import { parseMonto } from "@/lib/parse-money"
 
 type ItemConCategoria = CatalogoItem & {
   categoria?: { id: string; nombre: string } | null
@@ -67,10 +71,19 @@ interface CatalogoItemsTabProps {
 // Los controles que en PC aparecen al pasar el mouse quedan siempre a la vista en pantallas táctiles.
 const VISIBLE_EN_TACTIL = "[@media(hover:none)]:opacity-100"
 
+/** Vacío = "Consultar". */
+function leerPrecio(texto: string): ParseResult {
+  if (texto.trim() === "") return { ok: true, value: null }
+  const n = parseMonto(texto)
+  return n === null || n < 0 ? { ok: false } : { ok: true, value: Math.round(n * 100) / 100 }
+}
+
 export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsTabProps = {}) {
   const [items, setItems] = useState<ItemConCategoria[]>([])
   const [categorias, setCategorias] = useState<CatalogoCategoria[]>([])
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
+  const [fallaronCategorias, setFallaronCategorias] = useState(false)
   const [search, setSearch] = useState("")
   const [filterTipo, setFilterTipo] = useState<"" | "PRODUCTO" | "SERVICIO">("")
   const [filterCategoria, setFilterCategoria] = useState<string>("")
@@ -104,16 +117,17 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
 
   const loadCategorias = async () => {
     try {
-      const res = await fetch("/api/catalogo/categorias")
-      const data = await res.json()
+      const data = await leerApi("/api/catalogo/categorias")
       setCategorias(data.categorias ?? [])
-    } catch { /* noop */ }
+      setFallaronCategorias(false)
+    } catch {
+      setFallaronCategorias(true)
+    }
   }
 
   const loadMeta = async () => {
     try {
-      const res = await fetch("/api/catalogo/items/meta")
-      const data = await res.json()
+      const data = await leerApi("/api/catalogo/items/meta")
       setTagSuggestions(data.tags ?? [])
       setSinImagenCount(data.sinImagenCount ?? 0)
       onMeta?.({ totalItems: data.totalItems ?? 0, sinImagenCount: data.sinImagenCount ?? 0 })
@@ -132,18 +146,18 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
         page,
         limit: PAGE_SIZE,
       })
-      const res = await fetch(`/api/catalogo/items${qs ? `?${qs}` : ""}`)
-      const data = await res.json()
+      const data = await leerApi(`/api/catalogo/items${qs ? `?${qs}` : ""}`)
       const items = data.items ?? []
       const tp = data.totalPages ?? 1
       setItems(items)
       setTotal(data.total ?? 0)
       setTotalPages(tp)
+      setErrorCarga(null)
       if (items.length === 0 && page > 1 && tp < page) {
         setPage(tp || 1)
       }
-    } catch {
-      toast.error("Error cargando catálogo")
+    } catch (err) {
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -153,6 +167,8 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
 
   useEffect(() => {
     setPage(1)
+    // Lo marcado que el filtro deja fuera de la vista no puede entrar en "Eliminar".
+    setSelected(new Set())
   }, [debouncedSearch, filterTipo, filterCategoria, filterEstado, onlyMissingImage])
 
   useEffect(() => {
@@ -369,7 +385,10 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "Error en operación")
-      toast.success(`${data.affected ?? ids.length} item${ids.length > 1 ? "s" : ""} procesado${ids.length > 1 ? "s" : ""}`)
+      const n = data.affected ?? ids.length
+      toast.success(
+        `${n} producto${n === 1 ? "" : "s"} ${action === "borrar" ? "eliminado" : "actualizado"}${n === 1 ? "" : "s"}`,
+      )
       clearSelection()
       await load()
       await loadMeta()
@@ -390,6 +409,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Buscar producto o servicio…"
+            aria-label="Buscar producto o servicio"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -399,6 +419,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
           value={filterTipo}
           onChange={(e) => setFilterTipo(e.target.value as any)}
           className="h-10 rounded-md border bg-background px-3 text-sm"
+          aria-label="Filtrar por tipo"
         >
           <option value="">Productos y servicios</option>
           <option value="PRODUCTO">Productos</option>
@@ -427,8 +448,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
         </select>
         <Button variant="outline" onClick={() => setImportOpen(true)} className="gap-1.5">
           <Download className="h-4 w-4" />
-          <span className="hidden sm:inline">Traer del inventario</span>
-          <span className="sm:hidden">Traer del inventario</span>
+          Traer del inventario
         </Button>
         <Button onClick={() => setCreating(true)} className="gap-1.5">
           <Plus className="h-4 w-4" />
@@ -436,9 +456,13 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
         </Button>
       </div>
 
+      {fallaronCategorias && errorCarga == null && (
+        <AvisoNoCargo que="las categorías" onReintentar={loadCategorias} />
+      )}
+
       {sinImagenCount > 0 && !onlyMissingImage && (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-orange-200 bg-orange-50 dark:border-orange-900/40 dark:bg-orange-950/30 px-3 py-2 text-sm">
-          <div className="flex items-center gap-2 text-orange-700 dark:text-orange-200">
+        <div className="flex items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+          <div className="flex items-center gap-2 text-warning-text">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
               {sinImagenCount === 1 ? "1 producto visible no tiene foto." : `${sinImagenCount} productos visibles no tienen foto.`} Con foto reciben más pedidos.
@@ -448,7 +472,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
             variant="ghost"
             size="sm"
             onClick={() => setOnlyMissingImage(true)}
-            className="text-orange-700 dark:text-orange-200 hover:bg-orange-100 dark:hover:bg-orange-900/30"
+            className="text-warning-text hover:bg-warning/15 hover:text-warning-text"
           >
             Agregar fotos
           </Button>
@@ -468,9 +492,9 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
             {onlyMissingImage && (
               <button
                 onClick={() => setOnlyMissingImage(false)}
-                className="inline-flex items-center gap-1 text-orange-700 hover:text-orange-900 dark:text-orange-300"
+                className="inline-flex items-center gap-1 text-warning-text hover:underline"
               >
-                <X className="h-3 w-3" />
+                <X className="h-3 w-3" aria-label="Quitar" />
                 Filtro &ldquo;sin foto&rdquo;
               </button>
             )}
@@ -482,6 +506,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                   viewMode === "grid" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
                 }`}
                 aria-label="Vista grilla"
+                aria-pressed={viewMode === "grid"}
                 title="Vista grilla"
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
@@ -492,6 +517,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                   viewMode === "list" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
                 }`}
                 aria-label="Vista lista"
+                aria-pressed={viewMode === "list"}
                 title="Vista lista"
               >
                 <Rows3 className="h-3.5 w-3.5" />
@@ -499,6 +525,10 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
             </div>
           </div>
         </div>
+      )}
+
+      {!loading && errorCarga != null && items.length > 0 && (
+        <ErrorDeCarga que="los productos del catálogo" error={errorCarga} conDatos onReintentar={load} />
       )}
 
       {loading ? (
@@ -513,6 +543,8 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
             </Card>
           ))}
         </div>
+      ) : errorCarga != null && items.length === 0 ? (
+        <ErrorDeCarga que="los productos del catálogo" error={errorCarga} onReintentar={load} />
       ) : items.length === 0 ? (
         <EmptyState
           icon={Package}
@@ -556,7 +588,9 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                         className={`h-5 w-5 rounded border-2 flex items-center justify-center ${
                           isSelected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"
                         }`}
-                        aria-label={isSelected ? "Deseleccionar" : "Seleccionar"}
+                        role="checkbox"
+                        aria-checked={isSelected}
+                        aria-label={`Seleccionar ${item.nombre}`}
                       >
                         {isSelected && <CheckSquare className="h-3 w-3" />}
                       </button>
@@ -579,7 +613,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                           <Wrench className="h-3 w-3 text-muted-foreground shrink-0" />
                         )}
                         <span className="font-medium truncate">{item.nombre}</span>
-                        {item.destacado && <Star className="h-3 w-3 fill-current text-amber-500 shrink-0" />}
+                        {item.destacado && <Star className="h-3 w-3 fill-current text-warning shrink-0" />}
                       </div>
                     </td>
                     <td className="px-2 py-1.5 hidden md:table-cell text-muted-foreground truncate max-w-[140px]">
@@ -588,7 +622,8 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                     <td className="px-2 py-1.5 text-right">
                       <InlineEditCell
                         value={item.precio == null ? null : Number(item.precio)}
-                        parse={parsePrecio}
+                        importe
+                        parse={leerPrecio}
                         onSave={(v) => saveField(item.id, "precio", v)}
                         format={(v) => (v == null ? "" : `$${v.toLocaleString("es-AR")}`)}
                         placeholder={<span className="text-muted-foreground italic text-xs">Consultar</span>}
@@ -616,7 +651,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                             item.inventario.stock
                           )}
                           {(item.inventario?.stock_reservado ?? 0) > 0 && (
-                            <span className="ml-1 text-warning-600">
+                            <span className="ml-1 text-warning-text">
                               −{item.inventario?.stock_reservado}
                             </span>
                           )}
@@ -657,12 +692,12 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                     </td>
                     <td className="px-2 py-1.5">
                       <div className="flex gap-1 justify-end">
-                        <IconButton label="Editar ítem" variant="ghost" className="h-7 w-7" onClick={() => setEditing(item)}>
+                        <IconButton label={`Editar ${item.nombre}`} variant="ghost" className="h-7 w-7" onClick={() => setEditing(item)}>
                           <Pencil className="h-3 w-3" />
                         </IconButton>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <IconButton label="Más acciones" variant="ghost" className="h-7 w-7">
+                            <IconButton label={`Más acciones de ${item.nombre}`} variant="ghost" className="h-7 w-7">
                               <MoreVertical className="h-3 w-3" />
                             </IconButton>
                           </DropdownMenuTrigger>
@@ -718,14 +753,16 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                     type="button"
                     onClick={(e) => toggleSelect(item.id, e)}
                     className={`absolute top-2 left-2 z-20 h-6 w-6 rounded-md border-2 bg-background/95 backdrop-blur flex items-center justify-center transition-opacity ${
-                      isSelected || selected.size > 0 ? "opacity-100" : `opacity-0 group-hover:opacity-100 ${VISIBLE_EN_TACTIL}`
+                      isSelected || selected.size > 0 ? "opacity-100" : `opacity-0 group-hover:opacity-100 focus-visible:opacity-100 ${VISIBLE_EN_TACTIL}`
                     } ${isSelected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"}`}
-                    aria-label={isSelected ? "Deseleccionar" : "Seleccionar"}
+                    role="checkbox"
+                    aria-checked={isSelected}
+                    aria-label={`Seleccionar ${item.nombre}`}
                   >
                     {isSelected && <CheckSquare className="h-3.5 w-3.5" />}
                   </button>
                   {canReorder && (
-                    <div className={`absolute top-2 right-2 z-20 flex items-center gap-0.5 bg-background/90 backdrop-blur rounded-md p-0.5 opacity-0 group-hover:opacity-100 transition-opacity ${VISIBLE_EN_TACTIL}`}>
+                    <div className={`absolute top-2 right-2 z-20 flex items-center gap-0.5 bg-background/90 backdrop-blur rounded-md p-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity ${VISIBLE_EN_TACTIL}`}>
                       <button
                         type="button"
                         onClick={() => moverItem(idx, -1)}
@@ -779,7 +816,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                   )}
                   {item.destacado && (
                     <span className="absolute bottom-2 right-2 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full bg-background/90 pointer-events-none" title="Destacado">
-                      <Star className="h-3.5 w-3.5 fill-current text-amber-500" />
+                      <Star className="h-3.5 w-3.5 fill-current text-warning" />
                     </span>
                   )}
                   {!item.activo && (
@@ -830,13 +867,13 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                     })()}
                   </div>
                   <div className="flex gap-1 pt-1">
-                    <Button variant="outline" size="sm" className="flex-1 gap-1" onClick={() => setEditing(item)}>
+                    <Button variant="outline" size="sm" className="flex-1 gap-1" aria-label={`Editar ${item.nombre}`} onClick={() => setEditing(item)}>
                       <Pencil className="h-3 w-3" />
                       Editar
                     </Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="outline" size="sm" aria-label="Más acciones">
+                        <Button variant="outline" size="sm" aria-label={`Más acciones de ${item.nombre}`}>
                           <MoreVertical className="h-3 w-3" />
                         </Button>
                       </DropdownMenuTrigger>
@@ -904,6 +941,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                 size="sm"
                 disabled={bulkLoading}
                 onClick={() => runBulk("activar")}
+                aria-label="Mostrar"
                 className="gap-1.5"
               >
                 <Eye className="h-3.5 w-3.5" />
@@ -914,6 +952,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                 size="sm"
                 disabled={bulkLoading}
                 onClick={() => runBulk("desactivar")}
+                aria-label="Ocultar"
                 className="gap-1.5"
               >
                 <EyeOff className="h-3.5 w-3.5" />
@@ -924,6 +963,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                 size="sm"
                 disabled={bulkLoading}
                 onClick={() => runBulk("destacar")}
+                aria-label="Destacar"
                 className="gap-1.5"
               >
                 <Star className="h-3.5 w-3.5" />
@@ -931,7 +971,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" disabled={bulkLoading} className="gap-1.5">
+                  <Button variant="ghost" size="sm" disabled={bulkLoading} aria-label="Cambiar categoría" className="gap-1.5">
                     <FolderInput className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Categoría</span>
                   </Button>
@@ -952,6 +992,7 @@ export function CatalogoItemsTab({ accion, onMeta, catalogoUrl }: CatalogoItemsT
                 size="sm"
                 disabled={bulkLoading}
                 onClick={() => setBulkConfirm("borrar")}
+                aria-label="Eliminar"
                 className="gap-1.5 text-destructive-text hover:text-destructive-text"
               >
                 <Trash2 className="h-3.5 w-3.5" />

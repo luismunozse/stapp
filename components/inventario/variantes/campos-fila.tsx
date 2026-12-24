@@ -292,7 +292,7 @@ export function BloqueDeArchivo({
   const aviso = efecto ? describirEfecto(efecto) : null
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">Se archivará</span>
+      <span className="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning-text">Se archivará</span>
       <button
         type="button"
         aria-label={`Deshacer archivo de ${etiqueta}`}

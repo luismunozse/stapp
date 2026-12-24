@@ -12,6 +12,8 @@ import { PageShell } from "@/components/ui/page-shell"
 import { useCurrency } from "@/contexts/currency-context"
 import { AvisoExcluidos, prefijoAprox } from "@/components/inventario/aviso-valuacion"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 type AbcClass = "A" | "B" | "C" | "SIN_VENTAS"
 type RotClass = "ALTA" | "MEDIA" | "BAJA" | "MUERTA" | "NUEVA"
@@ -57,12 +59,10 @@ interface Resp {
   data: Row[]
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 function abcBadge(c: AbcClass) {
   switch (c) {
-    case "A": return <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white">A</Badge>
-    case "B": return <Badge className="bg-blue-600 hover:bg-blue-600 text-white">B</Badge>
+    case "A": return <Badge className="border-transparent bg-success/15 text-success-text hover:bg-success/15">A</Badge>
+    case "B": return <Badge className="border-transparent bg-info/15 text-info-text hover:bg-info/15">B</Badge>
     case "C": return <Badge variant="secondary">C</Badge>
     case "SIN_VENTAS": return <Badge variant="outline" className="text-muted-foreground">—</Badge>
   }
@@ -70,11 +70,11 @@ function abcBadge(c: AbcClass) {
 
 function rotBadge(c: RotClass) {
   switch (c) {
-    case "ALTA": return <Badge variant="outline" className="gap-1 border-emerald-500/60 text-emerald-600"><TrendingUp className="h-3 w-3" /> Alta</Badge>
-    case "MEDIA": return <Badge variant="outline" className="gap-1 border-blue-500/60 text-blue-600">Media</Badge>
-    case "BAJA": return <Badge variant="outline" className="gap-1 border-amber-500/60 text-amber-600"><TrendingDown className="h-3 w-3" /> Baja</Badge>
+    case "ALTA": return <Badge variant="outline" className="gap-1 border-success/60 text-success-text"><TrendingUp className="h-3 w-3" /> Alta</Badge>
+    case "MEDIA": return <Badge variant="outline" className="gap-1 border-info/60 text-info-text">Media</Badge>
+    case "BAJA": return <Badge variant="outline" className="gap-1 border-warning/60 text-warning-text"><TrendingDown className="h-3 w-3" /> Baja</Badge>
     case "MUERTA": return <Badge variant="outline" className="gap-1 border-destructive text-destructive-text bg-destructive/10"><Skull className="h-3 w-3" /> Muerta</Badge>
-    case "NUEVA": return <Badge variant="outline" className="gap-1 border-purple-500/60 text-purple-600"><Sparkles className="h-3 w-3" /> Nueva</Badge>
+    case "NUEVA": return <Badge variant="outline" className="gap-1 border-primary/60 text-primary"><Sparkles className="h-3 w-3" /> Nueva</Badge>
   }
 }
 
@@ -87,7 +87,7 @@ export default function AnalisisAbcPage() {
   const [search, setSearch] = useState("")
 
   const url = `/api/inventario/analisis-abc?dias=${dias}&diasMuerto=${diasMuerto}`
-  const { data, isLoading } = useSWR<Resp>(url, fetcher)
+  const { data, error, isLoading, mutate } = useSWR<Resp>(url, leerApi)
 
   const filtered = useMemo(() => {
     if (!data) return [] as Row[]
@@ -126,8 +126,8 @@ export default function AnalisisAbcPage() {
 
   return (
     <PageShell
-      title="Análisis ABC + Rotación"
-      description="Clasifica los ítems por ingresos (Pareto) y velocidad de rotación. Detecta stock sin movimiento y capital inmovilizado."
+      title="Análisis ABC y rotación"
+      description="Qué ítems dejan más ingresos, cuáles se venden rápido y cuáles están parados."
       icon={BarChart3}
       backHref="/inventario"
       actions={
@@ -139,9 +139,9 @@ export default function AnalisisAbcPage() {
     >
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-2">
-          <label className="text-xs text-muted-foreground">Período</label>
+          <label htmlFor="abc-periodo" className="text-xs text-muted-foreground">Período</label>
           <Select value={String(dias)} onValueChange={(v) => setDias(Number(v))}>
-            <SelectTrigger className="w-28 h-8"><SelectValue /></SelectTrigger>
+            <SelectTrigger id="abc-periodo" className="w-28 h-8"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="30">30 días</SelectItem>
               <SelectItem value="60">60 días</SelectItem>
@@ -152,9 +152,9 @@ export default function AnalisisAbcPage() {
           </Select>
         </div>
         <div className="flex items-center gap-2">
-          <label className="text-xs text-muted-foreground">Muerta si sin venta</label>
+          <label htmlFor="abc-muerta" className="text-xs text-muted-foreground">Rotación muerta después de</label>
           <Select value={String(diasMuerto)} onValueChange={(v) => setDiasMuerto(Number(v))}>
-            <SelectTrigger className="w-28 h-8"><SelectValue /></SelectTrigger>
+            <SelectTrigger id="abc-muerta" className="w-28 h-8"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="30">30 días</SelectItem>
               <SelectItem value="60">60 días</SelectItem>
@@ -165,11 +165,12 @@ export default function AnalisisAbcPage() {
         </div>
       </div>
 
+      {error && data && <ErrorDeCarga que="el análisis" error={error} conDatos onReintentar={() => mutate()} />}
       {data && (
         <>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <Card><CardContent className="p-3">
-              <div className="text-xs uppercase text-muted-foreground">Items analizados</div>
+              <div className="text-xs uppercase text-muted-foreground">Ítems analizados</div>
               <div className="text-xl font-bold">{data.totales.items}</div>
             </CardContent></Card>
             <Card><CardContent className="p-3">
@@ -192,7 +193,7 @@ export default function AnalisisAbcPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
             <Card>
               <CardContent className="p-3">
-                <div className="text-xs uppercase text-muted-foreground mb-2">Distribución ABC (Pareto)</div>
+                <div className="text-xs uppercase text-muted-foreground mb-2">Distribución ABC</div>
                 <div className="space-y-1.5">
                   {(["A", "B", "C", "SIN_VENTAS"] as const).map((c) => {
                     const r = data.resumenAbc[c]
@@ -208,13 +209,13 @@ export default function AnalisisAbcPage() {
                         <div className="flex-1 min-w-0">
                           <div className="h-2 bg-muted rounded overflow-hidden">
                             <div
-                              className={`h-full ${c === "A" ? "bg-emerald-600" : c === "B" ? "bg-blue-600" : c === "C" ? "bg-muted-foreground/40" : "bg-muted-foreground/20"}`}
+                              className={`h-full ${c === "A" ? "bg-success" : c === "B" ? "bg-info" : c === "C" ? "bg-muted-foreground/40" : "bg-muted-foreground/20"}`}
                               style={{ width: `${pct}%` }}
                             />
                           </div>
                         </div>
                         <div className="text-xs text-muted-foreground shrink-0 sm:w-32 text-right whitespace-nowrap sm:whitespace-normal">
-                          {count} items · {formatPrice(monto)}
+                          {count} {count === 1 ? "ítem" : "ítems"} · {formatPrice(monto)}
                         </div>
                       </div>
                     )
@@ -231,7 +232,7 @@ export default function AnalisisAbcPage() {
                     return (
                       <div key={c} className="flex items-center justify-between gap-2 text-sm">
                         {rotBadge(c)}
-                        <span className="text-muted-foreground">{count} items</span>
+                        <span className="text-muted-foreground">{count} {count === 1 ? "ítem" : "ítems"}</span>
                       </div>
                     )
                   })}
@@ -249,11 +250,12 @@ export default function AnalisisAbcPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar nombre o código..."
+            aria-label="Buscar ítem"
             className="pl-8 h-8"
           />
         </div>
         <Select value={filtroAbc} onValueChange={(v) => setFiltroAbc(v as any)}>
-          <SelectTrigger className="w-32 h-8"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-32 h-8" aria-label="Clase ABC"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todo ABC</SelectItem>
             <SelectItem value="A">Clase A</SelectItem>
@@ -263,7 +265,7 @@ export default function AnalisisAbcPage() {
           </SelectContent>
         </Select>
         <Select value={filtroRot} onValueChange={(v) => setFiltroRot(v as any)}>
-          <SelectTrigger className="w-36 h-8"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-36 h-8" aria-label="Rotación"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Toda rotación</SelectItem>
             <SelectItem value="ALTA">Alta</SelectItem>
@@ -279,10 +281,12 @@ export default function AnalisisAbcPage() {
         <div className="flex items-center justify-center py-12">
           <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
+      ) : !data ? (
+        <ErrorDeCarga que="el análisis" error={error} onReintentar={() => mutate()} />
       ) : filtered.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-muted-foreground">
-            Sin items con los filtros actuales.
+            Ningún ítem coincide con los filtros.
           </CardContent>
         </Card>
       ) : (
@@ -291,11 +295,11 @@ export default function AnalisisAbcPage() {
             <table className="w-full text-sm">
               <thead className="text-left text-xs uppercase text-muted-foreground border-b">
                 <tr>
-                  <th className="p-2">Item</th>
+                  <th className="p-2">Ítem</th>
                   <th className="p-2 text-center">ABC</th>
                   <th className="p-2 text-center">Rotación</th>
                   <th className="p-2 text-right">Stock</th>
-                  <th className="p-2 text-right">Vend.</th>
+                  <th className="p-2 text-right">Vendidos</th>
                   <th className="p-2 text-right">Ingresos</th>
                   <th className="p-2 text-right">Margen</th>
                   <th className="p-2 text-right">Capital</th>
@@ -320,7 +324,7 @@ export default function AnalisisAbcPage() {
                       <td className="p-2 text-right">{r.stockActual}</td>
                       <td className="p-2 text-right">{r.qtyVendida}</td>
                       <td className="p-2 text-right font-medium">{formatPrice(r.revenue)}</td>
-                      <td className="p-2 text-right text-emerald-600">{r.margenTotal == null ? "—" : formatPrice(r.margenTotal)}</td>
+                      <td className="p-2 text-right text-success-text">{r.margenTotal == null ? "—" : formatPrice(r.margenTotal)}</td>
                       <td className={`p-2 text-right ${muerta ? "text-destructive-text font-medium" : ""}`}>
                         {r.capitalInmovilizado == null ? "—" : formatPrice(r.capitalInmovilizado)}
                       </td>
@@ -329,9 +333,9 @@ export default function AnalisisAbcPage() {
                         {r.diasSinVenta === null ? (
                           <span className="text-muted-foreground">nunca</span>
                         ) : r.diasSinVenta > 90 ? (
-                          <span className="text-destructive-text font-medium">{r.diasSinVenta}d</span>
+                          <span className="text-destructive-text font-medium">{r.diasSinVenta}</span>
                         ) : (
-                          `${r.diasSinVenta}d`
+                          r.diasSinVenta
                         )}
                       </td>
                     </tr>

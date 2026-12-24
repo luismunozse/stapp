@@ -1,10 +1,15 @@
 "use client"
 
+import { useState } from "react"
 import useSWR from "swr"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Package, DollarSign, TrendingUp, AlertCircle, AlertTriangle, Wallet } from "lucide-react"
+import { Package, DollarSign, TrendingUp, AlertCircle, AlertTriangle, Wallet, ChevronDown, type LucideIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { useCurrency } from "@/contexts/currency-context"
 import { AvisoExcluidos, prefijoAprox } from "@/components/inventario/aviso-valuacion"
+import { AvisoNoCargo } from "@/components/inventario/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
+import { cn } from "@/lib/utils"
 
 interface InventarioStatsData {
   totalSkus: number
@@ -31,15 +36,28 @@ interface InventarioStatsProps {
   refreshKey?: number
 }
 
-const fetcher = (url: string) => fetch(url).then((res) => res.json())
+interface Indicador {
+  title: string
+  value: string
+  icon: LucideIcon
+  tono?: string
+  description: string
+  descriptionClass?: string
+  onClick?: () => void
+}
 
 export function InventarioStats({ onFilterSinStock, onFilterBajoStock, onFilterCostoRevisar, refreshKey = 0 }: InventarioStatsProps) {
   const { formatPrice } = useCurrency()
-  const { data, isLoading } = useSWR<InventarioStatsData>(
+  const [todosEnMovil, setTodosEnMovil] = useState(false)
+  const { data, error, isLoading, mutate } = useSWR<InventarioStatsData>(
     `/api/inventario/stats?_r=${refreshKey}`,
-    fetcher,
-    { revalidateOnFocus: false, dedupingInterval: 5000 }
+    leerApi,
+    { revalidateOnFocus: false, dedupingInterval: 5000, keepPreviousData: true }
   )
+
+  if (error && !data && !isLoading) {
+    return <AvisoNoCargo que="los indicadores del inventario" onReintentar={() => mutate()} />
+  }
 
   // El servidor devuelve null en las métricas de costo cuando el rol no puede
   // verlas. Se ocultan las cards en vez de pintar "$0", que se leería como un
@@ -48,101 +66,101 @@ export function InventarioStats({ onFilterSinStock, onFilterBajoStock, onFilterC
   // Con costos sin cargar o de relleno el valor a costo sale de menos: se avisa
   // en la misma card y un click lleva a la revisión.
   const porRevisar = data?.costoPorRevisar ?? 0
+  const cantidad = (n: number | undefined) => (data ? (n ?? 0).toLocaleString("es-AR") : "—")
+  const importe = (n: number | null | undefined) => (data ? `${prefijoAprox(data.aproximado)}${formatPrice(n ?? 0)}` : "—")
 
-  const cards = [
-    {
-      title: "SKUs activos",
-      value: isLoading ? "—" : data?.totalSkus.toLocaleString() ?? "0",
-      icon: Package,
-      bgClass: "bg-blue-100 dark:bg-blue-950",
-      colorClass: "text-blue-600 dark:text-blue-400",
-      description: "Items en catálogo",
-      onClick: undefined as (() => void) | undefined,
-    },
-    ...(costosOcultos ? [] : [{
-      title: "Valor a costo",
-      value: isLoading ? "—" : `${prefijoAprox(data?.aproximado)}${formatPrice(data?.valorCosto ?? 0)}`,
-      icon: DollarSign,
-      bgClass: "bg-emerald-100 dark:bg-emerald-950",
-      colorClass: "text-emerald-600 dark:text-emerald-400",
-      description: porRevisar > 0
-        ? `${porRevisar} ${porRevisar === 1 ? "costo" : "costos"} por revisar`
-        : "Inversión inmovilizada",
-      descriptionClass: porRevisar > 0 ? "text-amber-600 dark:text-amber-400" : undefined,
-      onClick: porRevisar > 0 ? onFilterCostoRevisar : undefined,
-    }]),
-    {
-      title: "Valor a venta",
-      value: isLoading ? "—" : `${prefijoAprox(data?.aproximado)}${formatPrice(data?.valorVenta ?? 0)}`,
-      icon: TrendingUp,
-      bgClass: "bg-violet-100 dark:bg-violet-950",
-      colorClass: "text-violet-600 dark:text-violet-400",
-      description: "Potencial de venta",
-      onClick: undefined as (() => void) | undefined,
-    },
+  const valorAVenta: Indicador = {
+    title: "Valor a venta",
+    value: importe(data?.valorVenta),
+    icon: TrendingUp,
+    description: "Potencial de venta",
+  }
+
+  // Los que piden hacer algo van primero y son los únicos a la vista en el celular.
+  const principales: Indicador[] = [
     {
       title: "Sin stock",
-      value: isLoading ? "—" : (data?.sinStock ?? 0).toString(),
+      value: cantidad(data?.sinStock),
       icon: AlertCircle,
-      bgClass: "bg-red-100 dark:bg-red-950",
-      colorClass: "text-red-600 dark:text-red-400",
-      description: "Items en cero",
+      tono: data?.sinStock ? "text-destructive-text" : undefined,
+      description: "Ítems en cero",
       onClick: onFilterSinStock,
     },
     {
       title: "Bajo stock",
-      value: isLoading ? "—" : (data?.bajoStock ?? 0).toString(),
+      value: cantidad(data?.bajoStock),
       icon: AlertTriangle,
-      bgClass: "bg-amber-100 dark:bg-amber-950",
-      colorClass: "text-amber-600 dark:text-amber-400",
+      tono: data?.bajoStock ? "text-warning-text" : undefined,
       description: "Bajo del mínimo",
       onClick: onFilterBajoStock,
     },
-    ...(costosOcultos ? [] : [{
-      title: "Valor en riesgo",
-      value: isLoading ? "—" : `${prefijoAprox(data?.aproximado)}${formatPrice(data?.valorEnRiesgo ?? 0)}`,
-      icon: Wallet,
-      bgClass: "bg-orange-100 dark:bg-orange-950",
-      colorClass: "text-orange-600 dark:text-orange-400",
-      description: "Costo de reposición",
-      onClick: undefined as (() => void) | undefined,
-    }]),
+    costosOcultos
+      ? valorAVenta
+      : {
+          title: "Valor a costo",
+          value: importe(data?.valorCosto),
+          icon: DollarSign,
+          description: porRevisar > 0
+            ? `${porRevisar} ${porRevisar === 1 ? "costo" : "costos"} por revisar`
+            : "Inversión inmovilizada",
+          descriptionClass: porRevisar > 0 ? "text-warning-text" : undefined,
+          onClick: porRevisar > 0 ? onFilterCostoRevisar : undefined,
+        },
+  ]
+  const resto: Indicador[] = [
+    ...(costosOcultos ? [] : [
+      valorAVenta,
+      { title: "Valor en riesgo", value: importe(data?.valorEnRiesgo), icon: Wallet, description: "Costo de reposición" },
+    ]),
+    { title: "Ítems activos", value: cantidad(data?.totalSkus), icon: Package, description: "En el inventario" },
   ]
 
   return (
-    <div className="space-y-1">
-    {/* Phones: one horizontally scrollable row of compact tiles instead of three stacked rows. */}
-    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 scroll-px-4 snap-x scrollbar-hide sm:mx-0 sm:grid sm:gap-3 sm:overflow-visible sm:px-0 sm:grid-cols-3 lg:grid-cols-6">
-      {cards.map((card) => {
-        const Icon = card.icon
-        const clickable = !!card.onClick
-        return (
-          <Card
-            key={card.title}
-            className={`max-sm:min-w-[8.5rem] max-sm:shrink-0 max-sm:snap-start transition-shadow hover:shadow-md ${clickable ? "cursor-pointer hover:border-primary/50" : ""}`}
-            onClick={card.onClick}
-          >
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1 max-sm:px-2.5 max-sm:pt-2">
-              <CardTitle className="text-xs font-medium text-muted-foreground">
-                {card.title}
-              </CardTitle>
-              <div className={`p-1.5 rounded-lg max-sm:p-1 ${card.bgClass}`}>
-                <Icon className={`h-3.5 w-3.5 ${card.colorClass}`} />
-              </div>
-            </CardHeader>
-            <CardContent className="p-3 pt-0 max-sm:px-2.5 max-sm:pb-2">
-              <div className="text-base sm:text-lg font-bold text-foreground truncate">
-                {card.value}
-              </div>
-              <p className={`text-xs mt-0.5 max-sm:hidden ${"descriptionClass" in card && card.descriptionClass ? card.descriptionClass : "text-muted-foreground"}`}>
-                {card.description}
-              </p>
-            </CardContent>
-          </Card>
-        )
-      })}
+    <div className="space-y-1.5 sm:space-y-2">
+      {error && data && <ErrorDeCarga que="los indicadores" error={error} conDatos onReintentar={() => mutate()} />}
+      {/* En el celular el valor necesita más ancho que las dos cantidades. */}
+      <div className={cn("grid grid-cols-[1fr_1fr_1.6fr] gap-2 sm:grid-cols-3 sm:gap-3", costosOcultos ? "lg:grid-cols-4" : "lg:grid-cols-6")}>
+        {principales.map((i) => <TarjetaIndicador key={i.title} {...i} />)}
+        {resto.map((i) => (
+          <TarjetaIndicador key={i.title} {...i} className={cn("max-sm:col-span-3", !todosEnMovil && "max-sm:hidden")} />
+        ))}
+      </div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="w-full gap-1.5 text-xs text-muted-foreground sm:hidden"
+        aria-expanded={todosEnMovil}
+        onClick={() => setTodosEnMovil((v) => !v)}
+      >
+        {todosEnMovil ? "Menos indicadores" : "Más indicadores"}
+        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", todosEnMovil && "rotate-180")} />
+      </Button>
+      <AvisoExcluidos n={data?.excluidosSinCotizacion} />
     </div>
-    <AvisoExcluidos n={data?.excluidosSinCotizacion} />
-    </div>
+  )
+}
+
+function TarjetaIndicador({ title, value, icon: Icon, tono, description, descriptionClass, onClick, className }: Indicador & { className?: string }) {
+  const contenido = (
+    <>
+      <span className="flex items-center justify-between gap-1">
+        <span className="truncate text-xs font-medium text-muted-foreground">{title}</span>
+        <Icon className={cn("h-3.5 w-3.5 shrink-0", tono ?? "text-muted-foreground")} aria-hidden />
+      </span>
+      <span className={cn("mt-1 block truncate text-sm font-bold tabular-nums sm:text-lg", tono ?? "text-foreground")}>{value}</span>
+      <span className={cn("mt-0.5 block text-xs", descriptionClass ?? "text-muted-foreground max-sm:hidden")}>{description}</span>
+    </>
+  )
+  const clase = cn("rounded-lg border bg-card p-2.5 text-left text-card-foreground shadow-sm sm:p-3", className)
+  if (!onClick) return <div className={clase}>{contenido}</div>
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(clase, "transition-[box-shadow,border-color] hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
+    >
+      {contenido}
+    </button>
   )
 }

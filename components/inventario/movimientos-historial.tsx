@@ -13,6 +13,8 @@ import {
   ChevronRight,
 } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { pedirApi } from "@/lib/pedir-api"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -61,37 +63,37 @@ const tipoConfig: Record<
 > = {
   ENTRADA: {
     label: "Entrada",
-    color: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+    color: "border-transparent bg-success/15 text-success-text hover:bg-success/15",
     icon: ArrowUp,
     prefix: "+",
   },
   DEVOLUCION: {
     label: "Devolución",
-    color: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+    color: "border-transparent bg-success/15 text-success-text hover:bg-success/15",
     icon: ArrowUp,
     prefix: "+",
   },
   SALIDA: {
     label: "Salida",
-    color: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
+    color: "border-transparent bg-destructive/15 text-destructive-text hover:bg-destructive/15",
     icon: ArrowDown,
     prefix: "-",
   },
   VENTA: {
     label: "Venta",
-    color: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
+    color: "border-transparent bg-destructive/15 text-destructive-text hover:bg-destructive/15",
     icon: ArrowDown,
     prefix: "-",
   },
   AJUSTE: {
     label: "Ajuste",
-    color: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400",
+    color: "border-transparent bg-info/15 text-info-text hover:bg-info/15",
     icon: RefreshCw,
     prefix: "",
   },
   ANULACION: {
     label: "Anulación",
-    color: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
+    color: "border-transparent bg-warning/15 text-warning-text hover:bg-warning/15",
     icon: RefreshCw,
     prefix: "",
   },
@@ -123,6 +125,7 @@ export function MovimientosHistorial({
 
   const [movimientos, setMovimientos] = useState<Movimiento[]>([])
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<unknown>(null)
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [total, setTotal] = useState(0)
@@ -130,26 +133,25 @@ export function MovimientosHistorial({
   const fetchMovimientos = useCallback(
     async (targetPage: number) => {
       setLoading(true)
+      setError(null)
       try {
         const params = new URLSearchParams({
           page: targetPage.toString(),
           limit: LIMIT.toString(),
         })
 
-        const res = await fetch(
+        const res = await pedirApi(
           `/api/inventario/${inventarioId}/movimientos?${params.toString()}`,
-          { cache: "no-store" }
+          { cache: "no-store" },
+          "No pudimos cargar los movimientos."
         )
-
-        if (!res.ok) throw new Error("Error al obtener movimientos")
-
         const data: MovimientosResponse = await res.json()
 
         setMovimientos(data.data)
         setTotalPages(data.totalPages)
         setTotal(data.total)
-      } catch (error) {
-        console.error("Error fetching movimientos:", error)
+      } catch (err) {
+        setError(err)
         setMovimientos([])
       } finally {
         setLoading(false)
@@ -194,6 +196,8 @@ export function MovimientosHistorial({
               <AroCarga className="h-5 w-5 text-muted-foreground" />
               <span className="ml-2 text-muted-foreground">Cargando movimientos...</span>
             </div>
+          ) : error != null ? (
+            <ErrorDeCarga que="los movimientos" error={error} onReintentar={() => fetchMovimientos(page)} />
           ) : movimientos.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               No hay movimientos registrados

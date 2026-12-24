@@ -261,12 +261,12 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
         <>
           <div className="flex items-center gap-2 flex-wrap">
             {conteo.estado === "EN_PROGRESO" && (
-              <Badge variant="outline" className="gap-1 border-blue-500/60 text-blue-600">
+              <Badge variant="outline" className="gap-1 border-info/60 text-info-text">
                 <PlayCircle className="h-3 w-3" /> En progreso
               </Badge>
             )}
             {conteo.estado === "FINALIZADO" && (
-              <Badge variant="outline" className="gap-1 border-emerald-500/60 text-emerald-600">
+              <Badge variant="outline" className="gap-1 border-success/60 text-success-text">
                 <CheckCircle2 className="h-3 w-3" /> Finalizado
               </Badge>
             )}
@@ -279,7 +279,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
               <Badge variant="secondary" className="text-xs">{conteo.depositoNombre}</Badge>
             )}
             {!conteo.aplicarAjustes && (
-              <Badge variant="outline" className="text-xs border-amber-500/60 text-amber-600">
+              <Badge variant="outline" className="text-xs border-warning/60 text-warning-text">
                 Solo reporte
               </Badge>
             )}
@@ -295,7 +295,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card>
           <CardContent className="p-3">
-            <div className="text-xs uppercase text-muted-foreground">Items</div>
+            <div className="text-xs uppercase text-muted-foreground">Ítems</div>
             <div className="text-xl font-bold">{conteo.totalItems}</div>
           </CardContent>
         </Card>
@@ -308,7 +308,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
         <Card>
           <CardContent className="p-3">
             <div className="text-xs uppercase text-muted-foreground">Con diferencia</div>
-            <div className="text-xl font-bold text-amber-600">{conteo.itemsDiferencia}</div>
+            <div className="text-xl font-bold text-warning-text">{conteo.itemsDiferencia}</div>
           </CardContent>
         </Card>
         <Card>
@@ -330,12 +330,13 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por nombre, código o barcode..."
+              placeholder="Buscar por nombre, código o código de barras..."
+              aria-label="Buscar en el conteo"
               className="pl-8"
             />
           </div>
           <Select value={filter} onValueChange={(v) => setFilter(v as any)}>
-            <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-40" aria-label="Mostrar"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="todos">Todos</SelectItem>
               <SelectItem value="pendientes">Sin contar</SelectItem>
@@ -354,6 +355,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
         </div>
       )}
 
+      {errorItems && itemsRes && <ErrorDeCarga que="los artículos del conteo" error={errorItems} conDatos onReintentar={() => refetchItems()} />}
       {loadingItems ? (
         <div className="flex items-center justify-center py-8">
           <AroCarga className="h-5 w-5 text-muted-foreground" />
@@ -363,7 +365,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
       ) : items.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            Sin items que coincidan con el filtro.
+            Ningún ítem coincide con el filtro.
           </CardContent>
         </Card>
       ) : (
@@ -379,7 +381,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
                 return (
                   <div
                     key={it.id}
-                    className={`flex items-center gap-3 p-3 ${pending ? "" : hasDiff ? "bg-amber-50/40 dark:bg-amber-950/10" : "bg-emerald-50/30 dark:bg-emerald-950/10"}`}
+                    className={`flex items-center gap-3 p-3 ${pending ? "" : hasDiff ? "bg-warning/5" : "bg-success/5"}`}
                   >
                     <div className="w-10 h-10 rounded bg-muted/40 flex items-center justify-center overflow-hidden shrink-0">
                       {inv.imagenUrl ? (
@@ -409,6 +411,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
                         type="number"
                         min={0}
                         step={1}
+                        aria-label={`Cantidad contada de ${inv.nombre}`}
                         value={localValue}
                         disabled={readonly}
                         onChange={(e) =>
@@ -436,7 +439,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
                       {pending ? (
                         <span className="text-xs text-muted-foreground">—</span>
                       ) : (
-                        <span className={`text-sm font-bold ${it.diferencia > 0 ? "text-emerald-600" : it.diferencia < 0 ? "text-destructive-text" : "text-muted-foreground"}`}>
+                        <span className={`text-sm font-bold ${it.diferencia > 0 ? "text-success-text" : it.diferencia < 0 ? "text-destructive-text" : "text-muted-foreground"}`}>
                           {it.diferencia > 0 ? "+" : ""}{it.diferencia}
                         </span>
                       )}
@@ -460,7 +463,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
         open={cancelOpen}
         onOpenChange={(o) => !o && setCancelOpen(false)}
         title="Cancelar conteo"
-        description="El conteo se marcará como CANCELADO. No se aplicarán ajustes. Acción irreversible."
+        description="El conteo queda cancelado y no se ajusta el stock. No se puede deshacer."
         confirmText="Cancelar conteo"
         cancelText="Volver"
         variant="danger"
@@ -471,13 +474,15 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
       <ConfirmDialog
         open={finalizeOpen}
         onOpenChange={(o) => !o && setFinalizeOpen(false)}
-        title={pendientes > 0 ? "Finalizar con items sin contar" : "Finalizar conteo"}
+        title={pendientes > 0 ? "Finalizar con ítems sin contar" : "Finalizar conteo"}
         description={
           pendientes > 0
-            ? `Faltan ${pendientes} items sin contar. Si finalizás ahora, esos items se omiten del ajuste.`
+            ? pendientes === 1
+              ? "Falta contar 1 ítem. Si finalizás ahora, ese ítem no se ajusta."
+              : `Faltan contar ${pendientes} ítems. Si finalizás ahora, esos ítems no se ajustan.`
             : conteo.aplicarAjustes
-              ? `Se aplicarán ajustes en ${conteo.itemsDiferencia} items con diferencia. Cada uno genera un movimiento AJUSTE auditable.`
-              : "El conteo se marcará como FINALIZADO sin tocar el stock (modo solo reporte)."
+              ? `Se va a ajustar el stock de los ítems con diferencia (${conteo.itemsDiferencia}). Cada ajuste queda en los movimientos.`
+              : "El conteo queda finalizado sin tocar el stock, porque es solo reporte."
         }
         confirmText={pendientes > 0 ? "Finalizar igual" : "Finalizar"}
         cancelText="Seguir contando"
@@ -487,10 +492,10 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
       />
 
       {pendientes > 0 && conteo.estado === "EN_PROGRESO" && (
-        <div className="flex items-start gap-2 text-xs rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-200 text-amber-900 p-2">
+        <div className="flex items-start gap-2 text-xs rounded-md border border-warning/40 bg-warning/10 text-warning-text p-2">
           <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
           <div>
-            Si entre el inicio del conteo y la finalización hubo ventas/ajustes, el sistema usa el stock actual (no el snapshot) como base del ajuste. El stock final será el valor contado.
+            Si hubo ventas o ajustes desde que empezó el conteo, al finalizar el stock queda igual en la cantidad que contaste.
           </div>
         </div>
       )}

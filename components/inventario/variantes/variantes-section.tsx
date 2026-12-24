@@ -130,7 +130,7 @@ function Aviso({ estado }: { estado: VariantesState }) {
       {estado.aviso !== null && (
         <p
           key={marca}
-          className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+          className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-text"
         >
           {estado.aviso}
         </p>
@@ -144,7 +144,7 @@ function AvisoDeStock({ conStock }: { conStock: ReturnType<typeof archivosConSto
   return (
     <div role="status" aria-label="Variantes con stock que se archivan" aria-live="polite">
       {conStock.length > 0 && (
-        <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+        <div className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-warning-text">
           <p className="font-medium">Se van a archivar variantes con stock</p>
           <ul className="space-y-0.5">
             {conStock.map((a) => (

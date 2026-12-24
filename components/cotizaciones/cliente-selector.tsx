@@ -1,13 +1,14 @@
 "use client"
 
-import { useState, useEffect, useRef, useCallback } from "react"
+import { useState, useEffect, useId, useRef, useCallback } from "react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
-import { Search, User, UserPlus } from "lucide-react"
+import { CheckCircle, Search, User, UserPlus } from "lucide-react"
 import { ClienteForm } from "@/components/clientes/cliente-form"
 import { TipoPrecioBadge } from "@/components/clientes/tipo-precio-badge"
 import { AroCarga } from "@/components/ui/spinner"
+import { leerApi, mensajeDeError } from "@/lib/pedir-api"
 
 interface Cliente {
   id: string
@@ -30,11 +31,15 @@ export function ClienteSelector({ value, onChange, disabled }: ClienteSelectorPr
   const [search, setSearch] = useState("")
   const [results, setResults] = useState<Cliente[]>([])
   const [loading, setLoading] = useState(false)
+  const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState<Cliente | null>(null)
   const [showCreateForm, setShowCreateForm] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // El `value` quedó en null porque se está escribiendo otro nombre: no hay que borrar el texto.
+  const soltadoAlEscribirRef = useRef(false)
+  const inputId = useId()
 
   // Close on outside click
   useEffect(() => {
@@ -51,9 +56,11 @@ export function ClienteSelector({ value, onChange, disabled }: ClienteSelectorPr
   // (deep-link ?clienteId=, prefill de turno, edición) y todavía no hay un
   // cliente seleccionado que coincida. Resuelve el nombre por API.
   useEffect(() => {
+    const soltadoAlEscribir = soltadoAlEscribirRef.current
+    soltadoAlEscribirRef.current = false
     if (!value) {
       setSelected(null)
-      setSearch("")
+      if (!soltadoAlEscribir) setSearch("")
       return
     }
     if (selected?.id === value) return
@@ -76,14 +83,12 @@ export function ClienteSelector({ value, onChange, disabled }: ClienteSelectorPr
       return
     }
     setLoading(true)
+    setErrorBusqueda(null)
     try {
-      const res = await fetch(`/api/clientes?search=${encodeURIComponent(q)}&pageSize=10`)
-      if (res.ok) {
-        const data = await res.json()
-        setResults(data.data || (Array.isArray(data) ? data : []))
-      }
-    } catch {
-      // ignore
+      const data = await leerApi(`/api/clientes?search=${encodeURIComponent(q)}&pageSize=10`)
+      setResults(data.data || (Array.isArray(data) ? data : []))
+    } catch (err) {
+      setErrorBusqueda(mensajeDeError(err, "No pudimos buscar los clientes."))
     } finally {
       setLoading(false)
     }
@@ -91,6 +96,12 @@ export function ClienteSelector({ value, onChange, disabled }: ClienteSelectorPr
 
   const handleSearchChange = (val: string) => {
     setSearch(val)
+    // Escribir otro nombre suelta al elegido: si no, se guardaba a nombre del anterior.
+    if ((value || selected) && val.trim() !== selected?.nombre.trim()) {
+      soltadoAlEscribirRef.current = true
+      setSelected(null)
+      onChange(null, null)
+    }
     setOpen(true)
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => doSearch(val), 300)
@@ -138,15 +149,17 @@ export function ClienteSelector({ value, onChange, disabled }: ClienteSelectorPr
 
   return (
     <div ref={containerRef} className="relative">
-      <Label className="text-sm">Cliente</Label>
+      <Label htmlFor={inputId} className="text-sm">Cliente</Label>
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
+            id={inputId}
+            autoComplete="off"
             placeholder="Buscar cliente por nombre..."
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
-            onFocus={() => { if (search.length >= 2) setOpen(true) }}
+            onFocus={() => { if (!selected && search.length >= 2) setOpen(true) }}
             disabled={disabled}
             className="pl-9"
           />
@@ -167,10 +180,24 @@ export function ClienteSelector({ value, onChange, disabled }: ClienteSelectorPr
           onClick={() => setShowCreateForm(true)}
           disabled={disabled}
           title="Crear nuevo cliente"
+          aria-label="Crear nuevo cliente"
         >
           <UserPlus className="h-4 w-4" />
         </Button>
       </div>
+
+      {selected ? (
+        <p className="mt-1 flex items-center gap-1.5 text-xs text-success-text">
+          <CheckCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 truncate">
+            Cliente elegido: <strong>{selected.nombre}</strong>
+          </span>
+        </p>
+      ) : !value && !open && search.trim() !== "" ? (
+        <p className="mt-1 text-xs text-warning-text">
+          Todavía no elegiste un cliente. Tocá uno de la lista o creá uno nuevo.
+        </p>
+      ) : null}
 
       {selected?.tipoPrecio === "MAYORISTA" && (
         <div className="mt-1.5">
@@ -183,6 +210,13 @@ export function ClienteSelector({ value, onChange, disabled }: ClienteSelectorPr
           {loading ? (
             <div className="flex items-center justify-center py-4">
               <AroCarga className="h-4 w-4 text-muted-foreground" />
+            </div>
+          ) : errorBusqueda ? (
+            <div role="alert" className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+              <span className="text-destructive-text">{errorBusqueda}</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => void doSearch(search)}>
+                Reintentar
+              </Button>
             </div>
           ) : results.length === 0 ? (
             <div className="py-3 px-4 space-y-2">

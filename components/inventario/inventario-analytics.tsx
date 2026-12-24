@@ -22,8 +22,8 @@ import {
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { AvisoExcluidos, prefijoAprox } from "@/components/inventario/aviso-valuacion"
-
-const fetcher = (url: string) => fetch(url).then(res => res.json())
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 const TABS = [
   { id: "rotacion", label: "Rotación", icon: RotateCcw },
@@ -43,9 +43,9 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
   const { formatPrice } = useCurrency()
   const [activeTab, setActiveTab] = useState<TabId>("rotacion")
 
-  const { data, isLoading } = useSWR(
+  const { data, error, isLoading, mutate } = useSWR(
     open ? "/api/reportes/inventario-analytics" : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, dedupingInterval: 30000 }
   )
 
@@ -87,8 +87,8 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
             </div>
             <div className="h-48 bg-muted animate-pulse rounded" />
           </div>
-        ) : !data || data.error ? (
-          <p className="text-sm text-muted-foreground py-8 text-center">Error al cargar datos</p>
+        ) : !data ? (
+          <ErrorDeCarga que="el análisis del inventario" error={error} onReintentar={() => mutate()} />
         ) : (
           <div className="space-y-4">
             {/* Summary Cards */}
@@ -98,7 +98,7 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
                   <CardContent className="p-3">
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-xs font-medium text-muted-foreground uppercase">Capital invertido</span>
-                      <Wallet className="h-3.5 w-3.5 text-blue-500" />
+                      <Wallet className="h-3.5 w-3.5 text-muted-foreground" />
                     </div>
                     <div className="text-lg font-bold">{prefijoAprox(data.valorizacion.aproximado)}{formatPrice(data.valorizacion.valorCosto)}</div>
                   </CardContent>
@@ -108,7 +108,7 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
                 <CardContent className="p-3">
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-xs font-medium text-muted-foreground uppercase">Valor en venta</span>
-                    <DollarSign className="h-3.5 w-3.5 text-emerald-500" />
+                    <DollarSign className="h-3.5 w-3.5 text-muted-foreground" />
                   </div>
                   <div className="text-lg font-bold">{prefijoAprox(data.valorizacion.aproximado)}{formatPrice(data.valorizacion.valorVenta)}</div>
                 </CardContent>
@@ -118,9 +118,9 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
                   <CardContent className="p-3">
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-xs font-medium text-muted-foreground uppercase">Margen potencial</span>
-                      <TrendingUp className="h-3.5 w-3.5 text-purple-500" />
+                      <TrendingUp className="h-3.5 w-3.5 text-muted-foreground" />
                     </div>
-                    <div className="text-lg font-bold text-emerald-600">{prefijoAprox(data.valorizacion.aproximado)}{formatPrice(data.valorizacion.margenPotencial)}</div>
+                    <div className="text-lg font-bold text-success-text">{prefijoAprox(data.valorizacion.aproximado)}{formatPrice(data.valorizacion.margenPotencial)}</div>
                     <p className="text-xs text-muted-foreground">
                       {data.valorizacion.valorCosto > 0
                         ? `${((data.valorizacion.margenPotencial / data.valorizacion.valorCosto) * 100).toFixed(1)}% sobre costo`
@@ -133,7 +133,7 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
                 <CardContent className="p-3">
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-xs font-medium text-muted-foreground uppercase">Stock total</span>
-                    <Package className="h-3.5 w-3.5 text-orange-500" />
+                    <Package className="h-3.5 w-3.5 text-muted-foreground" />
                   </div>
                   <div className="text-lg font-bold">{data.valorizacion.totalUnidades}</div>
                   <p className="text-xs text-muted-foreground">{data.valorizacion.totalItems} productos</p>
@@ -151,6 +151,7 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
                     key={tab.id}
                     variant={activeTab === tab.id ? "default" : "ghost"}
                     size="sm"
+                    aria-pressed={activeTab === tab.id}
                     className="text-xs gap-1.5"
                     onClick={() => setActiveTab(tab.id)}
                   >
@@ -198,8 +199,8 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
                                 item.tasaRotacion > 4 ? "default" :
                                 item.tasaRotacion > 2 ? "secondary" : "outline"
                               } className={`text-xs ${
-                                item.tasaRotacion > 4 ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300" :
-                                item.tasaRotacion > 2 ? "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300" : ""
+                                item.tasaRotacion > 4 ? "border-transparent bg-success/15 text-success-text hover:bg-success/15" :
+                                item.tasaRotacion > 2 ? "border-transparent bg-warning/15 text-warning-text hover:bg-warning/15" : ""
                               }`}>
                                 {item.tasaRotacion}x
                               </Badge>
@@ -224,7 +225,7 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
                   )}
                 </div>
                 {data.sinMovimiento.length === 0 ? (
-                  <p className="text-sm text-emerald-600 py-4 text-center">No hay stock muerto - excelente</p>
+                  <p className="text-sm text-success-text py-4 text-center">No hay stock muerto</p>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -268,7 +269,7 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
                   Productos que necesitan reposición según la velocidad de venta (últimos 90 días, demora de entrega de 2 semanas)
                 </p>
                 {data.alertasReorden.length === 0 ? (
-                  <p className="text-sm text-emerald-600 py-4 text-center">Todos los productos tienen stock suficiente</p>
+                  <p className="text-sm text-success-text py-4 text-center">Todos los productos tienen stock suficiente</p>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -278,7 +279,7 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
                           <th className="pb-2 pr-2 text-right">Stock</th>
                           <th className="pb-2 pr-2 text-right">Venta/día</th>
                           <th className="pb-2 pr-2 text-right">Días restantes</th>
-                          <th className="pb-2 pr-2 text-right">Pto. Reorden</th>
+                          <th className="pb-2 pr-2 text-right">Punto de reorden</th>
                           <th className="pb-2 text-right">Pedir</th>
                         </tr>
                       </thead>
@@ -286,7 +287,7 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
                         {data.alertasReorden.map((item: any) => (
                           <tr key={item.id} className={`border-b last:border-0 ${
                             item.diasHastaAgotamiento <= 7 ? "bg-destructive/5" :
-                            item.diasHastaAgotamiento <= 14 ? "bg-amber-50 dark:bg-amber-900/10" : ""
+                            item.diasHastaAgotamiento <= 14 ? "bg-warning/5" : ""
                           }`}>
                             <td className="py-2 pr-2">
                               <div className="font-medium">{item.nombre}</div>
@@ -297,7 +298,7 @@ export function InventarioAnalytics({ open, onOpenChange }: Props) {
                             <td className="py-2 pr-2 text-right">
                               <span className={`font-medium ${
                                 item.diasHastaAgotamiento <= 7 ? "text-destructive-text" :
-                                item.diasHastaAgotamiento <= 14 ? "text-amber-600" : ""
+                                item.diasHastaAgotamiento <= 14 ? "text-warning-text" : ""
                               }`}>
                                 {item.diasHastaAgotamiento} días
                               </span>

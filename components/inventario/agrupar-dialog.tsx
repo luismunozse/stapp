@@ -473,7 +473,7 @@ function Contenido({ items: itemsIniciales, onClose, onAgrupado }: Omit<Props, "
                 ))}
               </div>
               {/* A live region that exists before its content, so what appears in it is announced. */}
-              <div data-testid="aviso-seguimiento" role="status" aria-live="polite" className={riesgos.length > 0 ? "space-y-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm" : undefined}>
+              <div data-testid="aviso-seguimiento" role="status" aria-live="polite" className={riesgos.length > 0 ? "space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm" : undefined}>
                 {riesgos.map((riesgo) =>
                   !riesgo.requiere ? (
                     <p key={riesgo.clave}>{riesgo.texto}</p>

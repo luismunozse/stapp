@@ -1,25 +1,20 @@
 "use client"
 
 import { useState, useEffect, useCallback, useMemo } from "react"
-import Link from "next/link"
-import { useRouter } from "next/navigation"
 import useSWR from "swr"
 import { PullToRefresh } from "@/components/ui/pull-to-refresh"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { DataTable, DataTablePagination, type Column } from "@/components/ui/data-table"
 import {
   Plus,
-  ListPlus,
   Search,
   Edit,
-  Archive,
   AlertCircle,
   Package,
-  Upload,
   History,
   ArchiveRestore,
   Settings2,
@@ -34,24 +29,16 @@ import {
   MoreHorizontal,
   MapPin,
   ArrowLeftRight,
-  ClipboardCheck,
-  Sparkles,
-  BarChart3,
   ScrollText,
   Images,
   Calendar,
   Hash,
   Boxes,
-  ChevronDown,
-  FileSpreadsheet,
   Filter,
   CircleDollarSign,
   Merge,
   Gauge,
-  Wrench,
-  Percent,
 } from "lucide-react"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 import {
   DropdownMenu,
@@ -94,18 +81,22 @@ import {
 } from "@/lib/inventario/calidad-datos"
 import { WipeInventarioDialog } from "./wipe-inventario-dialog"
 import { ImportModal } from "@/components/import/import-modal"
-import { ExportButton } from "@/components/export/export-button"
+import { MenuInventario } from "./menu-inventario"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, pedirApi } from "@/lib/pedir-api"
 import { useCurrency } from "@/contexts/currency-context"
 import { useMoneda } from "@/hooks/use-moneda"
 import { precioOrdenCompraLocal } from "@/lib/ordenes-compra/precio-local"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import { EquivalenteLocal } from "@/components/moneda/equivalente-local"
-import type { Inventario, TipoDispositivo, TipoDispositivoCustom } from "@/types"
+import type { Inventario, TipoDispositivo } from "@/types"
 import { useModal } from "@/contexts/modal-context"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
 import { ListaAnimada } from "@/components/ui/lista-animada"
 
-const fetcher = (url: string) => fetch(url, { cache: "no-store" }).then(res => res.json())
+/** Sin caché: después de guardar, la lista se vuelve a pedir y tiene que venir fresca. */
+const fetcher = async (url: string) =>
+  (await pedirApi(url, { cache: "no-store" }, "No pudimos cargar los datos.")).json()
 
 interface ProveedorLite {
   id: string
@@ -114,10 +105,7 @@ interface ProveedorLite {
 }
 
 const proveedoresFetcher = async (url: string): Promise<ProveedorLite[]> => {
-  // El endpoint puede devolver `{error: ...}` (401, 500, etc). Sin guard,
-  // SWR setea data = objeto y .filter() rompe en runtime.
-  const res = await fetch(url)
-  const data = await res.json().catch(() => null)
+  const data = await leerApi(url)
   return Array.isArray(data) ? data : []
 }
 
@@ -142,7 +130,6 @@ const categoriasPorTipo: Record<string, string[]> = {
   "TODOS": todasLasCategorias,
 }
 
-/** Pantallas de herramientas de inventario: en un menú, no como botones sueltos. */
 function aItemAjustable(i: Inventario): ItemAjustable {
   return {
     id: i.id,
@@ -154,28 +141,23 @@ function aItemAjustable(i: Inventario): ItemAjustable {
   }
 }
 
-const HERRAMIENTAS = [
-  { href: "/inventario/conteos", icon: ClipboardCheck, label: "Conteos", detalle: "Contar el stock físico y ajustar diferencias" },
-  { href: "/inventario/reposicion", icon: Sparkles, label: "Reposición", detalle: "Qué comprar según stock y consumo" },
-  { href: "/inventario/analisis-abc", icon: BarChart3, label: "Análisis ABC", detalle: "Qué productos mueven más plata" },
-  { href: "/inventario/lotes", icon: Calendar, label: "Lotes", detalle: "Vencimientos por lote" },
-  { href: "/inventario/series", icon: Hash, label: "Series", detalle: "Unidades con número de serie" },
-  { href: "/inventario/kits", icon: Boxes, label: "Kits", detalle: "Productos armados con otros" },
-] as const
-
 interface InventarioListProps {
   allowImport?: boolean
-  /** Opens the inventory analysis panel. On phones it lives in the "⋯" menu instead of the page header. */
+  /** Abre el panel de análisis del inventario, desde el menú "Más". */
   onAnalisis?: () => void
 }
 
+/** Al final de un filtro cuyas opciones no llegaron: sin esto parece que no hay ninguna. */
+function OpcionesNoCargadas({ que }: { que: string }) {
+  return <p role="alert" className="px-2 py-1.5 text-xs text-destructive-text">No pudimos cargar {que}.</p>
+}
+
 export function InventarioList({ allowImport = true, onAnalisis }: InventarioListProps) {
-  const router = useRouter()
   const { confirm, showError } = useModal()
   const { formatPrice } = useCurrency()
   const { config: configMoneda, tipoCambio } = useMoneda()
   const { tipos: tiposDispositivo, loading: tiposLoading } = useTiposDispositivo()
-  const { data: proveedores = [] } = useSWR<ProveedorLite[]>(
+  const { data: proveedores = [], error: errorProveedores } = useSWR<ProveedorLite[]>(
     "/api/proveedores",
     proveedoresFetcher,
     { revalidateOnFocus: false }
@@ -267,12 +249,10 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
   const [selectedKeys, setSelectedKeys] = useState<string[]>([])
 
   // Limpiar selección si cambian filtros o página (los ids ya no están visibles).
-  // No incluimos sortBy/sortOrder: re-ordenar mantiene los mismos ids visibles
-  // (cuando la página entera cabe en el viewport) o son ids que ya estaban en
-  // la página actual; perder la selección por reordenar es UX molesta.
+  // Ordenar no la limpia: lo que siga a la vista queda elegido (ver `seleccionados`).
   useEffect(() => {
     setSelectedKeys([])
-  }, [debouncedSearch, categoria, tipoDispositivo, bajoStock, costoRevisar, monedaFiltro, includeArchived, page])
+  }, [debouncedSearch, categoria, tipoDispositivo, proveedorId, bajoStock, costoRevisar, monedaFiltro, includeArchived, page, pageSize])
 
   // Fetch configurable stock threshold
   useEffect(() => {
@@ -286,7 +266,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
 
   // Las categorías que de verdad usa el inventario, agrupadas: "Pantalla" y
   // "Pantallas" son una sola opción del filtro que trae las dos.
-  const { data: categoriasData, mutate: mutateCategorias } = useSWR<{ grupos: GrupoCategoria[] }>(
+  const { data: categoriasData, error: errorCategorias, mutate: mutateCategorias } = useSWR<{ grupos: GrupoCategoria[] }>(
     `/api/inventario/categorias?_r=${refreshKey}`,
     fetcher,
     { revalidateOnFocus: false, keepPreviousData: true }
@@ -360,7 +340,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
   }, [debouncedSearch, variantesCategoria, tipoDispositivo, proveedorId, bajoStock, costoRevisar, monedaFiltro, includeArchived, page, pageSize, sortBy, sortOrder, refreshKey])
 
   // SWR for fetching with cache
-  const { data, isLoading, mutate } = useSWR(apiUrl, fetcher, {
+  const { data, error, isLoading, mutate } = useSWR(apiUrl, fetcher, {
     revalidateOnFocus: false,
     dedupingInterval: 2000,
     keepPreviousData: true,
@@ -395,6 +375,10 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
   // Extract data from response
   const items: Inventario[] = data?.data || (Array.isArray(data) ? data : [])
   const total = data?.total || (Array.isArray(data) ? data.length : 0)
+  // Lo elegido que sigue a la vista. La lista también cambia sin tocar un filtro (se refresca,
+  // se reordena), y una acción masiva no puede alcanzar a una fila que no se ve.
+  const seleccionados = items.filter((i) => selectedKeys.includes(i.id))
+  const idsSeleccionados = seleccionados.map((i) => i.id)
   // The currency filter: with the feature on, or while some loaded item is priced in a foreign
   // currency (the feature may have been turned off since), or while it is in use.
   const mostrarFiltroMoneda =
@@ -444,7 +428,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
   // que InventarioStats: SWR comparte el pedido.
   const { data: statsData } = useSWR<{ costoPorRevisar?: number | null }>(
     `/api/inventario/stats?_r=${refreshKey}`,
-    (url: string) => fetch(url).then((res) => res.json()),
+    leerApi,
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   )
   const costosPorRevisar = statsData?.costoPorRevisar ?? null
@@ -462,7 +446,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
   const handleDelete = async (id: string, nombre?: string) => {
     const confirmed = await confirm({
       title: "Eliminar ítem",
-      description: `¿Eliminar "${nombre ?? "este item"}" del inventario? Si nunca fue usado en órdenes o ventas se borra definitivamente; si ya tiene historial, te vamos a ofrecer archivarlo.`,
+      description: `¿Eliminar "${nombre ?? "este ítem"}" del inventario? Si nunca fue usado en órdenes o ventas se borra definitivamente; si ya tiene historial, te vamos a ofrecer archivarlo.`,
       confirmText: "Eliminar",
       cancelText: "Cancelar",
       variant: "danger",
@@ -489,16 +473,16 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
           if (!archiveConfirmed) return
           const archRes = await fetch(`/api/inventario/${id}?archive=true`, { method: "DELETE" })
           if (archRes.ok) setRefreshKey(k => k + 1)
-          else await showError("No se pudo archivar el item")
+          else await showError("No se pudo archivar el ítem")
           return
         }
       }
 
       const err = await res.json().catch(() => ({}))
-      await showError(err.error || "No se pudo eliminar el item")
+      await showError(err.error || "No se pudo eliminar el ítem")
     } catch (error) {
       console.error("Error deleting item:", error)
-      await showError("Error al eliminar el item")
+      await showError("Error al eliminar el ítem")
     }
   }
 
@@ -525,11 +509,11 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                     if (group) setConsolidateGroup(group)
                   }}
                   className="shrink-0"
-                  title={duplicateGroupByItemId.has(item.id) ? "Clic para consolidar los duplicados detectados en esta página." : "Se repite con una variante. Para unirlos, primero desagrupala."}
+                  title={duplicateGroupByItemId.has(item.id) ? "Unir los duplicados detectados en esta página" : "Se repite con una variante. Para unirlos, primero desagrupala."}
                 >
                   <Badge
                     variant="outline"
-                    className="h-4 px-1 text-xs leading-none font-normal border-amber-500/60 text-amber-800 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 cursor-pointer"
+                    className="h-4 px-1 text-xs leading-none font-normal border-warning/60 text-warning-text bg-warning/10 hover:bg-warning/20 cursor-pointer"
                   >
                     Duplicado
                   </Badge>
@@ -596,7 +580,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               onAdjusted={() => setRefreshKey((k) => k + 1)}
             />
             {item.stockReservado > 0 && (
-              <span className="text-xs text-amber-600 dark:text-amber-400 leading-tight">
+              <span className="text-xs text-warning-text leading-tight">
                 {item.stockReservado} res · {item.stock - item.stockReservado} disp
               </span>
             )}
@@ -630,14 +614,14 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
         }
         if (motivo === "sospechoso") {
           return (
-            <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400" title="La venta es más de 20 veces el costo: revisá si el costo es real">
+            <span className="inline-flex items-center gap-1 text-warning-text" title="La venta es más de 20 veces el costo: revisá si el costo es real">
               <AlertCircle className="h-3.5 w-3.5" />
               <PrecioEnMoneda monto={item.precioCompra} moneda={item.moneda ?? null} />
             </span>
           )
         }
         return item.precioCompra === 0 ? (
-          <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400" title="Costo en $0 — el margen puede no ser real">
+          <span className="inline-flex items-center gap-1 text-warning-text" title="Costo en $0 — el margen puede no ser real">
             <AlertCircle className="h-3.5 w-3.5" />
             <PrecioEnMoneda monto={0} moneda={item.moneda ?? null} />
           </span>
@@ -672,7 +656,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
         }
         const margen = item.precioVenta - item.precioCompra
         if (item.precioCompra === 0 && item.precioVenta > 0) {
-          return <span className="text-amber-500 text-xs font-medium" title="Sin costo cargado">~<PrecioEnMoneda monto={margen} moneda={item.moneda ?? null} /></span>
+          return <span className="text-warning-text text-xs font-medium" title="Sin costo cargado">~<PrecioEnMoneda monto={margen} moneda={item.moneda ?? null} /></span>
         }
         if (margen <= 0) return <span className="text-muted-foreground text-xs">-</span>
         const pct = gananciaSobreCosto(item.precioCompra, item.precioVenta)
@@ -681,7 +665,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
         const dudoso = motivoCostoPorRevisar(item.precioCompra, item.precioVenta) !== null
         return (
           <div
-            className={cn("text-xs font-medium leading-tight", dudoso ? "text-amber-500" : "text-emerald-600")}
+            className={cn("text-xs font-medium leading-tight", dudoso ? "text-warning-text" : "text-success-text")}
             title={dudoso ? "El costo parece no ser real: el margen tampoco" : "Ganancia sobre el costo"}
           >
             <div>{dudoso ? "~" : "+"}<PrecioEnMoneda monto={margen} moneda={item.moneda ?? null} /></div>
@@ -703,7 +687,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                 variant="ghost"
                 size="icon"
                 title="Editar"
-                aria-label="Editar"
+                aria-label={`Editar ${item.nombre}`}
                 onClick={(e) => { e.stopPropagation(); setEditingItem(item); setShowForm(true) }}
               >
                 <Edit className="h-4 w-4" />
@@ -719,7 +703,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                   size="icon"
                   className="text-muted-foreground"
                   title="Más acciones"
-                  aria-label="Más acciones"
+                  aria-label={`Más acciones de ${item.nombre}`}
                   onClick={(e) => e.stopPropagation()}
                 >
                   <MoreHorizontal className="h-4 w-4" />
@@ -728,7 +712,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
                 <DropdownMenuItem onClick={() => setAnalyticsItem({ id: item.id, nombre: item.nombre })}>
                   <TrendingUp className="h-4 w-4 mr-2" />
-                  Analytics
+                  Análisis
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setMovimientosItem({ id: item.id, nombre: item.nombre })}>
                   <History className="h-4 w-4 mr-2" />
@@ -787,7 +771,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               size="icon"
               className="text-muted-foreground hover:text-destructive-text"
               title="Eliminar"
-              aria-label="Eliminar"
+              aria-label={`Eliminar ${item.nombre}`}
               onClick={(e) => { e.stopPropagation(); handleDelete(item.id, item.nombre) }}
             >
               <Trash2 className="h-4 w-4" />
@@ -803,17 +787,18 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
     <div className="space-y-3 sm:space-y-4">
       <InventarioStats
         refreshKey={refreshKey}
-        onFilterSinStock={() => { setBajoStock(true); setPage(1) }}
+        // No hay un filtro propio de "sin stock": los que están en cero van primero.
+        onFilterSinStock={() => { setBajoStock(true); setSortBy("stock"); setSortOrder("asc"); setPage(1) }}
         onFilterBajoStock={() => { setBajoStock(true); setPage(1) }}
         onFilterCostoRevisar={() => { setCostoRevisar(true); setPage(1) }}
       />
-      <div className="flex flex-col gap-2 sm:gap-4">
-        <div className={`grid grid-cols-2 ${mostrarFiltroMoneda ? "lg:grid-cols-6" : "lg:grid-cols-5"} gap-2`}>
-          <div className="col-span-2 flex items-center gap-1.5 lg:col-span-2">
+      <div className="flex flex-col gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <div className="relative min-w-0 flex-1">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Buscar por nombre, código, descripción o proveedor..."
+              aria-label="Buscar en el inventario"
               value={search}
               onChange={(e) => handleSearchChange(e.target.value)}
               className="pl-10 pr-9"
@@ -841,105 +826,49 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               </button>
             )}
           </div>
-          {/* Phones: filters, create and an overflow menu share the search row */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
-            <Button
-              variant={filtrosMovilAbiertos ? "secondary" : "outline"}
-              size="icon"
-              className="relative"
-              onClick={() => setFiltrosMovilAbiertos((v) => !v)}
-              aria-label="Filtros"
-              aria-expanded={filtrosMovilAbiertos}
-            >
-              <Filter className="h-4 w-4" />
-              {filtrosActivos && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" aria-hidden />}
-            </Button>
-            <Button onClick={() => setShowForm(true)} size="icon" aria-label="Nuevo ítem" title="Nuevo ítem">
-              <Plus className="h-4 w-4" />
-            </Button>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="icon" aria-label="Más opciones" title="Más opciones">
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-56 p-1 space-y-0.5">
-                {onAnalisis && (
-                  <Button onClick={onAnalisis} variant="ghost" className="w-full justify-start">
-                    <BarChart3 className="h-4 w-4 mr-2" />
-                    Análisis
-                  </Button>
-                )}
-                <Button onClick={() => setShowBulkForm(true)} variant="ghost" className="w-full justify-start">
-                  <ListPlus className="h-4 w-4 mr-2" />
-                  Carga en lista
-                </Button>
-                <Button
-                  onClick={() => setViewMode(viewMode === "list" ? "grid" : "list")}
-                  variant="ghost"
-                  className="w-full justify-start"
-                >
-                  {viewMode === "list" ? <LayoutGrid className="h-4 w-4 mr-2" /> : <LayoutList className="h-4 w-4 mr-2" />}
-                  {viewMode === "list" ? "Ver en cuadrícula" : "Ver en lista"}
-                </Button>
-                <ExportButton
-                  entity="inventario"
-                  filters={filtrosExport}
-                  variant="ghost"
-                  label="Exportar"
-                  className="w-full justify-start"
-                />
-                {allowImport && (
-                  <>
-                    <Button onClick={() => setShowImport(true)} variant="ghost" className="w-full justify-start">
-                      <Upload className="h-4 w-4 mr-2" />
-                      Importar productos
-                    </Button>
-                    <Button onClick={() => router.push("/inventario/importar-precios")} variant="ghost" className="w-full justify-start">
-                      <FileSpreadsheet className="h-4 w-4 mr-2" />
-                      Actualizar precios y stock
-                    </Button>
-                  </>
-                )}
-                <div className="my-1 border-t" />
-                {allowImport && (
-                  <Button onClick={() => setShowStockMinimo(true)} variant="ghost" className="w-full justify-start">
-                    <Gauge className="h-4 w-4 mr-2" />
-                    Stock mínimo sugerido
-                  </Button>
-                )}
-                {allowImport && (
-                  <Button onClick={abrirAjustePreciosFiltro} variant="ghost" className="w-full justify-start">
-                    <Percent className="h-4 w-4 mr-2" />
-                    Ajustar precios
-                  </Button>
-                )}
-                {HERRAMIENTAS.map(({ href, icon: Icon, label }) => (
-                  <Button key={href} asChild variant="ghost" className="w-full justify-start">
-                    <Link href={href}>
-                      <Icon className="h-4 w-4 mr-2" />
-                      {label}
-                    </Link>
-                  </Button>
-                ))}
-                <div className="my-1 border-t" />
-                <Button
-                  onClick={() => setShowWipe(true)}
-                  variant="ghost"
-                  className="w-full justify-start text-destructive-text hover:text-destructive-text"
-                >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Vaciar inventario
-                </Button>
-              </PopoverContent>
-            </Popover>
-          </div>
-          </div>
+          <Button
+            onClick={() => setShowForm(true)}
+            aria-label="Nuevo ítem"
+            data-touch-icon=""
+            className="shrink-0 gap-2 max-sm:w-10 max-sm:px-0"
+          >
+            <Plus className="h-4 w-4" />
+            <span className="max-sm:hidden">Nuevo ítem</span>
+          </Button>
+          <Button variant="outline" className="shrink-0 gap-2 max-sm:hidden" onClick={() => setShowScanner(true)}>
+            <ScanLine className="h-4 w-4" />
+            Escanear
+          </Button>
+          <Button
+            variant={filtrosMovilAbiertos ? "secondary" : "outline"}
+            size="icon"
+            className="relative shrink-0 sm:hidden"
+            onClick={() => setFiltrosMovilAbiertos((v) => !v)}
+            aria-label={filtrosActivos ? "Filtros (hay filtros puestos)" : "Filtros"}
+            aria-expanded={filtrosMovilAbiertos}
+          >
+            <Filter className="h-4 w-4" />
+            {filtrosActivos && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" aria-hidden />}
+          </Button>
+          <MenuInventario
+            allowImport={allowImport}
+            filtrosExport={filtrosExport}
+            viewMode={viewMode}
+            onCambiarVista={() => setViewMode(viewMode === "list" ? "grid" : "list")}
+            onAnalisis={onAnalisis}
+            onCargaEnLista={() => setShowBulkForm(true)}
+            onImportar={() => setShowImport(true)}
+            onStockMinimo={() => setShowStockMinimo(true)}
+            onAjustarPrecios={abrirAjustePreciosFiltro}
+            onVaciar={() => setShowWipe(true)}
+          />
+        </div>
+        <div className={cn("grid grid-cols-2 gap-2", mostrarFiltroMoneda ? "lg:grid-cols-4" : "lg:grid-cols-3", ocultoEnMovil)}>
           <Select
             value={categoria || "all"}
             onValueChange={(value) => { setCategoria(value === "all" ? "" : value); setPage(1) }}
           >
-            <SelectTrigger className={cn("w-full", ocultoEnMovil)}>
+            <SelectTrigger className="w-full" aria-label="Categoría">
               <SelectValue placeholder="Todas las categorías" />
             </SelectTrigger>
             <SelectContent>
@@ -949,6 +878,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                   {g.etiqueta}
                 </SelectItem>
               ))}
+              {errorCategorias && !categoriasData && <OpcionesNoCargadas que="las categorías" />}
             </SelectContent>
           </Select>
           <Select
@@ -956,7 +886,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
             onValueChange={(value) => handleTipoChange(value === "all" ? "" : value as TipoDispositivo | "")}
             disabled={tiposLoading}
           >
-            <SelectTrigger className={cn("w-full", ocultoEnMovil)}>
+            <SelectTrigger className="w-full" aria-label="Tipo">
               <SelectValue placeholder="Todos los tipos" />
             </SelectTrigger>
             <SelectContent>
@@ -974,7 +904,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
             value={proveedorId || "all"}
             onValueChange={(value) => { setProveedorId(value === "all" ? "" : value); setPage(1) }}
           >
-            <SelectTrigger className={cn("w-full", ocultoEnMovil)}>
+            <SelectTrigger className="w-full" aria-label="Proveedor">
               <SelectValue placeholder="Todos los proveedores" />
             </SelectTrigger>
             <SelectContent>
@@ -985,6 +915,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                   {p.nombre}
                 </SelectItem>
               ))}
+              {errorProveedores && proveedores.length === 0 && <OpcionesNoCargadas que="los proveedores" />}
             </SelectContent>
           </Select>
           {mostrarFiltroMoneda && configMoneda && (
@@ -992,7 +923,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               value={monedaFiltro || "all"}
               onValueChange={(value) => { setMonedaFiltro(value === "all" ? "" : (value as "local" | "divisa")); setPage(1) }}
             >
-              <SelectTrigger className={cn("w-full", ocultoEnMovil)} aria-label="Moneda">
+              <SelectTrigger className="w-full" aria-label="Moneda">
                 <SelectValue placeholder="Todas las monedas" />
               </SelectTrigger>
               <SelectContent>
@@ -1017,10 +948,11 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
             refreshKey={refreshKey}
           />
         )}
-        {/* Phones keep only the filter toggles (and "Generar OC") of this row; the rest lives in the "⋯" menu. */}
-        <div className={cn("flex flex-wrap gap-2", !bajoStock && !costoRevisar && ocultoEnMovil)}>
+        {/* Filtros rápidos y lo que pide atención. En el celular van con los demás filtros, salvo que haya uno puesto. */}
+        <div className={cn("flex flex-wrap items-center gap-2", !bajoStock && !costoRevisar && ocultoEnMovil)}>
           <Button
             variant={bajoStock ? "default" : "outline"}
+            aria-pressed={bajoStock}
             size="sm"
             className="gap-1.5"
             onClick={() => { setBajoStock(!bajoStock); setPage(1) }}
@@ -1029,16 +961,8 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
             Bajo stock
           </Button>
           <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5 max-sm:hidden"
-            onClick={() => setShowScanner(true)}
-          >
-            <ScanLine className="h-4 w-4" />
-            <span className="hidden sm:inline">Escanear</span>
-          </Button>
-          <Button
             variant={includeArchived ? "default" : "outline"}
+            aria-pressed={includeArchived}
             size="sm"
             className="gap-1.5"
             onClick={() => { setIncludeArchived(!includeArchived); setPage(1) }}
@@ -1049,8 +973,9 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
           {(costoRevisar || (costosPorRevisar ?? 0) > 0) && (
             <Button
               variant={costoRevisar ? "default" : "outline"}
+              aria-pressed={costoRevisar}
               size="sm"
-              className={cn("gap-1.5", !costoRevisar && "border-amber-300 text-amber-700 dark:border-amber-800 dark:text-amber-400")}
+              className={cn("gap-1.5", !costoRevisar && "border-warning/50 text-warning-text")}
               onClick={() => { setCostoRevisar(!costoRevisar); setPage(1) }}
               title="Ítems sin costo o con un costo que no parece real"
             >
@@ -1062,7 +987,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
             <Button
               variant="outline"
               size="sm"
-              className="gap-1.5 border-amber-300 text-amber-700 dark:border-amber-800 dark:text-amber-400"
+              className="gap-1.5 border-warning/50 text-warning-text"
               onClick={() => setShowUnificar(true)}
               title="Categorías escritas de más de una forma"
             >
@@ -1108,82 +1033,11 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               }}
             >
               <Truck className="h-4 w-4" />
-              Generar OC ({items.filter(i => !i.deletedAt && i.stock <= (i.stockMinimo ?? umbralStockBajo)).length})
+              Generar orden de compra ({items.filter(i => !i.deletedAt && i.stock <= (i.stockMinimo ?? umbralStockBajo)).length})
             </Button>
           )}
-          <ExportButton
-            entity="inventario"
-            filters={filtrosExport}
-            variant="outline"
-            className="max-sm:hidden"
-          />
-          {allowImport && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="gap-2 max-sm:hidden">
-                  <Upload className="h-4 w-4" />
-                  <span>Importar</span>
-                  <ChevronDown className="h-3.5 w-3.5 opacity-60" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuItem onClick={() => setShowImport(true)} className="gap-2">
-                  <Package className="h-4 w-4" />
-                  <div className="flex flex-col">
-                    <span className="font-medium">Productos nuevos</span>
-                    <span className="text-xs text-muted-foreground">Crear desde CSV / XLSX</span>
-                  </div>
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => router.push("/inventario/importar-precios")} className="gap-2">
-                  <FileSpreadsheet className="h-4 w-4" />
-                  <div className="flex flex-col">
-                    <span className="font-medium">Actualizar precios y stock</span>
-                    <span className="text-xs text-muted-foreground">Desde Excel, para productos existentes</span>
-                  </div>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="gap-2 max-sm:hidden">
-                <Wrench className="h-4 w-4" />
-                <span>Herramientas</span>
-                <ChevronDown className="h-3.5 w-3.5 opacity-60" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
-              {allowImport && (
-                <DropdownMenuItem onClick={() => setShowStockMinimo(true)} className="gap-2">
-                  <Gauge className="h-4 w-4" />
-                  <div className="flex flex-col">
-                    <span className="font-medium">Stock mínimo sugerido</span>
-                    <span className="text-xs text-muted-foreground">Mínimos según lo que se consume</span>
-                  </div>
-                </DropdownMenuItem>
-              )}
-              {allowImport && (
-                <DropdownMenuItem onClick={abrirAjustePreciosFiltro} className="gap-2">
-                  <Percent className="h-4 w-4" />
-                  <div className="flex flex-col">
-                    <span className="font-medium">Ajustar precios</span>
-                    <span className="text-xs text-muted-foreground">Porcentaje y redondeo a los ítems filtrados</span>
-                  </div>
-                </DropdownMenuItem>
-              )}
-              {HERRAMIENTAS.map(({ href, icon: Icon, label, detalle }) => (
-                <DropdownMenuItem key={href} onClick={() => router.push(href)} className="gap-2">
-                  <Icon className="h-4 w-4" />
-                  <div className="flex flex-col">
-                    <span className="font-medium">{label}</span>
-                    <span className="text-xs text-muted-foreground">{detalle}</span>
-                  </div>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <div className="flex items-center border rounded-md max-sm:hidden">
-            <Button aria-label="Vista de cuadrícula"
+          <div className="ml-auto flex items-center border rounded-md max-sm:hidden">
+            <Button aria-label="Vista de cuadrícula" aria-pressed={viewMode === "grid"}
               variant={viewMode === "grid" ? "default" : "ghost"}
               size="sm"
               className="h-8 w-8 p-0 rounded-r-none"
@@ -1191,7 +1045,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
             >
               <LayoutGrid className="h-4 w-4" />
             </Button>
-            <Button aria-label="Vista de lista"
+            <Button aria-label="Vista de lista" aria-pressed={viewMode === "list"}
               variant={viewMode === "list" ? "default" : "ghost"}
               size="sm"
               className="h-8 w-8 p-0 rounded-l-none"
@@ -1200,24 +1054,6 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               <LayoutList className="h-4 w-4" />
             </Button>
           </div>
-          <Button onClick={() => setShowBulkForm(true)} variant="outline" className="gap-2 max-sm:hidden">
-            <ListPlus className="h-4 w-4" />
-            <span className="hidden sm:inline">Carga en lista</span>
-            <span className="sm:hidden">Lista</span>
-          </Button>
-          <Button onClick={() => setShowForm(true)} className="gap-2 max-sm:hidden">
-            <Plus className="h-4 w-4" />
-            Nuevo ítem
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={() => setShowWipe(true)}
-            className="gap-2 max-sm:hidden md:hidden"
-            title="Eliminar todo el inventario"
-          >
-            <Trash2 className="h-4 w-4" />
-            Vaciar
-          </Button>
         </div>
       </div>
 
@@ -1256,12 +1092,12 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
           onEditExisting={async (id) => {
             try {
               const res = await fetch(`/api/inventario/${id}`, { cache: "no-store" })
-              if (!res.ok) throw new Error("No se pudo cargar el item")
+              if (!res.ok) throw new Error("No se pudo cargar el ítem")
               const existing: Inventario = await res.json()
               setEditingItem(existing)
             } catch (err) {
               console.error("Error cargando item existente:", err)
-              await showError("No se pudo abrir el item existente")
+              await showError("No se pudo abrir el ítem existente")
             }
           }}
         />
@@ -1465,13 +1301,13 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
         }}
       />
 
-      {selectedKeys.length > 0 && viewMode === "list" && (
+      {seleccionados.length > 0 && viewMode === "list" && (
         <InventarioBulkBar
-          selectedCount={selectedKeys.length}
-          selectedIds={selectedKeys}
+          selectedCount={seleccionados.length}
+          selectedIds={idsSeleccionados}
           umbralGeneral={umbralStockBajo}
           onAjustarPrecios={() => {
-            const seleccion = items.filter((i) => selectedKeys.includes(i.id) && !i.deletedAt).map(aItemAjustable)
+            const seleccion = seleccionados.filter((i) => !i.deletedAt).map(aItemAjustable)
             setAjustePrecios({
               alcance: `${seleccion.length === 1 ? "el ítem seleccionado" : `los ${seleccion.length} ítems seleccionados`}`,
               cargar: () => Promise.resolve(seleccion),
@@ -1482,15 +1318,15 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
           onClear={() => setSelectedKeys([])}
           onSuccess={() => setRefreshKey((k) => k + 1)}
           onGenerateLabels={() => {
-            const selected = items.filter((i) => selectedKeys.includes(i.id))
-            if (selected.length > 0) setLabelItems(selected)
+            setLabelItems(seleccionados)
           }}
           onAgrupar={() => {
-            const selected = items.filter((i) => selectedKeys.includes(i.id))
-            if (selected.length > 1) setAgruparItems(selected)
+            if (seleccionados.length > 1) setAgruparItems(seleccionados)
           }}
         />
       )}
+
+      {error && items.length > 0 && <ErrorDeCarga que="el inventario" error={error} conDatos onReintentar={() => mutate()} />}
 
       {isLoading ? (
         <div className="space-y-3">
@@ -1503,6 +1339,8 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
             </div>
           ))}
         </div>
+      ) : error && items.length === 0 ? (
+        <ErrorDeCarga que="el inventario" error={error} onReintentar={() => mutate()} />
       ) : items.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
@@ -1544,7 +1382,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
               sortDirection={sortOrder}
               onSort={handleSort}
               selectable
-              selectedKeys={selectedKeys}
+              selectedKeys={idsSeleccionados}
               onSelectionChange={setSelectedKeys}
               onRowClick={(item) => { setEditingItem(item); setShowForm(true) }}
               rowClassName={(item) => {
@@ -1573,7 +1411,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                       <div className="mt-0.5 flex items-center gap-1.5 text-sm min-w-0">
                         <span className="font-semibold shrink-0"><PrecioEnMoneda monto={item.precioVenta} moneda={item.moneda ?? null} /></span>
                         {margen !== null && margen > 0 && (
-                          <span className="shrink-0 text-xs text-emerald-600 dark:text-emerald-400">+<PrecioEnMoneda monto={margen} moneda={item.moneda ?? null} /></span>
+                          <span className="shrink-0 text-xs text-success-text">+<PrecioEnMoneda monto={margen} moneda={item.moneda ?? null} /></span>
                         )}
                         {item.codigo && <span className="truncate text-xs text-muted-foreground">· {item.codigo}</span>}
                       </div>
@@ -1650,11 +1488,11 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                                     if (group) setConsolidateGroup(group)
                                   }}
                                   className="shrink-0"
-                                  title={duplicateGroupByItemId.has(item.id) ? "Clic para consolidar los duplicados detectados en esta página." : "Se repite con una variante. Para unirlos, primero desagrupala."}
+                                  title={duplicateGroupByItemId.has(item.id) ? "Unir los duplicados detectados en esta página" : "Se repite con una variante. Para unirlos, primero desagrupala."}
                                 >
                                   <Badge
                                     variant="outline"
-                                    className="h-4 px-1 text-xs leading-none font-normal border-amber-500/60 text-amber-800 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 cursor-pointer"
+                                    className="h-4 px-1 text-xs leading-none font-normal border-warning/60 text-warning-text bg-warning/10 hover:bg-warning/20 cursor-pointer"
                                   >
                                     Duplicado
                                   </Badge>
@@ -1672,7 +1510,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                aria-label="Editar"
+                                aria-label={`Editar ${item.nombre}`}
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   setEditingItem(item)
@@ -1687,7 +1525,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                               size="icon"
                               className="text-muted-foreground hover:text-destructive-text"
                               title="Eliminar"
-                              aria-label="Eliminar"
+                              aria-label={`Eliminar ${item.nombre}`}
                               onClick={(e) => { e.stopPropagation(); handleDelete(item.id, item.nombre) }}
                             >
                               <Trash2 className="h-4 w-4" />
@@ -1721,14 +1559,14 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                           <div className="text-center">
                             <div className="text-xs uppercase tracking-wider text-muted-foreground mb-0.5">Stock</div>
                             <div className={`text-lg font-bold leading-none ${
-                              sinStock ? "text-destructive-text" : esStockBajo ? "text-amber-600" : "text-foreground"
+                              sinStock ? "text-destructive-text" : esStockBajo ? "text-warning-text" : "text-foreground"
                             }`}>
                               {item.stock}
                             </div>
                             {esStockBajo && !isArchived && (
                               <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                                <AlertCircle className="h-2.5 w-2.5 text-amber-600" />
-                                <span className="text-xs text-amber-600 font-medium">
+                                <AlertCircle className="h-2.5 w-2.5 text-warning-text" />
+                                <span className="text-xs text-warning-text font-medium">
                                   {sinStock ? "Sin stock" : "Bajo"}
                                 </span>
                               </div>
@@ -1740,7 +1578,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                               </div>
                             )}
                             {item.stockReservado > 0 && !isArchived && (
-                              <div className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
+                              <div className="text-xs text-warning-text mt-0.5">
                                 {item.stockReservado} reserv. · {item.stock - item.stockReservado} disp.
                               </div>
                             )}
@@ -1761,7 +1599,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                               <PrecioEnMoneda monto={item.precioVenta} moneda={item.moneda ?? null} />
                             </div>
                             {margen !== null && margen > 0 && (
-                              <div className="text-xs text-emerald-600 font-medium mt-0.5">
+                              <div className="text-xs text-success-text font-medium mt-0.5">
                                 +<PrecioEnMoneda monto={margen} moneda={item.moneda ?? null} />
                               </div>
                             )}
@@ -1778,7 +1616,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                             onClick={(e) => { e.stopPropagation(); setAnalyticsItem({ id: item.id, nombre: item.nombre }) }}
                           >
                             <TrendingUp className="mr-1 h-3 w-3" />
-                            Analytics
+                            Análisis
                           </Button>
                           <Button
                             variant="ghost"

@@ -135,9 +135,9 @@ export function CombinacionesTabla({ estado, dispatch, alAjustarStock, deshabili
           ))}
         </tbody>
         {porArchivar.length > 0 && (
-          <tbody role="group" aria-label="Se archivarán al guardar" className="bg-amber-50/60 dark:bg-amber-950/20">
+          <tbody role="group" aria-label="Se archivarán al guardar" className="bg-warning/5">
             <tr>
-              <th colSpan={columnas} scope="colgroup" className="px-3 pb-1 pt-3 text-left text-xs font-semibold text-amber-900 dark:text-amber-200">
+              <th colSpan={columnas} scope="colgroup" className="px-3 pb-1 pt-3 text-left text-xs font-semibold text-warning-text">
                 Se archivarán al guardar ({porArchivar.length})
               </th>
             </tr>

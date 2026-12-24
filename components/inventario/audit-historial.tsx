@@ -1,11 +1,13 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
 import { Plus, Pencil, Trash2, User, Clock } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface AuditLog {
   id: string
@@ -37,7 +39,7 @@ const FIELD_LABEL: Record<string, string> = {
   stock_minimo: "Stock mínimo",
   stock_maximo: "Stock máximo",
   punto_reorden: "Punto reorden",
-  barcode: "Barcode",
+  barcode: "Código de barras",
   ubicacion: "Ubicación",
 }
 
@@ -51,9 +53,9 @@ function formatVal(v: unknown): string {
 function actionBadge(a: AuditLog["action"]) {
   switch (a) {
     case "CREATE":
-      return <Badge variant="outline" className="gap-1 border-emerald-500/60 text-emerald-600"><Plus className="h-3 w-3" /> Creado</Badge>
+      return <Badge variant="outline" className="gap-1 border-success/60 text-success-text"><Plus className="h-3 w-3" /> Creado</Badge>
     case "UPDATE":
-      return <Badge variant="outline" className="gap-1 border-blue-500/60 text-blue-600"><Pencil className="h-3 w-3" /> Editado</Badge>
+      return <Badge variant="outline" className="gap-1 border-info/60 text-info-text"><Pencil className="h-3 w-3" /> Editado</Badge>
     case "DELETE":
       return <Badge variant="outline" className="gap-1 border-destructive text-destructive-text"><Trash2 className="h-3 w-3" /> Eliminado</Badge>
   }
@@ -64,15 +66,23 @@ export function AuditHistorial({ open, onOpenChange, inventarioId, inventarioNom
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [loading, setLoading] = useState(false)
 
-  useEffect(() => {
-    if (!open) return
+  const [error, setError] = useState<unknown>(null)
+
+  const cargar = useCallback(() => {
     setLoading(true)
-    fetch(`/api/inventario/${inventarioId}/audit`)
-      .then((r) => r.json())
+    setError(null)
+    leerApi(`/api/inventario/${inventarioId}/audit`)
       .then((j) => setLogs(j.data || []))
-      .catch(() => setLogs([]))
+      .catch((err) => {
+        setLogs([])
+        setError(err)
+      })
       .finally(() => setLoading(false))
-  }, [open, inventarioId])
+  }, [inventarioId])
+
+  useEffect(() => {
+    if (open) cargar()
+  }, [open, cargar])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -86,10 +96,12 @@ export function AuditHistorial({ open, onOpenChange, inventarioId, inventarioNom
           <div className="flex items-center justify-center py-8">
             <AroCarga className="h-5 w-5 text-muted-foreground" />
           </div>
+        ) : error != null ? (
+          <ErrorDeCarga que="el historial de cambios" error={error} onReintentar={cargar} />
         ) : logs.length === 0 ? (
           <div className="text-sm text-muted-foreground text-center py-8">
             Sin cambios registrados todavía.
-            <div className="text-xs mt-1">Los cambios en precio, categoría, proveedor, etc. aparecen acá. El stock vive en la pestaña Movimientos.</div>
+            <div className="text-xs mt-1">Los cambios en precio, categoría, proveedor, etc. aparecen acá. Los cambios de stock están en Movimientos.</div>
           </div>
         ) : (
           <div className="overflow-y-auto flex-1 -mx-6 px-6 space-y-3">

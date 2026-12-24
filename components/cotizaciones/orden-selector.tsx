@@ -2,11 +2,13 @@
 
 import { useTerminologia } from "@/contexts/currency-context"
 
-import { useState, useEffect, useRef, useCallback } from "react"
+import { useState, useEffect, useId, useRef, useCallback } from "react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Button } from "@/components/ui/button"
 import { Search, Wrench } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { leerApi, mensajeDeError } from "@/lib/pedir-api"
 
 interface OrdenLite {
   id: string
@@ -57,6 +59,8 @@ export function OrdenSelector({
   const [search, setSearch] = useState("")
   const [results, setResults] = useState<OrdenLite[]>([])
   const [loading, setLoading] = useState(false)
+  const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null)
+  const inputId = useId()
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState<OrdenLite | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -78,17 +82,15 @@ export function OrdenSelector({
       return
     }
     setLoading(true)
+    setErrorBusqueda(null)
     try {
-      const res = await fetch(`/api/ordenes?search=${encodeURIComponent(q)}&limit=15`)
-      if (res.ok) {
-        const data = await res.json()
-        const list: OrdenLite[] = (data.data || []).filter(
-          (o: OrdenLite) => !o.esPractica && !excludeEstados.includes(o.estado)
-        )
-        setResults(list)
-      }
-    } catch {
-      // ignore
+      const data = await leerApi(`/api/ordenes?search=${encodeURIComponent(q)}&limit=15`)
+      const list: OrdenLite[] = (data.data || []).filter(
+        (o: OrdenLite) => !o.esPractica && !excludeEstados.includes(o.estado)
+      )
+      setResults(list)
+    } catch (err) {
+      setErrorBusqueda(mensajeDeError(err, "No pudimos buscar las órdenes."))
     } finally {
       setLoading(false)
     }
@@ -117,10 +119,12 @@ export function OrdenSelector({
 
   return (
     <div ref={containerRef} className="relative">
-      <Label className="text-sm">{labelFinal}</Label>
+      <Label htmlFor={inputId} className="text-sm">{labelFinal}</Label>
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
+          id={inputId}
+          autoComplete="off"
           placeholder={placeholderFinal}
           value={search}
           onChange={(e) => handleSearchChange(e.target.value)}
@@ -145,6 +149,13 @@ export function OrdenSelector({
           {loading ? (
             <div className="flex items-center justify-center py-4">
               <AroCarga className="h-4 w-4 text-muted-foreground" />
+            </div>
+          ) : errorBusqueda ? (
+            <div role="alert" className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+              <span className="text-destructive-text">{errorBusqueda}</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => void doSearch(search)}>
+                Reintentar
+              </Button>
             </div>
           ) : results.length === 0 ? (
             <div className="py-3 px-4">

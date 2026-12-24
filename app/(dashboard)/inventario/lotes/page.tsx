@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useMemo } from "react"
-import Link from "next/link"
 import useSWR from "swr"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -23,6 +22,8 @@ import {
 import { PageShell } from "@/components/ui/page-shell"
 import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface LoteVencer {
   lote_id: string
@@ -38,7 +39,12 @@ interface LoteVencer {
   estado: "ACTIVO" | "AGOTADO" | "VENCIDO" | "BLOQUEADO"
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
+const ESTADO_LOTE: Record<LoteVencer["estado"], string> = {
+  ACTIVO: "Activo",
+  AGOTADO: "Agotado",
+  VENCIDO: "Vencido",
+  BLOQUEADO: "Bloqueado",
+}
 
 export default function LotesPage() {
   const { formatDate } = useCurrency()
@@ -47,9 +53,9 @@ export default function LotesPage() {
   const [error, setError] = useState("")
   const [okMsg, setOkMsg] = useState("")
 
-  const { data, isLoading, mutate } = useSWR<{ data: LoteVencer[] }>(
+  const { data, error: errorCarga, isLoading, mutate } = useSWR<{ data: LoteVencer[] }>(
     `/api/inventario/lotes/proximos-vencer?dias=${dias}`,
-    fetcher
+    leerApi
   )
 
   const lotes = data?.data ?? []
@@ -70,11 +76,15 @@ export default function LotesPage() {
     try {
       const res = await fetch("/api/inventario/lotes/marcar-vencidos", { method: "POST" })
       const json = await res.json()
-      if (!res.ok) throw new Error(json.error || "Error al marcar vencidos")
-      setOkMsg(`${json.count} lote(s) marcado(s) como vencidos y descontados del stock.`)
+      if (!res.ok) throw new Error(json.error || "No pudimos marcar los lotes vencidos")
+      setOkMsg(
+        json.count === 1
+          ? "Se marcó 1 lote como vencido y se descontó del stock."
+          : `Se marcaron ${json.count} lotes como vencidos y se descontaron del stock.`
+      )
       mutate()
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al marcar vencidos")
+      setError(err instanceof Error ? err.message : "No pudimos marcar los lotes vencidos")
     } finally {
       setMarking(false)
     }
@@ -89,7 +99,7 @@ export default function LotesPage() {
       actions={
         <>
           <Select value={dias} onValueChange={setDias}>
-            <SelectTrigger className="w-[140px]">
+            <SelectTrigger className="w-[140px]" aria-label="Vencen en">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -120,18 +130,20 @@ export default function LotesPage() {
       }
     >
       {error && (
-        <div className="flex items-start gap-2 text-sm rounded-md border border-red-300 bg-red-50 dark:bg-red-950/30 dark:border-red-800 dark:text-red-200 text-red-900 p-3">
+        <div role="alert" className="flex items-start gap-2 text-sm rounded-md border border-destructive/30 bg-destructive/5 text-destructive-text p-3">
           <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
           {error}
         </div>
       )}
       {okMsg && (
-        <div className="text-sm rounded-md border border-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 dark:border-emerald-800 dark:text-emerald-200 text-emerald-900 p-3">
+        <div role="status" className="text-sm rounded-md border border-success/40 bg-success/10 text-success-text p-3">
           {okMsg}
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      {errorCarga && data && <ErrorDeCarga que="los lotes" error={errorCarga} conDatos onReintentar={() => mutate()} />}
+      {/* Sin datos, un 0 en "Vencidos" sería mentira. */}
+      {data && <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Card>
           <CardContent className="p-4">
             <p className="text-xs text-muted-foreground">En el rango</p>
@@ -140,17 +152,17 @@ export default function LotesPage() {
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Urgentes (≤ 7 días)</p>
-            <p className="text-2xl font-bold text-amber-600">{stats.urgentes}</p>
+            <p className="text-xs text-muted-foreground">Vencen en 7 días o menos</p>
+            <p className="text-2xl font-bold text-warning-text">{stats.urgentes}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
             <p className="text-xs text-muted-foreground">Vencidos sin procesar</p>
-            <p className="text-2xl font-bold text-red-600">{stats.vencidos}</p>
+            <p className="text-2xl font-bold text-destructive-text">{stats.vencidos}</p>
           </CardContent>
         </Card>
-      </div>
+      </div>}
 
       <Card>
         <CardContent className="p-0">
@@ -158,6 +170,8 @@ export default function LotesPage() {
             <div className="flex items-center justify-center py-12">
               <AroCarga className="h-6 w-6 text-muted-foreground" />
             </div>
+          ) : !data ? (
+            <ErrorDeCarga que="los lotes" error={errorCarga} onReintentar={() => mutate()} />
           ) : lotes.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
               No hay lotes próximos a vencer en este rango.
@@ -167,7 +181,7 @@ export default function LotesPage() {
               <table className="w-full text-sm">
                 <thead className="bg-muted/50 text-xs uppercase">
                   <tr>
-                    <th className="text-left p-3">Item</th>
+                    <th className="text-left p-3">Ítem</th>
                     <th className="text-left p-3">Lote</th>
                     <th className="text-right p-3">Cantidad</th>
                     <th className="text-left p-3">Depósito</th>
@@ -183,12 +197,7 @@ export default function LotesPage() {
                     return (
                       <tr key={l.lote_id} className="border-t hover:bg-muted/40">
                         <td className="p-3">
-                          <Link
-                            href={`/inventario/${l.inventario_id}`}
-                            className="font-medium hover:underline"
-                          >
-                            {l.nombre}
-                          </Link>
+                          <span className="font-medium">{l.nombre}</span>
                           {l.codigo && (
                             <div className="text-xs text-muted-foreground">{l.codigo}</div>
                           )}
@@ -203,16 +212,16 @@ export default function LotesPage() {
                             <span
                               className={`flex items-center gap-1 ${
                                 vencido
-                                  ? "text-red-600"
+                                  ? "text-destructive-text"
                                   : urgente
-                                  ? "text-amber-600"
+                                  ? "text-warning-text"
                                   : ""
                               }`}
                             >
                               <CalendarClock className="h-3 w-3" />
                               {formatDate(l.fecha_vencimiento)}
                               <span className="text-xs ml-1">
-                                ({dr < 0 ? `hace ${-dr}d` : `en ${dr}d`})
+                                ({dr === 0 ? "hoy" : dr < 0 ? `hace ${-dr} ${dr === -1 ? "día" : "días"}` : `en ${dr} ${dr === 1 ? "día" : "días"}`})
                               </span>
                             </span>
                           ) : (
@@ -224,13 +233,13 @@ export default function LotesPage() {
                             variant="outline"
                             className={`text-xs ${
                               l.estado === "VENCIDO"
-                                ? "border-red-500/60 text-red-600"
+                                ? "border-destructive/60 text-destructive-text"
                                 : l.estado === "BLOQUEADO"
-                                ? "border-amber-500/60 text-amber-600"
-                                : "border-emerald-500/60 text-emerald-600"
+                                ? "border-warning/60 text-warning-text"
+                                : "border-success/60 text-success-text"
                             }`}
                           >
-                            {l.estado}
+                            {ESTADO_LOTE[l.estado] ?? l.estado}
                           </Badge>
                         </td>
                       </tr>

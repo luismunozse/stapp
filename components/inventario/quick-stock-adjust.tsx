@@ -43,7 +43,7 @@ export function QuickStockAdjust({
       return
     }
     if (mode === "delta" && num === 0) {
-      await showError("El delta no puede ser cero")
+      await showError("Ingresá cuánto sumar o restar: no puede ser cero")
       return
     }
     if (mode === "delta" && currentStock + num < 0) {
@@ -82,7 +82,7 @@ export function QuickStockAdjust({
   const stockClass = sinStock
     ? "text-destructive-text"
     : esStockBajo
-      ? "text-amber-600"
+      ? "text-warning-text"
       : ""
 
   return (
@@ -99,9 +99,11 @@ export function QuickStockAdjust({
           className={`flex items-center justify-center gap-1 font-bold hover:bg-muted/60 rounded px-2 py-0.5 transition-colors ${stockClass}`}
           onClick={(e) => e.stopPropagation()}
           title="Ajustar stock"
+          aria-label={`Stock: ${currentStock}. Ajustar stock`}
+          data-touch-icon=""
         >
           {currentStock}
-          {esStockBajo && <AlertCircle className="h-3 w-3 text-amber-600" />}
+          {esStockBajo && <AlertCircle className="h-3 w-3 text-warning-text" />}
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -122,8 +124,9 @@ export function QuickStockAdjust({
             variant={mode === "delta" ? "default" : "outline"}
             className="flex-1"
             onClick={() => setMode("delta")}
+            aria-pressed={mode === "delta"}
           >
-            +/-
+            Sumar o restar
           </Button>
           <Button
             type="button"
@@ -131,8 +134,9 @@ export function QuickStockAdjust({
             variant={mode === "absolute" ? "default" : "outline"}
             className="flex-1"
             onClick={() => setMode("absolute")}
+            aria-pressed={mode === "absolute"}
           >
-            Set
+            Fijar
           </Button>
         </div>
 
@@ -153,6 +157,7 @@ export function QuickStockAdjust({
             <Input
               type="number"
               placeholder="ej: 5 o -3"
+              aria-label="Cuánto sumar o restar"
               value={value}
               onChange={(e) => setValue(e.target.value)}
               className="text-center"
@@ -176,6 +181,7 @@ export function QuickStockAdjust({
             type="number"
             min={0}
             placeholder="Nuevo stock"
+            aria-label="Nuevo stock"
             value={value}
             onChange={(e) => setValue(e.target.value)}
             autoFocus
@@ -184,6 +190,7 @@ export function QuickStockAdjust({
 
         <Input
           placeholder="Motivo (opcional)"
+          aria-label="Motivo (opcional)"
           value={motivo}
           onChange={(e) => setMotivo(e.target.value)}
           maxLength={500}

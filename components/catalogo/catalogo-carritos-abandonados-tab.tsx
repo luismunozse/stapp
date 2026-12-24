@@ -15,6 +15,8 @@ import { useCurrency } from "@/contexts/currency-context"
 import { formatPhoneForWhatsApp } from "@/lib/notifications/whatsapp-templates"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface CarritoItem {
   itemId: string
@@ -58,6 +60,7 @@ export function CatalogoCarritosAbandonadosTab() {
   const [carritos, setCarritos] = useState<Carrito[]>([])
   const [pendientes, setPendientes] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [includeRecovered, setIncludeRecovered] = useState(false)
   const [actingId, setActingId] = useState<number | null>(null)
   const [discardId, setDiscardId] = useState<number | null>(null)
@@ -83,13 +86,12 @@ export function CatalogoCarritosAbandonadosTab() {
     try {
       const params = new URLSearchParams()
       if (includeRecovered) params.set("include_recovered", "1")
-      const res = await fetch(`/api/catalogo/carritos-abandonados?${params}`)
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
+      const data = await leerApi(`/api/catalogo/carritos-abandonados?${params}`)
       setCarritos(data.carritos)
       setPendientes(data.pendientes)
+      setErrorCarga(null)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error cargando carritos")
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -165,7 +167,7 @@ export function CatalogoCarritosAbandonadosTab() {
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" onClick={load} disabled={loading} className="gap-1.5">
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-                Refrescar
+                Actualizar
               </Button>
               <Button
                 variant={includeRecovered ? "default" : "outline"}
@@ -182,13 +184,18 @@ export function CatalogoCarritosAbandonadosTab() {
             </p>
           )}
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
+          {!loading && errorCarga != null && carritos.length > 0 && (
+            <ErrorDeCarga que="los carritos abandonados" error={errorCarga} conDatos onReintentar={load} />
+          )}
           {loading ? (
             <div className="space-y-2">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="h-24 bg-muted rounded-md animate-pulse" />
               ))}
             </div>
+          ) : errorCarga != null && carritos.length === 0 ? (
+            <ErrorDeCarga que="los carritos abandonados" error={errorCarga} onReintentar={load} />
           ) : carritos.length === 0 ? (
             <div className="text-center py-10 text-muted-foreground">
               <ShoppingCart className="h-10 w-10 mx-auto mb-2 opacity-50" />
@@ -234,7 +241,7 @@ export function CatalogoCarritosAbandonadosTab() {
                           <h4 className="font-semibold">{c.cliente_nombre}</h4>
                           {c.recovered_at ? (
                             <Badge variant="secondary" className="gap-1">
-                              <CheckCircle2 className="h-3 w-3 text-green-600" />
+                              <CheckCircle2 className="h-3 w-3 text-success-text" />
                               Recuperado
                             </Badge>
                           ) : c.contacted_at ? (
@@ -264,7 +271,7 @@ export function CatalogoCarritosAbandonadosTab() {
                       <div className="text-right">
                         <div className="font-semibold">{formatPrice(Number(c.total_estimado))}</div>
                         <div className="text-xs text-muted-foreground">
-                          {cantidadTotal} item{cantidadTotal !== 1 ? "s" : ""}
+                          {cantidadTotal} unidad{cantidadTotal !== 1 ? "es" : ""}
                         </div>
                       </div>
                     </div>
@@ -291,7 +298,7 @@ export function CatalogoCarritosAbandonadosTab() {
                         <Button
                           asChild
                           size="sm"
-                          className="gap-1.5 bg-green-600 hover:bg-green-700 text-white"
+                          className="gap-1.5 bg-[#128C7E] text-white hover:bg-[#0f7a6e]"
                         >
                           <a
                             href={waUrl}

@@ -25,6 +25,8 @@ import { PageShell } from "@/components/ui/page-shell"
 import { useCurrency } from "@/contexts/currency-context"
 import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface Conteo {
@@ -50,7 +52,11 @@ interface Deposito {
   principal: boolean
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
+const TIPO_CONTEO: Record<Conteo["tipo"], string> = {
+  COMPLETO: "Completo",
+  PARCIAL: "Parcial",
+  CICLICO: "Cíclico",
+}
 
 const CONTEO_ESTADO: Record<Conteo["estado"], { label: string; tone: StatusTone; icon: typeof PlayCircle }> = {
   EN_PROGRESO: { label: "En progreso", tone: "info", icon: PlayCircle },
@@ -72,8 +78,8 @@ export default function ConteosPage() {
   const router = useRouter()
   const { timezone, rubro } = useCurrency()
   const te = useTextosEquipo()
-  const { data: conteosRes, isLoading, mutate } = useSWR<{ data: Conteo[] }>("/api/conteos", fetcher)
-  const { data: depositosRes } = useSWR<{ data: Deposito[] }>("/api/depositos", fetcher)
+  const { data: conteosRes, error: errorConteos, isLoading, mutate } = useSWR<{ data: Conteo[] }>("/api/conteos", leerApi)
+  const { data: depositosRes, error: errorDepositos } = useSWR<{ data: Deposito[] }>("/api/depositos", leerApi)
   const conteos = conteosRes?.data || []
   const depositos = depositosRes?.data || []
 
@@ -111,7 +117,7 @@ export default function ConteosPage() {
   const handleCreate = async () => {
     setError("")
     if (!nombre.trim()) {
-      setError("Nombre requerido")
+      setError("Ponele un nombre al conteo")
       return
     }
     setCreating(true)
@@ -147,7 +153,7 @@ export default function ConteosPage() {
   return (
     <PageShell
       title="Conteos físicos"
-      description="Arqueo de stock con ajustes automáticos. El sistema saca foto del stock al iniciar y compara con lo que cargues."
+      description="Contá lo que hay y comparalo con el sistema. Al finalizar se ajustan las diferencias."
       icon={ClipboardCheck}
       backHref="/inventario"
       actions={
@@ -160,6 +166,8 @@ export default function ConteosPage() {
         <div className="flex items-center justify-center py-12">
           <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
+      ) : !conteosRes ? (
+        <ErrorDeCarga que="los conteos" error={errorConteos} onReintentar={() => mutate()} />
       ) : conteos.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-muted-foreground">
@@ -168,6 +176,7 @@ export default function ConteosPage() {
         </Card>
       ) : (
         <div className="space-y-2">
+          {errorConteos && <ErrorDeCarga que="los conteos" error={errorConteos} conDatos onReintentar={() => mutate()} />}
           {conteos.map((c) => {
             const pct = c.totalItems > 0 ? Math.round((c.itemsContados / c.totalItems) * 100) : 0
             return (
@@ -178,12 +187,12 @@ export default function ConteosPage() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold truncate">{c.nombre}</span>
                         {estadoBadge(c.estado)}
-                        <Badge variant="secondary" className="text-xs">{c.tipo}</Badge>
+                        <Badge variant="secondary" className="text-xs">{TIPO_CONTEO[c.tipo] ?? c.tipo}</Badge>
                         {c.depositoNombre && (
                           <Badge variant="outline" className="text-xs">{c.depositoNombre}</Badge>
                         )}
                         {!c.aplicarAjustes && (
-                          <Badge variant="outline" className="text-xs border-amber-500/60 text-amber-600">
+                          <Badge variant="outline" className="text-xs border-warning/60 text-warning-text">
                             Solo reporte
                           </Badge>
                         )}
@@ -203,12 +212,12 @@ export default function ConteosPage() {
                           {c.itemsContados}/{c.totalItems} contados ({pct}%)
                         </span>
                         {c.itemsDiferencia > 0 && (
-                          <span className="text-amber-600">
+                          <span className="text-warning-text">
                             {c.itemsDiferencia} con diferencia
                           </span>
                         )}
                         {c.estado === "FINALIZADO" && c.itemsAjustados > 0 && (
-                          <span className="text-emerald-600">
+                          <span className="text-success-text">
                             {c.itemsAjustados} ajustes aplicados
                           </span>
                         )}
@@ -229,8 +238,9 @@ export default function ConteosPage() {
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div>
-              <Label>Nombre</Label>
+              <Label htmlFor="conteo-nombre">Nombre</Label>
               <Input
+                id="conteo-nombre"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="Conteo enero, Auditoría sucursal..."
@@ -239,9 +249,9 @@ export default function ConteosPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label>Tipo</Label>
+                <Label htmlFor="conteo-tipo">Tipo</Label>
                 <Select value={tipo} onValueChange={(v) => setTipo(v as any)}>
-                  <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="conteo-tipo" className="mt-1"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="COMPLETO">Completo</SelectItem>
                     <SelectItem value="PARCIAL">Parcial</SelectItem>
@@ -250,24 +260,28 @@ export default function ConteosPage() {
                 </Select>
               </div>
               <div>
-                <Label>Depósito</Label>
+                <Label htmlFor="conteo-deposito">Depósito</Label>
                 <Select value={depositoId} onValueChange={setDepositoId}>
-                  <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="conteo-deposito" className="mt-1"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__all__">Todos (global)</SelectItem>
                     {depositos.map((d) => (
                       <SelectItem key={d.id} value={d.id}>
-                        {d.nombre}{d.principal ? " ★" : ""}
+                        {d.nombre}{d.principal ? " (principal)" : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                {errorDepositos && !depositosRes && (
+                  <p role="alert" className="mt-1 text-xs text-destructive-text">No pudimos cargar los depósitos.</p>
+                )}
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label>Categoría (opcional)</Label>
+                <Label htmlFor="conteo-categoria">Categoría (opcional)</Label>
                 <Input
+                  id="conteo-categoria"
                   value={categoria}
                   onChange={(e) => setCategoria(e.target.value)}
                   placeholder="Filtrar por categoría"
@@ -275,8 +289,9 @@ export default function ConteosPage() {
                 />
               </div>
               <div>
-                <Label>Tipo de {te.equipo} (opcional)</Label>
+                <Label htmlFor="conteo-equipo">Tipo de {te.equipo} (opcional)</Label>
                 <Input
+                  id="conteo-equipo"
                   value={tipoDispositivo}
                   onChange={(e) => setTipoDispositivo(e.target.value.toUpperCase())}
                   placeholder={ejemplosTextos(rubro).tipos}
@@ -286,12 +301,12 @@ export default function ConteosPage() {
             </div>
             <div className="flex items-center justify-between rounded-lg border p-3">
               <div>
-                <div className="text-sm font-medium">Solo items con stock</div>
+                <div className="text-sm font-medium">Solo ítems con stock</div>
                 <div className="text-xs text-muted-foreground">
-                  Excluye items con stock 0. Útil para arqueo rápido.
+                  Deja afuera los que están en 0. Sirve para un conteo rápido.
                 </div>
               </div>
-              <Switch checked={soloConStock} onCheckedChange={setSoloConStock} />
+              <Switch aria-label="Solo ítems con stock" checked={soloConStock} onCheckedChange={setSoloConStock} />
             </div>
             <div className="flex items-center justify-between rounded-lg border p-3">
               <div>
@@ -300,18 +315,19 @@ export default function ConteosPage() {
                   Si lo desactivás, el conteo queda como reporte sin tocar el stock real.
                 </div>
               </div>
-              <Switch checked={aplicarAjustes} onCheckedChange={setAplicarAjustes} />
+              <Switch aria-label="Aplicar ajustes al finalizar" checked={aplicarAjustes} onCheckedChange={setAplicarAjustes} />
             </div>
             <div>
-              <Label>Notas (opcional)</Label>
+              <Label htmlFor="conteo-notas">Notas (opcional)</Label>
               <Input
+                id="conteo-notas"
                 value={notas}
                 onChange={(e) => setNotas(e.target.value)}
                 placeholder="Motivo, contexto..."
                 className="mt-1"
               />
             </div>
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={creating}>

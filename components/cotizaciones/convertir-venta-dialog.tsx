@@ -107,7 +107,7 @@ export function ConvertirVentaDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShoppingCart className="h-5 w-5" />
-            Convertir {numeroCotizacion} a Venta
+            Convertir {numeroCotizacion} a venta
           </DialogTitle>
         </DialogHeader>
 
@@ -133,6 +133,7 @@ export function ConvertirVentaDialog({
                         type="number"
                         min={0}
                         placeholder="Días"
+                        aria-label={`Días de garantía de ${item.descripcion}`}
                         value={garantias[item.id] || ""}
                         onChange={(e) =>
                           setGarantias((prev) => ({
@@ -143,7 +144,7 @@ export function ConvertirVentaDialog({
                         className="h-8 text-xs"
                       />
                     </div>
-                    <span className="text-xs text-muted-foreground w-12">días gar.</span>
+                    <span className="w-14 text-xs leading-tight text-muted-foreground">días de garantía</span>
                   </div>
                   <div className="text-sm font-medium w-24 text-right">
                     {formatPrice(item.subtotal)}
@@ -163,7 +164,7 @@ export function ConvertirVentaDialog({
           <div>
             <Label>Método de pago</Label>
             <Select value={metodoPago} onValueChange={setMetodoPago}>
-              <SelectTrigger className="mt-1">
+              <SelectTrigger className="mt-1" aria-label="Método de pago">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -178,8 +179,9 @@ export function ConvertirVentaDialog({
 
           {/* Observaciones */}
           <div>
-            <Label>Observaciones (opcional)</Label>
+            <Label htmlFor="convertir-observaciones">Observaciones (opcional)</Label>
             <Textarea
+              id="convertir-observaciones"
               value={observaciones}
               onChange={(e) => setObservaciones(e.target.value)}
               placeholder="Notas adicionales para la venta..."
