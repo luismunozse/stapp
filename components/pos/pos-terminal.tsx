@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef, useCallback, useEffect, useMemo } from "react"
+import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -30,7 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
-import { PosProductSearch, type PosProductSearchRef, type VentaSucursalInfo } from "./pos-product-search"
+import { PosProductSearch, type PosProductSearchRef, type ResultadoLectura, type VentaSucursalInfo } from "./pos-product-search"
 import { PosCart } from "./pos-cart"
 import { PosCheckoutDialog } from "./pos-checkout-dialog"
 import { PosHeldSales } from "./pos-held-sales"
@@ -76,6 +76,7 @@ import { motivoCorto, reconvertirApartada } from "./pos-divisa"
 import { MENSAJE_CAJA_CERRADA } from "@/lib/caja/mensajes"
 
 const HELD_SALES_KEY = "pos_held_sales"
+const ESPERA_MAXIMA_LECTURA_MS = 10_000
 const MONEDA_CARGANDO = "Cargando la cotización, probá de nuevo en un instante."
 
 // Module-scope cache for notif config (rarely changes; avoid refetch on every POS mount).
@@ -123,9 +124,10 @@ export function PosTerminal() {
 
   // Cart state
   const [cartItems, setCartItems] = useState<PosCartItem[]>([])
-  // Espejo del carrito para leerlo fuera de los setState (tope de stock al escanear)
+  // Espejo del carrito para leerlo fuera de los setState (tope de stock al escanear).
+  // En el commit y no después: la lectura siguiente puede llegar enseguida.
   const cartItemsRef = useRef<PosCartItem[]>([])
-  useEffect(() => {
+  useLayoutEffect(() => {
     cartItemsRef.current = cartItems
   }, [cartItems])
   const [cliente, setCliente] = useState<PosCliente>({ ...EMPTY_CLIENT })
@@ -433,18 +435,19 @@ export function PosTerminal() {
   }, [cartCount])
 
   // --- Cart operations ---
-  const addProduct = useCallback((product: InventarioResult) => {
+  /** Devuelve false si el producto no se puede vender ahora (ya avisó por qué). */
+  const addProduct = useCallback((product: InventarioResult): boolean => {
     let precio = { precioUnitario: product.precioVenta } as Pick<PosCartItem, "precioUnitario" | "moneda" | "precioOrigen">
     if (product.moneda) {
       const { config, tipoCambio: tcActual, cargando, tc, unidad } = monedaRef.current
       if (cargando) {
         void showError(MONEDA_CARGANDO)
-        return
+        return false
       }
       const motivo = motivoNoVendible(product.moneda, config, tcActual)
       if (motivo || tc === null) {
         void showError(mensajeNoVendible(motivo ?? "SIN_COTIZACION", product.nombre, product.moneda))
-        return
+        return false
       }
       precio = {
         moneda: product.moneda,
@@ -479,6 +482,7 @@ export function PosTerminal() {
         },
       ]
     })
+    return true
   }, [orgGarantiaDefault, showError])
 
   const addManualProduct = useCallback((product: { nombre: string; precioUnitario: number; costo?: number }) => {
@@ -930,7 +934,7 @@ export function PosTerminal() {
         })
         return
       }
-      addProduct({
+      const agregado = addProduct({
         id: item.id,
         codigo: item.codigo,
         nombre: item.nombre,
@@ -941,6 +945,7 @@ export function PosTerminal() {
         moneda: item.moneda ?? null,
         ivaTasa: item.ivaTasa ?? null,
       })
+      if (!agregado) return
       // Item 5: Show brief scan success indicator (~1.2s)
       if (scanSuccessTimerRef.current) clearTimeout(scanSuccessTimerRef.current)
       setScanSuccess({ nombre: item.nombre })
@@ -958,31 +963,62 @@ export function PosTerminal() {
     [avisarEscaneo]
   )
 
-  const handleBarcodeScan = useCallback(
-    async (barcode: string) => {
-      const code = barcode.trim()
-      if (!code) return
-      try {
-        const res = await fetch(`/api/inventario/barcode?code=${encodeURIComponent(code)}&scope=venta`)
-        if (!res.ok) {
-          avisarEscaneo(`No se pudo buscar el código ${code}`, {
-            descripcion: "Volvé a escanearlo. Si sigue fallando, buscalo a mano.",
+  // Las lecturas se resuelven de a una y en orden: la segunda ya ve en el carrito lo que
+  // sumó la primera (tope de stock) y ninguna se pierde por llegar antes de tiempo.
+  const filaDeLecturas = useRef<Promise<unknown>>(Promise.resolve())
+  const resolverLectura = useCallback(
+    (texto: string, { buscarPorTexto }: { buscarPorTexto: boolean }): Promise<ResultadoLectura> => {
+      const resolver = async (): Promise<ResultadoLectura> => {
+        // Un pedido colgado no puede frenar a las lecturas que esperan detrás.
+        const corte = new AbortController()
+        const reloj = setTimeout(() => corte.abort(), ESPERA_MAXIMA_LECTURA_MS)
+        const pedir = async (url: string) => {
+          const res = await fetch(url, { signal: corte.signal })
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          return res.json()
+        }
+        try {
+          const data = await pedir(`/api/inventario/barcode?code=${encodeURIComponent(texto)}&scope=venta`)
+          if (data.found && data.item) {
+            agregarEscaneado(data.item)
+            return "resuelta"
+          }
+          if (buscarPorTexto) {
+            const filas = await pedir(`/api/inventario/search?q=${encodeURIComponent(texto)}&limit=20&scope=venta`)
+            if (Array.isArray(filas) && filas.length === 1) {
+              agregarEscaneado(filas[0])
+              return "resuelta"
+            }
+            if (Array.isArray(filas) && filas.length > 1) return "varios"
+          }
+          avisarCodigoDesconocido(texto)
+          return "desconocida"
+        } catch {
+          avisarEscaneo(`No se pudo buscar el código ${texto}`, {
+            descripcion: "Revisá la conexión y volvé a escanearlo. Si sigue fallando, buscalo a mano.",
           })
-          return
+          return "error"
+        } finally {
+          clearTimeout(reloj)
         }
-        const data = await res.json()
-        if (data.found && data.item) {
-          agregarEscaneado(data.item)
-        } else {
-          avisarCodigoDesconocido(code)
-        }
-      } catch {
-        avisarEscaneo(`No se pudo buscar el código ${code}`, {
-          descripcion: "Revisá la conexión y volvé a escanearlo.",
-        })
       }
+      const turno = filaDeLecturas.current.then(resolver)
+      filaDeLecturas.current = turno
+      return turno
     },
     [agregarEscaneado, avisarEscaneo, avisarCodigoDesconocido]
+  )
+
+  const handleBarcodeScan = useCallback(
+    (barcode: string) => {
+      const code = barcode.trim()
+      if (code) void resolverLectura(code, { buscarPorTexto: false })
+    },
+    [resolverLectura]
+  )
+  const handleEnterEnBuscador = useCallback(
+    (texto: string) => resolverLectura(texto, { buscarPorTexto: true }),
+    [resolverLectura]
   )
 
   useBarcodeScanner({
@@ -1253,7 +1289,7 @@ export function PosTerminal() {
       <div className="hidden lg:flex flex-1 overflow-hidden">
         {/* Left: Product search */}
         <div className="w-[60%] border-r overflow-hidden flex flex-col">
-          <PosProductSearch ref={searchDesktopRef} onAddProduct={addProduct} onAddManualProduct={addManualProduct} onOpenScanner={() => setScannerOpen(true)} scanSuccess={scanSuccess} onVentaSucursal={handleVentaSucursal} agruparVariantes={agruparVariantes} noVendible={noVendible} />
+          <PosProductSearch ref={searchDesktopRef} onAddProduct={addProduct} onEnter={handleEnterEnBuscador} onAddManualProduct={addManualProduct} onOpenScanner={() => setScannerOpen(true)} scanSuccess={scanSuccess} onVentaSucursal={handleVentaSucursal} agruparVariantes={agruparVariantes} noVendible={noVendible} />
         </div>
         {/* Right: Cart */}
         <div className="w-[40%] overflow-hidden flex flex-col">
@@ -1295,7 +1331,7 @@ export function PosTerminal() {
             style={{ display: mobileTab === "products" ? "block" : "none" }}
             className="absolute inset-0 overflow-hidden"
           >
-            <PosProductSearch ref={searchMobileRef} onAddProduct={addProduct} onAddManualProduct={addManualProduct} onOpenScanner={() => setScannerOpen(true)} scanSuccess={scanSuccess} onVentaSucursal={handleVentaSucursal} agruparVariantes={agruparVariantes} noVendible={noVendible} />
+            <PosProductSearch ref={searchMobileRef} onAddProduct={addProduct} onEnter={handleEnterEnBuscador} onAddManualProduct={addManualProduct} onOpenScanner={() => setScannerOpen(true)} scanSuccess={scanSuccess} onVentaSucursal={handleVentaSucursal} agruparVariantes={agruparVariantes} noVendible={noVendible} />
           </div>
           <div
             style={{ display: mobileTab === "cart" ? "block" : "none" }}

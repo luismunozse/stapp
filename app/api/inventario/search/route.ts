@@ -177,7 +177,7 @@ export async function GET(request: Request) {
           query = query.order("nombre", { ascending: true }).limit(limit)
 
           for (const term of terms) {
-            query = query.or(`nombre.ilike.%${term}%,codigo.ilike.%${term}%`)
+            query = query.or(`nombre.ilike.%${term}%,codigo.ilike.%${term}%,barcode.ilike.%${term}%`)
           }
           return query as unknown as PromiseLike<ResultadoBusqueda>
         },
@@ -239,7 +239,7 @@ export async function GET(request: Request) {
         query = query.order("nombre", { ascending: true }).limit(limit)
 
         for (const term of terms) {
-          query = query.or(`nombre.ilike.%${term}%,codigo.ilike.%${term}%`)
+          query = query.or(`nombre.ilike.%${term}%,codigo.ilike.%${term}%,barcode.ilike.%${term}%`)
         }
         return query as unknown as PromiseLike<ResultadoBusqueda>
       },

@@ -39,8 +39,16 @@ export interface VentaSucursalInfo {
   alcanceOrg: boolean
 }
 
+/**
+ * Qué pasó con lo escrito al apretar Enter. En "desconocida" y "error" el aviso ya se mostró;
+ * "varios" lo avisa el buscador, que tiene la lista a la vista.
+ */
+export type ResultadoLectura = "resuelta" | "varios" | "desconocida" | "error"
+
 interface PosProductSearchProps {
   onAddProduct: (product: InventarioResult) => void
+  /** Enter en el buscador: resuelve lo escrito como código (así escribe el lector) y lo agrega. */
+  onEnter?: (texto: string) => Promise<ResultadoLectura>
   onAddManualProduct: (product: ManualProduct) => void
   onOpenScanner?: () => void
   scanSuccess?: { nombre: string } | null
@@ -180,7 +188,7 @@ function StockOtrasSucursales({ inventarioId, productName }: StockOtrasSucursale
 // ─── Main component ──────────────────────────────────────────────────────────
 
 export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearchProps>(
-  function PosProductSearch({ onAddProduct, onAddManualProduct, onOpenScanner, scanSuccess, onVentaSucursal, agruparVariantes = true, noVendible }, ref) {
+  function PosProductSearch({ onAddProduct, onEnter, onAddManualProduct, onOpenScanner, scanSuccess, onVentaSucursal, agruparVariantes = true, noVendible }, ref) {
     const inputRef = useRef<HTMLInputElement>(null)
     const manualNameRef = useRef<HTMLInputElement>(null)
     const manualPriceRef = useRef<HTMLInputElement>(null)
@@ -354,7 +362,11 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
       }
     }, [query, revalidacion])
 
+    // Cambia con cada tecla: dice si lo que hay escrito sigue siendo lo que se mandó a resolver.
+    const edicion = useRef(0)
+
     const handleAdd = useCallback((product: InventarioResult) => {
+      edicion.current++
       onAddProduct(product)
       setQuery("")
       setResults([])
@@ -395,11 +407,37 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
       openManual: openManualForm,
     }), [openManualForm])
 
-    // Handle barcode scan in the input itself (fast typing + Enter)
-    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Enter" && results.length === 1) {
-        e.preventDefault()
-        handleAdd(results[0])
+    const enCurso = useRef<number | null>(null)
+    const [resolviendo, setResolviendo] = useState(false)
+    const [sinCodigoExacto, setSinCodigoExacto] = useState<string | null>(null)
+
+    // El lector escribe el código y manda Enter antes de que vuelva cualquier búsqueda, así que
+    // se resuelve lo escrito y no los resultados en pantalla (que pueden ser de otro texto).
+    const handleKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key !== "Enter" || !onEnter) return
+      e.preventDefault()
+      const texto = e.currentTarget.value.trim()
+      const pedida = edicion.current
+      // Hay lectores que mandan dos Enter por lectura.
+      if (!texto || enCurso.current === pedida) return
+      enCurso.current = pedida
+      // Queda seleccionado: la próxima lectura lo reemplaza en vez de escribirse atrás.
+      e.currentTarget.select()
+      setSinCodigoExacto(null)
+      setResolviendo(true)
+      const resultado = await onEnter(texto)
+      if (enCurso.current === pedida) {
+        enCurso.current = null
+        setResolviendo(false)
+      }
+      // Ya se está escribiendo otra cosa: no se toca.
+      if (edicion.current !== pedida) return
+      if (resultado === "resuelta") {
+        edicion.current++
+        setQuery("")
+        setResults([])
+      } else if (resultado === "varios") {
+        setSinCodigoExacto(texto)
       }
     }
 
@@ -420,16 +458,21 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
                 ref={inputRef}
                 type="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  edicion.current++
+                  setSinCodigoExacto(null)
+                  setQuery(e.target.value)
+                }}
                 onKeyDown={handleKeyDown}
+                aria-label="Buscar producto o escanear código"
                 placeholder="Buscar producto o escanear código..."
                 className="pl-10 pr-10 h-12 text-base sm:text-lg"
                 autoFocus
               />
-              {loading && (
+              {(loading || resolviendo) && (
                 <AroCarga className="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
               )}
-              {!loading && query && (
+              {!loading && !resolviendo && query && (
                 <Barcode className="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground/40" />
               )}
             </div>
@@ -472,6 +515,11 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
           {!query.trim() && !showManualForm && (
             <p className="text-xs text-muted-foreground px-1">
               Productos disponibles en stock
+            </p>
+          )}
+          {sinCodigoExacto !== null && (
+            <p role="status" className="px-1 text-xs font-medium text-warning-text">
+              Ningún producto tiene el código “{sinCodigoExacto}”. Elegí uno de la lista.
             </p>
           )}
           {query.trim() && !loading && !showManualForm && (
