@@ -2,6 +2,8 @@
 
 import { useState } from "react"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -85,8 +87,6 @@ interface Insights {
   }>
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 function formatHoras(h: number): string {
   if (h < 1) return `${Math.round(h * 60)} min`
   if (h < 48) return `${h.toFixed(1)} h`
@@ -102,11 +102,15 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
   const te = useTextosEquipo()
   const [dias, setDias] = useState("90")
 
-  const { data, isLoading } = useSWR<Insights>(
+  const { data, error, isLoading, mutate } = useSWR<Insights>(
     `/api/tecnicos/${tecnicoId}/insights?dias=${dias}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
+
+  if (error && !data) {
+    return <ErrorDeCarga que="las métricas" error={error} onReintentar={() => void mutate()} />
+  }
 
   if (isLoading || !data) {
     return (
@@ -120,6 +124,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
 
   return (
     <div className="space-y-4">
+      {!!error && <ErrorDeCarga que="las métricas" error={error} conDatos onReintentar={() => void mutate()} />}
       {/* Selector de período */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">

@@ -12,6 +12,8 @@ import { useCurrency } from "@/contexts/currency-context"
 import { sumaLineasOrden, cotizacionesVigentes, type CotizacionDeOrden } from "@/lib/servicios/suma-lineas-orden"
 import { MarcaIncluidoEnPresupuesto, PreguntaIncluidoEnPresupuesto } from "./incluido-en-presupuesto"
 import { AplicarAlTotalAviso } from "./aplicar-al-total-aviso"
+import { AvisoNoCargo } from "./aviso-no-cargo"
+import { pedirApi } from "@/lib/pedir-api"
 import { useModal } from "@/contexts/modal-context"
 import { AvisoConversion, DetalleLineaDivisa, motivoBloqueoDivisa, useCotizacionLineaNueva } from "./divisa-orden"
 import { SelectorVariante } from "@/components/servicios/selector-variante"
@@ -79,6 +81,8 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
   const [tipoServicio, setTipoServicio] = useState<"catalogo" | "manual">("catalogo")
   const [catalogo, setCatalogo] = useState<any[]>([])
   const [catalogoLoaded, setCatalogoLoaded] = useState(false)
+  const [errorCatalogo, setErrorCatalogo] = useState(false)
+  const [intentoCatalogo, setIntentoCatalogo] = useState(0)
   const [updating, setUpdating] = useState(false)
   // Recuerda si la ultima alta/baja en esta sesion volvio con
   // costoFinalActualizado:false (ver requiereAplicarAlTotal mas abajo).
@@ -105,15 +109,16 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
   // Lazy load catalogo only when add form is opened
   useEffect(() => {
     if (showAddServicio && !catalogoLoaded) {
-      fetch("/api/servicios", { cache: "no-store" })
+      pedirApi("/api/servicios", { cache: "no-store" }, "No pudimos cargar los servicios.")
         .then((res) => res.json())
         .then((data) => {
           setCatalogo(data.servicios ?? [])
+          setErrorCatalogo(false)
           setCatalogoLoaded(true)
         })
-        .catch((err) => console.error("Error fetching servicios:", err))
+        .catch(() => setErrorCatalogo(true))
     }
-  }, [showAddServicio, catalogoLoaded])
+  }, [showAddServicio, catalogoLoaded, intentoCatalogo])
 
   const servicioCatalogo = catalogo.find((c) => c.id === nuevoServicio.servicioId) ?? null
   const variantesCatalogo: VarianteServicio[] = leerVariantes(servicioCatalogo?.variantes)
@@ -208,6 +213,7 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
       }
     } catch (error) {
       console.error("Error adding servicio:", error)
+      await alert({ title: "Error", description: "No pudimos agregar el servicio. Probá de nuevo.", variant: "error" })
     } finally {
       setUpdating(false)
     }
@@ -331,7 +337,11 @@ export function OrdenServiciosTab({ ordenId, servicios, costoFinal, presupuesto,
               </button>
             </div>
 
-            {tipoServicio === "catalogo" ? (
+            {tipoServicio === "catalogo" && errorCatalogo ? (
+              <AvisoNoCargo que="los servicios" onReintentar={() => setIntentoCatalogo((n) => n + 1)}>
+                También podés cargarlo a mano.
+              </AvisoNoCargo>
+            ) : tipoServicio === "catalogo" ? (
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="sm:col-span-3">
                   <Label className="text-xs">Servicio</Label>

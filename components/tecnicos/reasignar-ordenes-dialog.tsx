@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react"
 import useSWR from "swr"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import {
@@ -41,7 +43,7 @@ interface Props {
   onSuccess?: () => void
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
+const SIN_TECNICOS: TecnicoOpt[] = []
 
 export function ReasignarOrdenesDialog({
   open,
@@ -51,9 +53,9 @@ export function ReasignarOrdenesDialog({
   ordenesActivas,
   onSuccess,
 }: Props) {
-  const { data: tecnicos = [], isLoading } = useSWR<TecnicoOpt[]>(
+  const { data: tecnicos = SIN_TECNICOS, error, isLoading, mutate } = useSWR<TecnicoOpt[]>(
     open ? "/api/tecnicos" : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
@@ -119,6 +121,8 @@ export function ReasignarOrdenesDialog({
               <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
                 <AroCarga className="h-4 w-4" /> Cargando técnicos…
               </div>
+            ) : error && tecnicos.length === 0 ? (
+              <AvisoNoCargo que="los técnicos" onReintentar={() => void mutate()} />
             ) : opciones.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 No hay otros técnicos activos disponibles.

@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from "react"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { useSession } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -100,9 +102,9 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
   const [depositoObservaciones, setDepositoObservaciones] = useState("")
   const [revertirTarget, setRevertirTarget] = useState<Movimiento | null>(null)
 
-  const { data, isLoading: loading, mutate } = useSWR<{ saldo: number; movimientos: Movimiento[] }>(
+  const { data, error, isLoading: loading, mutate } = useSWR<{ saldo: number; movimientos: Movimiento[] }>(
     `/api/clientes/${cliente.id}/cuenta-corriente?limit=50`,
-    (url: string) => fetch(url).then((r) => r.json()),
+    leerApi,
     { revalidateOnFocus: false }
   )
   const saldo = data?.saldo ?? 0
@@ -157,8 +159,14 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
 
   const showReferencia = depositoMetodo === "TRANSFERENCIA" || depositoMetodo === "MERCADOPAGO"
 
+  // Sin el saldo no se muestra ni se opera: decir $0 es decirle que no debe nada.
+  if (error && !data) {
+    return <ErrorDeCarga que="la cuenta corriente" error={error} onReintentar={() => void mutate()} />
+  }
+
   return (
     <div className="space-y-4">
+      {!!error && <ErrorDeCarga que="la cuenta corriente" error={error} conDatos onReintentar={() => void mutate()} />}
       <Card>
         <CardContent className="pt-6">
           <div className="text-center">
@@ -169,7 +177,7 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
               saldoView.tone === "info" && "text-info-600",
               saldoView.tone === "muted" && "text-muted-foreground"
             )}>
-              {formatPrice(saldoView.amount)}
+              {data ? formatPrice(saldoView.amount) : "—"}
             </div>
             {saldoGlobal && (
               <div className="text-xs text-muted-foreground mt-1">todas las sucursales</div>

@@ -2,6 +2,8 @@
 
 import { useState, useMemo, useRef } from "react"
 import useSWR from "swr"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -22,10 +24,6 @@ import { AroCarga } from "@/components/ui/spinner"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 import { tipoUnico } from "@/lib/tipo-unico"
 import { configDeTipo } from "@/lib/rubros/config-tipo"
-
-// This app has no global SWR fetcher: every component declares its own
-// (see cliente-detalle.tsx). useSWR(key) with no fetcher would throw.
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
 interface OrdenCreada {
   id: string
@@ -76,7 +74,8 @@ interface ReparacionesExpressDialogProps {
   // only revalidates that cuenta-corriente key, so cliente.saldoCuenta can be
   // stale while this number stays correct. This is the number the user reads
   // before confirming a charge with no undo but the reversal flow.
-  saldoActual: number
+  // null: that fetch failed, so no balance is announced.
+  saldoActual: number | null
   open: boolean
   onOpenChange: (open: boolean) => void
   onDone: () => void
@@ -109,9 +108,9 @@ export function ReparacionesExpressDialog({
   // retry after a dropped response mint a fresh key, miss the barrier, and
   // create a real duplicate charge instead.
   const idempotencyKeyRef = useRef<string | null>(null)
-  const { data: tipos } = useSWR<Array<{ codigo: string; nombre: string; config?: TipoDispositivoConfig | null }>>(
+  const { data: tipos, error: errorTipos, mutate: mutateTipos } = useSWR<Array<{ codigo: string; nombre: string; config?: TipoDispositivoConfig | null }>>(
     open ? "/api/tipos-dispositivo" : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
@@ -269,6 +268,10 @@ export function ReparacionesExpressDialog({
           </DialogDescription>
         </DialogHeader>
 
+        {!!errorTipos && !tipos && (
+          <AvisoNoCargo que={`los tipos de ${te.equipo}`} onReintentar={() => void mutateTipos()} />
+        )}
+
         <div className="space-y-3 max-h-[50vh] overflow-y-auto">
           {filas.map((fila) => (
             <div key={fila.key} className="grid grid-cols-12 gap-2 items-end border-b pb-3">
@@ -371,9 +374,11 @@ export function ReparacionesExpressDialog({
 
         <div className="flex items-center justify-between rounded-lg bg-muted/50 p-3 text-sm">
           <span>Total a cargar: <strong>{formatPrice(total)}</strong></span>
-          <span className="text-muted-foreground">
-            Saldo del cliente: {formatPrice(saldoActual)} → {formatPrice(saldoActual - total)}
-          </span>
+          {saldoActual !== null && (
+            <span className="text-muted-foreground">
+              Saldo del cliente: {formatPrice(saldoActual)} → {formatPrice(saldoActual - total)}
+            </span>
+          )}
         </div>
 
         <DialogFooter>

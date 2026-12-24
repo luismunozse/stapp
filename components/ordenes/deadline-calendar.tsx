@@ -2,6 +2,8 @@
 
 import { useState, useMemo } from "react"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { CalendarClock, ChevronRight, ChevronLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -17,8 +19,6 @@ import { useCurrency } from "@/contexts/currency-context"
 import Link from "next/link"
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, addMonths, subMonths, isSameMonth, isSameDay, isToday } from "date-fns"
 import { es } from "date-fns/locale"
-
-const fetcher = (url: string) => fetch(url).then(res => res.json())
 
 interface CompromisoOrden {
   id: string
@@ -57,16 +57,16 @@ export function DeadlineCalendar() {
   const apiDesde = format(startOfMonth(subMonths(currentMonth, 6)), "yyyy-MM-dd")
   const apiHasta = format(monthEnd, "yyyy-MM-dd")
 
-  const { data, isLoading } = useSWR<CompromisosResponse>(
+  const { data, error, isLoading, mutate } = useSWR<CompromisosResponse>(
     open ? `/api/ordenes/compromisos?desde=${apiDesde}&hasta=${apiHasta}` : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: true, refreshInterval: 60000 }
   )
 
   // Also fetch urgentes count for badge (always active)
   const { data: badgeData } = useSWR<CompromisosResponse>(
     "/api/ordenes/compromisos",
-    fetcher,
+    leerApi,
     { revalidateOnFocus: true, refreshInterval: 60000 }
   )
 
@@ -196,7 +196,14 @@ export function DeadlineCalendar() {
               </div>
 
               {/* Day grid */}
-              {isLoading ? (
+              {!!error && !!data && (
+                <div className="mb-2">
+                  <ErrorDeCarga que="los compromisos" error={error} conDatos onReintentar={() => void mutate()} />
+                </div>
+              )}
+              {error && !data ? (
+                <ErrorDeCarga que="los compromisos" error={error} onReintentar={() => void mutate()} />
+              ) : isLoading ? (
                 <div className="grid grid-cols-7 gap-px">
                   {Array.from({ length: 35 }).map((_, i) => (
                     <div key={i} className="h-10 bg-muted/30 animate-pulse rounded" />
@@ -271,7 +278,7 @@ export function DeadlineCalendar() {
                         : "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900"
                     }`}
                   >
-                    {vencidasPrevias.length} vencida{vencidasPrevias.length !== 1 ? "s" : ""} anteriores
+                    {vencidasPrevias.length} {vencidasPrevias.length === 1 ? "vencida anterior" : "vencidas anteriores"}
                   </button>
                 )}
               </div>

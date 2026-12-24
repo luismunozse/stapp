@@ -3,6 +3,8 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { estadoConfig } from "@/components/cotizaciones/estado-config"
@@ -19,8 +21,6 @@ function EstadoBadge({ estado }: { estado: string }) {
     </StatusPill>
   )
 }
-
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
 /** Quote numbers come formatted ("COT-0039", lib/counters); only bare numbers get a "#". */
 function numeroVisible(numero: number | string): string {
@@ -47,9 +47,9 @@ export function ClienteCotizaciones({ clienteId }: Props) {
   const pageSize = 10
 
   const apiUrl = `/api/cotizaciones?clienteId=${clienteId}&page=${page}&limit=${pageSize}`
-  const { data, isLoading } = useSWR<{ data: CotizacionRow[]; total: number }>(
+  const { data, error, isLoading, mutate } = useSWR<{ data: CotizacionRow[]; total: number }>(
     apiUrl,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, keepPreviousData: true }
   )
 
@@ -87,6 +87,14 @@ export function ClienteCotizaciones({ clienteId }: Props) {
         <CardTitle className="text-base">Presupuestos</CardTitle>
       </CardHeader>
       <CardContent className="p-0 sm:p-6 sm:pt-0">
+        {!!error && !!data && (
+          <div className="px-4 pb-3 sm:px-0">
+            <ErrorDeCarga que="los presupuestos" error={error} conDatos onReintentar={() => void mutate()} />
+          </div>
+        )}
+        {error && !data ? (
+          <ErrorDeCarga que="los presupuestos" error={error} onReintentar={() => void mutate()} />
+        ) : (
         <DataTable
           data={cotizaciones}
           columns={columns}
@@ -114,6 +122,7 @@ export function ClienteCotizaciones({ clienteId }: Props) {
             onPageSizeChange: () => {},
           }}
         />
+        )}
       </CardContent>
     </Card>
   )

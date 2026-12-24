@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react"
 import useSWR from "swr"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -46,8 +48,6 @@ interface SucursalOpt {
   principal: boolean
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoFormProps) {
   const te = useTextosEquipo()
   const [nombre, setNombre] = useState("")
@@ -65,15 +65,15 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
   const [error, setError] = useState("")
   const [sucursalId, setSucursalId] = useState("")
 
-  const { data: tipos = [] } = useSWR<TipoDispositivo[]>(
+  const { data: tipos = [], error: errorTipos, mutate: mutateTipos } = useSWR<TipoDispositivo[]>(
     open ? "/api/tipos-dispositivo" : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
-  const { data: sucursalesResp } = useSWR<{ data: SucursalOpt[] }>(
+  const { data: sucursalesResp, error: errorSucursales, mutate: mutateSucursales } = useSWR<{ data: SucursalOpt[] }>(
     open ? "/api/sucursales" : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
   const sucursales = sucursalesResp?.data ?? []
@@ -353,6 +353,12 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
             </div>
           )}
 
+          {!!errorSucursales && !sucursalesResp && (
+            <AvisoNoCargo que="las sucursales" onReintentar={() => void mutateSucursales()}>
+              {isEditing ? null : "Reintentá antes de guardar para elegir en cuál trabaja."}
+            </AvisoNoCargo>
+          )}
+
           {isEditing && <MoverSucursal usuarioId={tecnico.id} sucursales={sucursales} />}
 
           <div className="space-y-2">
@@ -373,7 +379,9 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
 
           <div className="space-y-2">
             <Label>Especialidades</Label>
-            {tipos.length === 0 ? (
+            {errorTipos && tipos.length === 0 ? (
+              <AvisoNoCargo que={`los tipos de ${te.equipo}`} onReintentar={() => void mutateTipos()} />
+            ) : tipos.length === 0 ? (
               <p className="text-xs text-muted-foreground">Sin tipos de {te.equipo} configurados.</p>
             ) : (
               <div className="flex flex-wrap gap-1.5">

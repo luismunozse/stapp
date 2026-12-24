@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -46,8 +48,6 @@ interface Response {
   totalPages: number
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 function useDebounced<T>(value: T, delay = 300): T {
   const [v, setV] = useState(value)
   useEffect(() => {
@@ -76,9 +76,9 @@ export function TecnicoHistorial({ tecnicoId }: { tecnicoId: string }) {
   })
   if (qDebounced.trim()) qs.set("q", qDebounced.trim())
 
-  const { data, isLoading } = useSWR<Response>(
+  const { data, error, isLoading, mutate } = useSWR<Response>(
     `/api/tecnicos/${tecnicoId}/ordenes?${qs.toString()}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, keepPreviousData: true }
   )
 
@@ -92,7 +92,7 @@ export function TecnicoHistorial({ tecnicoId }: { tecnicoId: string }) {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <CardTitle className="text-base sm:text-lg">Historial de órdenes</CardTitle>
           <div className="text-xs text-muted-foreground">
-            {isLoading ? "…" : `${total} orden(es)`}
+            {!data ? (error ? "" : "…") : `${total} ${total === 1 ? "orden" : "órdenes"}`}
           </div>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 mt-3">
@@ -128,7 +128,14 @@ export function TecnicoHistorial({ tecnicoId }: { tecnicoId: string }) {
         </div>
       </CardHeader>
       <CardContent className="p-4 sm:p-6 pt-0">
-        {isLoading && !data ? (
+        {!!error && !!data && (
+          <div className="mb-3">
+            <ErrorDeCarga que="las órdenes" error={error} conDatos onReintentar={() => void mutate()} />
+          </div>
+        )}
+        {error && !data ? (
+          <ErrorDeCarga que="las órdenes" error={error} onReintentar={() => void mutate()} />
+        ) : isLoading && !data ? (
           <div className="py-8 text-center text-muted-foreground flex items-center justify-center gap-2 text-sm">
             <AroCarga className="h-4 w-4" /> Cargando…
           </div>

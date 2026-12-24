@@ -31,6 +31,8 @@ import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
 import { useTipoDispositivoConfig } from "@/hooks/use-tipo-dispositivo-config"
 import { useFormDraft } from "@/hooks/use-form-draft"
 import { HojaAlta } from "@/components/ordenes/hoja-alta"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { leerApi, pedirApi } from "@/lib/pedir-api"
 import { TrabajosARealizarInput } from "@/components/ordenes/trabajos-a-realizar-input"
 import {
   stripSensitiveClienteFields,
@@ -286,6 +288,10 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
   // What the picker shows and the order carries: a technician restored from a draft or taken from
   // the appointment, whom the picker does not offer, is nobody.
   const tecnicoElegido = tecnicoOfrecido(selectedTecnicoId, tecnicosDisponibles, tecnicosCargados)
+  // Una lista que no cargó no es una lista vacía: se avisa y se puede volver a pedir.
+  const [noCargo, setNoCargo] = useState({ tecnicos: false, operadores: false, sectores: false })
+  const [intento, setIntento] = useState({ tecnicos: 0, operadores: 0, sectores: 0 })
+  const reintentar = (lista: keyof typeof intento) => setIntento((i) => ({ ...i, [lista]: i[lista] + 1 }))
   const [operadoresDisponibles, setOperadoresDisponibles] = useState<Array<{ id: string; nombre: string }>>([])
   const [selectedRecibidoPorId, setSelectedRecibidoPorId] = useState<string>("")
   const [nuevoSectorNombre, setNuevoSectorNombre] = useState("")
@@ -350,7 +356,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     requiereCrearCliente: boolean
     clienteSnapshot: { nombre: string; telefono: string; email?: string | null } | null
   }>(null)
-  const { tipos: tiposDispositivo, loading: tiposLoading } = useTiposDispositivo()
+  const { tipos: tiposDispositivo, loading: tiposLoading, error: errorTipos, refetch: recargarTipos } = useTiposDispositivo()
 
   const {
     register,
@@ -1044,8 +1050,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     const fetchTecnicos = async () => {
       try {
         // The branch this order will be created in: what the server validates the assignment against.
-        const res = await fetch("/api/tecnicos?alcance=escritura", { cache: "no-store" })
-        if (!res.ok) return
+        const res = await pedirApi("/api/tecnicos?alcance=escritura", { cache: "no-store" }, "No pudimos cargar los técnicos.")
         const data = await res.json()
         setTecnicosDisponibles(
           (data || [])
@@ -1053,20 +1058,21 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
             .map((t: any) => ({ id: t.id, nombre: t.nombre, activo: t.activo !== false }))
         )
         setTecnicosCargados(true)
-      } catch (error) {
-        console.error("Error fetching tecnicos:", error)
+        setNoCargo((n) => ({ ...n, tecnicos: false }))
+      } catch {
+        setNoCargo((n) => ({ ...n, tecnicos: true }))
       }
     }
     fetchTecnicos()
-  }, [isTecnicoRole])
+  }, [isTecnicoRole, intento.tecnicos])
 
   // Fetch operadores disponibles para "Recibido por".
   // Excluimos a los ADMIN: si no se elige a nadie, se asume que la orden la
   // recibió el administrador que la carga (resuelto server-side por fallback).
   useEffect(() => {
-    fetch("/api/operadores")
-      .then((r) => r.json())
+    leerApi("/api/operadores")
       .then((data) => {
+        setNoCargo((n) => ({ ...n, operadores: false }))
         if (Array.isArray(data)) {
           setOperadoresDisponibles(
             data
@@ -1075,8 +1081,8 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
           )
         }
       })
-      .catch(() => {})
-  }, [])
+      .catch(() => setNoCargo((n) => ({ ...n, operadores: true })))
+  }, [intento.operadores])
 
   // Pre-seleccionar al usuario actual solo si NO es admin. Para un admin se deja
   // "Sin asignar" a propósito: el fallback server-side ya lo registra como receptor.
@@ -1099,21 +1105,21 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       setSelectedSectorId("")
     }
     setSectoresCliente([])
+    setNoCargo((n) => ({ ...n, sectores: false }))
     if (!clienteId || !esClienteEmpresa) return
 
+    let vigente = true
     const fetchSectores = async () => {
       try {
-        const res = await fetch(`/api/clientes/${clienteId}/sectores`)
-        if (res.ok) {
-          const data = await res.json()
-          setSectoresCliente(data)
-        }
-      } catch (error) {
-        console.error("Error fetching sectores:", error)
+        const data = await leerApi(`/api/clientes/${clienteId}/sectores`)
+        if (vigente) setSectoresCliente(data)
+      } catch {
+        if (vigente) setNoCargo((n) => ({ ...n, sectores: true }))
       }
     }
     fetchSectores()
-  }, [clienteId, esClienteEmpresa])
+    return () => { vigente = false }
+  }, [clienteId, esClienteEmpresa, intento.sectores])
 
   // Manejar seleccion de fotos
   // Recibe los archivos ya sea del selector, arrastrados o pegados: el
@@ -1215,6 +1221,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       }
     } catch (e) {
       console.error("Error creating sector:", e)
+      await showError("No pudimos crear el sector. Probá de nuevo.")
     } finally {
       setCrearSectorLoading(false)
     }
@@ -1887,6 +1894,8 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                     ))}
                   </SelectContent>
                 </Select>
+              ) : noCargo.sectores ? (
+                <AvisoNoCargo que="los sectores" onReintentar={() => reintentar("sectores")} />
               ) : (
                 <p className="text-sm text-muted-foreground py-1">No hay sectores creados</p>
               )}
@@ -1933,6 +1942,9 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
             loading={tiposLoading}
             error={errors.tipoDispositivo?.message}
           />
+          {errorTipos && tiposDispositivo.length === 0 && (
+            <AvisoNoCargo que={`los tipos de ${te.equipo}`} onReintentar={() => void recargarTipos()} />
+          )}
 
           {/* Marca y Dispositivo */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -2224,6 +2236,15 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
               min={todayInTimeZone(timezone)}
             />
           </div>
+
+          {!isTecnicoRole && noCargo.tecnicos && tecnicosDisponibles.length === 0 && (
+            <AvisoNoCargo que="los técnicos" onReintentar={() => reintentar("tecnicos")}>
+              Podés crear la orden igual y asignarla después.
+            </AvisoNoCargo>
+          )}
+          {noCargo.operadores && operadoresDisponibles.length === 0 && (
+            <AvisoNoCargo que="quién puede recibir el equipo" onReintentar={() => reintentar("operadores")} />
+          )}
 
           {((!isTecnicoRole && tecnicosDisponibles.length > 0) || operadoresDisponibles.length > 0) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 items-start">

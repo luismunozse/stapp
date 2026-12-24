@@ -14,6 +14,8 @@ import {
 import { FormActionBar } from "@/components/ui/form-action-bar"
 import { MoverSucursal } from "@/components/usuarios/mover-sucursal"
 import { Eye, EyeOff } from "lucide-react"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
 
 interface VendedorFormProps {
   open: boolean
@@ -54,14 +56,16 @@ export function VendedorForm({ open, onOpenChange, vendedor, onSuccess }: Vended
   const [error, setError] = useState("")
   const [sucursales, setSucursales] = useState<SucursalOpt[]>([])
   const [sucursalId, setSucursalId] = useState("")
+  const [errorSucursales, setErrorSucursales] = useState(false)
+  const [intentoSucursales, setIntentoSucursales] = useState(0)
 
   const isEditing = !!vendedor
 
   useEffect(() => {
     if (!open) return
-    fetch("/api/sucursales")
-      .then((r) => r.json())
+    leerApi("/api/sucursales")
       .then((d) => {
+        setErrorSucursales(false)
         const list: SucursalOpt[] = d.data ?? []
         setSucursales(list)
         if (list.length > 0) {
@@ -69,8 +73,8 @@ export function VendedorForm({ open, onOpenChange, vendedor, onSuccess }: Vended
           setSucursalId((prev) => prev || principal.id)
         }
       })
-      .catch(() => {})
-  }, [open])
+      .catch(() => setErrorSucursales(true))
+  }, [open, intentoSucursales])
 
   // The parent mounts this form permanently and flips `open` with a new `vendedor`, so
   // Radix never calls handleOpenChange(true): prefill here whenever the dialog opens.
@@ -302,6 +306,11 @@ export function VendedorForm({ open, onOpenChange, vendedor, onSuccess }: Vended
                 El vendedor solo verá las ventas de su sucursal.
               </p>
             </div>
+          )}
+          {errorSucursales && sucursales.length === 0 && (
+            <AvisoNoCargo que="las sucursales" onReintentar={() => setIntentoSucursales((n) => n + 1)}>
+              {isEditing ? null : "Reintentá antes de guardar para elegir en cuál trabaja."}
+            </AvisoNoCargo>
           )}
           {isEditing && <MoverSucursal usuarioId={vendedor.id} sucursales={sucursales} />}
           {isEditing && (

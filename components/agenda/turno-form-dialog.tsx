@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useMemo } from "react"
 import useSWR from "swr"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
 import {
   Dialog,
   DialogContent,
@@ -27,8 +29,6 @@ import type { TipoTurno, TurnoConRelaciones } from "@/types"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
-
-const fetcher = (u: string) => fetch(u).then(r => r.json())
 
 /** Datos con los que arranca un turno nuevo (por ejemplo, desde un presupuesto). */
 export interface TurnoPrefill {
@@ -124,7 +124,7 @@ export function TurnoFormDialog({
   const urlTecnicos = turno?.sucursalId
     ? `/api/tecnicos?sucursalId=${encodeURIComponent(turno.sucursalId)}`
     : "/api/tecnicos?alcance=escritura"
-  const { data: tecnicosData } = useSWR<TecnicoOpt[] | { tecnicos?: TecnicoOpt[] }>(open ? urlTecnicos : null, fetcher)
+  const { data: tecnicosData, error: errorTecnicos, mutate: mutateTecnicos } = useSWR<TecnicoOpt[] | { tecnicos?: TecnicoOpt[] }>(open ? urlTecnicos : null, leerApi)
   const tecnicosCargados = Array.isArray(tecnicosData) || Array.isArray(tecnicosData?.tecnicos)
   const tecnicosDeLaLista: TecnicoOpt[] = Array.isArray(tecnicosData)
     ? tecnicosData
@@ -385,6 +385,11 @@ export function TurnoFormDialog({
                   ))}
                 </SelectContent>
               </Select>
+              {!!errorTecnicos && !tecnicosCargados && (
+                <div className="mt-2">
+                  <AvisoNoCargo que="los técnicos" onReintentar={() => void mutateTecnicos()} />
+                </div>
+              )}
             </div>
           </div>
 

@@ -3,13 +3,13 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { OrderStatusBadge } from "@/components/ui/badge"
 import { DataTable, type Column } from "@/components/ui/data-table"
 import { useCurrency } from "@/contexts/currency-context"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
-
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
 interface OrdenRow {
   id: string
@@ -37,9 +37,9 @@ export function OrdenesHistorial({ filtro }: { filtro: string }) {
   const pageSize = 10
 
   const apiUrl = `/api/ordenes?${filtro}&page=${page}&limit=${pageSize}&sortBy=fecha_ingreso&sortOrder=desc`
-  const { data, isLoading } = useSWR<{ data: OrdenRow[]; total: number }>(
+  const { data, error, isLoading, mutate } = useSWR<{ data: OrdenRow[]; total: number }>(
     apiUrl,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, keepPreviousData: true }
   )
 
@@ -81,6 +81,14 @@ export function OrdenesHistorial({ filtro }: { filtro: string }) {
         <CardTitle className="text-base">Historial de órdenes</CardTitle>
       </CardHeader>
       <CardContent className="p-0 sm:p-6 sm:pt-0">
+        {!!error && !!data && (
+          <div className="px-4 pb-3 sm:px-0">
+            <ErrorDeCarga que="las órdenes" error={error} conDatos onReintentar={() => void mutate()} />
+          </div>
+        )}
+        {error && !data ? (
+          <ErrorDeCarga que="las órdenes" error={error} onReintentar={() => void mutate()} />
+        ) : (
         <DataTable
           data={ordenes}
           columns={columns}
@@ -108,6 +116,7 @@ export function OrdenesHistorial({ filtro }: { filtro: string }) {
             onPageSizeChange: () => {},
           }}
         />
+        )}
       </CardContent>
     </Card>
   )

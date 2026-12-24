@@ -2,6 +2,8 @@
 
 import { useState } from "react"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -26,8 +28,6 @@ import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { EmptyState } from "@/components/ui/empty-state"
 import { useCurrency } from "@/contexts/currency-context"
 import { formatPhoneForWhatsApp } from "@/lib/notifications/whatsapp-templates"
-
-const fetcher = (url: string) => fetch(url).then(res => res.json())
 
 const SEGMENT_CONFIG = {
   VIP: { label: "VIP", icon: Star, color: "bg-primary/10 text-primary border-primary/20" },
@@ -58,9 +58,9 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
   const [activeTab, setActiveTab] = useState<TabId>("top")
   const [selectedSegment, setSelectedSegment] = useState<SegmentKey | null>(null)
 
-  const { data, isLoading } = useSWR(
+  const { data, error, isLoading, mutate } = useSWR(
     open ? "/api/reportes/clientes-analytics" : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, dedupingInterval: 30000 }
   )
 
@@ -85,8 +85,8 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
             </div>
             <div className="h-48 bg-muted animate-pulse rounded" />
           </div>
-        ) : !data || data.error ? (
-          <EmptyState icon={AlertTriangle} title="Error al cargar datos" variant="error" />
+        ) : !data ? (
+          <ErrorDeCarga que="la segmentación" error={error} onReintentar={() => void mutate()} />
         ) : (
           <div className="space-y-4">
             {/* Segment Cards */}
