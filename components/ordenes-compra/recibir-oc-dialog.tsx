@@ -13,6 +13,8 @@ import { PackageCheck, Link2, X } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
 import { BuscadorInventario, type ArticuloInventario } from "./buscador-inventario"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface Props {
   open: boolean
@@ -48,6 +50,8 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
   const [inventarioLinks, setInventarioLinks] = useState<Record<string, { id: string; codigo: string; nombre: string } | null>>({})
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [fallo, setFallo] = useState<unknown>(null)
+  const [intento, setIntento] = useState(0)
   // Qué fila tiene el buscador abierto. El término de búsqueda y los
   // resultados viven dentro de BuscadorInventario, compartido con el alta de OC.
   const [searchingItem, setSearchingItem] = useState<string | null>(null)
@@ -63,8 +67,8 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
     if (!open) return
     setRequestId(nuevoRequestId())
     setLoading(true)
-    fetch(`/api/ordenes-compra/${ordenCompraId}`)
-      .then(r => r.json())
+    setFallo(null)
+    leerApi(`/api/ordenes-compra/${ordenCompraId}`)
       .then(data => {
         const ocItems = (data.items || []) as OCItem[]
         setItems(ocItems)
@@ -78,9 +82,9 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
         setQuantities(q)
         setInventarioLinks(links)
       })
-      .catch(() => setItems([]))
+      .catch((err) => setFallo(err))
       .finally(() => setLoading(false))
-  }, [open, ordenCompraId])
+  }, [open, ordenCompraId, intento])
 
   const openSearch = (itemId: string) => {
     setSearchingItem(itemId)
@@ -158,6 +162,8 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
           <div className="flex justify-center py-8">
             <AroCarga className="h-6 w-6 text-primary" />
           </div>
+        ) : fallo ? (
+          <ErrorDeCarga que="los productos de la orden" error={fallo} onReintentar={() => setIntento((n) => n + 1)} />
         ) : (
           <div className="space-y-4">
             <div className="border rounded-lg overflow-hidden">

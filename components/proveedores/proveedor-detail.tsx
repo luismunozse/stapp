@@ -175,7 +175,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
     leerApi,
     { revalidateOnFocus: false }
   )
-  const { data: inventarioResp } = useSWR<{ data: InventarioItem[] } | InventarioItem[]>(
+  const { data: inventarioResp, error: errorInventario, mutate: mutateInventario } = useSWR<{ data: InventarioItem[] } | InventarioItem[]>(
     `/api/inventario?proveedorId=${proveedorId}&limit=100`,
     leerApi,
     { revalidateOnFocus: false }
@@ -184,14 +184,14 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
     ? inventarioResp
     : inventarioResp?.data || []
 
-  const { data: ocResp } = useSWR<{ data: OrdenCompra[] }>(
+  const { data: ocResp, error: errorOrdenes, mutate: mutateOrdenes } = useSWR<{ data: OrdenCompra[] }>(
     `/api/ordenes-compra?proveedorId=${proveedorId}&limit=20`,
     leerApi,
     { revalidateOnFocus: false }
   )
   const ordenes: OrdenCompra[] = ocResp?.data || []
 
-  const { data: comparativaResp } = useSWR<{ items: ComparativaItem[] }>(
+  const { data: comparativaResp, error: errorComparativa, mutate: mutateComparativa } = useSWR<{ items: ComparativaItem[] }>(
     `/api/proveedores/${proveedorId}/comparativa`,
     leerApi,
     { revalidateOnFocus: false }
@@ -406,11 +406,11 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="info">Información</TabsTrigger>
           <TabsTrigger value="contactos">Contactos</TabsTrigger>
-          <TabsTrigger value="productos">Productos ({stats?.productosCount ?? 0})</TabsTrigger>
+          <TabsTrigger value="productos">Productos{stats && ` (${stats.productosCount})`}</TabsTrigger>
           <TabsTrigger value="catalogo">Catálogo</TabsTrigger>
-          <TabsTrigger value="ordenes">Órdenes ({stats?.ordenesCount ?? 0})</TabsTrigger>
+          <TabsTrigger value="ordenes">Órdenes{stats && ` (${stats.ordenesCount})`}</TabsTrigger>
           <TabsTrigger value="adjuntos">Adjuntos</TabsTrigger>
-          <TabsTrigger value="comparativa">Comparativa ({comparativa.length})</TabsTrigger>
+          <TabsTrigger value="comparativa">Comparativa{comparativaResp && ` (${comparativa.length})`}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="info" className="space-y-4">
@@ -558,7 +558,9 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
         <TabsContent value="productos">
           <Card>
             <CardContent className="p-0">
-              {inventario.length === 0 ? (
+              {errorInventario && !inventarioResp ? (
+                <ErrorDeCarga que="los productos" error={errorInventario} onReintentar={() => mutateInventario()} />
+              ) : inventario.length === 0 ? (
                 <EmptyState
                   icon={Package}
                   title="Sin productos"
@@ -609,7 +611,9 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
         <TabsContent value="ordenes">
           <Card>
             <CardContent className="p-0">
-              {ordenes.length === 0 ? (
+              {errorOrdenes && !ocResp ? (
+                <ErrorDeCarga que="las órdenes de compra" error={errorOrdenes} onReintentar={() => mutateOrdenes()} />
+              ) : ordenes.length === 0 ? (
                 <EmptyState
                   icon={ShoppingCart}
                   title="Sin órdenes de compra"
@@ -661,7 +665,7 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
               <div className="flex items-center gap-2 flex-wrap text-sm">
                 <ArrowLeftRight className="h-4 w-4 text-muted-foreground" />
                 <span className="font-semibold">Productos compartidos con otros proveedores:</span>
-                <Badge variant="outline">{comparativa.length}</Badge>
+                {comparativaResp && <Badge variant="outline">{comparativa.length}</Badge>}
                 {cheapestCount > 0 && (
                   <Badge variant="default" className="bg-success">
                     <TrendingDown className="h-3 w-3 mr-1" />
@@ -683,7 +687,9 @@ export function ProveedorDetail({ proveedorId }: { proveedorId: string }) {
 
           <Card className="mt-3">
             <CardContent className="p-0">
-              {comparativa.length === 0 ? (
+              {errorComparativa && !comparativaResp ? (
+                <ErrorDeCarga que="la comparativa" error={errorComparativa} onReintentar={() => mutateComparativa()} />
+              ) : comparativa.length === 0 ? (
                 <EmptyState
                   icon={ArrowLeftRight}
                   title="Sin comparativa"

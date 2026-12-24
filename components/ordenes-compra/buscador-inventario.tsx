@@ -7,6 +7,7 @@ import { Plus } from "lucide-react"
 import { InventarioForm } from "@/components/inventario/inventario-form"
 import { useCurrency } from "@/contexts/currency-context"
 import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
+import { leerApi } from "@/lib/pedir-api"
 
 export interface ArticuloInventario {
   id: string
@@ -62,6 +63,7 @@ export function BuscadorInventario({
 }: BuscadorInventarioProps) {
   const { rubro } = useCurrency()
   const [resultados, setResultados] = useState<ResultadoBusqueda[]>([])
+  const [fallo, setFallo] = useState(false)
   const [abierto, setAbierto] = useState(false)
   const [creando, setCreando] = useState(false)
   const cerrarTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -76,12 +78,16 @@ export function BuscadorInventario({
     }
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(
+        const data = await leerApi(
           `/api/inventario/search?q=${encodeURIComponent(valor)}&limit=8&includeZeroStock=true`
         )
-        if (res.ok) setResultados(await res.json())
+        setResultados(data)
+        setFallo(false)
       } catch {
-        /* la búsqueda es una ayuda: si falla, queda lo escrito */
+        // Queda lo escrito, pero sin resultados viejos y avisando: si no, parece que el
+        // artículo no existe y se carga dos veces.
+        setResultados([])
+        setFallo(true)
       }
     }, 300)
     return () => clearTimeout(t)
@@ -138,6 +144,11 @@ export function BuscadorInventario({
 
         {mostrarDropdown && (
           <div className="absolute z-50 mt-1 w-full min-w-[16rem] max-w-sm overflow-hidden rounded-md border bg-popover shadow-md">
+            {fallo && (
+              <p role="alert" className="px-2 py-1.5 text-xs text-destructive-text">
+                No pudimos buscar en el inventario. Fijate que no exista antes de crearlo.
+              </p>
+            )}
             <div className="max-h-40 overflow-y-auto">
               {resultados.map((inv) => (
                 <button

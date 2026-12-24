@@ -13,6 +13,9 @@ import {
 import { Search, Package, Layers, Plus, Barcode, PenLine, X, ScanLine, MapPin } from "lucide-react"
 import type { InventarioResult } from "./pos-types"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { leerApi, pedirApi } from "@/lib/pedir-api"
 import { agruparResultados } from "@/lib/pos-agrupar"
 import { PosVariantesSheet, type GrupoAbierto } from "./pos-variantes-sheet"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
@@ -94,18 +97,18 @@ interface StockOtrasSucursalesProps {
 function StockOtrasSucursales({ inventarioId, productName }: StockOtrasSucursalesProps) {
   const [rows, setRows] = useState<DepositoStockRow[] | null>(null)
   const [loading, setLoading] = useState(false)
+  const [fallo, setFallo] = useState(false)
   const [open, setOpen] = useState(false)
 
   const loadStock = useCallback(async () => {
     if (rows !== null) return // already loaded
     setLoading(true)
+    setFallo(false)
     try {
-      const res = await fetch(`/api/inventario/${inventarioId}/depositos`)
-      if (!res.ok) throw new Error("fetch failed")
-      const json = await res.json()
+      const json = await leerApi(`/api/inventario/${inventarioId}/depositos`)
       setRows((json.data || []) as DepositoStockRow[])
     } catch {
-      setRows([])
+      setFallo(true)
     } finally {
       setLoading(false)
     }
@@ -146,6 +149,8 @@ function StockOtrasSucursales({ inventarioId, productName }: StockOtrasSucursale
               <AroCarga className="h-3.5 w-3.5" />
               Cargando...
             </div>
+          ) : fallo ? (
+            <AvisoFallo onReintentar={loadStock} className="text-xs">No pudimos leer el stock.</AvisoFallo>
           ) : !rows || rows.length === 0 ? (
             <p className="text-xs text-muted-foreground py-2">Sin datos de stock por depósito.</p>
           ) : (
@@ -210,6 +215,11 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
     // lo corrija.
     const pedidoCatalogo = useRef(0)
     const catalogoAplicado = useRef(0)
+    // Sin esto, un error se veía como "Sin productos" o "Sin resultados".
+    const [falloInicial, setFalloInicial] = useState<unknown>(null)
+    const [falloBusqueda, setFalloBusqueda] = useState<unknown>(null)
+    const [intentoInicial, setIntentoInicial] = useState(0)
+    const [intentoBusqueda, setIntentoBusqueda] = useState(0)
     const [showManualForm, setShowManualForm] = useState(false)
     const [grupoAbierto, setGrupoAbierto] = useState<GrupoAbierto | null>(null)
     const [manualNombre, setManualNombre] = useState("")
@@ -232,8 +242,13 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
       const loadInitial = async () => {
         const pedido = ++pedidoCatalogo.current
         try {
-          const res = await fetch("/api/inventario/search?q=&limit=20&scope=venta&ventaInfo=true")
+          const res = await pedirApi(
+            "/api/inventario/search?q=&limit=20&scope=venta&ventaInfo=true",
+            undefined,
+            "No pudimos cargar los productos."
+          )
           const data = await res.json()
+          setFalloInicial(null)
           // Ver `pedidoCatalogo`: una revalidación que ya llegó describe una
           // sucursal más nueva que la de este response.
           if (pedido < catalogoAplicado.current) return
@@ -241,18 +256,16 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
           if (Array.isArray(data)) {
             setRecentProducts(data)
           }
-          if (res.ok) {
-            onVentaSucursal?.(readVentaSucursalHeaders(res))
-          }
-        } catch {
-          // ignore
+          onVentaSucursal?.(readVentaSucursalHeaders(res))
+        } catch (err) {
+          setFalloInicial(err)
         } finally {
           setInitialLoad(false)
         }
       }
       loadInitial()
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
+    }, [intentoInicial])
 
     // Revalidación al volver a la pestaña.
     //
@@ -309,6 +322,7 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
           catalogoAplicado.current = pedido
           if (Array.isArray(data)) {
             setRecentProducts(data)
+            setFalloInicial(null)
           }
           onVentaSucursal?.(readVentaSucursalHeaders(res))
           // Solo con una revalidación que trajo datos: una que falló no tiene
@@ -337,6 +351,7 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
     // el request de la sucursal vieja que quedó en vuelo puede llegar último y
     // pisar el de la nueva.
     useEffect(() => {
+      setFalloBusqueda(null)
       if (!query.trim()) {
         setResults([])
         return
@@ -346,11 +361,13 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
       const timer = setTimeout(async () => {
         setLoading(true)
         try {
-          const res = await fetch(`/api/inventario/search?q=${encodeURIComponent(query)}&limit=20&scope=venta`)
-          const data = await res.json()
+          const data = await leerApi(`/api/inventario/search?q=${encodeURIComponent(query)}&limit=20&scope=venta`)
           if (!cancelado) setResults(Array.isArray(data) ? data : [])
-        } catch {
-          if (!cancelado) setResults([])
+        } catch (err) {
+          if (!cancelado) {
+            setResults([])
+            setFalloBusqueda(err)
+          }
         } finally {
           if (!cancelado) setLoading(false)
         }
@@ -360,7 +377,7 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
         cancelado = true
         clearTimeout(timer)
       }
-    }, [query, revalidacion])
+    }, [query, revalidacion, intentoBusqueda])
 
     // Cambia con cada tecla: dice si lo que hay escrito sigue siendo lo que se mandó a resolver.
     const edicion = useRef(0)
@@ -441,6 +458,7 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
       }
     }
 
+    const fallo = query.trim() ? falloBusqueda : falloInicial
     const displayProducts = query.trim() ? results : recentProducts
     const tarjetas = useMemo(
       () => agruparResultados(displayProducts, { agrupar: agruparVariantes }),
@@ -522,7 +540,7 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
               Ningún producto tiene el código “{sinCodigoExacto}”. Elegí uno de la lista.
             </p>
           )}
-          {query.trim() && !loading && !showManualForm && (
+          {query.trim() && !loading && !showManualForm && !fallo && (
             <p className="text-xs text-muted-foreground px-1">
               {results.length} resultado{results.length !== 1 ? "s" : ""}
               {results.length === 1 && " — Enter para agregar"}
@@ -608,6 +626,14 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
                 <div key={i} className="h-24 rounded-lg bg-muted animate-pulse" />
               ))}
             </div>
+          ) : tarjetas.length === 0 && fallo ? (
+            <ErrorDeCarga
+              que="los productos"
+              error={fallo}
+              onReintentar={() =>
+                query.trim() ? setIntentoBusqueda((n) => n + 1) : setIntentoInicial((n) => n + 1)
+              }
+            />
           ) : tarjetas.length === 0 ? (
             <EmptyState
               icon={Package}

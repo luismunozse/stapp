@@ -9,6 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Plus, Paperclip, X, FileText } from "lucide-react"
 import { MoneyInput } from "@/components/ui/money-input"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { leerApi } from "@/lib/pedir-api"
 import { AroCarga } from "@/components/ui/spinner"
 
 const CONCEPTOS_INGRESO = [
@@ -57,6 +59,8 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
   const [observaciones, setObservaciones] = useState("")
   const [categoriaId, setCategoriaId] = useState<string>("")
   const [categorias, setCategorias] = useState<CategoriaGasto[]>([])
+  const [categoriasFallo, setCategoriasFallo] = useState(false)
+  const [categoriasIntento, setCategoriasIntento] = useState(0)
   const [comprobanteUrl, setComprobanteUrl] = useState<string>("")
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null)
   const [uploadingComprobante, setUploadingComprobante] = useState(false)
@@ -68,11 +72,13 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
 
   // Cargar categorías al montar
   useEffect(() => {
-    fetch("/api/categorias-gasto")
-      .then((r) => (r.ok ? r.json() : { categorias: [] }))
-      .then((d) => setCategorias(d.categorias || []))
-      .catch(() => setCategorias([]))
-  }, [])
+    leerApi("/api/categorias-gasto")
+      .then((d) => {
+        setCategorias(d.categorias || [])
+        setCategoriasFallo(false)
+      })
+      .catch(() => setCategoriasFallo(true))
+  }, [categoriasIntento])
 
   // Agrupar categorías por tipo para el select
   const categoriasFijas = categorias.filter((c) => c.tipo === "FIJO")
@@ -301,6 +307,11 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
                   )}
                 </SelectContent>
               </Select>
+              {categoriasFallo && (
+                <AvisoFallo onReintentar={() => setCategoriasIntento((n) => n + 1)} className="mt-1 text-xs">
+                  No pudimos cargar las categorías.
+                </AvisoFallo>
+              )}
               {categoriaSeleccionada && !categoriaSeleccionada.afectaRentabilidad && (
                 <p className="text-xs text-muted-foreground mt-1">
                   Este movimiento sale de caja pero no se descuenta de la ganancia neta (ej: retiro del dueño).

@@ -21,7 +21,9 @@ import { MovimientosManualesList } from "@/components/caja/movimientos-manuales-
 import { HistorialCierres } from "@/components/caja/historial-cierres"
 import { ExportButton } from "@/components/caja/export-button"
 import { PageShell } from "@/components/ui/page-shell"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { useCurrency } from "@/contexts/currency-context"
+import { leerApi } from "@/lib/pedir-api"
 import { todayInTimeZone } from "@/lib/timezone"
 
 export default function CajaPage() {
@@ -77,6 +79,7 @@ export default function CajaPage() {
   const [fecha, setFecha] = useState(() => todayInTimeZone(timezone))
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<any>(null)
+  const [fallo, setFallo] = useState<unknown>(null)
   const [filtroMetodo, setFiltroMetodo] = useState("")
   const [filtroTipo, setFiltroTipo] = useState("")
   const [aperturaOpen, setAperturaOpen] = useState(false)
@@ -98,16 +101,15 @@ export default function CajaPage() {
       const params = new URLSearchParams({ fecha })
       if (filtroMetodo) params.append("metodoPago", filtroMetodo)
       if (filtroTipo) params.append("tipo", filtroTipo)
-      const res = await fetch(`/api/caja?${params.toString()}`)
-      if (res.ok) {
-        const json = await res.json()
-        if (pedido !== pedidoRef.current) return
-        fechaDeLosDatosRef.current = fecha
-        setData(json)
-        cargado = true
-      }
+      const json = await leerApi(`/api/caja?${params.toString()}`)
+      if (pedido !== pedidoRef.current) return
+      fechaDeLosDatosRef.current = fecha
+      setData(json)
+      setFallo(null)
+      cargado = true
     } catch (err) {
       console.error("Error fetching caja:", err)
+      if (pedido === pedidoRef.current) setFallo(err)
     } finally {
       if (pedido === pedidoRef.current) {
         // Si falló y lo que hay en pantalla es de OTRO día, se saca: dejarlo
@@ -149,8 +151,8 @@ export default function CajaPage() {
       description="Resumen de ingresos y egresos del día"
       actions={isAdmin ? <ExportButton fecha={fecha} className="max-sm:hidden" /> : null}
     >
-      {/* Banner de sesión */}
-      {puedeOperarCaja && (
+      {/* Banner de sesión: si no se pudo leer la caja no se sabe si está abierta, y no se dice. */}
+      {puedeOperarCaja && (loading || data) && (
         <CajaSessionBanner
           sesion={sesionActual}
           loading={loading}
@@ -181,6 +183,8 @@ export default function CajaPage() {
         {/* Phones: export rides in the date row (the header slot would cost a whole row) */}
         {isAdmin && <ExportButton fecha={fecha} iconOnly className="h-10 w-10 shrink-0 p-0 sm:hidden" />}
       </div>
+
+      {!!fallo && data && <ErrorDeCarga que="la caja" error={fallo} conDatos onReintentar={fetchData} />}
 
       {loading && !data ? (
         <div className="space-y-4">

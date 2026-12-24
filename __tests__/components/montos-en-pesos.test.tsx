@@ -130,7 +130,7 @@ it("precio de referencia del catálogo del proveedor", async () => {
 })
 
 it("pedido mínimo del proveedor", async () => {
-  render(<ProveedorForm onClose={() => {}} onSuccess={() => {}} />)
+  render(<ProveedorForm proveedor={null} onClose={() => {}} onSuccess={() => {}} />)
   fireEvent.change(screen.getByLabelText("Nombre *"), { target: { value: "Mayorista" } })
   escribir(screen.getByLabelText("Pedido mínimo ($)"), "10.000")
   fireEvent.submit(document.querySelector("form")!)

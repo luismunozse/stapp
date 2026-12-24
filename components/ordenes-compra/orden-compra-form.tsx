@@ -14,6 +14,8 @@ import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { InventarioPicker, type ArticuloVinculado } from "./inventario-picker"
 import { useMoneda } from "@/hooks/use-moneda"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { leerApi } from "@/lib/pedir-api"
 import { precioOrdenCompraLocal } from "@/lib/ordenes-compra/precio-local"
 
 interface OCItem {
@@ -45,6 +47,8 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
   const { config: configMoneda, tipoCambio } = useMoneda()
   const [proveedorId, setProveedorId] = useState<string>(initialProveedorId || "")
   const [proveedores, setProveedores] = useState<any[]>([])
+  const [proveedoresFallo, setProveedoresFallo] = useState(false)
+  const [proveedoresIntento, setProveedoresIntento] = useState(0)
   const [fechaEsperada, setFechaEsperada] = useState("")
   const [notas, setNotas] = useState("")
   const [items, setItems] = useState<OCItem[]>(
@@ -58,8 +62,13 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
   const { formatPrice } = useCurrency()
 
   useEffect(() => {
-    fetch("/api/proveedores").then(r => r.json()).then(d => setProveedores(d.data || d || []))
-  }, [])
+    leerApi("/api/proveedores")
+      .then((d) => {
+        setProveedores(d.data || d || [])
+        setProveedoresFallo(false)
+      })
+      .catch(() => setProveedoresFallo(true))
+  }, [proveedoresIntento])
 
   const addItem = () => {
     setItems([...items, {
@@ -192,6 +201,11 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
                 ))}
               </SelectContent>
             </Select>
+            {proveedoresFallo && (
+              <AvisoFallo onReintentar={() => setProveedoresIntento((n) => n + 1)} className="mt-1">
+                No pudimos cargar los proveedores.
+              </AvisoFallo>
+            )}
           </div>
           <div>
             <Label htmlFor="oc-fecha">Fecha esperada</Label>

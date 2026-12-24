@@ -105,6 +105,7 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
 
   return (
     <>
+      {error && <ErrorDeCarga que="los movimientos" error={error} conDatos onReintentar={() => mutate()} />}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">

@@ -33,6 +33,9 @@ import { cn } from "@/lib/utils"
 import { MoneyInput } from "@/components/ui/money-input"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { esFalla, useSaldoCuenta } from "@/components/ventas/use-saldo-cuenta"
+import { leerApi } from "@/lib/pedir-api"
 import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/pagos/multi-pago-input"
 import type { PosCartItem, PosCliente, DescuentoConfig, FiscalConfig, CobroMostrador, ClaveCobro } from "./pos-types"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
@@ -92,7 +95,7 @@ export function PosCheckoutDialog({
   const [loading, setLoading] = useState(false)
   const [pagosLines, setPagosLines] = useState<PagoLineItem[]>([createPagoLine(0)])
   const [observaciones, setObservaciones] = useState("")
-  const [saldoCuenta, setSaldoCuenta] = useState(0)
+  const { saldoCuenta, saldoFallo, reintentarSaldo } = useSaldoCuenta(cliente.id)
   const [pagoParcial, setPagoParcial] = useState(false)
   // Clave por lo que se cobra (firmaVenta) y no por apertura: si la venta se registró pero se
   // perdió la respuesta, cerrar y volver a cobrar el mismo carrito no la duplica.
@@ -106,6 +109,8 @@ export function PosCheckoutDialog({
   const [recargosEstado, setRecargosEstado] = useState<"cargando" | "ok" | "error">("cargando")
   const [recargosIntento, setRecargosIntento] = useState(0)
   const [vendedores, setVendedores] = useState<Array<{ id: string; nombre: string }>>([])
+  const [vendedoresFallo, setVendedoresFallo] = useState(false)
+  const [vendedoresIntento, setVendedoresIntento] = useState(0)
   const [vendedorId, setVendedorId] = useState<string>("")
 
   // Item 7: line items breakdown toggle
@@ -173,26 +178,6 @@ export function PosCheckoutDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [totalEfectivo])
 
-  // Fetch account balance when client changes
-  useEffect(() => {
-    if (!cliente.id) {
-      setSaldoCuenta(0)
-      return
-    }
-    const fetchSaldo = async () => {
-      try {
-        const res = await fetch(`/api/clientes/${cliente.id}/cuenta-corriente`)
-        if (res.ok) {
-          const data = await res.json()
-          setSaldoCuenta(data.saldo || 0)
-        }
-      } catch {
-        setSaldoCuenta(0)
-      }
-    }
-    fetchSaldo()
-  }, [cliente.id])
-
   // Cargar mapa de recargos por método al abrir el diálogo (y al reintentar)
   useEffect(() => {
     if (!open) return
@@ -225,11 +210,16 @@ export function PosCheckoutDialog({
   useEffect(() => {
     if (!open) return
     setVendedorId(session?.user?.id ?? "")
-    fetch("/api/operadores?rol=VENDEDOR")
-      .then((r) => r.ok ? r.json() : [])
-      .then((data: Array<{ id: string; nombre: string }>) => setVendedores(data))
-      .catch(() => setVendedores([]))
-  }, [open, session?.user?.id])
+    leerApi("/api/operadores?rol=VENDEDOR")
+      .then((data) => {
+        setVendedores(Array.isArray(data) ? data : [])
+        setVendedoresFallo(false)
+      })
+      .catch((err) => {
+        setVendedores([])
+        setVendedoresFallo(esFalla(err))
+      })
+  }, [open, session?.user?.id, vendedoresIntento])
 
   // Re-entrancy guard: un ref (no el state `loading`) porque el callback
   // puede volver a dispararse antes de que React repinte con `loading` en
@@ -622,6 +612,9 @@ export function PosCheckoutDialog({
               saldoCuenta={saldoCuenta}
               showCuentaCorriente={!!cliente.id && saldoCuenta > 0}
             />
+            {saldoFallo && (
+              <AvisoFallo onReintentar={reintentarSaldo}>No pudimos consultar el saldo a favor del cliente.</AvisoFallo>
+            )}
           </div>
           ) : (
             <div className="rounded-lg bg-warning-50 border border-warning/30 p-4 text-center space-y-2">
@@ -714,6 +707,11 @@ export function PosCheckoutDialog({
           )}
 
           {/* Vendedor */}
+          {vendedoresFallo && (
+            <AvisoFallo onReintentar={() => setVendedoresIntento((n) => n + 1)}>
+              No pudimos cargar los vendedores: la venta queda a tu nombre.
+            </AvisoFallo>
+          )}
           {vendedores.length > 0 && (
             <div>
               <Label htmlFor="vendedorId" className="text-xs">Vendedor</Label>

@@ -80,7 +80,7 @@ describe("NotasCreditoList", () => {
   it("un error de la API se muestra, no queda una tabla vacía muda", async () => {
     stubFetch({ ok: false, body: { error: "boom" } })
     renderList()
-    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudieron cargar las notas de crédito")
+    expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos cargar las notas de crédito")
   })
 })
 

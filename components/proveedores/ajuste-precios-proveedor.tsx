@@ -24,8 +24,10 @@ import { useCurrency } from "@/contexts/currency-context"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import type { MonedaCatalogo } from "@/lib/currency/catalogo"
 import { formatMontoInput } from "@/lib/parse-money"
+import { leerApi, pedirApi } from "@/lib/pedir-api"
 import { PageShell } from "@/components/ui/page-shell"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { AroCarga } from "@/components/ui/spinner"
 
 interface Proveedor {
@@ -46,8 +48,6 @@ interface InventarioItem {
 
 type RoundMode = "none" | "0" | "10" | "100"
 
-const fetcher = (url: string) => fetch(url).then(r => r.json())
-
 const POR_PAGINA = 100
 
 /**
@@ -57,9 +57,12 @@ const POR_PAGINA = 100
 export async function traerProductosDelProveedor(url: string): Promise<InventarioItem[]> {
   const porId = new Map<string, InventarioItem>()
   for (let pagina = 1; ; pagina++) {
-    const res = await fetch(`${url}&page=${pagina}&limit=${POR_PAGINA}`, { cache: "no-store" })
-    const json = await res.json().catch(() => null)
-    if (!res.ok || !json) throw new Error(json?.error || "No se pudieron cargar los productos")
+    const res = await pedirApi(
+      `${url}&page=${pagina}&limit=${POR_PAGINA}`,
+      { cache: "no-store" },
+      "No pudimos cargar los productos."
+    )
+    const json = await res.json()
     const lote = (json.data ?? []) as InventarioItem[]
     for (const item of lote) porId.set(item.id, item)
     if (lote.length < POR_PAGINA) return [...porId.values()]
@@ -93,11 +96,11 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
 
   const { data: proveedor } = useSWR<Proveedor>(
     `/api/proveedores/${proveedorId}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
-  const { data: productos, error: errorProductos, isLoading } = useSWR<InventarioItem[]>(
+  const { data: productos, error: errorProductos, isLoading, mutate } = useSWR<InventarioItem[]>(
     `/api/inventario?proveedorId=${proveedorId}`,
     traerProductosDelProveedor,
     { revalidateOnFocus: false }
@@ -329,11 +332,7 @@ export function AjustePreciosProveedor({ proveedorId }: { proveedorId: string })
               <Skeleton className="h-8 w-full" />
             </div>
           ) : errorProductos && items.length === 0 ? (
-            <EmptyState
-              icon={Package}
-              title="No se pudieron cargar los productos"
-              description="Revisá la conexión y volvé a entrar a esta pantalla."
-            />
+            <ErrorDeCarga que="los productos" error={errorProductos} onReintentar={() => mutate()} />
           ) : items.length === 0 ? (
             <EmptyState
               icon={Package}

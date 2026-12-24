@@ -13,6 +13,7 @@ import { useNotasCreditoOrden } from "./notas-credito-orden"
 import { disponibleParaNotaCredito } from "@/lib/notas-credito/tope"
 import { formatMontoInput } from "@/lib/parse-money"
 import { AroCarga } from "@/components/ui/spinner"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
 
 interface NotaCreditoDialogProps {
   open: boolean
@@ -50,7 +51,7 @@ export function NotaCreditoDialog({
   onSuccess,
 }: NotaCreditoDialogProps) {
   const { showError } = useModal()
-  const { data: previas, mutate: refrescarPrevias } = useNotasCreditoOrden(ordenId)
+  const { data: previas, error: falloPrevias, mutate: refrescarPrevias } = useNotasCreditoOrden(ordenId)
   const cargando = previas === undefined
   const montoMaximo = disponibleParaNotaCredito(totalCobrado, previas ?? [])
   // Una clave por intento: un reintento (doble clic, error de red tras crearla)
@@ -121,10 +122,14 @@ export function NotaCreditoDialog({
           <DialogTitle>Nueva nota de crédito</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
-          <div className="text-xs text-muted-foreground">
+          {falloPrevias && cargando ? (
+            <AvisoFallo onReintentar={() => void refrescarPrevias()}>
+              No pudimos leer las notas de crédito anteriores, y sin eso no sabemos cuánto queda por devolver.
+            </AvisoFallo>
+          ) : <div className="text-xs text-muted-foreground">
             Resta del ingreso devengado. Máximo: ${formatMontoInput(montoMaximo)}
             {previas && previas.some((nc) => !nc.anulada) ? " (descontadas las notas de crédito previas)" : null}
-          </div>
+          </div>}
           <div>
             <Label htmlFor="nc-motivo" className="text-xs">Motivo</Label>
             <Select value={motivo} onValueChange={setMotivo} disabled={pending}>

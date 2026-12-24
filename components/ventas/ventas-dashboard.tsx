@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { SectionHeader } from "@/components/ui/section-header"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import {
   ShoppingCart,
   Calendar,
@@ -25,11 +26,10 @@ import {
 } from "lucide-react"
 import { FechasRango, SelectorPeriodo, rangoTexto } from "./selector-periodo"
 import { cn } from "@/lib/utils"
+import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
 import { variacion, type PeriodoResumen } from "@/lib/ventas/periodo-resumen"
 import { useCurrency } from "@/contexts/currency-context"
 import { useIsMobileViewport } from "@/hooks/use-is-mobile-viewport"
-
-const fetcher = (url: string) => fetch(url).then(res => res.json())
 
 const METODO_LABELS: Record<string, string> = {
   EFECTIVO: "Efectivo",
@@ -91,7 +91,7 @@ export function VentasDashboard() {
     }
     return `/api/reportes/ventas-analytics?${p.toString()}`
   }, [periodo, rangoDesde, rangoHasta])
-  const { data, isLoading } = useSWR(url, fetcher, {
+  const { data, error, isLoading, mutate } = useSWR(url, leerApi, {
     revalidateOnFocus: false,
     dedupingInterval: 30000,
     keepPreviousData: true,
@@ -122,7 +122,21 @@ export function VentasDashboard() {
     )
   }
 
-  if (!data || data.error) return null
+  if (!data) {
+    // Sin permiso para ver los ingresos no hay resumen; cualquier otra falla se dice.
+    if (!error || (error instanceof ErrorDeApi && error.status === 403)) return null
+    return (
+      <div className="space-y-3 sm:space-y-4">
+        <SectionHeader title="Resumen de ventas" actions={selectorPeriodo} />
+        {fechasRango}
+        <Card>
+          <CardContent className="p-3 sm:p-4">
+            <ErrorDeCarga que="el resumen de ventas" error={error} onReintentar={() => mutate()} />
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
 
   const anterior = data.anterior
   const comparaCon: string = data.periodo?.comparaCon ?? ""
@@ -148,6 +162,7 @@ export function VentasDashboard() {
         }
       />
       {fechasRango}
+      {error && <ErrorDeCarga que="el resumen de ventas" error={error} conDatos onReintentar={() => mutate()} />}
     </>
   )
 

@@ -24,6 +24,8 @@ import {
   Pencil,
   Store,
 } from "lucide-react"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { leerApi } from "@/lib/pedir-api"
 import { cn } from "@/lib/utils"
 import { useCurrency } from "@/contexts/currency-context"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
@@ -112,6 +114,8 @@ export function PosCart({
   const showVentaSucursal = !!ventaSucursalNombre
   const [clienteQuery, setClienteQuery] = useState("")
   const [clienteResults, setClienteResults] = useState<ClienteResult[]>([])
+  const [clienteFallo, setClienteFallo] = useState(false)
+  const [clienteIntento, setClienteIntento] = useState(0)
   const [clienteLoading, setClienteLoading] = useState(false)
   const [editingQtyId, setEditingQtyId] = useState<string | null>(null)
   // Mobile/app: the global-discount controls stay folded so the item list keeps
@@ -121,6 +125,8 @@ export function PosCart({
   const [expandedItem, setExpandedItem] = useState<string | null>(null)
   const [garantiaDraft, setGarantiaDraft] = useState<string>("")
   const [seriesDisp, setSeriesDisp] = useState<Record<string, SerieDisponible[]>>({})
+  const [seriesFallo, setSeriesFallo] = useState<string | null>(null)
+  const [seriesIntento, setSeriesIntento] = useState(0)
   const [seriesLoading, setSeriesLoading] = useState<string | null>(null)
   // Per-item discount drafts (tipo toggle + value input)
   const [itemDescTipo, setItemDescTipo] = useState<Record<string, TipoDescuento>>({})
@@ -186,23 +192,25 @@ export function PosCart({
   useEffect(() => {
     if (!clienteQuery.trim()) {
       setClienteResults([])
+      setClienteFallo(false)
       return
     }
     const timer = setTimeout(async () => {
       setClienteLoading(true)
       try {
-        const res = await fetch(`/api/clientes?search=${encodeURIComponent(clienteQuery)}&limit=8`)
-        const data = await res.json()
+        const data = await leerApi(`/api/clientes?search=${encodeURIComponent(clienteQuery)}&limit=8`)
         const items = data.data ?? (Array.isArray(data) ? data : [])
         setClienteResults(items)
+        setClienteFallo(false)
       } catch {
         setClienteResults([])
+        setClienteFallo(true)
       } finally {
         setClienteLoading(false)
       }
     }, 250)
     return () => clearTimeout(timer)
-  }, [clienteQuery])
+  }, [clienteQuery, clienteIntento])
 
   // Cargar series DISPONIBLE cuando se expande una línea serializada.
   useEffect(() => {
@@ -221,8 +229,8 @@ export function PosCart({
 
     let cancelled = false
     setSeriesLoading(item.lineId)
-    fetch(`/api/inventario/${item.inventarioId}/series?estado=DISPONIBLE&limit=500&order=asc`)
-      .then((r) => (r.ok ? r.json() : { data: [] }))
+    setSeriesFallo(null)
+    leerApi(`/api/inventario/${item.inventarioId}/series?estado=DISPONIBLE&limit=500&order=asc`)
       .then((data) => {
         if (cancelled) return
         const list: SerieDisponible[] = (data.data ?? []).map((s: any) => ({
@@ -233,10 +241,10 @@ export function PosCart({
           onSetSerieIds(item.lineId, autoSelectSeries(list, item.cantidad))
         }
       })
-      .catch(() => { if (!cancelled) setSeriesDisp((prev) => ({ ...prev, [item.lineId]: [] })) })
+      .catch(() => { if (!cancelled) setSeriesFallo(item.lineId) })
       .finally(() => { if (!cancelled) setSeriesLoading(null) })
     return () => { cancelled = true }
-  }, [expandedItem, items, seriesDisp, onSetSerieIds])
+  }, [expandedItem, items, seriesDisp, seriesIntento, onSetSerieIds])
 
   const selectCliente = (c: ClienteResult) => {
     onSetCliente({ id: c.id, nombre: c.nombre, telefono: c.telefono })
@@ -362,6 +370,11 @@ export function PosCart({
                   onChange={(e) => onSetCliente({ id: null, nombre: cliente.nombre, telefono: e.target.value })}
                 />
               </div>
+            )}
+            {clienteFallo && (
+              <AvisoFallo onReintentar={() => setClienteIntento((n) => n + 1)} className="text-xs">
+                No pudimos buscar los clientes.
+              </AvisoFallo>
             )}
             {clienteResults.length > 0 && (
               <div className="max-h-32 overflow-y-auto rounded border bg-background">
@@ -643,6 +656,10 @@ export function PosCart({
                           </div>
                           {seriesLoading === item.lineId ? (
                             <span className="text-muted-foreground">Cargando series…</span>
+                          ) : seriesFallo === item.lineId ? (
+                            <AvisoFallo onReintentar={() => setSeriesIntento((n) => n + 1)} className="text-xs">
+                              No pudimos cargar los números de serie.
+                            </AvisoFallo>
                           ) : (
                             <div className="max-h-40 overflow-y-auto grid grid-cols-2 gap-1">
                               {(seriesDisp[item.lineId] ?? []).map((s) => {

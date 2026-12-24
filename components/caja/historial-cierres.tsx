@@ -13,11 +13,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { TrendingUp, TrendingDown, Minus, ChevronDown, ChevronUp, Archive } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
-
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
+import { leerApi } from "@/lib/pedir-api"
 
 export function HistorialCierres() {
   const { formatPrice, formatDate, timezone } = useCurrency()
@@ -29,9 +29,9 @@ export function HistorialCierres() {
   if (desde) params.append("desde", desde)
   if (hasta) params.append("hasta", hasta)
 
-  const { data, isLoading } = useSWR(
+  const { data, error, isLoading, mutate } = useSWR(
     `/api/caja/sesiones?${params.toString()}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
@@ -78,7 +78,9 @@ export function HistorialCierres() {
         )}
       </div>
 
-      {sesiones.length === 0 ? (
+      {error && <ErrorDeCarga que="los cierres de caja" error={error} conDatos={!!data} onReintentar={() => mutate()} />}
+
+      {error && !data ? null : sesiones.length === 0 ? (
         <Card>
           <CardContent>
             <EmptyState
@@ -233,9 +235,9 @@ function SesionDetailDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { formatPrice, formatDate, timezone } = useCurrency()
-  const { data, isLoading } = useSWR(
+  const { data, error, isLoading, mutate } = useSWR(
     open ? `/api/caja/sesiones/${sesionId}` : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
@@ -394,7 +396,7 @@ function SesionDetailDialog({
             )}
           </div>
         ) : (
-          <div className="text-center py-8 text-muted-foreground">Error al cargar detalle</div>
+          <ErrorDeCarga que="el detalle del cierre" error={error} onReintentar={() => mutate()} />
         )}
       </DialogContent>
     </Dialog>
