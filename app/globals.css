@@ -730,6 +730,20 @@ a,
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='14'%3E%3Cellipse cx='24' cy='7.5' rx='2' ry='2.8' fill='%23facc15'/%3E%3Cellipse cx='56' cy='7.5' rx='2' ry='2.8' fill='%233b82f6'/%3E%3C/svg%3E") repeat-x;
   animation-delay: -1.5s;
 }
+/* Sobre con el saludo de Navidad sin leer: se sacude un instante cada 7 s, cinco
+   veces, y queda quieto. */
+@keyframes navidad-sobre {
+  0%, 12%, 100% { transform: rotate(0deg); }
+  2% { transform: rotate(-14deg); }
+  4% { transform: rotate(12deg); }
+  6% { transform: rotate(-9deg); }
+  8% { transform: rotate(6deg); }
+  10% { transform: rotate(-3deg); }
+}
+.navidad-sobre {
+  transform-origin: 50% 80%;
+  animation: navidad-sobre 7s ease-in-out 1s 5;
+}
 /* Saludo al abrir la app instalada: entra, se queda y se desvanece. */
 @keyframes navidad-apertura {
   0% { opacity: 0; }

@@ -23,6 +23,8 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { cn } from "@/lib/utils"
 import { BusinessLogo } from "@/components/shared/business-logo"
 import { GuirnaldaNavidad } from "@/components/shared/navidad"
+import { SaludoNavidadBoton, SaludoNavidadVentana } from "@/components/shared/saludo-navidad"
+import { useSaludoNavidad } from "@/hooks/use-saludo-navidad"
 import { useFocusTrap } from "@/hooks/use-focus-trap"
 import { useEscapeKey } from "@/hooks/use-escape-key"
 import { isNativePlatform } from "@/lib/capacitor"
@@ -76,7 +78,7 @@ const cuentaTileClass = cn(
   "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
 )
 
-export function Navbar() {
+export function Navbar({ zonaHoraria }: { zonaHoraria?: string | null }) {
   const pathname = usePathname()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const { data: session } = useSession()
@@ -85,6 +87,7 @@ export function Navbar() {
   const nombreDeRol = NOMBRE_DE_ROL[userRole] ?? userRole
   const menuRef = useRef<HTMLDivElement>(null)
   const { collapsed, toggle } = useSidebar()
+  const saludo = useSaludoNavidad(zonaHoraria, session?.user?.id)
 
   // El nombre y avatar los leemos directo del API en vez de session.user,
   // porque NextAuth v5 beta no refresca confiablemente useSession() después
@@ -404,6 +407,9 @@ export function Navbar() {
         "bg-background/85 backdrop-blur-md border border-border/60 rounded-full shadow-sm",
         "px-2 py-1"
       )}>
+        {saludo.vigente && (
+          <SaludoNavidadBoton variante="escritorio" pendiente={saludo.pendiente} onClick={saludo.abrir} />
+        )}
         <PlanBadge />
         <AsistenteNavButton variant="pill" />
         <CommandPaletteTrigger variant="pill" />
@@ -501,6 +507,8 @@ export function Navbar() {
           <div className="flex items-center gap-1 flex-shrink-0">
             {/* Solo buscar y avisos. Asistente, entregas y tema van en el menú:
                 con más íconos el título quedaba en "Presu…" a 360 px. */}
+            {/* El saludo de Navidad, solo hasta que lo lee; después queda en el menú. */}
+            {saludo.pendiente && <SaludoNavidadBoton variante="celular" pendiente onClick={saludo.abrir} />}
             <CommandPaletteTrigger variant="icon" />
             <NotificationBell />
             <button
@@ -560,6 +568,17 @@ export function Navbar() {
                 there is nothing to switch between, hence no wrapper: the margin
                 lives on the trigger so it collapses with it. */}
             <SucursalSwitcher variant="block" />
+            {saludo.vigente && (
+              <SaludoNavidadBoton
+                variante="menu"
+                pendiente={saludo.pendiente}
+                className="mt-2 -mb-1"
+                onClick={() => {
+                  setMobileMenuOpen(false)
+                  saludo.abrir()
+                }}
+              />
+            )}
           </div>
           <nav className="flex-1 px-3 py-3 overflow-y-auto">
             {filteredSections.map((section) => (
@@ -672,6 +691,8 @@ export function Navbar() {
           </div>
         </div>
       </div>
+
+      <SaludoNavidadVentana abierto={saludo.abierto} onOpenChange={saludo.setAbierto} />
 
       <BottomNavEditor
         open={bottomNavEditorOpen}
