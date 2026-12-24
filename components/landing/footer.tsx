@@ -15,7 +15,6 @@ export function Footer() {
     empresa: [
       { name: "Sobre nosotros", href: "/empresa/sobre-nosotros" },
       { name: "Blog", href: "/empresa/blog" },
-      { name: "Trabajá con nosotros", href: "/empresa/trabaja-con-nosotros" },
       { name: "Contacto", href: "/empresa/contacto" },
     ],
     soporte: [
