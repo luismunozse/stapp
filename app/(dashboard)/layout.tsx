@@ -1,6 +1,7 @@
 import { Navbar } from "@/components/layout/navbar"
 import { SidebarProvider } from "@/components/layout/sidebar-context"
 import { SidebarMain } from "@/components/layout/sidebar-main"
+import { AvisosBajoLaBarra } from "@/components/layout/avisos-bajo-la-barra"
 import { GuardiaDeCambios } from "@/components/layout/guardia-de-cambios"
 import { TrialBanner } from "@/components/subscription/trial-banner"
 import { TrialCountdownBanner } from "@/components/billing/trial-countdown-banner"
@@ -146,24 +147,27 @@ export default async function DashboardLayout({
               severity={maintenanceBanner.severity as "INFO" | "WARNING" | "CRITICAL"}
             />
           )}
-          {/* Banner de trial si está en período de prueba */}
-          {!showMaintenanceBanner && showTrialBanner && (
-            <TrialBanner daysRemaining={trialInfo.daysRemaining} planNombre={planNombre} />
-          )}
           {/* Banner de descarga APK para móvil (no se muestra en app nativa) */}
           {!showMaintenanceBanner && !showTrialBanner && !hasSampleData && <ApkDownloadBanner variant="top" />}
           <SidebarMain
             className={
-              showMaintenanceBanner || showTrialBanner
+              showMaintenanceBanner
                 ? "pt-[calc(3.5rem+var(--aviso-alto,2.5rem)+env(safe-area-inset-top,0px))] lg:pt-10"
-                : "pt-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:pt-0"
+                : showTrialBanner
+                  ? "pt-[calc(3.5rem+var(--aviso-alto,2.5rem)+env(safe-area-inset-top,0px))] lg:pt-0"
+                  : "pt-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:pt-0"
             }
           >
-            {/* Prueba vencida o plan Free. Durante la prueba ya avisa TrialBanner:
-                un solo aviso a la vez, y ninguno si hay uno de mantenimiento. */}
-            {esAdmin && !enPrueba && !showMaintenanceBanner && <TrialCountdownBanner />}
-            {/* Aviso de uso cuando se acerca a límites del plan Free (>=80%). */}
-            {!enPrueba && !showMaintenanceBanner && <UsageWarningBanner />}
+            {/* Ninguno si hay un aviso de mantenimiento. */}
+            <AvisosBajoLaBarra>
+              {!showMaintenanceBanner && showTrialBanner && (
+                <TrialBanner daysRemaining={trialInfo.daysRemaining} planNombre={planNombre} />
+              )}
+              {/* Prueba vencida o plan Free. Durante la prueba ya avisa TrialBanner. */}
+              {esAdmin && !enPrueba && !showMaintenanceBanner && <TrialCountdownBanner />}
+              {/* Aviso de uso cuando se acerca a límites del plan Free (>=80%). */}
+              {!enPrueba && !showMaintenanceBanner && <UsageWarningBanner />}
+            </AvisosBajoLaBarra>
             {hasSampleData && <SampleDataBannerWrapper puedeBorrar={esAdmin} />}
             {children}
           </SidebarMain>
