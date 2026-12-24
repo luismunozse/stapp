@@ -390,12 +390,14 @@ export default function WebhooksPage() {
                     <Switch
                       checked={w.activo}
                       onCheckedChange={() => handleToggleActivo(w)}
+                      aria-label={`${w.activo ? "Pausar" : "Activar"} ${w.name}`}
                     />
                     <div className="flex items-center gap-1">
                       <Button
                         variant="ghost"
                         size="icon"
                         title="Probar"
+                        aria-label="Probar"
                         onClick={() => handleTest(w.id)}
                       >
                         <Send className="h-3.5 w-3.5" />
@@ -404,6 +406,7 @@ export default function WebhooksPage() {
                         variant="ghost"
                         size="icon"
                         title="Entregas"
+                        aria-label="Entregas"
                         onClick={() => openDeliveries(w)}
                       >
                         <History className="h-3.5 w-3.5" />
@@ -412,6 +415,7 @@ export default function WebhooksPage() {
                         variant="ghost"
                         size="icon"
                         title="Editar"
+                        aria-label="Editar"
                         onClick={() => openEdit(w)}
                       >
                         <Pencil className="h-3.5 w-3.5" />
@@ -420,6 +424,7 @@ export default function WebhooksPage() {
                         variant="ghost"
                         size="icon"
                         title="Archivar"
+                        aria-label="Archivar"
                         onClick={() => setDeleteId(w.id)}
                         className="text-destructive-text hover:text-destructive-text"
                       >
@@ -446,8 +451,8 @@ export default function WebhooksPage() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div>
-              <label className="text-sm font-medium">Nombre</label>
-              <Input
+              <label htmlFor="wh-nombre" className="text-sm font-medium">Nombre</label>
+              <Input id="wh-nombre"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ej: Slack notificaciones"
@@ -456,8 +461,8 @@ export default function WebhooksPage() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium">URL (HTTPS)</label>
-              <Input
+              <label htmlFor="wh-url" className="text-sm font-medium">URL (HTTPS)</label>
+              <Input id="wh-url"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder="https://tuapp.com/webhooks/stapp"
@@ -466,7 +471,7 @@ export default function WebhooksPage() {
             </div>
 
             <div>
-              <label className="text-sm font-medium">Eventos</label>
+              <span className="text-sm font-medium">Eventos</span>
               <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {EVENT_TYPES.map((ev) => (
                   <label
@@ -496,14 +501,14 @@ export default function WebhooksPage() {
 
             <div>
               <div className="flex items-center justify-between">
-                <label className="text-sm font-medium">Headers custom (opcional)</label>
+                <span className="text-sm font-medium">Encabezados propios (opcional)</span>
                 <Button variant="ghost" size="sm" onClick={addHeaderRow}>
                   <Plus className="h-3 w-3 mr-1" /> Agregar
                 </Button>
               </div>
               {headerRows.length === 0 ? (
                 <p className="text-xs text-muted-foreground mt-1">
-                  Sin headers custom. Útil para Authorization, X-Tenant-Id, etc.
+                  Sin encabezados propios. Útil para Authorization, X-Tenant-Id, etc.
                 </p>
               ) : (
                 <div className="space-y-2 mt-2">
@@ -511,12 +516,14 @@ export default function WebhooksPage() {
                     <div key={i} className="flex gap-2">
                       <Input
                         placeholder="Header"
+                        aria-label={`Nombre del encabezado ${i + 1}`}
                         value={r.k}
                         onChange={(e) => updateHeaderRow(i, "k", e.target.value)}
                         className="flex-1 font-mono text-xs"
                       />
                       <Input
-                        placeholder="Value"
+                        placeholder="Valor"
+                        aria-label={`Valor del encabezado ${i + 1}`}
                         value={r.v}
                         onChange={(e) => updateHeaderRow(i, "v", e.target.value)}
                         className="flex-1 font-mono text-xs"
@@ -542,11 +549,11 @@ export default function WebhooksPage() {
                     Desactivado no recibe eventos nuevos.
                   </div>
                 </div>
-                <Switch checked={activo} onCheckedChange={setActivo} />
+                <Switch aria-label="Activo" checked={activo} onCheckedChange={setActivo} />
               </div>
             )}
 
-            {formError && <p className="text-sm text-red-600">{formError}</p>}
+            {formError && <p role="alert" className="text-sm text-destructive-text">{formError}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>

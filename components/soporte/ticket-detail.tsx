@@ -357,7 +357,7 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
                     />
                     <button aria-label="Quitar imagen"
                       onClick={() => removeImage(i)}
-                      className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="no-touch-min absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-destructive text-destructive-foreground opacity-0 transition-opacity before:absolute before:-inset-2 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -381,6 +381,7 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
                 onClick={() => fileInputRef.current?.click()}
                 disabled={sending || selectedImages.length >= 3}
                 title="Adjuntar imagen (máx. 3)"
+                aria-label="Adjuntar imagen (máx. 3)"
               >
                 <Paperclip className="h-4 w-4" />
               </Button>
@@ -390,6 +391,7 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
                 onKeyDown={handleKeyDown}
                 onPaste={handlePaste}
                 placeholder="Escribí tu mensaje... (Enter para enviar)"
+                aria-label="Tu mensaje"
                 rows={2}
                 className="resize-none"
               />
@@ -405,7 +407,7 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
               </IconButton>
             </div>
             {ticket.estado === "RESUELTO" && (
-              <p className="text-xs text-amber-600 mt-1">
+              <p className="text-xs text-warning-text mt-1">
                 Al enviar un mensaje, el ticket se reabrirá automáticamente
               </p>
             )}

@@ -84,27 +84,27 @@ export function LeadDetailDialog({ lead, isOpen, onClose, onUpdate }: LeadDetail
           {/* Información del lead */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-medium">Nombre</label>
+              <p className="text-sm font-medium">Nombre</p>
               <p className="text-sm text-muted-foreground">{lead.nombre || "No proporcionado"}</p>
             </div>
             <div>
-              <label className="text-sm font-medium">Email</label>
+              <p className="text-sm font-medium">Email</p>
               <p className="text-sm text-muted-foreground">{lead.email || "No proporcionado"}</p>
             </div>
             <div>
-              <label className="text-sm font-medium">Teléfono</label>
+              <p className="text-sm font-medium">Teléfono</p>
               <p className="text-sm text-muted-foreground">{lead.telefono || "No proporcionado"}</p>
             </div>
             <div>
-              <label className="text-sm font-medium">Empresa</label>
+              <p className="text-sm font-medium">Empresa</p>
               <p className="text-sm text-muted-foreground">{lead.empresa || "No proporcionado"}</p>
             </div>
             <div>
-              <label className="text-sm font-medium">Plan de interés</label>
+              <p className="text-sm font-medium">Plan de interés</p>
               <p className="text-sm text-muted-foreground">{lead.plan_interes || "No especificado"}</p>
             </div>
             <div>
-              <label className="text-sm font-medium">Fecha de creación</label>
+              <p className="text-sm font-medium">Fecha de creación</p>
               <p className="text-sm text-muted-foreground">
                 {formatDateTime(lead.created_at)}
               </p>

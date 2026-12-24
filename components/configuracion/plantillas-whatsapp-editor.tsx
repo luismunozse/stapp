@@ -298,10 +298,10 @@ function PlantillaEditor({
         {/* Variables */}
         <div>
           <div className="flex items-center justify-between mb-2">
-            <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Variables disponibles
-            </label>
-            <span className="text-xs text-muted-foreground">Click para insertar en el cursor</span>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Datos disponibles
+            </p>
+            <span className="text-xs text-muted-foreground">Tocá uno para agregarlo al mensaje</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {plantilla.variables.map((v) => (
@@ -341,7 +341,7 @@ function PlantillaEditor({
         <div className="grid lg:grid-cols-2 gap-4">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <label htmlFor="wa-mensaje" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Mensaje
               </label>
               <span
@@ -356,6 +356,7 @@ function PlantillaEditor({
               </span>
             </div>
             <Textarea
+              id="wa-mensaje"
               ref={textareaRef}
               value={value}
               onChange={(e) => onChange(e.target.value)}
@@ -413,9 +414,9 @@ function PlantillaEditor({
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Vista previa
-            </label>
+            </p>
             <WhatsAppPreview text={previewText} timezone={timezone} />
             <p className="text-xs text-muted-foreground italic">
               Los valores son de ejemplo. En envíos reales se reemplazan con datos del cliente.

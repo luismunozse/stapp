@@ -228,9 +228,9 @@ export function UpgradeModal({
         <div className="px-6 pb-6 space-y-5">
           {creemDisponible ? (
             <div className="space-y-2.5">
-              <label className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
+              <p className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
                 Medio de pago
-              </label>
+              </p>
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
@@ -281,12 +281,13 @@ export function UpgradeModal({
 
           {/* Período de facturación */}
           <div className="space-y-2.5">
-            <label className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
+            <p className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
               Período de facturación
-            </label>
+            </p>
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
+                aria-pressed={billingPeriod === "MONTHLY"}
                 onClick={() => setBillingPeriod("MONTHLY")}
                 className={cn(
                   "relative p-4 rounded-xl border-2 text-left transition-all duration-200",
@@ -303,6 +304,7 @@ export function UpgradeModal({
               </button>
               <button
                 type="button"
+                aria-pressed={billingPeriod === "YEARLY"}
                 onClick={() => setBillingPeriod("YEARLY")}
                 className={cn(
                   "relative p-4 rounded-xl border-2 text-left transition-all duration-200",

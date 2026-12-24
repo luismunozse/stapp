@@ -155,7 +155,7 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
           <div className="flex items-start gap-2 sm:gap-3 min-w-0">
             <Mail className="h-4 w-4 sm:h-5 sm:w-5 text-info-600 mt-0.5 shrink-0" />
             <div className="min-w-0">
-              <Label className="text-sm sm:text-base">Email</Label>
+              <Label htmlFor="aviso-email" className="text-sm sm:text-base">Email</Label>
               <p className="text-xs sm:text-sm text-muted-foreground">
                 Emails al cambiar estado, presupuesto, garantía, etc.
               </p>
@@ -164,6 +164,7 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
           <label className={`relative inline-flex items-center shrink-0 ${allowEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}>
             <input
               type="checkbox"
+              id="aviso-email"
               checked={config.notificacionesEmail}
               onChange={(e) =>
                 setConfig({ ...config, notificacionesEmail: e.target.checked })
@@ -179,7 +180,7 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
           <div className="flex items-start gap-2 sm:gap-3 min-w-0">
             <WhatsAppIcon className="h-4 w-4 sm:h-5 sm:w-5 text-green-600 mt-0.5 shrink-0" />
             <div className="min-w-0">
-              <Label className="text-sm sm:text-base">WhatsApp</Label>
+              <Label htmlFor="aviso-whatsapp" className="text-sm sm:text-base">WhatsApp</Label>
               <p className="text-xs sm:text-sm text-muted-foreground">
                 Botón con plantillas de mensajes en órdenes
               </p>
@@ -188,6 +189,7 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
           <label className={`relative inline-flex items-center shrink-0 ${allowEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}>
             <input
               type="checkbox"
+              id="aviso-whatsapp"
               checked={config.notificacionesWhatsapp}
               onChange={(e) =>
                 setConfig({
@@ -203,12 +205,12 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
         </div>
 
         <div className="p-3 sm:p-4 border rounded-lg">
-          <Label className="text-sm sm:text-base">Avisar al cliente cuando la orden pasa a</Label>
+          <p id="aviso-estados" className="text-sm sm:text-base font-medium leading-none">Avisar al cliente cuando la orden pasa a</p>
           <p className="text-xs sm:text-sm text-muted-foreground mb-3">
             Destildá los estados en los que no querés mandarle mensaje. Vale para WhatsApp y email.
             El presupuesto con monto y los avisos de garantía salen igual.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div role="group" aria-labelledby="aviso-estados" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {ESTADOS_AVISABLES.map((estado) => {
               const id = `aviso-estado-${estado}`
               const avisa = !config.avisosEstadoOmitidos.includes(estado)
@@ -242,15 +244,16 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
           <div className="flex items-start gap-2 sm:gap-3 min-w-0">
             <Package className="h-4 w-4 sm:h-5 sm:w-5 text-destructive-text mt-0.5 shrink-0" />
             <div className="min-w-0">
-              <Label className="text-sm sm:text-base">Stock bajo</Label>
+              <Label htmlFor="aviso-stock-bajo" className="text-sm sm:text-base">Stock bajo</Label>
               <p className="text-xs sm:text-sm text-muted-foreground">
-                Aviso in-app a admins cuando un item cruza su umbral (punto de reorden / stock mínimo / global). Cooldown 24h por item.
+                Te avisamos en STApp cuando un producto baja de su mínimo. Un aviso por día y por producto.
               </p>
             </div>
           </div>
           <label className={`relative inline-flex items-center shrink-0 ${allowEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}>
             <input
               type="checkbox"
+              id="aviso-stock-bajo"
               checked={config.notifStockBajo}
               onChange={(e) =>
                 setConfig({ ...config, notifStockBajo: e.target.checked })
@@ -263,12 +266,13 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
         </div>
 
         <div className="p-3 sm:p-4 border rounded-lg">
-          <Label className="text-sm sm:text-base">Recordatorio de retiro</Label>
+          <Label htmlFor="aviso-dias-retiro" className="text-sm sm:text-base">Recordatorio de retiro</Label>
           <p className="text-xs sm:text-sm text-muted-foreground mb-3">
             Recordatorio si el cliente no retira su {te.equipo}
           </p>
           <div className="flex items-center gap-2">
             <Input
+              id="aviso-dias-retiro"
               type="number"
               min="1"
               max="30"
@@ -293,7 +297,7 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
           <div className="flex items-start gap-2 sm:gap-3 min-w-0">
             <WhatsAppIcon className="h-4 w-4 sm:h-5 sm:w-5 text-green-600 mt-0.5 shrink-0" />
             <div className="min-w-0">
-              <Label className="text-sm sm:text-base cursor-pointer">Plantillas de WhatsApp</Label>
+              <p className="text-sm sm:text-base font-medium leading-none">Plantillas de WhatsApp</p>
               <p className="text-xs sm:text-sm text-muted-foreground">
                 Personalizá los mensajes por tipo (ventas, órdenes, turnos, etc.)
               </p>

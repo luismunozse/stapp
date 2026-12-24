@@ -26,7 +26,7 @@ export function WhatsAppSoporteCard() {
           <p className="font-semibold text-sm text-green-800 dark:text-green-300">
             ¿Necesitás ayuda rápida?
           </p>
-          <p className="text-xs text-green-600 dark:text-green-500">
+          <p className="text-xs text-success-text">
             Escribinos por WhatsApp y te respondemos al instante
           </p>
         </div>

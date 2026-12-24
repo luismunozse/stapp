@@ -289,19 +289,21 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                         value={campo.key}
                         onChange={(e) => updateCampoExtra(idx, { key: e.target.value })}
                         placeholder="clave"
+                        aria-label={`Clave del campo ${idx + 1}`}
                         className="h-8 text-xs"
                       />
                       <Input
                         value={campo.label}
                         onChange={(e) => updateCampoExtra(idx, { label: e.target.value })}
                         placeholder="Nombre visible"
+                        aria-label={`Nombre visible del campo ${idx + 1}`}
                         className="h-8 text-xs"
                       />
                       <Select
                         value={campo.tipo}
                         onValueChange={(v) => updateCampoExtra(idx, { tipo: v as CampoExtra["tipo"] })}
                       >
-                        <SelectTrigger className="h-8 text-xs">
+                        <SelectTrigger aria-label={`Tipo del campo ${idx + 1}`} className="h-8 text-xs">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -338,8 +340,9 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                   {campo.tipo === "counter" && (
                     <div className="pl-6 flex gap-2">
                       <div>
-                        <Label className="text-xs text-muted-foreground">Mín.</Label>
+                        <Label htmlFor={`tipo-min-${idx}`} className="text-xs text-muted-foreground">Mín.</Label>
                         <Input
+                          id={`tipo-min-${idx}`}
                           type="number"
                           value={campo.min ?? 0}
                           onChange={(e) => updateCampoExtra(idx, { min: Number(e.target.value) })}
@@ -347,8 +350,9 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                         />
                       </div>
                       <div>
-                        <Label className="text-xs text-muted-foreground">Máx.</Label>
+                        <Label htmlFor={`tipo-max-${idx}`} className="text-xs text-muted-foreground">Máx.</Label>
                         <Input
+                          id={`tipo-max-${idx}`}
                           type="number"
                           value={campo.max ?? 4}
                           onChange={(e) => updateCampoExtra(idx, { max: Number(e.target.value) })}
@@ -387,8 +391,8 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
             <h4 className="text-sm font-medium mb-3">Sección de información adicional</h4>
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <Label className="text-xs">Título</Label>
-                <Input
+                <Label htmlFor="tipo-titulo" className="text-xs">Título</Label>
+                <Input id="tipo-titulo"
                   value={infoTitle}
                   onChange={(e) => setInfoTitle(e.target.value)}
                   placeholder={`Información ${te.del}`}
@@ -396,8 +400,8 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                 />
               </div>
               <div>
-                <Label className="text-xs">Ícono (emoji)</Label>
-                <Input
+                <Label htmlFor="tipo-icono" className="text-xs">Ícono (emoji)</Label>
+                <Input id="tipo-icono"
                   value={infoIcon}
                   onChange={(e) => setInfoIcon(e.target.value)}
                   placeholder="Ej: o similar"
@@ -406,9 +410,9 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                 />
               </div>
               <div>
-                <Label className="text-xs">Color</Label>
+                <Label htmlFor="tipo-color" className="text-xs">Color</Label>
                 <Select value={infoColor || ""} onValueChange={setInfoColor}>
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger id="tipo-color" className="h-8 text-xs">
                     <SelectValue placeholder="Sin color" />
                   </SelectTrigger>
                   <SelectContent>

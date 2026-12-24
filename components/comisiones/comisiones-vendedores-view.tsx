@@ -231,9 +231,9 @@ export function ComisionesVendedoresView() {
         <CardContent className="p-4 sm:p-6">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div className="space-y-1">
-              <Label className="text-xs">Vendedor</Label>
+              <Label htmlFor="comv-vendedor" className="text-xs">Vendedor</Label>
               <Select value={vendedorId} onValueChange={setVendedorId}>
-                <SelectTrigger>
+                <SelectTrigger id="comv-vendedor">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -247,12 +247,12 @@ export function ComisionesVendedoresView() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Desde</Label>
-              <Input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
+              <Label htmlFor="comv-desde" className="text-xs">Desde</Label>
+              <Input id="comv-desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Hasta</Label>
-              <Input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} />
+              <Label htmlFor="comv-hasta" className="text-xs">Hasta</Label>
+              <Input id="comv-hasta" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} />
             </div>
             <div className="flex items-end">
               <Button variant="outline" className="w-full" onClick={setSemanaActual}>

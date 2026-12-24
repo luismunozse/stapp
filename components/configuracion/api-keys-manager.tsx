@@ -205,6 +205,7 @@ export function ApiKeysManager() {
                         variant="ghost"
                         size="icon"
                         title="Revocar"
+                        aria-label={`Revocar ${k.name}`}
                         onClick={() => setRevokeId(k.id)}
                         className="text-destructive-text hover:text-destructive-text shrink-0"
                       >
@@ -230,8 +231,8 @@ export function ApiKeysManager() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div>
-              <label className="text-sm font-medium">Nombre</label>
-              <Input
+              <label htmlFor="key-nombre" className="text-sm font-medium">Nombre</label>
+              <Input id="key-nombre"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ej: Integración ERP"

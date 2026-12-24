@@ -193,8 +193,8 @@ export default function DepositosPage() {
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div>
-              <label className="text-sm font-medium">Nombre</label>
-              <Input
+              <label htmlFor="dep-nombre" className="text-sm font-medium">Nombre</label>
+              <Input id="dep-nombre"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="Ej: Sucursal Centro, Depósito Pilar"
@@ -203,8 +203,8 @@ export default function DepositosPage() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-sm font-medium">Código (opcional)</label>
-                <Input
+                <label htmlFor="dep-codigo" className="text-sm font-medium">Código (opcional)</label>
+                <Input id="dep-codigo"
                   value={codigo}
                   onChange={(e) => setCodigo(e.target.value)}
                   placeholder="DEP-01"
@@ -212,8 +212,8 @@ export default function DepositosPage() {
                 />
               </div>
               <div>
-                <label className="text-sm font-medium">Dirección (opcional)</label>
-                <Input
+                <label htmlFor="dep-direccion" className="text-sm font-medium">Dirección (opcional)</label>
+                <Input id="dep-direccion"
                   value={direccion}
                   onChange={(e) => setDireccion(e.target.value)}
                   placeholder="Av. Siempre Viva 742"
@@ -222,8 +222,8 @@ export default function DepositosPage() {
               </div>
             </div>
             <div>
-              <label className="text-sm font-medium">Notas (opcional)</label>
-              <Input
+              <label htmlFor="dep-notas" className="text-sm font-medium">Notas (opcional)</label>
+              <Input id="dep-notas"
                 value={notas}
                 onChange={(e) => setNotas(e.target.value)}
                 placeholder="Horarios, encargado, etc."
@@ -257,7 +257,7 @@ export default function DepositosPage() {
                 <Switch checked={activo} onCheckedChange={setActivo} />
               </div>
             )}
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
@@ -317,7 +317,7 @@ function DepositoList({
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="font-medium truncate">{d.nombre}</span>
                 {d.principal && (
-                  <Badge variant="outline" className="text-xs gap-1 max-w-full border-amber-500/60 text-amber-600">
+                  <Badge variant="outline" className="text-xs gap-1 max-w-full border-warning/40 text-warning-text">
                     <Star className="h-2.5 w-2.5" /> Principal
                     {variasSucursales && d.sucursalNombre ? ` · ${d.sucursalNombre}` : ""}
                   </Badge>

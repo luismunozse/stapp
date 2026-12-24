@@ -198,8 +198,8 @@ export default function CategoriasGastoPage() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div>
-              <label className="text-sm font-medium">Nombre</label>
-              <Input
+              <label htmlFor="cat-nombre" className="text-sm font-medium">Nombre</label>
+              <Input id="cat-nombre"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="Ej: Alquiler, Insumos, etc."
@@ -207,9 +207,9 @@ export default function CategoriasGastoPage() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium">Tipo</label>
+              <label htmlFor="cat-tipo" className="text-sm font-medium">Tipo</label>
               <Select value={tipo} onValueChange={(v) => setTipo(v as any)}>
-                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="cat-tipo" className="mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="FIJO">Fijo (mensual recurrente)</SelectItem>
                   <SelectItem value="VARIABLE">Variable (depende de la actividad)</SelectItem>
@@ -217,12 +217,14 @@ export default function CategoriasGastoPage() {
               </Select>
             </div>
             <div>
-              <label className="text-sm font-medium">Color</label>
-              <div className="flex flex-wrap gap-2 mt-1">
-                {COLORES.map((c) => (
+              <span id="cat-color" className="text-sm font-medium">Color</span>
+              <div role="group" aria-labelledby="cat-color" className="flex flex-wrap gap-2 mt-1">
+                {COLORES.map((c, i) => (
                   <button
                     key={c}
                     type="button"
+                    aria-label={`Color ${i + 1}`}
+                    aria-pressed={color === c}
                     onClick={() => setColor(c)}
                     className={`w-7 h-7 rounded-full border-2 ${
                       color === c ? "border-foreground scale-110" : "border-transparent"
@@ -240,9 +242,9 @@ export default function CategoriasGastoPage() {
                   (ej: retiro del dueño, transferencias internas).
                 </div>
               </div>
-              <Switch checked={afectaRentabilidad} onCheckedChange={setAfectaRentabilidad} />
+              <Switch aria-label="Afecta el resultado" checked={afectaRentabilidad} onCheckedChange={setAfectaRentabilidad} />
             </div>
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>

@@ -197,8 +197,8 @@ export default function SucursalesPage() {
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div>
-              <label className="text-sm font-medium">Nombre</label>
-              <Input
+              <label htmlFor="suc-nombre" className="text-sm font-medium">Nombre</label>
+              <Input id="suc-nombre"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="Ej: Casa Central, Sucursal Norte"
@@ -207,8 +207,8 @@ export default function SucursalesPage() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-sm font-medium">Código (opcional)</label>
-                <Input
+                <label htmlFor="suc-codigo" className="text-sm font-medium">Código (opcional)</label>
+                <Input id="suc-codigo"
                   value={codigo}
                   onChange={(e) => setCodigo(e.target.value)}
                   placeholder="CENTRO"
@@ -216,8 +216,8 @@ export default function SucursalesPage() {
                 />
               </div>
               <div>
-                <label className="text-sm font-medium">Teléfono (opcional)</label>
-                <Input
+                <label htmlFor="suc-telefono" className="text-sm font-medium">Teléfono (opcional)</label>
+                <Input id="suc-telefono"
                   value={telefono}
                   onChange={(e) => setTelefono(e.target.value)}
                   placeholder="+54 11 5555-5555"
@@ -226,8 +226,8 @@ export default function SucursalesPage() {
               </div>
             </div>
             <div>
-              <label className="text-sm font-medium">Dirección (opcional)</label>
-              <Input
+              <label htmlFor="suc-direccion" className="text-sm font-medium">Dirección (opcional)</label>
+              <Input id="suc-direccion"
                 value={direccion}
                 onChange={(e) => setDireccion(e.target.value)}
                 placeholder="Av. Siempre Viva 742"
@@ -235,8 +235,8 @@ export default function SucursalesPage() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium">Notas (opcional)</label>
-              <Input
+              <label htmlFor="suc-notas" className="text-sm font-medium">Notas (opcional)</label>
+              <Input id="suc-notas"
                 value={notas}
                 onChange={(e) => setNotas(e.target.value)}
                 placeholder="Horarios, encargado, etc."
@@ -270,7 +270,7 @@ export default function SucursalesPage() {
                 <Switch checked={activo} onCheckedChange={setActivo} />
               </div>
             )}
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
@@ -328,7 +328,7 @@ function SucursalList({
                 <div className="flex items-center gap-2">
                   <span className="font-medium truncate">{s.nombre}</span>
                   {s.principal && (
-                    <Badge variant="outline" className="text-xs gap-1 border-amber-500/60 text-amber-600">
+                    <Badge variant="outline" className="text-xs gap-1 border-warning/40 text-warning-text">
                       <Star className="h-2.5 w-2.5" /> Principal
                     </Badge>
                   )}
