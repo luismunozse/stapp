@@ -9,7 +9,7 @@ import path from "node:path"
 const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8")
 const corte = css.indexOf("  .dark {")
 const TEMAS = {
-  claro: leerTokens(css.slice(css.indexOf("  :root {"), corte)),
+  claro: leerTokens(css.slice(css.indexOf("  :root,\n  .catalogo-storefront {"), corte)),
   oscuro: leerTokens(css.slice(corte, css.indexOf("@layer base", corte))),
 }
 

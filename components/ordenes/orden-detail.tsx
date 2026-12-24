@@ -832,7 +832,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
           <OrdenImprimirMenu
             orden={orden}
             estadoFisico={estadoFisicoTicket}
-            className="max-lg:h-11 max-lg:flex-1"
+            className="max-lg:h-11 max-lg:flex-1 max-lg:px-3"
           />
           {isAdmin && (
             <DropdownMenu>

@@ -25,7 +25,7 @@ const reasonMessages = {
     icon: Clock,
     title: "Tu período de prueba ha terminado",
     description: "Han pasado 30 días desde que comenzaste a usar STApp. Elegí un plan para continuar.",
-    color: "text-warning-text",
+    color: "text-yellow-500",
   },
   canceled: {
     icon: AlertTriangle,
@@ -37,7 +37,7 @@ const reasonMessages = {
     icon: CreditCard,
     title: "Pago pendiente",
     description: "No pudimos procesar tu último pago. Elegí un plan para continuar.",
-    color: "text-warning-text",
+    color: "text-orange-500",
   },
 }
 

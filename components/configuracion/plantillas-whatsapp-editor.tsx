@@ -63,7 +63,7 @@ const CATEGORY_COLORS: Record<PlantillaCategory, string> = {
   ventas: "text-success-text bg-green-50 dark:bg-green-950/40 border-green-200 dark:border-green-900",
   turnos: "text-purple-600 bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-900",
   cobranza: "text-warning-text bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900",
-  operativo: "text-warning-text bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-900",
+  operativo: "text-orange-600 bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-900",
   marketing: "text-pink-600 bg-pink-50 dark:bg-pink-950/40 border-pink-200 dark:border-pink-900",
 }
 

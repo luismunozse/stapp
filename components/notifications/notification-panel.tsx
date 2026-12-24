@@ -33,13 +33,13 @@ function getNotificationIcon(type: string) {
     case "GARANTIA_CREADA":
       return <Shield className="h-4 w-4 text-purple-500" />
     case "RECORDATORIO_RETIRO":
-      return <Clock className="h-4 w-4 text-warning-text" />
+      return <Clock className="h-4 w-4 text-orange-500" />
     case "ORDEN_ASIGNADA":
       return <ClipboardList className="h-4 w-4 text-cyan-500" />
     case "INVENTARIO_BAJO":
       return <Package className="h-4 w-4 text-destructive-text" />
     case "NUEVO_RECLAMO":
-      return <AlertTriangle className="h-4 w-4 text-warning-text" />
+      return <AlertTriangle className="h-4 w-4 text-yellow-500" />
     case "BROADCAST":
       return <Megaphone className="h-4 w-4 text-primary" />
     case "ALERTA_DIARIA":
@@ -48,7 +48,7 @@ function getNotificationIcon(type: string) {
     case "PAGO_INFORMADO":
       return <Wallet className="h-4 w-4 text-success-text" />
     case "DEUDA_PENDIENTE":
-      return <DollarSign className="h-4 w-4 text-warning-text" />
+      return <DollarSign className="h-4 w-4 text-orange-500" />
     case "WHATSAPP_DESCONECTADO":
       return <MessageCircleOff className="h-4 w-4 text-destructive-text" />
     default:

@@ -171,7 +171,7 @@ export function WhatsAppDialog({ context, onClose }: WhatsAppDialogProps) {
     return (
       <Button
         onClick={handleOpen}
-        className="bg-green-700 hover:bg-green-800 text-white max-lg:h-11 max-lg:flex-1"
+        className="bg-green-700 hover:bg-green-800 text-white max-lg:h-11 max-lg:flex-1 max-lg:px-3"
       >
         <WhatsAppIcon className="mr-2 h-4 w-4" />
         WhatsApp

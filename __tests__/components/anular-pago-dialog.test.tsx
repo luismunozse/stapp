@@ -37,7 +37,7 @@ describe("AnularPagoDialog", () => {
       expect(global.fetch).toHaveBeenCalledWith("/api/comisiones/pagar", expect.objectContaining({ method: "DELETE", body: JSON.stringify({ pagoId: "p1", motivo: "monto equivocado" }) }))
     )
     await waitFor(() => expect(onAnulado).toHaveBeenCalled())
-    expect(toast.success).toHaveBeenCalledWith("Pago anulado: 2 comisión(es) vuelven a pendientes.")
+    expect(toast.success).toHaveBeenCalledWith("Pago anulado: 2 comisiones vuelven a pendientes.")
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
@@ -68,7 +68,7 @@ describe("AnularPagoDialog", () => {
   it("tells how many commissions and how much it un-pays, and warns when there are several", async () => {
     mockFetch()
     render(<AnularPagoDialog open onOpenChange={vi.fn()} pagoId="p1" fechaPago="2026-10-20T12:00:00Z" endpoint="/api/comisiones/pagar" onAnulado={vi.fn()} />)
-    expect(await screen.findByText("3 comisión(es) · total $150 · pagado el fmt(2026-10-20T12:00:00Z)")).toBeInTheDocument()
+    expect(await screen.findByText("3 comisiones · total $150 · pagado el fmt(2026-10-20T12:00:00Z)")).toBeInTheDocument()
     expect(
       screen.getByText("Anular este pago deja pendientes las 3 comisiones. Las de órdenes vuelven con el monto actual, no con el pagado.")
     ).toBeInTheDocument()
@@ -78,7 +78,7 @@ describe("AnularPagoDialog", () => {
   it("does not warn when the payout has a single commission", async () => {
     mockFetch({ detalle: { ...DETALLE, filas: 1, total: 40 } })
     render(<AnularPagoDialog open onOpenChange={vi.fn()} pagoId="p1" fechaPago={null} endpoint="/api/comisiones/pagar" onAnulado={vi.fn()} />)
-    expect(await screen.findByText(/^1 comisión\(es\) · total \$40/)).toBeInTheDocument()
+    expect(await screen.findByText(/^1 comisión · total \$40/)).toBeInTheDocument()
     expect(screen.queryByText(/Anular este pago deja pendientes/)).not.toBeInTheDocument()
   })
 

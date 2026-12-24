@@ -74,7 +74,7 @@ const eventoConfig: Record<string, { label: string; icon: typeof Clock; color: s
   PRESUPUESTO_APROBADO: { label: "Presupuesto aprobado", icon: CheckCircle, color: "text-success-text" },
   PRESUPUESTO_RECHAZADO: { label: "Presupuesto rechazado", icon: XCircle, color: "text-destructive-text" },
   NOTA: { label: "Diagnóstico", icon: MessageSquare, color: "text-gray-600" },
-  REPUESTO_AGREGADO: { label: "Repuesto agregado", icon: Package, color: "text-warning-text" },
+  REPUESTO_AGREGADO: { label: "Repuesto agregado", icon: Package, color: "text-orange-600" },
   FOTO_AGREGADA: { label: "Foto agregada", icon: Camera, color: "text-indigo-600" },
   REPARACION: { label: "Reparación", icon: Wrench, color: "text-warning-text" },
   AVANCE: { label: "Avance", icon: Wrench, color: "text-teal-600" },

@@ -83,8 +83,8 @@ const urgenciaColors: Record<string, string> = {
 
 function scoreBadgeClass(score: number): string {
   if (score >= 80) return "bg-red-500/10 text-destructive-text border-red-200"
-  if (score >= 60) return "bg-orange-500/10 text-warning-text border-orange-200"
-  if (score >= 40) return "bg-yellow-500/10 text-warning-text border-yellow-200"
+  if (score >= 60) return "bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-200"
+  if (score >= 40) return "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-200"
   return "bg-muted text-muted-foreground border-border"
 }
 
@@ -95,7 +95,7 @@ interface LeadDetailResponse {
 
 const estadoColors: Record<string, string> = {
   NUEVO: "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200",
-  CONTACTADO: "bg-yellow-500/10 text-warning-text border-yellow-200",
+  CONTACTADO: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-200",
   CALIFICADO: "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-200",
   CONVERTIDO: "bg-green-500/10 text-success-text border-green-200",
   DESCARTADO: "bg-muted text-muted-foreground border-border",

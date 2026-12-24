@@ -61,7 +61,7 @@ export const STATUS_TONE_CLASSES: Record<
     dot: "bg-violet-500",
   },
   orange: {
-    text: "text-warning-text",
+    text: "text-orange-700 dark:text-orange-300",
     bg: "bg-orange-50 dark:bg-orange-500/15",
     border: "border-orange-200 dark:border-orange-500/30",
     dot: "bg-orange-500",

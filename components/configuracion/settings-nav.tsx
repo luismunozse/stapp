@@ -43,7 +43,7 @@ type SettingSection = {
 const secciones = (equipo: string): SettingSection[] => [
   {
     title: "Operación",
-    accent: "bg-sky-500/10 text-info-text",
+    accent: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
     cards: [
       {
         href: "/configuracion/checklist",

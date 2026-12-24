@@ -39,7 +39,7 @@ export function UsageStats({ usage, limits, planType }: UsageStatsProps) {
       current: usage.storageMb,
       limit: limits.storageMb,
       icon: HardDrive,
-      color: "text-warning-text",
+      color: "text-orange-500",
       format: (value: number) => `${value.toFixed(1)} MB`,
     },
   ]
