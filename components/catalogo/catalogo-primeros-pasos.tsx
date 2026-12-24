@@ -49,7 +49,7 @@ export function CatalogoPrimerosPasos({ pasos }: CatalogoPrimerosPasosProps) {
             return (
               <li key={paso.id} className="flex items-center gap-3 py-2">
                 {paso.hecho ? (
-                  <CheckCircle2 className="h-5 w-5 shrink-0 text-green-600" aria-label="Hecho" />
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-success-text" aria-label="Hecho" />
                 ) : (
                   <Circle className="h-5 w-5 shrink-0 text-muted-foreground/50" aria-label="Pendiente" />
                 )}

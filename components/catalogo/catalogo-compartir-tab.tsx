@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -45,6 +45,8 @@ const TRUST_ICON_OPTIONS: Array<{ value: TrustBadgeIcon; label: string }> = [
 const MAX_TRUST_BADGES = 6
 import { CatalogoStatsCard } from "./catalogo-stats-card"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface CatalogoCompartirTabProps {
   /** Avisa al contenedor cada vez que se guarda algo, para refrescar el encabezado. */
@@ -59,6 +61,7 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
   const soloWhatsapp = !planLoading && !hasCotizaciones
   const [config, setConfig] = useState<CatalogoConfig | null>(null)
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
   const [savingActivo, setSavingActivo] = useState(false)
 
@@ -74,30 +77,32 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
   const [maxUnidades, setMaxUnidades] = useState("20")
   const [trustBadges, setTrustBadges] = useState<TrustBadge[]>([])
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await fetch("/api/catalogo/config")
-        const data = await res.json()
-        if (!res.ok) throw new Error(data.error)
-        setConfig(data.config)
-        setSlug(data.config.slug)
-        setTitulo(data.config.titulo ?? "")
-        setDescripcion(data.config.descripcion ?? "")
-        setColorPrimary(data.config.color_primary ?? "#2563eb")
-        setWhatsapp(data.config.whatsapp ?? "")
-        setBannerUrl(data.config.banner_url ?? null)
-        setActivo(data.config.activo)
-        setReservaHoras(String(data.config.reserva_horas ?? 48))
-        setMaxUnidades(String(data.config.max_unidades_por_producto ?? 20))
-        setTrustBadges(Array.isArray(data.config.trust_badges) ? data.config.trust_badges : [])
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Error cargando configuración")
-      } finally {
-        setLoading(false)
-      }
-    })()
+  const cargar = useCallback(async () => {
+    setLoading(true)
+    try {
+      const { config: c } = await leerApi("/api/catalogo/config")
+      setConfig(c)
+      setSlug(c.slug)
+      setTitulo(c.titulo ?? "")
+      setDescripcion(c.descripcion ?? "")
+      setColorPrimary(c.color_primary ?? "#2563eb")
+      setWhatsapp(c.whatsapp ?? "")
+      setBannerUrl(c.banner_url ?? null)
+      setActivo(c.activo)
+      setReservaHoras(String(c.reserva_horas ?? 48))
+      setMaxUnidades(String(c.max_unidades_por_producto ?? 20))
+      setTrustBadges(Array.isArray(c.trust_badges) ? c.trust_badges : [])
+      setErrorCarga(null)
+    } catch (err) {
+      setErrorCarga(err)
+    } finally {
+      setLoading(false)
+    }
   }, [])
+
+  useEffect(() => {
+    void cargar()
+  }, [cargar])
 
   useEffect(() => {
     if (typeof activoExterno === "boolean") setActivo(activoExterno)
@@ -208,6 +213,11 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
     return <div className="h-40 bg-muted rounded-md animate-pulse" />
   }
 
+  // Sin los datos guardados el formulario sale vacío, y guardarlo los borraría.
+  if (errorCarga != null) {
+    return <ErrorDeCarga que="los datos de tu tienda" error={errorCarga} onReintentar={cargar} />
+  }
+
   return (
     <div className="grid gap-4">
       <Card>
@@ -219,9 +229,9 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
           <div className="flex items-center justify-between p-3 rounded-md border bg-muted/30">
             <div className="flex items-start gap-3">
               {activo ? (
-                <CheckCircle2 className="h-5 w-5 text-green-500 mt-0.5" />
+                <CheckCircle2 className="h-5 w-5 text-success-text mt-0.5" />
               ) : (
-                <AlertCircle className="h-5 w-5 text-orange-500 mt-0.5" />
+                <AlertCircle className="h-5 w-5 text-warning-text mt-0.5" />
               )}
               <div>
                 <Label htmlFor="activo" className="font-medium">
@@ -238,9 +248,9 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
           </div>
 
           {soloWhatsapp && (
-            <div className="flex items-start gap-3 p-3 rounded-md border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30">
-              <AlertCircle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
-              <p className="text-xs text-amber-900 dark:text-amber-200">
+            <div className="flex items-start gap-3 p-3 rounded-md border border-warning/40 bg-warning/10">
+              <AlertCircle className="h-5 w-5 text-warning-text mt-0.5 shrink-0" />
+              <p className="text-xs text-warning-text">
                 En tu plan actual los pedidos del catálogo llegan solo por WhatsApp: no se registran como
                 presupuesto ni reservan stock. Cargá tu WhatsApp más abajo, sin él tus clientes no pueden hacer
                 pedidos. Con un plan que incluya presupuestos online los pedidos quedan registrados.{" "}
@@ -252,7 +262,7 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
           )}
 
           <div>
-            <Label htmlFor="slug">URL del catálogo</Label>
+            <Label htmlFor="slug">Dirección web del catálogo</Label>
             <div className="flex items-center gap-2 mt-1">
               <span className="text-sm text-muted-foreground whitespace-nowrap">/catalogo/</span>
               <Input
@@ -336,6 +346,7 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
                   className="h-10 w-14 p-1"
                 />
                 <Input
+                  aria-label="Código del color principal"
                   value={colorPrimary}
                   onChange={(e) => setColorPrimary(e.target.value)}
                   className="flex-1 font-mono"
@@ -412,7 +423,7 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
                         )
                       }
                       className="h-9 rounded-md border bg-background px-2 text-sm"
-                      aria-label="Icono"
+                      aria-label={`Ícono del sello ${i + 1}`}
                     >
                       {TRUST_ICON_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -429,6 +440,7 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
                         }
                         maxLength={30}
                         placeholder="Ej: Envío a todo el país"
+                        aria-label={`Texto del sello ${i + 1}`}
                         className="border-0 shadow-none focus-visible:ring-0 h-9 px-1"
                       />
                     </div>
@@ -437,7 +449,7 @@ export function CatalogoCompartirTab({ onConfigChange, activoExterno }: Catalogo
                       variant="ghost"
                       size="icon"
                       onClick={() => setTrustBadges((prev) => prev.filter((_, j) => j !== i))}
-                      aria-label="Quitar sello"
+                      aria-label={`Quitar sello ${i + 1}`}
                     >
                       <X className="h-4 w-4 text-destructive-text" />
                     </Button>

@@ -1,9 +1,11 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Eye, Users, FileText, TrendingUp } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 type SerieDia = { fecha: string; vistas: number }
 type ItemTop = { id: string; nombre: string; vistas: number }
@@ -21,21 +23,22 @@ type Stats = {
 export function CatalogoStatsCard() {
   const [stats, setStats] = useState<Stats | null>(null)
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
+
+  const cargar = useCallback(async () => {
+    try {
+      setStats((await leerApi("/api/catalogo/stats")) as Stats)
+      setErrorCarga(null)
+    } catch (err) {
+      setErrorCarga(err)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    (async () => {
-      try {
-        const res = await fetch("/api/catalogo/stats")
-        if (!res.ok) throw new Error()
-        const data = (await res.json()) as Stats
-        setStats(data)
-      } catch {
-        setStats(null)
-      } finally {
-        setLoading(false)
-      }
-    })()
-  }, [])
+    void cargar()
+  }, [cargar])
 
   return (
     <Card>
@@ -44,13 +47,15 @@ export function CatalogoStatsCard() {
           <TrendingUp className="h-5 w-5" />
           Estadísticas
         </CardTitle>
-        <CardDescription>Tráfico y solicitudes de los últimos 30 días.</CardDescription>
+        <CardDescription>Visitas y pedidos de los últimos 30 días.</CardDescription>
       </CardHeader>
       <CardContent>
         {loading ? (
           <div className="flex items-center justify-center py-8 text-muted-foreground">
             <AroCarga className="h-5 w-5" />
           </div>
+        ) : errorCarga != null ? (
+          <ErrorDeCarga que="las estadísticas" error={errorCarga} onReintentar={cargar} />
         ) : !stats ? (
           <p className="text-sm text-muted-foreground py-4 text-center">
             No hay datos disponibles.
@@ -60,19 +65,19 @@ export function CatalogoStatsCard() {
             <div className="grid grid-cols-2 gap-3">
               <StatTile
                 icon={Eye}
-                label="Vistas 7d"
+                label="Vistas en 7 días"
                 value={stats.vistas_7d}
-                subtitle={`${stats.vistas_30d} en 30d`}
+                subtitle={`${stats.vistas_30d} en 30 días`}
               />
               <StatTile
                 icon={Users}
                 label="Visitantes únicos"
                 value={stats.visitantes_unicos_30d}
-                subtitle="últimos 30d"
+                subtitle="últimos 30 días"
               />
               <StatTile
                 icon={FileText}
-                label="Solicitudes 30d"
+                label="Pedidos en 30 días"
                 value={stats.cotizaciones_30d}
                 subtitle={`${stats.cotizaciones_total} totales`}
               />
@@ -80,20 +85,20 @@ export function CatalogoStatsCard() {
                 icon={TrendingUp}
                 label="Vistas totales"
                 value={stats.vistas_total}
-                subtitle="histórico"
+                subtitle="desde el comienzo"
               />
             </div>
 
             {stats.serie_30d.some((d) => d.vistas > 0) && (
               <div>
-                <div className="text-xs text-muted-foreground mb-1.5">Vistas por día (30d)</div>
+                <div className="text-xs text-muted-foreground mb-1.5">Vistas por día (30 días)</div>
                 <Sparkline data={stats.serie_30d.map((d) => d.vistas)} />
               </div>
             )}
 
             {stats.items_top.length > 0 && (
               <div>
-                <div className="text-xs text-muted-foreground mb-1.5">Items más vistos (30d)</div>
+                <div className="text-xs text-muted-foreground mb-1.5">Más vistos (30 días)</div>
                 <ul className="space-y-1.5">
                   {stats.items_top.map((it, idx) => (
                     <li key={it.id} className="flex items-center gap-2 text-sm">

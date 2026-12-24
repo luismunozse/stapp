@@ -16,6 +16,8 @@ import { ImageGalleryInput } from "./image-gallery-input"
 import type { Gallery } from "@/lib/catalogo/gallery"
 import { subirImagenCatalogo } from "@/lib/catalogo/upload-imagen"
 import { AroCarga } from "@/components/ui/spinner"
+import { MoneyInput } from "@/components/ui/money-input"
+import { parseMonto } from "@/lib/parse-money"
 
 interface Props {
   item: CatalogoItem | null
@@ -99,15 +101,24 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
       toast.error("Escribí el nombre del producto")
       return
     }
+    const ilegible = [
+      ["precio", precio],
+      ["precio anterior", precioLista],
+      ["precio hasta", precioHasta],
+    ].find(([, texto]) => texto.trim() !== "" && parseMonto(texto) === null)
+    if (ilegible) {
+      toast.error(`No se entiende el ${ilegible[0]} que escribiste. Revisalo.`)
+      return
+    }
 
     const payload: Record<string, unknown> = {
       tipo,
       nombre: nombre.trim(),
       descripcion: descripcion.trim() || null,
       categoria_id: categoriaId || null,
-      precio: precio ? Number(precio) : null,
-      precio_hasta: precioHasta ? Number(precioHasta) : null,
-      precio_lista: precioLista ? Number(precioLista) : null,
+      precio: parseMonto(precio),
+      precio_hasta: parseMonto(precioHasta),
+      precio_lista: parseMonto(precioLista),
       imagen_url: imagenUrl,
       activo,
       destacado,
@@ -194,13 +205,11 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
           <div className="grid grid-cols-2 gap-3 items-start">
             <div>
               <Label htmlFor="precio">Precio</Label>
-              <Input
+              <MoneyInput
                 id="precio"
-                type="text"
-                inputMode="decimal"
-                value={precio}
-                onChange={(e) => setPrecio(e.target.value)}
-                placeholder="Ej: 15000"
+                value={parseMonto(precio)}
+                onValueChange={(_, { texto }) => setPrecio(texto)}
+                placeholder="Ej: 15.000"
               />
               <p className="text-xs text-muted-foreground mt-1">Sin precio se muestra &quot;Consultar&quot;.</p>
             </div>
@@ -281,12 +290,10 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
                 <div className="grid grid-cols-2 gap-3 items-start">
                   <div>
                     <Label htmlFor="precio_lista">Precio anterior</Label>
-                    <Input
+                    <MoneyInput
                       id="precio_lista"
-                      type="text"
-                      inputMode="decimal"
-                      value={precioLista}
-                      onChange={(e) => setPrecioLista(e.target.value)}
+                      value={parseMonto(precioLista)}
+                      onValueChange={(_, { texto }) => setPrecioLista(texto)}
                       placeholder="Para mostrar una oferta"
                     />
                     <p className="text-xs text-muted-foreground mt-1">
@@ -295,12 +302,10 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
                   </div>
                   <div>
                     <Label htmlFor="precio_hasta">Precio hasta</Label>
-                    <Input
+                    <MoneyInput
                       id="precio_hasta"
-                      type="text"
-                      inputMode="decimal"
-                      value={precioHasta}
-                      onChange={(e) => setPrecioHasta(e.target.value)}
+                      value={parseMonto(precioHasta)}
+                      onValueChange={(_, { texto }) => setPrecioHasta(texto)}
                       placeholder="Si el precio varía"
                     />
                     <p className="text-xs text-muted-foreground mt-1">
@@ -321,7 +326,7 @@ export function CatalogoItemDialog({ item, categorias, open, onClose, onSaved, t
 
                 <div className="flex items-center justify-between">
                   <div className="flex items-start gap-2">
-                    <Star className="h-4 w-4 text-yellow-500 mt-0.5" />
+                    <Star className="h-4 w-4 text-warning mt-0.5" />
                     <div>
                       <Label htmlFor="destacado">Destacar</Label>
                       <p className="text-xs text-muted-foreground">Aparece primero, con la marca &quot;Destacado&quot;.</p>

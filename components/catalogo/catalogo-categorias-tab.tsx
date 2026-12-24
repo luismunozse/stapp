@@ -17,10 +17,13 @@ import { Switch } from "@/components/ui/switch"
 import type { CatalogoCategoria } from "@/types/database"
 import { useDragReorder } from "./use-drag-reorder"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 export function CatalogoCategoriasTab() {
   const [categorias, setCategorias] = useState<CatalogoCategoria[]>([])
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [editing, setEditing] = useState<CatalogoCategoria | null>(null)
   const [creating, setCreating] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
@@ -28,11 +31,11 @@ export function CatalogoCategoriasTab() {
   const load = async () => {
     setLoading(true)
     try {
-      const res = await fetch("/api/catalogo/categorias")
-      const data = await res.json()
+      const data = await leerApi("/api/catalogo/categorias")
       setCategorias(data.categorias ?? [])
-    } catch {
-      toast.error("Error cargando categorías")
+      setErrorCarga(null)
+    } catch (err) {
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -79,12 +82,18 @@ export function CatalogoCategoriasTab() {
         </Button>
       </div>
 
+      {!loading && errorCarga != null && categorias.length > 0 && (
+        <ErrorDeCarga que="las categorías" error={errorCarga} conDatos onReintentar={load} />
+      )}
+
       {loading ? (
         <div className="space-y-2">
           {[...Array(3)].map((_, i) => (
             <div key={i} className="h-16 bg-muted rounded-md animate-pulse" />
           ))}
         </div>
+      ) : errorCarga != null && categorias.length === 0 ? (
+        <ErrorDeCarga que="las categorías" error={errorCarga} onReintentar={load} />
       ) : categorias.length === 0 ? (
         <EmptyState
           icon={FolderTree}
@@ -127,10 +136,10 @@ export function CatalogoCategoriasTab() {
                   )}
                 </div>
                 <div className="flex gap-1">
-                  <Button aria-label="Editar categoría" variant="outline" size="sm" onClick={() => setEditing(cat)}>
+                  <Button aria-label={`Editar categoría ${cat.nombre}`} variant="outline" size="sm" onClick={() => setEditing(cat)}>
                     <Pencil className="h-3 w-3" />
                   </Button>
-                  <Button aria-label="Eliminar categoría" variant="outline" size="sm" onClick={() => setDeleteId(cat.id)}>
+                  <Button aria-label={`Eliminar categoría ${cat.nombre}`} variant="outline" size="sm" onClick={() => setDeleteId(cat.id)}>
                     <Trash2 className="h-3 w-3 text-destructive-text" />
                   </Button>
                 </div>
@@ -153,7 +162,7 @@ export function CatalogoCategoriasTab() {
         open={!!deleteId}
         onOpenChange={(o) => !o && setDeleteId(null)}
         title="Eliminar categoría"
-        description="Los items de esta categoría quedarán sin categoría asignada."
+        description="Los productos de esta categoría quedan sin categoría."
         confirmText="Eliminar"
         variant="danger"
         onConfirm={handleDelete}
@@ -193,7 +202,7 @@ function CategoriaDialog({
   }
 
   const handleSave = async () => {
-    if (!nombre.trim()) return toast.error("Nombre requerido")
+    if (!nombre.trim()) return toast.error("Escribí el nombre de la categoría")
     setSaving(true)
     try {
       const url = categoria ? `/api/catalogo/categorias/${categoria.id}` : "/api/catalogo/categorias"
@@ -259,7 +268,7 @@ function CategoriaDialog({
             <Input id="cat-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={80} />
           </div>
           <div>
-            <Label htmlFor="cat-slug">Slug URL</Label>
+            <Label htmlFor="cat-slug">Dirección web</Label>
             <div className="flex items-center gap-1 mt-1">
               <span className="text-xs text-muted-foreground whitespace-nowrap">/c/</span>
               <Input
@@ -267,12 +276,12 @@ function CategoriaDialog({
                 value={slug}
                 onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
                 maxLength={64}
-                placeholder={categoria ? "" : "Auto desde nombre"}
+                placeholder={categoria ? "" : "Se arma sola con el nombre"}
                 pattern="[a-z0-9][a-z0-9-]*[a-z0-9]"
               />
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              URL pública SEO: /catalogo/.../c/{slug || "<auto>"}. Sólo a-z, 0-9, guiones.
+              Es el final del link de la categoría. Solo letras minúsculas, números y guiones.
             </p>
           </div>
           <div>

@@ -11,6 +11,8 @@ import { Search, CheckSquare, Square, Package, Download } from "lucide-react"
 import { toast } from "sonner"
 import type { CatalogoCategoria } from "@/types/database"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface InventarioItem {
   id: string
@@ -36,6 +38,7 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
   const [categoriaDestino, setCategoriaDestino] = useState<string>("")
   const [activarAlImportar, setActivarAlImportar] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
 
   useEffect(() => {
     if (!open) {
@@ -60,12 +63,11 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
     try {
       const params = new URLSearchParams({ limit: "100" })
       if (q.trim()) params.set("search", q.trim())
-      const res = await fetch(`/api/inventario?${params}`)
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
+      const data = await leerApi(`/api/inventario?${params}`)
       setItems(data.items ?? data.data ?? [])
+      setErrorCarga(null)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error cargando inventario")
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -101,7 +103,7 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
         }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || "Error al importar")
+      if (!res.ok) throw new Error(data.error || "No se pudieron agregar los productos")
 
       const creados = data.creados ?? 0
       const saltados = data.saltados ?? 0
@@ -109,7 +111,7 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
       const conFoto = data.conFoto ?? 0
       if (creados > 0) {
         toast.success(
-          `${creados} producto${creados > 1 ? "s" : ""} importado${creados > 1 ? "s" : ""}` +
+          `${creados} producto${creados > 1 ? "s" : ""} agregado${creados > 1 ? "s" : ""}` +
             (conFoto > 0 ? ` · ${conFoto} con foto del inventario` : "") +
             (saltados > 0 ? ` · ${saltados} ya estaban` : "") +
             (sinPrecio > 0 ? ` · ${sinPrecio} en moneda extranjera quedaron como "consultar precio"` : "")
@@ -117,10 +119,10 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
         onImported()
         onClose()
       } else {
-        toast.info(data.mensaje || "Todos los items seleccionados ya estaban en el catálogo")
+        toast.info(data.mensaje || "Todo lo que elegiste ya estaba en el catálogo")
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error al importar")
+      toast.error(err instanceof Error ? err.message : "No se pudieron agregar los productos")
     } finally {
       setImporting(false)
     }
@@ -134,10 +136,10 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
         <DialogHeader className="p-6 pb-3">
           <DialogTitle className="flex items-center gap-2">
             <Download className="h-5 w-5" />
-            Importar desde inventario
+            Traer del inventario
           </DialogTitle>
           <DialogDescription>
-            Creá items del catálogo a partir de tu inventario. Quedan vinculados: el stock sale siempre del inventario.
+            Sumá al catálogo productos que ya tenés en el inventario. Quedan vinculados: el stock sale siempre del inventario.
           </DialogDescription>
         </DialogHeader>
 
@@ -145,7 +147,8 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Buscar por nombre o código..."
+              placeholder="Buscar por nombre o código…"
+              aria-label="Buscar en el inventario"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-9"
@@ -168,10 +171,12 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
             <div className="flex items-center justify-center py-12 text-muted-foreground">
               <AroCarga className="h-5 w-5" />
             </div>
+          ) : errorCarga != null ? (
+            <ErrorDeCarga que="el inventario" error={errorCarga} onReintentar={() => loadInventario(search)} />
           ) : items.length === 0 ? (
             <div className="text-center py-12 text-sm text-muted-foreground">
               <Package className="h-8 w-8 mx-auto mb-2 opacity-50" />
-              {search ? "Sin resultados" : "Sin items en inventario"}
+              {search ? "Sin resultados" : "Todavía no hay ítems en el inventario"}
             </div>
           ) : (
             <ul className="space-y-1.5 pb-2">
@@ -185,13 +190,22 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
                       isSel ? "border-primary bg-primary/5" : "hover:bg-muted/50"
                     }`}
                   >
-                    <div
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={isSel}
+                      aria-label={`Seleccionar ${it.nombre}`}
+                      onClick={(e) => {
+                        // La fila entera también alterna: sin esto se marcaría y desmarcaría a la vez.
+                        e.stopPropagation()
+                        toggle(it.id)
+                      }}
                       className={`h-5 w-5 rounded border-2 flex items-center justify-center shrink-0 ${
                         isSel ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"
                       }`}
                     >
                       {isSel && <CheckSquare className="h-3 w-3" />}
-                    </div>
+                    </button>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="font-medium text-sm truncate">{it.nombre}</p>
@@ -218,8 +232,9 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
         <div className="border-t bg-muted/30 p-4 space-y-3">
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs">Categoría destino</Label>
+              <Label htmlFor="categoria-destino" className="text-xs">Categoría en el catálogo</Label>
               <select
+                id="categoria-destino"
                 value={categoriaDestino}
                 onChange={(e) => setCategoriaDestino(e.target.value)}
                 className="mt-1 h-9 w-full rounded-md border bg-background px-3 text-sm"
@@ -232,14 +247,14 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
             </div>
             <div className="flex items-center justify-between rounded-md border bg-background px-3 py-2">
               <Label htmlFor="activar" className="text-sm cursor-pointer">
-                Activar al importar
+                Mostrar ya en el catálogo
               </Label>
               <Switch id="activar" checked={activarAlImportar} onCheckedChange={setActivarAlImportar} />
             </div>
           </div>
           {!activarAlImportar && (
             <p className="text-xs text-muted-foreground">
-              Los items se crearán inactivos. Revísalos y agregá fotos antes de publicar.
+              Quedan ocultos: revisalos y sumales fotos antes de mostrarlos.
             </p>
           )}
 
@@ -253,7 +268,7 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
               </Button>
               <Button onClick={handleImport} disabled={selected.size === 0 || importing} className="gap-1.5">
                 {importing ? <AroCarga className="h-4 w-4" /> : <Download className="h-4 w-4" />}
-                Importar
+                Agregar
               </Button>
             </div>
           </div>

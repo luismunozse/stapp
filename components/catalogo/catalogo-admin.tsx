@@ -7,6 +7,8 @@ import { Package, FolderTree, Store, BookMarked, Ticket, ShoppingCart, Eye, Shop
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
 import { toast } from "sonner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import type { CatalogoConfig } from "@/types/database"
 import { CatalogoPreviewDialog } from "./catalogo-preview-dialog"
 import { CatalogoItemsTab, type AccionItemsTab, type MetaCatalogo } from "./catalogo-items-tab"
@@ -35,22 +37,28 @@ export function CatalogoAdmin() {
   const pedidoDestacado = searchParams.get("pedido")
   const [pedidosNuevos, setPedidosNuevos] = useState(0)
   const [config, setConfig] = useState<CatalogoConfig | null>(null)
+  const [errorConfig, setErrorConfig] = useState<unknown>(null)
   const [url, setUrl] = useState("")
   const [meta, setMeta] = useState<MetaCatalogo | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [publicando, setPublicando] = useState(false)
   const [accionItems, setAccionItems] = useState<AccionItemsTab | null>(null)
 
+  const cargarConfig = useCallback(async () => {
+    try {
+      const d = await leerApi("/api/catalogo/config")
+      if (d?.config?.slug) {
+        setConfig(d.config)
+        setUrl(d.url ?? "")
+      }
+      setErrorConfig(null)
+    } catch (err) {
+      setErrorConfig(err)
+    }
+  }, [])
+
   useEffect(() => {
-    fetch("/api/catalogo/config")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.config?.slug) {
-          setConfig(d.config)
-          setUrl(d.url ?? "")
-        }
-      })
-      .catch(() => {})
+    void cargarConfig()
     fetch("/api/catalogo/items/meta")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -63,11 +71,12 @@ export function CatalogoAdmin() {
         if (d) setPedidosNuevos(d.nuevos ?? 0)
       })
       .catch(() => {})
-  }, [])
+  }, [cargarConfig])
 
   const onConfigChange = useCallback((c: CatalogoConfig, u: string) => {
     setConfig(c)
     setUrl(u)
+    setErrorConfig(null)
   }, [])
 
   const publicar = async () => {
@@ -169,6 +178,10 @@ export function CatalogoAdmin() {
       }
     >
       <div className="space-y-4">
+        {errorConfig != null && !config && tab !== "tienda" && (
+          <ErrorDeCarga que="el estado del catálogo" error={errorConfig} onReintentar={cargarConfig} />
+        )}
+
         {config && (
           <CatalogoEstadoCard
             url={urlPublica}
