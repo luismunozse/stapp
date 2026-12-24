@@ -26,6 +26,7 @@ import { AroCarga } from "@/components/ui/spinner"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { leerApi } from "@/lib/pedir-api"
 import { cuantos } from "@/lib/ordenes/cuantos"
+import { parseCantidad } from "@/lib/parse-money"
 
 interface RepoItem {
   inventarioId: string
@@ -369,7 +370,7 @@ export default function ReposicionPage() {
                                   onChange={(e) =>
                                     setCantidades((p) => ({
                                       ...p,
-                                      [it.inventarioId]: Math.max(0, parseInt(e.target.value) || 0),
+                                      [it.inventarioId]: Math.max(0, parseCantidad(e.target.value) ?? 0),
                                     }))
                                   }
                                   className="h-8 text-center text-sm"

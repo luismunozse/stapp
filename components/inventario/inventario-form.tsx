@@ -16,7 +16,7 @@ import { X, ChevronDown, ChevronUp, Plus, Check, ImagePlus, Trash2, Package, Ale
 import type { Inventario } from "@/types"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
 import { compressImage } from "@/lib/image-compression"
-import { parseMoneyInput } from "@/lib/parse-money"
+import { parseMoneyInput, parseCantidad } from "@/lib/parse-money"
 import { validateBarcode, computeEAN13CheckDigit } from "@/lib/barcode-validation"
 import { ignoreSelectEcho } from "@/lib/radix-select-echo"
 import useSWR from "swr"
@@ -1908,7 +1908,7 @@ export function InventarioForm({
                     type="text"
                     inputMode="numeric"
                     {...register("stockMinimo", {
-                      setValueAs: (v: string) => v === "" || v === null ? null : parseInt(v, 10),
+                      setValueAs: (v: string) => v === "" || v === null ? null : parseCantidad(v) ?? NaN,
                     })}
                     min={0}
                     placeholder="Auto"
@@ -1921,7 +1921,7 @@ export function InventarioForm({
                     type="text"
                     inputMode="numeric"
                     {...register("stockMaximo", {
-                      setValueAs: (v: string) => v === "" || v === null ? null : parseInt(v, 10),
+                      setValueAs: (v: string) => v === "" || v === null ? null : parseCantidad(v) ?? NaN,
                     })}
                     min={0}
                     placeholder="Sin límite"
@@ -1934,7 +1934,7 @@ export function InventarioForm({
                     type="text"
                     inputMode="numeric"
                     {...register("puntoReorden", {
-                      setValueAs: (v: string) => v === "" || v === null ? null : parseInt(v, 10),
+                      setValueAs: (v: string) => v === "" || v === null ? null : parseCantidad(v) ?? NaN,
                     })}
                     min={0}
                     placeholder="Auto"

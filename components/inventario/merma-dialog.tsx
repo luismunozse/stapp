@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "sonner"
 import { useModal } from "@/contexts/modal-context"
+import { parseCantidad } from "@/lib/parse-money"
 
 interface MermaDialogProps {
   open: boolean
@@ -54,7 +55,7 @@ export function MermaDialog({
   }
 
   const handleSubmit = async () => {
-    const cantidadNum = Math.max(1, parseInt(cantidad, 10) || 1)
+    const cantidadNum = parseCantidad(cantidad) ?? 0
     if (cantidadNum <= 0) {
       await showError("Cantidad debe ser mayor a 0")
       return

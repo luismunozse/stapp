@@ -98,6 +98,16 @@ export function parseMonto(raw: string | number | null | undefined): number | nu
 }
 
 /**
+ * Una cantidad entera (unidades, días) con la misma regla que los montos:
+ * "1.500" son mil quinientas. `parseInt` leía 1 y se ajustaba el stock a una
+ * unidad. Los decimales se cortan; lo que no es un número da `null`.
+ */
+export function parseCantidad(raw: string | number | null | undefined): number | null {
+  const n = parseMonto(raw)
+  return n === null ? null : Math.trunc(n)
+}
+
+/**
  * Igual que `parseMonto`, pero devuelve `NaN` en vez de `null` para lo vacío o
  * inválido (el contrato de `parseFloat`).
  *

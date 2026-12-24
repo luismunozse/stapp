@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import { Input } from "@/components/ui/input"
 import { MoneyInput } from "@/components/ui/money-input"
-import { parseMoneyInput } from "@/lib/parse-money"
+import { parseMoneyInput, parseCantidad } from "@/lib/parse-money"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import {
@@ -127,7 +127,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
   // inventory item sets precioUnitario, or applying a template). Avoid clobbering
   // an in-progress edit when the parsed number already matches the prop.
   useEffect(() => {
-    if ((parseInt(cantidadStr) || 0) !== (item.cantidad || 0)) {
+    if ((parseCantidad(cantidadStr) ?? 0) !== (item.cantidad || 0)) {
       setCantidadStr(item.cantidad ? String(item.cantidad) : "")
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -478,7 +478,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
               min="1"
               placeholder="Cant."
               value={cantidadStr}
-              onChange={(e) => { setCantidadStr(e.target.value); onUpdate(index, "cantidad", parseInt(e.target.value) || 0) }}
+              onChange={(e) => { setCantidadStr(e.target.value); onUpdate(index, "cantidad", parseCantidad(e.target.value) ?? 0) }}
               disabled={disabled}
               className={bordeFalta("cantidad")}
               {...falta("cantidad")}
@@ -712,7 +712,7 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
             placeholder="Cant."
             aria-label="Cantidad del ítem"
             value={cantidadStr}
-            onChange={(e) => { setCantidadStr(e.target.value); onUpdate(index, "cantidad", parseInt(e.target.value) || 0) }}
+            onChange={(e) => { setCantidadStr(e.target.value); onUpdate(index, "cantidad", parseCantidad(e.target.value) ?? 0) }}
             disabled={disabled}
             className={bordeFalta("cantidad")}
             {...falta("cantidad")}
