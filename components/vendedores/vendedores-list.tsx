@@ -162,6 +162,7 @@ export function VendedoresList() {
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Buscar vendedores"
               value={search}
               onChange={(e) => handleSearchChange(e.target.value)}
               placeholder="Buscar por nombre, email o teléfono…"

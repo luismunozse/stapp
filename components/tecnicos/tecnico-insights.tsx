@@ -32,6 +32,7 @@ import {
 import { useCurrency } from "@/contexts/currency-context"
 import { cn } from "@/lib/utils"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 function formatPlazo(horasRestantes: number, vencida: boolean): string {
   const horas = Math.abs(horasRestantes)
@@ -132,7 +133,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
           <span className="text-sm font-medium">Métricas operativas</span>
         </div>
         <Select value={dias} onValueChange={setDias}>
-          <SelectTrigger className="w-[160px] h-8 text-xs">
+          <SelectTrigger aria-label="Período" className="w-[160px] h-8 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -156,7 +157,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
           icon={<DollarSign className="h-4 w-4" />}
           label="Ingresos generados"
           value={formatPrice(totales.ingresos)}
-          hint={`${totales.completadas} orden(es) completadas`}
+          hint={cuantos(totales.completadas, "orden completada", "órdenes completadas")}
           accent="success"
         />
         <Kpi
@@ -170,7 +171,7 @@ export function TecnicoInsights({ tecnicoId }: { tecnicoId: string }) {
           icon={<ShieldAlert className="h-4 w-4" />}
           label="Cumplimiento SLA"
           value={calidad.tasaSla == null ? "—" : formatPct(calidad.tasaSla)}
-          hint={`${totales.vencidas} vencida(s)`}
+          hint={cuantos(totales.vencidas, "vencida", "vencidas")}
           accent={calidad.tasaSla != null && calidad.tasaSla < 0.8 ? "danger" : "default"}
         />
       </div>
@@ -407,8 +408,8 @@ function Kpi({
         <div
           className={cn(
             "text-xl sm:text-2xl font-bold",
-            accent === "success" && "text-green-600",
-            accent === "danger" && "text-red-600"
+            accent === "success" && "text-success-text",
+            accent === "danger" && "text-destructive-text"
           )}
         >
           {value}

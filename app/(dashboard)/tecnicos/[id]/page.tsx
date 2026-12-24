@@ -34,6 +34,7 @@ import { useCurrency } from "@/contexts/currency-context"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface TecnicoDetalle {
   id: string
@@ -113,7 +114,7 @@ export default function TecnicoDetallePage({ params }: { params: Promise<{ id: s
         ? "El técnico volverá a poder recibir asignaciones."
         : `El técnico dejará de recibir asignaciones nuevas.${
             tecnico.ordenesActivas > 0
-              ? ` Aún tiene ${tecnico.ordenesActivas} orden(es) activa(s) — considerá reasignarlas.`
+              ? ` Aún tiene ${cuantos(tecnico.ordenesActivas, "orden activa: considerá reasignarla", "órdenes activas: considerá reasignarlas")}.`
               : ""
           }`,
       confirmText: nuevo ? "Reactivar" : "Desactivar",
@@ -346,7 +347,7 @@ export default function TecnicoDetallePage({ params }: { params: Promise<{ id: s
             </CardTitle>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0">
-            <div className="text-xl sm:text-3xl font-bold text-green-600">{tecnico.ordenesCompletadas}</div>
+            <div className="text-xl sm:text-3xl font-bold text-success-text">{tecnico.ordenesCompletadas}</div>
           </CardContent>
         </Card>
       </div>

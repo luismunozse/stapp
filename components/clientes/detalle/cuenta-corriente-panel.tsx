@@ -174,7 +174,7 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
             <div className={cn(
               "text-2xl font-bold tabular-nums mt-1",
               saldoView.tone === "destructive" && "text-destructive-text",
-              saldoView.tone === "info" && "text-info-600",
+              saldoView.tone === "info" && "text-info-text",
               saldoView.tone === "muted" && "text-muted-foreground"
             )}>
               {data ? formatPrice(saldoView.amount) : "—"}
@@ -257,12 +257,12 @@ export function CuentaCorrientePanel({ cliente, onDeposito, saldoGlobal = false 
           <div className="rounded-lg border p-3 space-y-3">
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <Label className="text-xs">Desde</Label>
-                <Input type="date" value={resumenDesde} onChange={(e) => setResumenDesde(e.target.value)} />
+                <Label htmlFor="resumen-desde" className="text-xs">Desde</Label>
+                <Input id="resumen-desde" type="date" value={resumenDesde} onChange={(e) => setResumenDesde(e.target.value)} />
               </div>
               <div>
-                <Label className="text-xs">Hasta</Label>
-                <Input type="date" value={resumenHasta} onChange={(e) => setResumenHasta(e.target.value)} />
+                <Label htmlFor="resumen-hasta" className="text-xs">Hasta</Label>
+                <Input id="resumen-hasta" type="date" value={resumenHasta} onChange={(e) => setResumenHasta(e.target.value)} />
               </div>
             </div>
             <div className="flex justify-end">

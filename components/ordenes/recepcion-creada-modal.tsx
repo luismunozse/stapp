@@ -179,7 +179,7 @@ export function RecepcionCreadaModal({
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && handleClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-green-600">
+          <DialogTitle className="flex items-center gap-2 text-success-text">
             <Check className="h-5 w-5" />
             Recepción {resultado.recepcion.codigo} creada
           </DialogTitle>
@@ -237,11 +237,12 @@ export function RecepcionCreadaModal({
           </Button>
 
           <div>
-            <Label className="flex items-center gap-2 mb-2">
+            <Label htmlFor="recepcion-creada-mensaje" className="flex items-center gap-2 mb-2">
               <WhatsAppIcon className="h-4 w-4 text-green-600" />
               Mensaje para WhatsApp
             </Label>
             <Textarea
+              id="recepcion-creada-mensaje"
               value={mensaje}
               onChange={(e) => setMensaje(e.target.value)}
               rows={8}
@@ -253,7 +254,7 @@ export function RecepcionCreadaModal({
             onClick={handleOpenWhatsApp}
             // Sin número (cliente sin teléfono, o teléfono oculto para el técnico) el link abre un chat roto.
             disabled={!cliente.telefono}
-            className="w-full bg-green-600 hover:bg-green-700"
+            className="w-full bg-green-700 hover:bg-green-800"
           >
             <WhatsAppIcon className="mr-2 h-4 w-4" />
             Abrir WhatsApp

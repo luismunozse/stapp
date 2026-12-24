@@ -283,7 +283,7 @@ export function TecnicosRanking() {
             Solo activos
           </label>
           <Select value={dias} onValueChange={setDias}>
-            <SelectTrigger className="h-9 w-[160px] text-xs">
+            <SelectTrigger aria-label="Período" className="h-9 w-[160px] text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -457,12 +457,12 @@ export function TecnicosRanking() {
                         <td
                           className={cn(
                             "px-3 py-2 text-right tabular-nums font-medium",
-                            slaBajo && "text-red-600 dark:text-red-400"
+                            slaBajo && "text-destructive-text"
                           )}
                         >
                           {formatPct(r.tasaSla)}
                           {r.vencidas > 0 && (
-                            <span className="text-xs text-red-600 ml-1">
+                            <span className="text-xs text-destructive-text ml-1">
                               ({r.vencidas} venc.)
                             </span>
                           )}
@@ -470,7 +470,7 @@ export function TecnicosRanking() {
                         <td
                           className={cn(
                             "px-3 py-2 text-right tabular-nums",
-                            muchosReingresos && "text-amber-700 dark:text-amber-400 font-medium"
+                            muchosReingresos && "text-warning-text font-medium"
                           )}
                         >
                           {r.completadas > 0 ? formatPct(r.tasaReingresos) : "—"}
@@ -531,14 +531,14 @@ export function TecnicosRanking() {
                       </div>
                       <div>
                         <span className="text-muted-foreground">SLA</span>
-                        <div className={cn("font-medium tabular-nums", slaBajo && "text-red-600 dark:text-red-400")}>
+                        <div className={cn("font-medium tabular-nums", slaBajo && "text-destructive-text")}>
                           {formatPct(r.tasaSla)}
-                          {r.vencidas > 0 && <span className="text-xs text-red-600 ml-1">({r.vencidas} venc.)</span>}
+                          {r.vencidas > 0 && <span className="text-xs text-destructive-text ml-1">({r.vencidas} venc.)</span>}
                         </div>
                       </div>
                       <div>
                         <span className="text-muted-foreground">Reingresos</span>
-                        <div className={cn("tabular-nums", muchosReingresos && "text-amber-700 dark:text-amber-400 font-medium")}>
+                        <div className={cn("tabular-nums", muchosReingresos && "text-warning-text font-medium")}>
                           {r.completadas > 0 ? formatPct(r.tasaReingresos) : "—"}
                         </div>
                       </div>

@@ -76,7 +76,7 @@ export function OrdenTecnicoCard({
             onValueChange={(value) => onAsignarTecnico(value === "none" ? null : value)}
             disabled={updating}
           >
-            <SelectTrigger>
+            <SelectTrigger aria-label="Técnico asignado">
               <SelectValue placeholder="Sin asignar" />
             </SelectTrigger>
             <SelectContent>

@@ -295,8 +295,9 @@ export function CobrarMultipleDialog({
 
                 {/* Observaciones */}
                 <div>
-                  <Label className="text-xs">Observaciones</Label>
+                  <Label htmlFor="cobro-multiple-observaciones" className="text-xs">Observaciones</Label>
                   <Textarea
+                    id="cobro-multiple-observaciones"
                     value={observaciones}
                     onChange={(e) => setObservaciones(e.target.value)}
                     placeholder="Notas del cobro..."

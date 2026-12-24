@@ -44,6 +44,7 @@ import { STAppSpinner } from "@/components/shared/stapp-spinner"
 import { ListaAnimada } from "@/components/ui/lista-animada"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { leerApi } from "@/lib/pedir-api"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface Tecnico {
   id: string
@@ -275,7 +276,7 @@ export function TecnicosList() {
             value={`${totales.activos}`}
             hint={
               totales.inactivos > 0
-                ? `${totales.inactivos} inactivo(s)`
+                ? cuantos(totales.inactivos, "inactivo", "inactivos")
                 : `de ${totales.totalTecnicos} total`
             }
           />
@@ -308,6 +309,7 @@ export function TecnicosList() {
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Buscar técnicos"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por nombre o email…"
@@ -332,7 +334,7 @@ export function TecnicosList() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Select value={estadoFilter} onValueChange={(v) => setEstadoFilter(v as EstadoFilter)}>
-            <SelectTrigger className="h-9 w-[150px] text-xs">
+            <SelectTrigger aria-label="Filtrar por estado" className="h-9 w-[150px] text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -345,7 +347,7 @@ export function TecnicosList() {
 
           {especialidadesDisponibles.length > 0 && (
             <Select value={especialidadFilter} onValueChange={setEspecialidadFilter}>
-              <SelectTrigger className="h-9 w-[170px] text-xs">
+              <SelectTrigger aria-label="Filtrar por especialidad" className="h-9 w-[170px] text-xs">
                 <SelectValue placeholder="Especialidad" />
               </SelectTrigger>
               <SelectContent>
@@ -360,7 +362,7 @@ export function TecnicosList() {
           )}
 
           <Select value={sortKey} onValueChange={(v) => setSortKey(v as SortKey)}>
-            <SelectTrigger className="h-9 w-[170px] text-xs">
+            <SelectTrigger aria-label="Ordenar por" className="h-9 w-[170px] text-xs">
               <TrendingUp className="h-3.5 w-3.5 mr-1" />
               <SelectValue />
             </SelectTrigger>
@@ -375,7 +377,7 @@ export function TecnicosList() {
 
           {isAdmin && (
             <Select value={dias} onValueChange={setDias}>
-              <SelectTrigger className="h-9 w-[130px] text-xs">
+              <SelectTrigger aria-label="Período" className="h-9 w-[130px] text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -438,7 +440,7 @@ export function TecnicosList() {
             const alertas: string[] = []
             if (slaBajo) alertas.push("SLA bajo")
             if (muchosReingresos) alertas.push("Reingresos altos")
-            if (k && k.vencidas > 0) alertas.push(`${k.vencidas} vencida(s)`)
+            if (k && k.vencidas > 0) alertas.push(cuantos(k.vencidas, "vencida", "vencidas"))
 
             return (
               <Link key={tecnico.id} href={`/tecnicos/${tecnico.id}`}>
@@ -564,7 +566,7 @@ export function TecnicosList() {
                           <CheckCircle className="h-3 w-3" />
                           Hechas
                         </div>
-                        <span className="font-semibold text-green-700 dark:text-green-500">
+                        <span className="font-semibold text-success-text">
                           {tecnico.ordenesCompletadas}
                         </span>
                       </div>
@@ -588,7 +590,7 @@ export function TecnicosList() {
                           <span
                             className={cn(
                               "font-medium",
-                              slaBajo && "text-red-600 dark:text-red-400"
+                              slaBajo && "text-destructive-text"
                             )}
                           >
                             {k?.tasaSla == null ? "—" : formatPct(k.tasaSla)}
@@ -602,7 +604,7 @@ export function TecnicosList() {
                           <span
                             className={cn(
                               "font-medium",
-                              muchosReingresos && "text-amber-700 dark:text-amber-500"
+                              muchosReingresos && "text-warning-text"
                             )}
                           >
                             {k?.completadas ? formatPct(k.tasaReingresos) : "—"}
@@ -686,8 +688,8 @@ function SummaryKpi({
         <div
           className={cn(
             "text-lg sm:text-xl font-bold truncate",
-            accent === "success" && "text-green-600",
-            accent === "danger" && "text-red-600"
+            accent === "success" && "text-success-text",
+            accent === "danger" && "text-destructive-text"
           )}
         >
           {value}

@@ -13,6 +13,9 @@ import { useState } from "react"
 import { render, screen, fireEvent, act, waitFor } from "@testing-library/react"
 import { ModalProvider } from "@/contexts/modal-context"
 
+// jsdom no lo implementa; al cambiar de paso el alta sube al inicio.
+Element.prototype.scrollTo = () => {}
+
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: { user: { id: "user-1", organizationId: "org-1" } } }),
 }))

@@ -327,8 +327,9 @@ export function CobrarOrdenDialog({
               </Button>
             ) : (
               <div>
-                <Label className="text-xs">Descuento al cobrar (opcional)</Label>
+                <Label htmlFor="cobro-descuento" className="text-xs">Descuento al cobrar (opcional)</Label>
                 <Input
+                  id="cobro-descuento"
                   type="text"
                   inputMode="decimal"
                   value={descuento}
@@ -346,8 +347,9 @@ export function CobrarOrdenDialog({
 
             {/* Observaciones */}
             <div>
-              <Label className="text-xs">Observaciones</Label>
+              <Label htmlFor="cobro-observaciones" className="text-xs">Observaciones</Label>
               <Textarea
+                id="cobro-observaciones"
                 value={observaciones}
                 onChange={(e) => setObservaciones(e.target.value)}
                 placeholder="Notas del cobro..."

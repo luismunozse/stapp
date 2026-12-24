@@ -123,28 +123,29 @@ export function RecepcionEquipoCard(props: RecepcionEquipoCardProps) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <Label>Modelo o descripción *</Label>
-            <Input {...props.register(`equipos.${props.index}.dispositivo`)} placeholder={ejemplos.modelo} />
+            <Label htmlFor={`equipo-${props.index}-dispositivo`}>Modelo o descripción *</Label>
+            <Input id={`equipo-${props.index}-dispositivo`} {...props.register(`equipos.${props.index}.dispositivo`)} placeholder={ejemplos.modelo} />
             {props.errors?.dispositivo && (
               <p className="text-sm text-destructive-text mt-1">{props.errors.dispositivo.message}</p>
             )}
           </div>
           {cfg.showMarca && (
             <div>
-              <Label>Marca</Label>
-              <Input {...props.register(`equipos.${props.index}.marca`)} placeholder={ejemplos.marca} />
+              <Label htmlFor={`equipo-${props.index}-marca`}>Marca</Label>
+              <Input id={`equipo-${props.index}-marca`} {...props.register(`equipos.${props.index}.marca`)} placeholder={ejemplos.marca} />
             </div>
           )}
           {cfg.showColor && (
             <div>
-              <Label>Color</Label>
-              <Input {...props.register(`equipos.${props.index}.color`)} />
+              <Label htmlFor={`equipo-${props.index}-color`}>Color</Label>
+              <Input id={`equipo-${props.index}-color`} {...props.register(`equipos.${props.index}.color`)} />
             </div>
           )}
           {cfg.showImei && (
             <div>
-              <Label>{cfg.config.campos?.imei?.label || term("serie")}</Label>
+              <Label htmlFor={`equipo-${props.index}-serie`}>{cfg.config.campos?.imei?.label || term("serie")}</Label>
               <Input
+                id={`equipo-${props.index}-serie`}
                 {...props.register(`equipos.${props.index}.imei`)}
                 placeholder={cfg.config.campos?.imei?.placeholder}
               />
@@ -206,8 +207,8 @@ export function RecepcionEquipoCard(props: RecepcionEquipoCardProps) {
         />
 
         <div>
-          <Label>Falla reportada *</Label>
-          <Textarea {...props.register(`equipos.${props.index}.problemaReportado`)} rows={2} />
+          <Label htmlFor={`equipo-${props.index}-falla`}>Falla reportada *</Label>
+          <Textarea id={`equipo-${props.index}-falla`} {...props.register(`equipos.${props.index}.problemaReportado`)} rows={2} />
           {props.errors?.problemaReportado && (
             <p className="text-sm text-destructive-text mt-1">{props.errors.problemaReportado.message}</p>
           )}

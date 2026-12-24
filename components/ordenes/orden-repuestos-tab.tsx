@@ -25,6 +25,7 @@ import { MarcaIncluidoEnPresupuesto, PreguntaIncluidoEnPresupuesto } from "./inc
 import { AvisoConversion, DetalleLineaDivisa, motivoBloqueoDivisa, useCotizacionLineaNueva } from "./divisa-orden"
 import { PrecioVentaRepuesto } from "./precio-venta-repuesto"
 import { convertirALocal } from "@/lib/currency/convert"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface Repuesto {
   id: string
@@ -191,7 +192,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
       if (excedeStock) {
         await alert({
           title: "Stock insuficiente",
-          description: `Solo hay ${disponibleSeleccionado} unidad(es) disponibles de ${itemSeleccionado.nombre}.`,
+          description: `Solo hay ${cuantos(disponibleSeleccionado, "unidad disponible", "unidades disponibles")} de ${itemSeleccionado.nombre}.`,
           variant: "warning",
         })
         return
@@ -274,6 +275,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
       }
     } catch (error) {
       console.error("Error adding repuesto:", error)
+      await alert({ title: "Error", description: "No pudimos agregar el repuesto. Probá de nuevo.", variant: "error" })
     } finally {
       setUpdating(false)
     }
@@ -571,7 +573,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, p
                 {excedeStock && (
                   <p className="flex items-center gap-1.5 text-xs text-destructive-text">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                    Solo hay {disponibleSeleccionado} disponible(s) de este repuesto.
+                    Solo hay {cuantos(disponibleSeleccionado, "disponible", "disponibles")} de este repuesto.
                   </p>
                 )}
               </div>

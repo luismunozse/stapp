@@ -19,6 +19,7 @@ import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { COMMISSION_KIND_LABEL, type CommissionKind } from "@/lib/commissions/types"
 import { round2 } from "@/lib/precios"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface ComisionPendiente {
   clave: string
@@ -287,7 +288,7 @@ export function LiquidarComisionesDialog({
 
             <div className="flex items-center justify-between text-sm pt-2">
               <span className="text-muted-foreground">
-                {seleccionadas.length} de {pendientes.length} seleccionada(s)
+                {seleccionadas.length} de {cuantos(pendientes.length, "seleccionada", "seleccionadas")}
               </span>
               <span className="font-semibold">
                 Total: {formatPrice(totalSeleccionado)}

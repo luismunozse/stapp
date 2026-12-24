@@ -33,7 +33,7 @@ const SEGMENT_CONFIG = {
   VIP: { label: "VIP", icon: Star, color: "bg-primary/10 text-primary border-primary/20" },
   FRECUENTE: { label: "Frecuente", icon: RefreshCw, color: "bg-info-50 text-info-700 dark:bg-info/15 border-info-200" },
   REGULAR: { label: "Regular", icon: UserCheck, color: "bg-success-50 text-success-700 dark:bg-success/15 border-success-200" },
-  NUEVO: { label: "Nuevo", icon: Sparkles, color: "bg-info-50 text-info-600 dark:bg-info/10 border-info-200" },
+  NUEVO: { label: "Nuevo", icon: Sparkles, color: "bg-info-50 text-info-text dark:bg-info/10 border-info-200" },
   INACTIVO: { label: "Inactivo", icon: UserX, color: "bg-muted text-muted-foreground border-border" },
 } as const
 
@@ -253,7 +253,7 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
                                   href={formatWhatsAppLink(c.telefono)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-xs text-success-600 hover:text-success-700"
+                                  className="inline-flex items-center gap-1 text-xs text-success-text hover:underline"
                                 >
                                   <WhatsAppIcon className="h-3.5 w-3.5" />
                                 </a>

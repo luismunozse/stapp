@@ -24,6 +24,7 @@ import {
 import { ArrowRightLeft } from "lucide-react"
 import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface TecnicoOpt {
   id: string
@@ -87,7 +88,9 @@ export function ReasignarOrdenesDialog({
       toast.success(
         data.reasignadas === 0
           ? "No había órdenes activas para reasignar"
-          : `Se reasignaron ${data.reasignadas} orden(es)`
+          : data.reasignadas === 1
+            ? "Se reasignó 1 orden"
+            : `Se reasignaron ${data.reasignadas} órdenes`
       )
       onSuccess?.()
       onOpenChange(false)
@@ -108,7 +111,7 @@ export function ReasignarOrdenesDialog({
             Reasignar órdenes activas
           </DialogTitle>
           <DialogDescription>
-            Mover las <strong>{ordenesActivas}</strong> orden(es) activa(s) de{" "}
+            Mover <strong>{cuantos(ordenesActivas, "orden activa", "órdenes activas")}</strong> de{" "}
             <strong>{tecnicoOrigenNombre}</strong> a otro técnico. Las comisiones aún
             no pagadas adoptarán el % del nuevo técnico.
           </DialogDescription>
@@ -116,7 +119,7 @@ export function ReasignarOrdenesDialog({
 
         <div className="space-y-3 py-2">
           <div className="space-y-2">
-            <Label>Técnico destino</Label>
+            <Label htmlFor="reasignar-destino">Técnico destino</Label>
             {isLoading ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
                 <AroCarga className="h-4 w-4" /> Cargando técnicos…
@@ -129,7 +132,7 @@ export function ReasignarOrdenesDialog({
               </p>
             ) : (
               <Select value={destinoId} onValueChange={setDestinoId}>
-                <SelectTrigger>
+                <SelectTrigger id="reasignar-destino">
                   <SelectValue placeholder="Seleccionar técnico" />
                 </SelectTrigger>
                 <SelectContent>
@@ -138,7 +141,7 @@ export function ReasignarOrdenesDialog({
                       <span className="flex items-center gap-2">
                         <span>{t.nombre}</span>
                         <span className="text-xs text-muted-foreground">
-                          · {t.ordenesActivas} activa(s)
+                          · {cuantos(t.ordenesActivas, "activa", "activas")}
                         </span>
                       </span>
                     </SelectItem>
@@ -166,7 +169,7 @@ export function ReasignarOrdenesDialog({
             ) : (
               <ArrowRightLeft className="h-4 w-4 mr-2" />
             )}
-            Reasignar {ordenesActivas} orden(es)
+            Reasignar {cuantos(ordenesActivas, "orden", "órdenes")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -312,7 +312,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
         return (
           <button
             type="button"
-            className="flex items-center gap-1 text-info-600 hover:text-info-700 font-medium text-sm"
+            className="flex items-center gap-1 text-info-text hover:underline font-medium text-sm"
             onClick={(e) => { e.stopPropagation(); setCuentaCorrienteCliente(cliente) }}
           >
             <PiggyBank className="h-3.5 w-3.5" />
@@ -461,6 +461,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
           <div className="relative sm:max-w-sm">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Buscar clientes"
               placeholder={
                 telefonoOculto
                   ? `Buscar por nombre, ${getPersonalIdLabel(pais)} o sector...`
@@ -554,7 +555,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
       {/* Filter bar */}
       <div className={cn("flex flex-wrap items-end gap-2", !filtrosMovilAbiertos && "max-sm:hidden")}>
         <Select value={tipoCliente || "TODOS"} onValueChange={(v) => onFilterChange(() => setTipoCliente(v === "TODOS" ? "" : v))}>
-          <SelectTrigger className="w-[calc(50%-0.25rem)] sm:w-[150px]"><SelectValue placeholder="Tipo" /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por tipo de cliente" className="w-[calc(50%-0.25rem)] sm:w-[150px]"><SelectValue placeholder="Tipo" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="TODOS">Todos los tipos</SelectItem>
             <SelectItem value="INDIVIDUAL">Individual</SelectItem>
@@ -563,7 +564,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
         </Select>
 
         <Select value={aceptaWhatsapp || "TODOS"} onValueChange={(v) => onFilterChange(() => setAceptaWhatsapp(v === "TODOS" ? "" : v))}>
-          <SelectTrigger className="w-[calc(50%-0.25rem)] sm:w-[170px]"><SelectValue placeholder="WhatsApp" /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por WhatsApp" className="w-[calc(50%-0.25rem)] sm:w-[170px]"><SelectValue placeholder="WhatsApp" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="TODOS">WhatsApp: todos</SelectItem>
             <SelectItem value="true">Acepta WhatsApp</SelectItem>

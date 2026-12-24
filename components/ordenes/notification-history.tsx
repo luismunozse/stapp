@@ -287,7 +287,7 @@ function NotificacionEntry({
           {entry.estadoEnvio === "ENVIADO" ? "Enviado" : "Fallido"}
         </Badge>
         {entry.estadoEntrega === "ENTREGADO" && (
-          <Badge variant="outline" className="text-xs font-normal text-green-700 border-green-300">Entregado</Badge>
+          <Badge variant="outline" className="text-xs font-normal text-success-text border-success-200">Entregado</Badge>
         )}
         {entry.estadoEntrega === "REBOTADO" && (
           <Badge variant="destructive" className="text-xs font-normal">Rebotó</Badge>

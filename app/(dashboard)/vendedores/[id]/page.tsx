@@ -234,7 +234,7 @@ export default function VendedorDetallePage({ params }: { params: Promise<{ id: 
             </CardTitle>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0">
-            <div className="text-xl sm:text-3xl font-bold text-green-600">{vendedor.ventasCompletadas}</div>
+            <div className="text-xl sm:text-3xl font-bold text-success-text">{vendedor.ventasCompletadas}</div>
           </CardContent>
         </Card>
 
@@ -298,7 +298,7 @@ export default function VendedorDetallePage({ params }: { params: Promise<{ id: 
             </CardTitle>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0">
-            <div className="text-lg sm:text-2xl font-bold text-green-600">
+            <div className="text-lg sm:text-2xl font-bold text-success-text">
               {formatCurrency(vendedor.comisionPagada)}
             </div>
           </CardContent>
@@ -312,7 +312,7 @@ export default function VendedorDetallePage({ params }: { params: Promise<{ id: 
             </CardTitle>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 space-y-2">
-            <div className={`text-lg sm:text-2xl font-bold ${vendedor.comisionPendiente > 0 ? "text-amber-600" : "text-muted-foreground"}`}>
+            <div className={`text-lg sm:text-2xl font-bold ${vendedor.comisionPendiente > 0 ? "text-warning-text" : "text-muted-foreground"}`}>
               {formatCurrency(vendedor.comisionPendiente)}
             </div>
             {isAdmin && vendedor.filasPendientes > 0 && (

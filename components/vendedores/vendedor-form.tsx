@@ -186,7 +186,7 @@ export function VendedorForm({ open, onOpenChange, vendedor, onSuccess }: Vended
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 px-4 py-3 rounded text-sm">
+            <div role="alert" className="bg-destructive/10 border border-destructive/25 text-destructive-text px-4 py-3 rounded text-sm">
               {error}
             </div>
           )}

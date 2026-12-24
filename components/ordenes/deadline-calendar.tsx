@@ -136,12 +136,12 @@ export function DeadlineCalendar() {
         onClick={() => setOpen(true)}
         aria-label={`Compromisos de entrega${totalUrgentes > 0 ? ` (${totalUrgentes} urgentes)` : ""}`}
       >
-        <CalendarClock className={`h-5 w-5 ${hasVencidas ? "text-red-500" : ""}`} />
+        <CalendarClock className={`h-5 w-5 ${hasVencidas ? "text-destructive-text" : ""}`} />
         {totalUrgentes > 0 && (
           <span className={`absolute -top-1 -right-1 h-4 min-w-4 px-0.5 rounded-full text-xs leading-none font-medium flex items-center justify-center ${
             hasVencidas
-              ? "bg-red-500 text-white"
-              : "bg-orange-500 text-white"
+              ? "bg-destructive text-destructive-foreground"
+              : "bg-warning text-warning-foreground"
           }`}>
             {totalUrgentes > 99 ? "99+" : totalUrgentes}
           </span>
@@ -237,9 +237,9 @@ export function DeadlineCalendar() {
                         {/* Dots indicator */}
                         {dots && (
                           <div className="flex items-center gap-0.5 mt-0.5">
-                            {dots.hasVencida && <span className="w-1.5 h-1.5 rounded-full bg-red-500" />}
-                            {dots.hasHoy && <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />}
-                            {dots.hasFuturo && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
+                            {dots.hasVencida && <span className="w-1.5 h-1.5 rounded-full bg-destructive" />}
+                            {dots.hasHoy && <span className="w-1.5 h-1.5 rounded-full bg-warning" />}
+                            {dots.hasFuturo && <span className="w-1.5 h-1.5 rounded-full bg-info" />}
                             {dots.count > 1 && (
                               <span className={`text-xs leading-none font-bold ml-0.5 ${isSelected ? "text-primary-foreground" : "text-muted-foreground"}`}>
                                 {dots.count}
@@ -257,15 +257,15 @@ export function DeadlineCalendar() {
               <div className="flex items-center justify-between mt-3 pt-3 border-t">
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-red-500" />
+                    <span className="w-2 h-2 rounded-full bg-destructive" />
                     Vencida
                   </span>
                   <span className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-orange-500" />
+                    <span className="w-2 h-2 rounded-full bg-warning" />
                     Hoy
                   </span>
                   <span className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-blue-500" />
+                    <span className="w-2 h-2 rounded-full bg-info" />
                     Futuro
                   </span>
                 </div>
@@ -274,8 +274,8 @@ export function DeadlineCalendar() {
                     onClick={() => setSelectedDate(new Date(0))}
                     className={`text-xs font-medium px-2 py-0.5 rounded-full transition-colors ${
                       selectedDate?.getTime() === 0
-                        ? "bg-red-500 text-white"
-                        : "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900"
+                        ? "bg-destructive text-destructive-foreground"
+                        : "bg-destructive/10 text-destructive-text hover:bg-destructive/20"
                     }`}
                   >
                     {vencidasPrevias.length} {vencidasPrevias.length === 1 ? "vencida anterior" : "vencidas anteriores"}
@@ -306,9 +306,9 @@ export function DeadlineCalendar() {
                         className="group flex items-center gap-3 p-2.5 rounded-lg border bg-card transition-colors hover:bg-accent/50"
                       >
                         <div className={`shrink-0 w-1 h-10 rounded-full ${
-                          orden.urgencia === "vencida" ? "bg-red-500" :
-                          orden.urgencia === "hoy" ? "bg-orange-500" :
-                          "bg-blue-500"
+                          orden.urgencia === "vencida" ? "bg-destructive" :
+                          orden.urgencia === "hoy" ? "bg-warning" :
+                          "bg-info"
                         }`} />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-0.5">

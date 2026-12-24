@@ -322,7 +322,7 @@ export function AgendaView() {
           >
           {isAdmin && (
             <Select value={filterTecnico} onValueChange={setFilterTecnico}>
-              <SelectTrigger className="w-[160px] h-9 max-sm:col-span-2 max-sm:w-full">
+              <SelectTrigger aria-label="Filtrar por técnico" className="w-[160px] h-9 max-sm:col-span-2 max-sm:w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -335,7 +335,7 @@ export function AgendaView() {
           )}
 
           <Select value={filterTipo} onValueChange={setFilterTipo}>
-            <SelectTrigger className="w-[140px] h-9 max-sm:w-full">
+            <SelectTrigger aria-label="Filtrar por tipo de turno" className="w-[140px] h-9 max-sm:w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -349,7 +349,7 @@ export function AgendaView() {
           </Select>
 
           <Select value={filterEstado} onValueChange={setFilterEstado}>
-            <SelectTrigger className="w-[140px] h-9 max-sm:w-full">
+            <SelectTrigger aria-label="Filtrar por estado" className="w-[140px] h-9 max-sm:w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -707,7 +707,7 @@ function MesView({
                 {turnos.length === 0 && isCurMonth && (
                   <button
                     onClick={() => onNuevoEnDia(day)}
-                    className="w-full opacity-0 hover:opacity-100 transition-opacity text-xs text-muted-foreground hover:text-primary text-left px-1"
+                    className="w-full opacity-0 hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity text-xs text-muted-foreground hover:text-primary text-left px-1"
                   >
                     + agregar
                   </button>

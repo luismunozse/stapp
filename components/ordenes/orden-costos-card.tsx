@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ComponentProps } from "react"
+import { useId, useState, type ComponentProps } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { MoneyInput } from "@/components/ui/money-input"
@@ -96,6 +96,8 @@ export function OrdenCostosCard({
   detalle,
 }: OrdenCostosCardProps) {
   const { formatPrice } = useCurrency()
+  // La ficha monta la tarjeta dos veces (celular y escritorio): los ids no se pueden repetir.
+  const idCampos = useId()
   const pendienteReal = Math.max(
     0,
     pendienteOrden({ costoFinal: costoFinal || 0, descuentoCobro, totalCobrado, aplicadoNotasCredito })
@@ -122,7 +124,7 @@ export function OrdenCostosCard({
             creadas antes de que existiera el campo) también tienen que poder
             cargarlo antes de reimprimir. */}
         <div>
-          <Label htmlFor={`trabajo-${ordenId}`} className="text-xs text-muted-foreground">
+          <Label htmlFor={`${idCampos}-trabajo`} className="text-xs text-muted-foreground">
             Trabajo a realizar
           </Label>
           {readOnly ? (
@@ -138,7 +140,7 @@ export function OrdenCostosCard({
           ) : (
             <div className="mt-1">
               <TrabajosARealizarInput
-                id={`trabajo-${ordenId}`}
+                id={`${idCampos}-trabajo`}
                 key={`trabajo-${ordenId}`}
                 value={trabajoARealizar}
                 onCommit={(value) => onUpdateField("trabajoARealizar", value)}
@@ -149,7 +151,7 @@ export function OrdenCostosCard({
         {enCotizacion ? (
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <Label htmlFor={isLocked ? undefined : `presupuesto-${ordenId}`} className="text-xs text-muted-foreground">Presupuesto</Label>
+              <Label htmlFor={isLocked ? undefined : `${idCampos}-presupuesto`} className="text-xs text-muted-foreground">Presupuesto</Label>
               {fromCotizacion && (
                 <Badge variant="outline" className="text-xs leading-none h-4 gap-1">
                   <FileText className="h-2.5 w-2.5" />
@@ -165,7 +167,7 @@ export function OrdenCostosCard({
             ) : (
               <MontoAutoguardado
                 key={`presupuesto-${ordenId}-${presupuesto}`}
-                id={`presupuesto-${ordenId}`}
+                id={`${idCampos}-presupuesto`}
                 valor={presupuesto}
                 onGuardar={(value) => onUpdateField("presupuesto", value)}
               />
@@ -183,7 +185,7 @@ export function OrdenCostosCard({
             )}
             <div>
               <div className="flex items-center gap-2 mb-1">
-                <Label htmlFor={isLocked ? undefined : `costoFinal-${ordenId}`} className="text-xs text-muted-foreground">Costo final</Label>
+                <Label htmlFor={isLocked ? undefined : `${idCampos}-costo-final`} className="text-xs text-muted-foreground">Costo final</Label>
                 {fromCotizacion && (
                   <Badge variant="outline" className="text-xs leading-none h-4 gap-1">
                     <FileText className="h-2.5 w-2.5" />
@@ -199,7 +201,7 @@ export function OrdenCostosCard({
               ) : (
                 <MontoAutoguardado
                   key={`costoFinal-${ordenId}-${costoFinal}`}
-                  id={`costoFinal-${ordenId}`}
+                  id={`${idCampos}-costo-final`}
                   valor={costoFinal}
                   onGuardar={(value) => onUpdateField("costoFinal", value)}
                 />

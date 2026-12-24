@@ -129,8 +129,7 @@ describe("TecnicoComisiones paying and annulling", () => {
     renderScreen()
     expect(screen.getByText("z")).toBeInTheDocument()
     expect(screen.getByLabelText("Seleccionar comisión z")).toBeDisabled()
-    // The header select-all is the only checkbox without an aria-label
-    const selectAll = screen.getAllByRole("checkbox").find((c) => !c.getAttribute("aria-label"))!
+    const selectAll = screen.getByRole("checkbox", { name: "Seleccionar todas las pendientes" })
     fireEvent.click(selectAll)
     fireEvent.click(screen.getByRole("button", { name: /Liquidar seleccionadas/ }))
     await waitFor(() => expect(global.fetch).toHaveBeenCalled())
@@ -186,7 +185,7 @@ describe("TecnicoComisiones order roles", () => {
     data.value = { items: pair(), resumen: [] }
     global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ pagoId: "p1" }) }) as any
     renderScreen()
-    const selectAll = screen.getAllByRole("checkbox").find((c) => !c.getAttribute("aria-label"))!
+    const selectAll = screen.getByRole("checkbox", { name: "Seleccionar todas las pendientes" })
     fireEvent.click(selectAll)
     fireEvent.click(screen.getByRole("button", { name: /Liquidar seleccionadas/ }))
     await waitFor(() => expect(global.fetch).toHaveBeenCalled())
@@ -299,13 +298,13 @@ describe("TecnicoComisiones order roles", () => {
   it("counts an order once even when the technician and reception rows both appear", () => {
     data.value = { items: discounted(), resumen: [] }
     renderScreen()
-    expect(screen.getByText("1 orden(es)")).toBeInTheDocument()
+    expect(screen.getByText("1 orden")).toBeInTheDocument()
   })
 
   it("counts paid orders and payout orders by distinct order", () => {
     const paid = (clave: string, rol: string) => item({ clave, rol, codigoOrden: "OR-1", comisionPagada: true, pagoId: "p9", fechaPagoComision: "2026-10-20T12:00:00Z", montoComision: 10 })
     data.value = { items: [paid("a", "TECNICO"), paid("b", "RECEPCION")], resumen: [] }
     renderScreen()
-    expect(screen.getAllByText("1 orden(es)")).toHaveLength(2)
+    expect(screen.getAllByText("1 orden")).toHaveLength(2)
   })
 })

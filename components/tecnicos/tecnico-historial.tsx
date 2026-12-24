@@ -99,6 +99,7 @@ export function TecnicoHistorial({ tecnicoId }: { tecnicoId: string }) {
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Buscar en el historial"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder={`Buscar por ${te.equipo} o código…`}
@@ -106,7 +107,7 @@ export function TecnicoHistorial({ tecnicoId }: { tecnicoId: string }) {
             />
           </div>
           <Select value={estado} onValueChange={setEstado}>
-            <SelectTrigger className="h-9 w-full sm:w-[180px] text-xs">
+            <SelectTrigger aria-label="Filtrar por estado" className="h-9 w-full sm:w-[180px] text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

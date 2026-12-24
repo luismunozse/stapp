@@ -1,10 +1,12 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
+import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { DialogPortal, DialogTitle } from "@/components/ui/dialog"
 import {
   Camera,
   Plus,
@@ -56,6 +58,8 @@ export function FotoGallery({ ordenId }: FotoGalleryProps) {
   const [showUpload, setShowUpload] = useState(false)
   const [selectedFoto, setSelectedFoto] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
+  const visorRef = useRef<HTMLDivElement>(null)
+  const volverA = useRef<HTMLElement | null>(null)
   const { confirm, showError } = useModal()
   const { formatDate } = useCurrency()
 
@@ -250,84 +254,104 @@ export function FotoGallery({ ordenId }: FotoGalleryProps) {
 
       {/* Visor de imagen a pantalla completa */}
       {selectedFoto && (
-        <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center">
-          <div className="absolute top-4 right-4 flex gap-2">
-            <IconButton label="Descargar foto" variant="ghost" onClick={downloadFoto} className="text-white hover:bg-white/20">
-              <Download className="h-5 w-5" />
-            </IconButton>
-            <IconButton
-              label="Eliminar foto"
-              variant="ghost"
-              onClick={() => handleDelete(selectedFoto)}
-              disabled={deleting === selectedFoto}
-              className="text-white hover:bg-red-500/50"
+        <DialogPrimitive.Root open onOpenChange={(abierto) => { if (!abierto) closeViewer() }}>
+          <DialogPortal>
+            <DialogPrimitive.Content
+              ref={visorRef}
+              aria-describedby={undefined}
+              className="fixed inset-0 z-[70] bg-black/90 flex items-center justify-center outline-none"
+              onOpenAutoFocus={(e) => {
+                e.preventDefault()
+                volverA.current = document.activeElement as HTMLElement | null
+                visorRef.current?.focus()
+              }}
+              onCloseAutoFocus={(e) => {
+                e.preventDefault()
+                volverA.current?.focus()
+              }}
             >
-              <Trash2 className="h-5 w-5" />
-            </IconButton>
-            <IconButton label="Cerrar visor" variant="ghost" onClick={closeViewer} className="text-white hover:bg-white/20">
-              <X className="h-5 w-5" />
-            </IconButton>
-          </div>
+              <DialogTitle className="sr-only">
+                Foto {fotos.findIndex((f) => f.id === selectedFoto) + 1} de {fotos.length}
+              </DialogTitle>
+              <div className="absolute top-4 right-4 flex gap-2">
+                <IconButton label="Descargar foto" variant="ghost" onClick={downloadFoto} className="text-white hover:bg-white/20">
+                  <Download className="h-5 w-5" />
+                </IconButton>
+                <IconButton
+                  label="Eliminar foto"
+                  variant="ghost"
+                  onClick={() => handleDelete(selectedFoto)}
+                  disabled={deleting === selectedFoto}
+                  className="text-white hover:bg-destructive/50"
+                >
+                  <Trash2 className="h-5 w-5" />
+                </IconButton>
+                <IconButton label="Cerrar visor" variant="ghost" onClick={closeViewer} className="text-white hover:bg-white/20">
+                  <X className="h-5 w-5" />
+                </IconButton>
+              </div>
 
-          {fotos.length > 1 && (
-            <>
-              <IconButton
-                label="Foto anterior"
-                variant="ghost"
-                onClick={() => navigateFoto("prev")}
-                className="absolute left-4 text-white hover:bg-white/20"
-              >
-                <ChevronLeft className="h-8 w-8" />
-              </IconButton>
-              <IconButton
-                label="Foto siguiente"
-                variant="ghost"
-                onClick={() => navigateFoto("next")}
-                className="absolute right-4 text-white hover:bg-white/20"
-              >
-                <ChevronRight className="h-8 w-8" />
-              </IconButton>
-            </>
-          )}
+              {fotos.length > 1 && (
+                <>
+                  <IconButton
+                    label="Foto anterior"
+                    variant="ghost"
+                    onClick={() => navigateFoto("prev")}
+                    className="absolute left-4 text-white hover:bg-white/20"
+                  >
+                    <ChevronLeft className="h-8 w-8" />
+                  </IconButton>
+                  <IconButton
+                    label="Foto siguiente"
+                    variant="ghost"
+                    onClick={() => navigateFoto("next")}
+                    className="absolute right-4 text-white hover:bg-white/20"
+                  >
+                    <ChevronRight className="h-8 w-8" />
+                  </IconButton>
+                </>
+              )}
 
-          <div className="max-w-4xl max-h-[80vh] p-4">
-            {(() => {
-              const foto = fotos.find((f) => f.id === selectedFoto)
-              if (!foto) return null
-              return (
-                <img
-                  src={foto.url}
-                  alt={foto.descripcion || `Foto ${te.del}`}
-                  className="max-w-full max-h-[80vh] object-contain rounded-lg"
-                />
-              )
-            })()}
-          </div>
+              <div className="max-w-4xl max-h-[80vh] p-4">
+                {(() => {
+                  const foto = fotos.find((f) => f.id === selectedFoto)
+                  if (!foto) return null
+                  return (
+                    <img
+                      src={foto.url}
+                      alt={foto.descripcion || `Foto ${te.del}`}
+                      className="max-w-full max-h-[80vh] object-contain rounded-lg"
+                    />
+                  )
+                })()}
+              </div>
 
-          {/* Info de la foto */}
-          {selectedFoto && (
-            <div className="absolute bottom-4 left-4 right-4 text-white text-center">
-              {(() => {
-                const foto = fotos.find((f) => f.id === selectedFoto)
-                if (!foto) return null
-                const config = tipoConfig[foto.tipo]
-                return (
-                  <div className="space-y-1">
-                    <Badge className={config?.color}>
-                      {config?.label || foto.tipo}
-                    </Badge>
-                    {foto.descripcion && (
-                      <p className="text-sm">{foto.descripcion}</p>
-                    )}
-                    <p className="text-xs text-gray-400">
-                      {formatDate(foto.createdAt)}
-                    </p>
-                  </div>
-                )
-              })()}
-            </div>
-          )}
-        </div>
+              {/* Info de la foto */}
+              {selectedFoto && (
+                <div className="absolute bottom-4 left-4 right-4 text-white text-center">
+                  {(() => {
+                    const foto = fotos.find((f) => f.id === selectedFoto)
+                    if (!foto) return null
+                    const config = tipoConfig[foto.tipo]
+                    return (
+                      <div className="space-y-1">
+                        <Badge className={config?.color}>
+                          {config?.label || foto.tipo}
+                        </Badge>
+                        {foto.descripcion && (
+                          <p className="text-sm">{foto.descripcion}</p>
+                        )}
+                        <p className="text-xs text-gray-400">
+                          {formatDate(foto.createdAt)}
+                        </p>
+                      </div>
+                    )
+                  })()}
+                </div>
+              )}
+            </DialogPrimitive.Content>
+          </DialogPortal>
+        </DialogPrimitive.Root>
       )}
     </>
   )

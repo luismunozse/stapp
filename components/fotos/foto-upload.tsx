@@ -324,7 +324,7 @@ export function FotoUpload({ ordenId, onSuccess, onUploaded, onClose }: FotoUplo
                     type="button"
                     disabled={loading}
                     onClick={() => quitar(foto.id)}
-                    className="absolute top-1 right-1 p-1 bg-destructive text-white rounded-full disabled:opacity-50"
+                    className="absolute top-1 right-1 flex h-7 w-7 items-center justify-center bg-destructive text-white rounded-full disabled:opacity-50 [@media(hover:none)]:h-11 [@media(hover:none)]:w-11"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>

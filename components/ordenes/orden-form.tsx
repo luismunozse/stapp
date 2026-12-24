@@ -1885,7 +1885,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   value={selectedSectorId}
                   onValueChange={setSelectedSectorId}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Sector / área">
                     <SelectValue placeholder="Seleccionar sector..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -1901,6 +1901,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
               )}
               <div className="flex gap-2 mt-2">
                 <Input
+                  aria-label="Nuevo sector"
                   value={nuevoSectorNombre}
                   onChange={(e) => setNuevoSectorNombre(e.target.value)}
                   placeholder="Nuevo sector (ej: Contaduría, Tránsito)"
@@ -1990,7 +1991,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   value={watch("dispositivo") || ""}
                   onValueChange={(value) => handleCampoExtraChange(campoDispositivo, value)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="dispositivo">
                     <SelectValue placeholder="Seleccionar..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -2529,11 +2530,12 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                             if (item.tipo === "TEXT") {
                               return (
                                 <div key={item.id} id={`checklist-item-${item.id}`} className="py-1.5">
-                                  <Label className="text-sm">
+                                  <Label htmlFor={`checklist-campo-${item.id}`} className="text-sm">
                                     {item.label}
                                     {item.requerido && !checklistSinObligatorios && <span className="text-destructive-text ml-1">*</span>}
                                   </Label>
                                   <Input
+                                    id={`checklist-campo-${item.id}`}
                                     value={(value as string) || ""}
                                     onChange={(e) => setChecklistValores(prev => ({ ...prev, [item.id]: e.target.value }))}
                                     className="h-8 mt-1"
@@ -2547,7 +2549,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                               const opciones = item.opciones ? JSON.parse(item.opciones) : []
                               return (
                                 <div key={item.id} id={`checklist-item-${item.id}`} className="py-1.5">
-                                  <Label className="text-sm">
+                                  <Label htmlFor={`checklist-campo-${item.id}`} className="text-sm">
                                     {item.label}
                                     {item.requerido && !checklistSinObligatorios && <span className="text-destructive-text ml-1">*</span>}
                                   </Label>
@@ -2555,7 +2557,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                                     value={(value as string) || "none"}
                                     onValueChange={(val) => setChecklistValores(prev => ({ ...prev, [item.id]: val === "none" ? "" : val }))}
                                   >
-                                    <SelectTrigger className="h-8 mt-1">
+                                    <SelectTrigger id={`checklist-campo-${item.id}`} className="h-8 mt-1">
                                       <SelectValue placeholder="Seleccionar..." />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -2576,8 +2578,9 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                     ))
                   })()}
                   <div>
-                    <Label className="text-sm">Observaciones del checklist</Label>
+                    <Label htmlFor="checklist-observaciones" className="text-sm">Observaciones del checklist</Label>
                     <Textarea
+                      id="checklist-observaciones"
                       value={checklistNotas}
                       onChange={(e) => setChecklistNotas(e.target.value)}
                       placeholder={`Notas adicionales sobre el estado ${te.del}...`}

@@ -17,7 +17,7 @@ import type { Cliente } from "@/types"
 
 const TONE_CLASS = {
   destructive: "text-destructive-text",
-  info: "text-info-600",
+  info: "text-info-text",
   muted: "text-muted-foreground",
 } as const
 
