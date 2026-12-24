@@ -27,8 +27,8 @@
 
 ## Tareas
 
-- [ ] **1. El valor.** `lib/orden-papel.ts`: `OrdenPapel` suma `"A4X2"`, `ORDEN_PAGE_POINTS.A4X2 = [595, 842]`, opción después de A4. Migración `465_orden_papel_dos_hojas.sql`, su rollback (pasa `A4X2` a `A4`) y prueba de que el CHECK acepta lo mismo que ofrece la app.
-- [ ] **2. Las hojas.** `generateOrdenDosHojasPDF(data: OrdenPDFData): Promise<Buffer>` y el desvío en `generateOrdenPDF`. `dibujarEstadoFisico` suma `grande?: boolean`; `drawPatternLock`, un tamaño de celda opcional. Pruebas en `__tests__/lib/orden-pdf-dos-hojas.test.ts`, incluidas las cinco de Review Focus.
-- [ ] **3. Aviso en la A4 de una hoja** cuando los términos pasan de 6 renglones.
-- [ ] **4. Pantalla.** `OrdenPapelAviso({ papel })` junto a los dos selectores y texto de ayuda en Configuración.
-- [ ] **5. Verificación.** Ver las hojas en imagen, tipos, lint y pruebas completas.
+- [x] **1. El valor.** `lib/orden-papel.ts`: `OrdenPapel` suma `"A4X2"`, `ORDEN_PAGE_POINTS.A4X2 = [595, 842]`, opción después de A4. Migración `465_orden_papel_dos_hojas.sql`, su rollback (pasa `A4X2` a `A4`) y prueba de que el CHECK acepta lo mismo que ofrece la app.
+- [x] **2. Las hojas.** `generateOrdenDosHojasPDF(data: OrdenPDFData): Promise<Buffer>` y el desvío en `generateOrdenPDF`. `dibujarEstadoFisico` suma `grande?: boolean`; `drawPatternLock`, un tamaño de celda opcional. Pruebas en `__tests__/lib/orden-pdf-dos-hojas.test.ts`, incluidas las cinco de Review Focus.
+- [x] **3. Aviso en la A4 de una hoja** cuando los términos pasan de 6 renglones.
+- [x] **4. Pantalla.** `OrdenPapelAviso({ papel })` junto a los dos selectores y texto de ayuda en Configuración.
+- [x] **5. Verificación.** Ver las hojas en imagen, tipos, lint y pruebas completas.
