@@ -8,7 +8,8 @@ import { ImagePlus, Star, Trash2, Package, ArrowUp, ArrowDown } from "lucide-rea
 import { compressImage } from "@/lib/image-compression"
 import { useModal } from "@/contexts/modal-context"
 import { AroCarga } from "@/components/ui/spinner"
-import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface Imagen {
   id: string
@@ -37,14 +38,17 @@ export function GaleriaImagenes({ open, onOpenChange, inventarioId, inventarioNo
   const [uploading, setUploading] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string>("")
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const refetch = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/inventario/${inventarioId}/imagenes`)
-      const json = await res.json()
+      const json = await leerApi(`/api/inventario/${inventarioId}/imagenes`)
       setImagenes(json.data || [])
+      setErrorCarga(null)
+    } catch (err) {
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -129,7 +133,7 @@ export function GaleriaImagenes({ open, onOpenChange, inventarioId, inventarioNo
       await refetch()
     } catch (err) {
       // Puede haberse guardado una de las dos: se relee para mostrar cómo quedó.
-      await refetch().catch(() => {})
+      await refetch()
       setError(mensajeDeError(err, "No se pudo cambiar el orden de las imágenes."))
     } finally {
       setBusyId(null)
@@ -181,7 +185,7 @@ export function GaleriaImagenes({ open, onOpenChange, inventarioId, inventarioNo
           <Button
             size="sm"
             onClick={() => fileInputRef.current?.click()}
-            disabled={imagenes.length >= MAX_IMAGES}
+            disabled={imagenes.length >= MAX_IMAGES || errorCarga != null}
             loading={uploading}
           >
             <ImagePlus className="h-3.5 w-3.5 mr-1" />
@@ -200,7 +204,7 @@ export function GaleriaImagenes({ open, onOpenChange, inventarioId, inventarioNo
         </div>
 
         {error && (
-          <div className="text-sm text-destructive-text bg-destructive/10 rounded-md px-3 py-2 mb-2">
+          <div role="alert" className="text-sm text-destructive-text bg-destructive/10 rounded-md px-3 py-2 mb-2">
             {error}
           </div>
         )}
@@ -209,19 +213,22 @@ export function GaleriaImagenes({ open, onOpenChange, inventarioId, inventarioNo
           <div className="flex items-center justify-center py-8">
             <AroCarga className="h-5 w-5 text-muted-foreground" />
           </div>
+        ) : errorCarga != null && sorted.length === 0 ? (
+          <ErrorDeCarga que="las imágenes" error={errorCarga} onReintentar={refetch} />
         ) : sorted.length === 0 ? (
           <div className="border-2 border-dashed rounded-lg py-12 text-center text-sm text-muted-foreground">
             Sin imágenes. Subí la primera para empezar.
           </div>
         ) : (
-          <div className="overflow-y-auto flex-1 -mx-6 px-6">
+          <div className="overflow-y-auto flex-1 -mx-6 px-6 space-y-3">
+            {errorCarga != null && <ErrorDeCarga que="las imágenes" error={errorCarga} conDatos onReintentar={refetch} />}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {sorted.map((img, idx) => {
                 const busy = busyId === img.id
                 return (
                   <div
                     key={img.id}
-                    className={`relative rounded-lg overflow-hidden border ${img.esPrincipal ? "border-amber-500 ring-2 ring-amber-500/30" : ""}`}
+                    className={`relative rounded-lg overflow-hidden border ${img.esPrincipal ? "border-warning ring-2 ring-warning/30" : ""}`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -231,7 +238,7 @@ export function GaleriaImagenes({ open, onOpenChange, inventarioId, inventarioNo
                       loading="lazy"
                     />
                     {img.esPrincipal && (
-                      <Badge className="absolute top-1 left-1 gap-1 bg-amber-500 hover:bg-amber-500 text-white">
+                      <Badge className="absolute top-1 left-1 gap-1 bg-warning text-warning-foreground hover:bg-warning">
                         <Star className="h-3 w-3" /> Principal
                       </Badge>
                     )}
@@ -279,7 +286,7 @@ export function GaleriaImagenes({ open, onOpenChange, inventarioId, inventarioNo
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-7 w-7 text-white hover:bg-red-500"
+                          className="h-7 w-7 text-white hover:bg-destructive"
                           onClick={() => eliminar(img)}
                           disabled={busy}
                           title="Eliminar"

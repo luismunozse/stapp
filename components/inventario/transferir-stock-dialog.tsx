@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useState } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,6 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge"
 import { ArrowRight, AlertTriangle, Warehouse, Star } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface DepositoStock {
   depositoId: string
@@ -47,17 +49,13 @@ export function TransferirStockDialog({
   const [cantidad, setCantidad] = useState<string>("")
   const [motivo, setMotivo] = useState<string>("")
   const [error, setError] = useState<string>("")
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
+  const id = useId()
 
-  useEffect(() => {
-    if (!open) return
-    setError("")
-    setOrigen("")
-    setDestino("")
-    setCantidad("")
-    setMotivo("")
+  const cargar = useCallback(() => {
     setLoading(true)
-    fetch(`/api/inventario/${inventarioId}/depositos`)
-      .then((r) => r.json())
+    setErrorCarga(null)
+    leerApi(`/api/inventario/${inventarioId}/depositos`)
       .then((res) => {
         const rows: DepositoStock[] = res.data || []
         setData(rows)
@@ -67,9 +65,22 @@ export function TransferirStockDialog({
         const conStock = rows.find((d) => d.activo && d.puedeOrigen && d.disponible > 0)
         if (conStock) setOrigen(conStock.depositoId)
       })
-      .catch(() => setError("Error al cargar depósitos"))
+      .catch((err) => {
+        setData([])
+        setErrorCarga(err)
+      })
       .finally(() => setLoading(false))
-  }, [open, inventarioId])
+  }, [inventarioId])
+
+  useEffect(() => {
+    if (!open) return
+    setError("")
+    setOrigen("")
+    setDestino("")
+    setCantidad("")
+    setMotivo("")
+    cargar()
+  }, [open, cargar])
 
   const origenRow = useMemo(() => data.find((d) => d.depositoId === origen), [data, origen])
   const destinoRow = useMemo(() => data.find((d) => d.depositoId === destino), [data, destino])
@@ -88,15 +99,15 @@ export function TransferirStockDialog({
       return
     }
     if (origen === destino) {
-      setError("Origen y destino deben ser distintos")
+      setError("El origen y el destino tienen que ser distintos")
       return
     }
     if (cantInvalida) {
-      setError("Cantidad debe ser un entero > 0")
+      setError("La cantidad tiene que ser un número entero mayor a 0")
       return
     }
     if (excedeOrigen) {
-      setError(`No hay suficiente disponible en origen (max ${origenRow?.disponible})`)
+      setError(`No alcanza el stock del origen: hay ${origenRow?.disponible} disponibles`)
       return
     }
 
@@ -140,6 +151,8 @@ export function TransferirStockDialog({
           <div className="flex items-center justify-center py-8">
             <AroCarga className="h-5 w-5 text-muted-foreground" />
           </div>
+        ) : errorCarga != null ? (
+          <ErrorDeCarga que="los depósitos" error={errorCarga} onReintentar={cargar} />
         ) : data.length < 2 ? (
           <div className="text-sm text-muted-foreground py-4 text-center">
             Necesitás al menos 2 depósitos activos para transferir.{" "}
@@ -154,7 +167,7 @@ export function TransferirStockDialog({
         ) : (
           <div className="space-y-3 py-2">
             {discrepancia !== 0 && (
-              <div className="flex items-start gap-2 text-xs rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-200 text-amber-900 p-2">
+              <div className="flex items-start gap-2 text-xs rounded-md border border-warning/40 bg-warning/10 p-2 text-warning-text">
                 <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                 <div>
                   Stock total ({stockTotal}) no coincide con suma por depósito (
@@ -165,16 +178,16 @@ export function TransferirStockDialog({
             )}
 
             <div>
-              <Label className="text-xs">Origen</Label>
+              <Label htmlFor={`${id}-origen`} className="text-xs">Origen</Label>
               <Select value={origen} onValueChange={setOrigen}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger id={`${id}-origen`} className="mt-1">
                   <SelectValue placeholder="Seleccionar depósito origen" />
                 </SelectTrigger>
                 <SelectContent>
                   {data.filter((d) => d.activo && d.puedeOrigen).map((d) => (
                     <SelectItem key={d.depositoId} value={d.depositoId}>
                       <div className="flex items-center gap-2">
-                        {d.principal && <Star className="h-3 w-3 text-amber-500" />}
+                        {d.principal && <Star className="h-3 w-3 text-warning" />}
                         <span>{d.depositoNombre}</span>
                         <Badge variant="secondary" className="text-xs">
                           {d.disponible} disp.
@@ -196,9 +209,9 @@ export function TransferirStockDialog({
             </div>
 
             <div>
-              <Label className="text-xs">Destino</Label>
+              <Label htmlFor={`${id}-destino`} className="text-xs">Destino</Label>
               <Select value={destino} onValueChange={setDestino}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger id={`${id}-destino`} className="mt-1">
                   <SelectValue placeholder="Seleccionar depósito destino" />
                 </SelectTrigger>
                 <SelectContent>
@@ -210,7 +223,7 @@ export function TransferirStockDialog({
                     destinosDisponibles.map((d) => (
                       <SelectItem key={d.depositoId} value={d.depositoId}>
                         <div className="flex items-center gap-2">
-                          {d.principal && <Star className="h-3 w-3 text-amber-500" />}
+                          {d.principal && <Star className="h-3 w-3 text-warning" />}
                           <span>{d.depositoNombre}</span>
                           <Badge variant="outline" className="text-xs">
                             +{d.stock}
@@ -229,8 +242,9 @@ export function TransferirStockDialog({
             </div>
 
             <div>
-              <Label className="text-xs">Cantidad</Label>
+              <Label htmlFor={`${id}-cantidad`} className="text-xs">Cantidad</Label>
               <Input
+                id={`${id}-cantidad`}
                 type="number"
                 min={1}
                 step={1}
@@ -242,14 +256,15 @@ export function TransferirStockDialog({
               />
               {excedeOrigen && (
                 <p className="text-xs text-destructive-text mt-1">
-                  Excede disponible en origen ({origenRow?.disponible})
+                  No alcanza: hay {origenRow?.disponible} disponibles en el origen
                 </p>
               )}
             </div>
 
             <div>
-              <Label className="text-xs">Motivo (opcional)</Label>
+              <Label htmlFor={`${id}-motivo`} className="text-xs">Motivo (opcional)</Label>
               <Input
+                id={`${id}-motivo`}
                 value={motivo}
                 onChange={(e) => setMotivo(e.target.value)}
                 placeholder="Reposición, redistribución, etc."
@@ -258,7 +273,7 @@ export function TransferirStockDialog({
               />
             </div>
 
-            {error && <p className="text-sm text-destructive-text">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
           </div>
         )}
 
