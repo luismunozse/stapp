@@ -79,4 +79,32 @@ describe("Gastos recurrentes — 'hoy' de la organización y borrado", () => {
     expect(screen.getByRole("button", { name: "Eliminar" })).toBeTruthy()
     expect(fetchMock.mock.calls.filter(([u]) => String(u) === "/api/gastos-recurrentes").length).toBe(lecturasAntes)
   })
+
+  it("el monto se escribe a la argentina: 1.500 son mil quinientos", async () => {
+    const fetchMock = mockFetch(true)
+    render(<GastosRecurrentesPage />)
+    await screen.findByText("Alquiler")
+
+    fireEvent.click(screen.getByRole("button", { name: "Nuevo" }))
+    fireEvent.change(await screen.findByLabelText("Concepto"), { target: { value: "Luz" } })
+    fireEvent.change(screen.getByLabelText("Monto"), { target: { value: "1.500" } })
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === "POST")).toBe(true))
+    const post = fetchMock.mock.calls.find(([, i]) => i?.method === "POST")!
+    expect(JSON.parse(post[1].body)).toMatchObject({ concepto: "Luz", monto: 1500 })
+  })
+
+  it("si la lista no se pudo leer lo dice, sin invitar a crear el primero", async () => {
+    const fallo = vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({ error: "x" }) })
+    vi.stubGlobal("fetch", fallo)
+    render(<GastosRecurrentesPage />)
+
+    expect(await screen.findByText("No pudimos cargar los gastos recurrentes")).toBeTruthy()
+    expect(screen.queryByText(/Crear el primero/)).toBeNull()
+
+    mockFetch(true)
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }))
+    expect(await screen.findByText("Alquiler")).toBeTruthy()
+  })
 })
