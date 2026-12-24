@@ -6,8 +6,9 @@ import { ImportModal } from "@/components/import/import-modal"
 // Estos casos cubren los dos silencios que dejaban al usuario sin feedback
 // ni request: reintentar con el MISMO archivo y un FileReader que falla.
 
-function getFileInput(container: HTMLElement) {
-  return container.querySelector('input[type="file"]') as HTMLInputElement
+function getFileInput() {
+  // El diálogo se dibuja en un portal, fuera del contenedor de la prueba.
+  return document.querySelector('input[type="file"]') as HTMLInputElement
 }
 
 const xlsxFile = () =>
@@ -32,10 +33,10 @@ describe("ImportModal — selección de archivo", () => {
   })
 
   it("limpia el value del input para que re-elegir el mismo archivo dispare el change", async () => {
-    const { container } = render(
+    render(
       <ImportModal entityType="INVENTARIO" onClose={vi.fn()} onSuccess={vi.fn()} />
     )
-    const input = getFileInput(container)
+    const input = getFileInput()
 
     const valueSetter = vi.fn()
     Object.defineProperty(input, "value", {
@@ -60,11 +61,20 @@ describe("ImportModal — selección de archivo", () => {
     }
     vi.stubGlobal("FileReader", FailingFileReader)
 
-    const { container } = render(
+    render(
       <ImportModal entityType="INVENTARIO" onClose={vi.fn()} onSuccess={vi.fn()} />
     )
-    fireEvent.change(getFileInput(container), { target: { files: [xlsxFile()] } })
+    fireEvent.change(getFileInput(), { target: { files: [xlsxFile()] } })
 
     expect(await screen.findByText(/no se pudo leer el archivo/i)).toBeInTheDocument()
+  })
+
+  it("es un diálogo con nombre que se cierra con Escape", () => {
+    const onClose = vi.fn()
+    render(<ImportModal entityType="INVENTARIO" onClose={onClose} onSuccess={vi.fn()} />)
+
+    const dialogo = screen.getByRole("dialog", { name: "Importar Inventario" })
+    fireEvent.keyDown(dialogo, { key: "Escape" })
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
