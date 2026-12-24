@@ -822,6 +822,57 @@ export async function sendNewLeadNotification({
 }
 
 // ============================================
+// FORMULARIO DE CONTACTO DE LA WEB
+// ============================================
+interface SendContactoEmailParams {
+  nombre: string
+  email: string
+  telefono?: string
+  asunto: string
+  mensaje: string
+}
+
+/** Lanza si el proveedor no aceptó el correo: quien llama no puede decir "enviado". */
+export async function sendContactoEmail({ nombre, email, telefono, asunto, mensaje }: SendContactoEmailParams) {
+  const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
+
+  // Todo lo que sigue lo escribe un visitante anónimo.
+  const datos = [
+    `<strong>Nombre:</strong> ${escapeHtml(nombre)}`,
+    `<strong>Email:</strong> ${escapeHtml(email)}`,
+    telefono ? `<strong>Teléfono:</strong> ${escapeHtml(telefono)}` : null,
+    `<strong>Asunto:</strong> ${escapeHtml(asunto)}`,
+  ]
+    .filter(Boolean)
+    .map((line) => `<p class="text-body" style="color: #4b5563; font-size: 15px; margin: 4px 0;">${line}</p>`)
+    .join("")
+
+  const content = `
+    <h1 class="text-heading" style="color: #1f2937; font-size: 22px; font-weight: 700; margin: 0 0 8px 0;">
+      Consulta desde la web
+    </h1>
+
+    ${getInfoCard(datos)}
+
+    <div class="text-body" style="color: #4b5563; font-size: 15px; line-height: 1.7;">
+      ${escapeHtml(mensaje).replace(/\r?\n/g, "<br>")}
+    </div>
+  `
+
+  return sendEmail({
+    to: CONTACT_EMAIL,
+    replyTo: email,
+    subject: `Consulta web: ${asunto.replace(/\s+/g, " ")} - STApp`,
+    html: getBaseTemplate({
+      preheader: `${escapeHtml(nombre)} escribió desde el formulario de contacto`,
+      content,
+      rootDomain,
+      footerText: "Recibiste este correo porque alguien completó el formulario de contacto. Si lo respondés, le llega a esa persona.",
+    }),
+  })
+}
+
+// ============================================
 // DELEGACIÓN ARCA PENDIENTE DE ACEPTAR (aviso al dueño de la plataforma)
 // ============================================
 interface SendDelegacionArcaPendienteParams {

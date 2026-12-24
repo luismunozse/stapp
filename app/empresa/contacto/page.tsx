@@ -26,46 +26,61 @@ import {
 } from "@/lib/contact"
 import { AroCarga } from "@/components/ui/spinner"
 
+const FORM_VACIO = {
+  nombre: "",
+  email: "",
+  telefono: "",
+  asunto: "",
+  mensaje: "",
+  // Campo trampa contra bots: oculto, una persona nunca lo completa.
+  sitio: "",
+}
+
 export default function ContactoPage() {
-  const [formData, setFormData] = useState({
-    nombre: "",
-    email: "",
-    telefono: "",
-    asunto: "",
-    mensaje: "",
-  })
+  const [formData, setFormData] = useState(FORM_VACIO)
   const [submitted, setSubmitted] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
+    setSubmitted(false)
+    setError(null)
 
-    // Simular envío
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-
-    setSubmitted(true)
-    setLoading(false)
-    setFormData({
-      nombre: "",
-      email: "",
-      telefono: "",
-      asunto: "",
-      mensaje: "",
-    })
-
-    // Reset mensaje de éxito después de 5 segundos
-    setTimeout(() => setSubmitted(false), 5000)
+    try {
+      const res = await fetch("/api/public/contacto", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        setError(data?.error || "No pudimos enviar tu mensaje.")
+        return
+      }
+      setSubmitted(true)
+      setFormData(FORM_VACIO)
+    } catch {
+      setError("No pudimos enviar tu mensaje. Revisá tu conexión.")
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ) => {
+    setSubmitted(false)
     setFormData({
       ...formData,
       [e.target.name]: e.target.value,
     })
   }
+
+  // Si el envío falla, lo escrito viaja en el enlace para no tener que repetirlo.
+  const mailtoConTexto = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(formData.asunto)}&body=${encodeURIComponent(formData.mensaje)}`
+  const whatsappConTexto = whatsAppUrl(`¡Hola! Soy ${formData.nombre}. ${formData.mensaje}`)
 
   const contactMethods = [
     {
@@ -176,26 +191,41 @@ export default function ContactoPage() {
                 </CardHeader>
                 <CardContent>
                   {submitted && (
-                    <div className="mb-6 p-4 bg-green-50 dark:bg-green-950/50 border border-green-200 dark:border-green-800 rounded-lg flex items-start gap-3">
-                      <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400 mt-0.5 flex-shrink-0" />
+                    <div role="status" className="mb-6 p-4 bg-success-50 border border-success-200 rounded-lg flex items-start gap-3">
+                      <CheckCircle className="h-5 w-5 text-success-text mt-0.5 flex-shrink-0" />
                       <div>
-                        <p className="text-green-800 dark:text-green-300 font-medium">
-                          ¡Mensaje enviado exitosamente!
+                        <p className="text-success-text font-medium">
+                          Recibimos tu mensaje
                         </p>
-                        <p className="text-green-700 dark:text-green-400 text-sm mt-1">
-                          Nos vamos a contactar con vos pronto.
+                        <p className="text-foreground text-sm mt-1">
+                          Te respondemos por email lo antes posible.
                         </p>
                       </div>
                     </div>
                   )}
 
                   <form onSubmit={handleSubmit} className="space-y-6">
+                    <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+                      <label htmlFor="sitio">No completes este campo</label>
+                      <input
+                        id="sitio"
+                        name="sitio"
+                        type="text"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        value={formData.sitio}
+                        onChange={handleChange}
+                      />
+                    </div>
+
                     <div className="grid sm:grid-cols-2 gap-4">
                       <div>
                         <Label htmlFor="nombre">Nombre completo *</Label>
                         <Input
                           id="nombre"
                           name="nombre"
+                          autoComplete="name"
+                          maxLength={120}
                           value={formData.nombre}
                           onChange={handleChange}
                           required
@@ -208,6 +238,8 @@ export default function ContactoPage() {
                         <Input
                           id="telefono"
                           name="telefono"
+                          autoComplete="tel"
+                          maxLength={40}
                           type="tel"
                           value={formData.telefono}
                           onChange={handleChange}
@@ -222,6 +254,8 @@ export default function ContactoPage() {
                       <Input
                         id="email"
                         name="email"
+                        autoComplete="email"
+                        maxLength={254}
                         type="email"
                         value={formData.email}
                         onChange={handleChange}
@@ -236,6 +270,7 @@ export default function ContactoPage() {
                       <Input
                         id="asunto"
                         name="asunto"
+                        maxLength={200}
                         value={formData.asunto}
                         onChange={handleChange}
                         required
@@ -249,6 +284,7 @@ export default function ContactoPage() {
                       <Textarea
                         id="mensaje"
                         name="mensaje"
+                        maxLength={5000}
                         value={formData.mensaje}
                         onChange={handleChange}
                         required
@@ -257,6 +293,23 @@ export default function ContactoPage() {
                         className="mt-1"
                       />
                     </div>
+
+                    {error && (
+                      <div role="alert" className="p-4 bg-destructive/10 border border-destructive/25 rounded-lg space-y-2">
+                        <p className="text-destructive-text font-medium">{error}</p>
+                        <p className="text-sm text-foreground">
+                          Lo que escribiste sigue acá. También podés escribirnos por{" "}
+                          <a href={whatsappConTexto} target="_blank" rel="noopener noreferrer" className="font-medium underline">
+                            WhatsApp
+                          </a>{" "}
+                          o a{" "}
+                          <a href={mailtoConTexto} className="font-medium underline">
+                            {CONTACT_EMAIL}
+                          </a>
+                          .
+                        </p>
+                      </div>
+                    )}
 
                     <Button type="submit" size="lg" className="w-full gap-2" disabled={loading}>
                       {loading ? (
