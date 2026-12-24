@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
 import { TipoConfigEditor } from "@/components/configuracion/tipo-config-editor"
+import { confirmarSalida } from "@/lib/cambios-sin-guardar"
 import type { TipoDispositivoCustom, TipoDispositivoConfig } from "@/types"
 import { AroCarga } from "@/components/ui/spinner"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
@@ -378,7 +379,9 @@ export function TiposDispositivoEditor() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => setEditingConfigId(editingConfigId === tipo.id ? null : tipo.id)}
+                        onClick={async () => {
+                          if (await confirmarSalida()) setEditingConfigId(editingConfigId === tipo.id ? null : tipo.id)
+                        }}
                         title="Configurar campos, accesorios, marcas..."
                         aria-label={`Configurar ${tipo.nombre}`}
                         className={editingConfigId === tipo.id ? "bg-primary/10" : ""}

@@ -20,6 +20,8 @@ import {
 } from "lucide-react"
 import type { TipoDispositivoConfig, CampoExtra, AccesorioConfig } from "@/types"
 import { AroCarga } from "@/components/ui/spinner"
+import { useCambiosSinGuardar } from "@/hooks/use-cambios-sin-guardar"
+import { confirmarSalida } from "@/lib/cambios-sin-guardar"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface TipoConfigEditorProps {
@@ -72,25 +74,34 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
   const [infoIcon, setInfoIcon] = useState(config.infoSectionIcon || "")
   const [infoColor, setInfoColor] = useState(config.infoSectionColor || "")
 
+  const newConfig: TipoDispositivoConfig = {
+    campos: {
+      imei: { visible: imeiVisible, label: imeiLabel, placeholder: imeiPlaceholder, ...(imeiValidacionImei ? { validacion: "imei" as const } : {}) },
+      password: { visible: passwordVisible },
+      color: { visible: colorVisible },
+      marca: { visible: marcaVisible },
+    },
+    accesorios,
+    marcas,
+    problemasComunes: problemas,
+    categoriasInventario: categoriasInventario.length > 0 ? categoriasInventario : undefined,
+    camposExtra,
+    ...(infoTitle && { infoSectionTitle: infoTitle }),
+    ...(infoIcon && { infoSectionIcon: infoIcon }),
+    ...(infoColor && { infoSectionColor: infoColor }),
+  }
+
+  const huella = JSON.stringify(newConfig)
+  const [huellaInicial] = useState(huella)
+  useCambiosSinGuardar(huella !== huellaInicial)
+
+  const cerrar = async () => {
+    if (await confirmarSalida()) onClose()
+  }
+
   const handleSave = async () => {
     setSaving(true)
     try {
-      const newConfig: TipoDispositivoConfig = {
-        campos: {
-          imei: { visible: imeiVisible, label: imeiLabel, placeholder: imeiPlaceholder, ...(imeiValidacionImei ? { validacion: "imei" as const } : {}) },
-          password: { visible: passwordVisible },
-          color: { visible: colorVisible },
-          marca: { visible: marcaVisible },
-        },
-        accesorios,
-        marcas,
-        problemasComunes: problemas,
-        categoriasInventario: categoriasInventario.length > 0 ? categoriasInventario : undefined,
-        camposExtra,
-        ...(infoTitle && { infoSectionTitle: infoTitle }),
-        ...(infoIcon && { infoSectionIcon: infoIcon }),
-        ...(infoColor && { infoSectionColor: infoColor }),
-      }
       await onSave(newConfig)
     } finally {
       setSaving(false)
@@ -161,7 +172,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
         <div className="flex items-center justify-between">
           <CardTitle className="text-base">Configuración de {tipoNombre}</CardTitle>
           <div className="flex gap-2">
-            <Button size="sm" variant="ghost" onClick={onClose} disabled={saving}>
+            <Button size="sm" variant="ghost" onClick={() => void cerrar()} disabled={saving}>
               Cancelar
             </Button>
             <Button size="sm" onClick={handleSave} disabled={saving}>
