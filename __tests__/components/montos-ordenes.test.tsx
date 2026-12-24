@@ -145,6 +145,21 @@ describe("repuestos y servicios de la orden", () => {
     expect(envios).toHaveLength(0)
   })
 
+  it("si se corta la conexión al agregarlo, avisa en vez de no decir nada", async () => {
+    await mostrar(
+      <OrdenRepuestosTab ordenId="o1" repuestos={[]} ordenEstado="EN_REPARACION" mostrarCostos puedeCambiarPrecio onRepuestosChanged={nada} />
+    )
+    tocar("Agregar")
+    tocar("Manual")
+    fireEvent.change(screen.getByLabelText("Nombre del repuesto"), { target: { value: "Pantalla" } })
+    escribir(screen.getByLabelText("Costo unitario"), "15.000")
+    vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"))
+    fireEvent.click(screen.getAllByRole("button", { name: "Agregar" }).at(-1)!)
+    await waitFor(() =>
+      expect(modal.alert).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringMatching(/se cortó la conexión/i) }))
+    )
+  })
+
   it("servicio manual", async () => {
     await mostrar(<OrdenServiciosTab ordenId="o1" servicios={[]} estado="EN_REPARACION" costoFinal={null} presupuesto={null} totalCobrado={0} onServiciosChanged={nada} />)
     tocar("Agregar")
