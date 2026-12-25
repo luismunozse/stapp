@@ -19,6 +19,8 @@ import { textoCobertura } from "@/lib/garantias/cobertura"
 import { fetchLogo, marcoLogo } from "@/lib/pdf-logo"
 import { dibujarEstadoFisico, hayEstadoFisico, medirEstadoFisico, type EstadoFisicoPDF } from "@/lib/pdf-estado-fisico"
 import { detallePresupuesto } from "@/lib/ordenes/trabajo-a-realizar"
+import { pendienteOrden } from "@/lib/ordenes/pendiente"
+import { ESTADOS_PAGO_INFORMADO, redondearMonto } from "@/lib/ordenes/pagos-informados"
 
 /** Renglones que puede ocupar la sección de avances en la hoja de entrega A4. */
 const AVANCES_MAX_LINEAS_A4 = 6
@@ -1078,6 +1080,8 @@ interface OrdenPDFData {
   totalCobrado?: number | null
   estadoCobro?: string | null
   descuentoCobro?: number | null
+  /** Lo que bajaron la deuda las notas de crédito activas (aplicadoNotasCreditoDeOrden). */
+  aplicadoNotasCredito?: number | null
   motivoSinCobro?: string | null
   telefonoContacto?: string | null
   /** Flattened from `metadata` JSONB via the tipo de dispositivo's `config.camposExtra`. */
@@ -1766,11 +1770,17 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
     if (manoDeObraEn != null) totalsRowsEn.push({ label: "Mano de obra y otros", value: formatCurrencyPDF(manoDeObraEn) })
     if (totalFinalValueEn != null) totalsRowsEn.push({ label: totalFinalLabelEn, value: formatCurrencyPDF(totalFinalValueEn), big: true })
     if (data.descuentoCobro) totalsRowsEn.push({ label: "Descuento", value: `-${formatCurrencyPDF(data.descuentoCobro)}`, neg: true })
+    // La hoja impresa lista los pagos al costado; la copia para compartir solo recibe el total
+    // cobrado, así que va acá para que la cuenta hasta el SALDO cierre a la vista.
+    if (data.soloCliente && data.totalCobrado) totalsRowsEn.push({ label: "Pagado", value: `-${formatCurrencyPDF(data.totalCobrado)}`, neg: true })
     const showSaldoBandEn = totalFinalValueEn != null || !!data.motivoSinCobro
     // Alto de la columna sin las filas de trabajos (misma cuenta que el dibujo
     // de abajo): encabezado, cabecera DETALLE, avisos, totales y banda SALDO.
-    const leftFijoEn = 12
-      + (trabajosRawEn.length > 0 ? 15 + (omittedCountEn > 0 ? 10 : 0) : 12)
+    // La copia para compartir no recibe el detalle de trabajos: sin él no hay sección que
+    // titular, y "Sin trabajos registrados" sería falso para el cliente.
+    const sinDetalleEn = !!data.soloCliente && trabajosRawEn.length === 0
+    const leftFijoEn = (sinDetalleEn ? 8 : 12)
+      + (trabajosRawEn.length > 0 ? 15 + (omittedCountEn > 0 ? 10 : 0) : sinDetalleEn ? 0 : 12)
       + 4 + totalsRowsEn.reduce((h, r) => h + (r.big ? 27 : 11), 0)
       + (showSaldoBandEn ? 21 : 0)
     const filasTrabajoQueEntranEn = (() => {
@@ -1786,8 +1796,12 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
     // (ver construirTrabajos). El encabezado se mantiene corto a proposito —
     // enumerar las tres clases desborda el ancho de la columna a 8.5pt.
     const trabajoHeadingEn = manoDeObraEn != null ? "Trabajo realizado — detalle y mano de obra" : "Trabajo realizado — detalle"
-    drawSectionLabel(page, archivoBold, trabajoHeadingEn, midLeftXEn, ly)
-    ly -= 12
+    if (sinDetalleEn) {
+      ly -= 8
+    } else {
+      drawSectionLabel(page, archivoBold, trabajoHeadingEn, midLeftXEn, ly)
+      ly -= 12
+    }
 
     const qtyColRightEn = midLeftXEn + midLeftWEn * 0.62
     const amtColRightEn = midLeftXEn + midLeftWEn
@@ -1824,7 +1838,7 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
         page.drawText(`${omittedCountEn} ítem${omittedCountEn === 1 ? "" : "s"} sin precio de venta cargado`, { x: midLeftXEn, y: ly, size: 6.5, font: archivoRegular, color: MONO.faint })
         ly -= 10
       }
-    } else {
+    } else if (!sinDetalleEn) {
       page.drawText("Sin trabajos registrados.", { x: midLeftXEn, y: ly, size: 8.5, font: archivoRegular, color: MONO.faint })
       ly -= 12
     }
@@ -1847,7 +1861,8 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
       // cuando no hay costoFinal todavía, el monto sale de `presupuesto`
       // (una estimación), así que la banda debe decir "SALDO ESTIMADO" — la
       // app no considera nada adeudado hasta que exista costo_final.
-      const saldoLabelEn = data.costoFinal != null ? "SALDO" : "SALDO ESTIMADO"
+      const sinCobroCompartidoEn = !!data.soloCliente && !!data.motivoSinCobro
+      const saldoLabelEn = data.costoFinal != null || sinCobroCompartidoEn ? "SALDO" : "SALDO ESTIMADO"
       let saldoTextEn: string
       if (data.motivoSinCobro) {
         const motivoLabel = MOTIVO_SIN_COBRO_LABELS[data.motivoSinCobro as MotivoSinCobro] || data.motivoSinCobro
@@ -1858,9 +1873,13 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
         // restar el descuento acá el SALDO sobreestima lo que el cliente
         // debe (el descuento ya se muestra como su propia línea "-$X"
         // arriba, pero no queda reflejado en el total final dibujado).
-        const totalCobradoEn = data.totalCobrado ?? 0
-        const descuentoCobroEn = data.descuentoCobro ?? 0
-        const saldoEn = Math.max((totalFinalValueEn as number) - descuentoCobroEn - totalCobradoEn, 0)
+        // Las notas de crédito bajan la deuda igual que en el seguimiento.
+        const saldoEn = Math.max(redondearMonto(pendienteOrden({
+          costoFinal: totalFinalValueEn as number,
+          descuentoCobro: data.descuentoCobro ?? 0,
+          totalCobrado: data.totalCobrado ?? 0,
+          aplicadoNotasCredito: data.aplicadoNotasCredito ?? 0,
+        })), 0)
         saldoTextEn = saldoEn <= 0 ? `${formatCurrencyPDF(0)} — PAGADO` : formatCurrencyPDF(saldoEn)
       }
       ly -= 3
@@ -2422,12 +2441,32 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   if (data.presupuesto || data.sena) {
     const presupNum = Number(data.presupuesto) || 0
     const senaNum = Number(data.sena) || 0
-    const saldoNum = Math.max(presupNum - senaNum, 0)
+    // El PDF para compartir se vuelve a abrir después de pagar: cuenta todo lo cobrado, no solo la
+    // seña. El costo final sale recién cuando el seguimiento también lo muestra (equipo listo para
+    // retirar); antes todavía puede cambiar, así que el saldo sigue siendo estimado.
+    const cobradoNum = data.soloCliente ? Math.max(Number(data.totalCobrado) || 0, senaNum) : senaNum
+    const costoFinalNum = Number(data.costoFinal) || 0
+    const conTotalFinal = !!data.soloCliente && costoFinalNum > 0 && ESTADOS_PAGO_INFORMADO.includes(estadoRaw)
+    const descuentoNum = Number(data.descuentoCobro) || 0
+    const saldoNum = Math.max(redondearMonto(conTotalFinal
+      ? pendienteOrden({
+          costoFinal: costoFinalNum,
+          descuentoCobro: descuentoNum,
+          totalCobrado: cobradoNum,
+          aplicadoNotasCredito: data.aplicadoNotasCredito ?? 0,
+        })
+      : presupNum - cobradoNum), 0)
     const money3Cells = [
-      // Con el trabajo escrito arriba, el monto ya no es una estimación suelta: es el precio de ese trabajo.
-      { label: trabajoTexto ? "Presupuesto" : "Presupuesto estimado", amt: formatCurrencyPDF(presupNum) },
-      { label: `Seña abonada${data.metodoPagoSena ? " · " + data.metodoPagoSena : ""}`, amt: formatCurrencyPDF(senaNum) },
-      { label: "Saldo estimado", amt: formatCurrencyPDF(saldoNum) },
+      conTotalFinal
+        ? { label: "Total final", amt: formatCurrencyPDF(costoFinalNum - descuentoNum) }
+        // Con el trabajo escrito arriba, el monto ya no es una estimación suelta: es el precio de ese trabajo.
+        : { label: trabajoTexto ? "Presupuesto" : "Presupuesto estimado", amt: formatCurrencyPDF(presupNum) },
+      cobradoNum > senaNum
+        ? { label: "Pagado", amt: formatCurrencyPDF(cobradoNum) }
+        : { label: `Seña abonada${data.metodoPagoSena ? " · " + data.metodoPagoSena : ""}`, amt: formatCurrencyPDF(senaNum) },
+      conTotalFinal
+        ? { label: "Saldo", amt: saldoNum <= 0 ? `${formatCurrencyPDF(0)} — PAGADO` : formatCurrencyPDF(saldoNum) }
+        : { label: "Saldo estimado", amt: formatCurrencyPDF(saldoNum) },
     ]
     const mcW = rxContentW / 3
     const money3H = 34

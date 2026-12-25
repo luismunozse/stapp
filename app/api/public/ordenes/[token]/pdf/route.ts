@@ -8,6 +8,10 @@ import { cargarAvancesVisibles } from "@/lib/ordenes/avances-server"
 import { headers } from "next/headers"
 import { getTerminologia } from "@/lib/terminologia-server"
 import { listarDanosOrden } from "@/lib/ordenes/danos-server"
+import { aplicadoNotasCreditoDeOrden, NOTAS_CREDITO_APLICADO_EMBED } from "@/lib/ordenes/pendiente"
+
+/** Monto de la base (numeric llega como número o texto); null si no está cargado. */
+const monto = (v: unknown): number | null => (v === null || v === undefined || v === "" ? null : Number(v) || 0)
 
 export async function GET(
   request: Request,
@@ -27,7 +31,8 @@ export async function GET(
         sectores_cliente (
           nombre
         ),
-        sucursales:sucursal_id ( telefono, direccion, deleted_at )
+        sucursales:sucursal_id ( telefono, direccion, deleted_at ),
+        ${NOTAS_CREDITO_APLICADO_EMBED}
       `)
     if (error) return error
 
@@ -180,13 +185,20 @@ export async function GET(
       // Del expediente (Task D2): SOLO estos tres campos. Ya son publicos en
       // la pagina de seguimiento (diagnostico y codigo_orden via
       // /api/public/ordenes/[token], timeline equivalente via
-      // /api/public/ordenes/[token]/timeline). Nada de costos, datos
-      // fiscales del cliente, sucursal, tecnico ni repuestos.
+      // /api/public/ordenes/[token]/timeline). Nada de datos fiscales del
+      // cliente, sucursal, tecnico, ni el detalle de repuestos y sus precios.
       codigoOrden: orden.codigo_orden,
       diagnostico: orden.diagnostico,
       timeline,
       avances,
       estadoFisico,
+      // Total y saldo reales: sin esto una orden pagada le mostraba al cliente
+      // el presupuesto entero como saldo.
+      costoFinal: monto(orden.costo_final),
+      totalCobrado: monto(orden.total_cobrado),
+      descuentoCobro: monto(orden.descuento_cobro),
+      aplicadoNotasCredito: aplicadoNotasCreditoDeOrden(orden),
+      motivoSinCobro: orden.motivo_sin_cobro ?? null,
     }
 
     // Resolver terminología configurable y generar PDF
