@@ -3,6 +3,7 @@ import { requireSuperadmin } from "@/lib/superadmin-auth"
 import { supabaseAdmin } from "@/lib/supabase"
 import { parsePagination } from "@/lib/api-utils"
 import { escapeOrIlikeTerm } from "@/lib/pg-search"
+import { ultimaActividadPorOrg } from "@/lib/superadmin/ultima-actividad"
 import type { OrganizationsListResponse, OrganizationsKpis } from "@/types/superadmin"
 
 export async function GET(request: Request) {
@@ -71,29 +72,15 @@ export async function GET(request: Request) {
       premiumOrgIds = (premiumSubs || []).map((s) => s.organization_id)
     }
 
-    // Para el filtro "sin actividad en 30 días", obtener IDs
-    let noActivityOrgIds: string[] | null = null
+    // Filtro "sin actividad en 30 días": resolvemos las orgs que SÍ tuvieron
+    // actividad y las excluimos de la lista. Si la lectura falla, lanza: tragarse
+    // el error clasificaría a TODAS las orgs como "sin actividad".
+    let activeOrgIds: string[] = []
     if (status === "no_activity") {
-      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
-      // Orgs que SÍ tuvieron actividad en los últimos 30 días. Chequeamos el
-      // error: si esta query falla y la tragamos, activeOrgIds queda vacío y
-      // TODAS las orgs se clasifican como "sin actividad" (datos erróneos).
-      const { data: activeOrgs, error: activeErr } = await supabaseAdmin
-        .from("audit_logs")
-        .select("organization_id")
-        .gte("created_at", thirtyDaysAgo)
-      if (activeErr) throw activeErr
-      const activeOrgIds = [...new Set((activeOrgs || []).map((a) => a.organization_id))]
-
-      // Obtener TODAS las org IDs para excluir las activas
-      const { data: allOrgs, error: allErr } = await supabaseAdmin
-        .from("organizations")
-        .select("id")
-        .is("deleted_at", null)
-      if (allErr) throw allErr
-      noActivityOrgIds = (allOrgs || [])
-        .map((o) => o.id)
-        .filter((id) => !activeOrgIds.includes(id))
+      const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000
+      activeOrgIds = [...(await ultimaActividadPorOrg())]
+        .filter(([, fecha]) => new Date(fecha).getTime() >= thirtyDaysAgo)
+        .map(([id]) => id)
     }
 
     // Ordenamiento dinámico
@@ -156,16 +143,8 @@ export async function GET(request: Request) {
       query = query.eq("activo", true)
     } else if (status === "inactive") {
       query = query.eq("activo", false)
-    } else if (status === "no_activity" && noActivityOrgIds) {
-      if (noActivityOrgIds.length === 0) {
-        return NextResponse.json({
-          organizations: [],
-          total: 0,
-          page,
-          limit,
-        } satisfies OrganizationsListResponse)
-      }
-      query = query.in("id", noActivityOrgIds)
+    } else if (activeOrgIds.length > 0) {
+      query = query.not("id", "in", `(${activeOrgIds.map((id) => `"${id}"`).join(",")})`)
     }
 
     // Filtro "trial_expired": orgs en TRIALING con trial_end en el pasado
@@ -228,14 +207,14 @@ export async function GET(request: Request) {
 
     let subscriptionsMap: Record<string, { id: string; status: string; payment_provider: string | null; trial_end: string | null; current_period_end: string | null; plans: { id: string; nombre: string; slug: string | null; tipo: string } | null }> = {}
     let usersCountMap: Record<string, number> = {}
-    let lastActivityMap: Record<string, string> = {}
+    let lastActivityMap = new Map<string, string>()
 
     if (orgIds.length > 0) {
       // Obtener suscripciones, conteo de usuarios y última actividad en paralelo
       const [
         { data: subscriptions, error: subsErr },
         { data: usersCounts, error: usersErr },
-        { data: lastActivities, error: actErr },
+        lastActivities,
       ] = await Promise.all([
         supabaseAdmin
           .from("subscriptions")
@@ -262,16 +241,10 @@ export async function GET(request: Request) {
           .select("organization_id")
           .in("organization_id", orgIds),
 
-        // Última actividad por org: max(created_at) de audit_logs
-        // Usamos un select con order + limit por cada org es ineficiente,
-        // así que traemos los registros más recientes agrupados con RPC
-        // o con una subquery. Supabase no soporta GROUP BY directo,
-        // así que traemos el log más reciente de cada org de la página.
-        supabaseAdmin
-          .from("audit_logs")
-          .select("organization_id, created_at")
-          .in("organization_id", orgIds)
-          .order("created_at", { ascending: false }),
+        ultimaActividadPorOrg(orgIds).catch((actErr) => {
+          console.error("orgs list: last-activity enrichment failed:", actErr)
+          return new Map<string, string>()
+        }),
       ])
 
       // Enriquecimiento no crítico: si una de estas falla la lista igual sirve
@@ -279,7 +252,6 @@ export async function GET(request: Request) {
       // silencio para que sea visible en observabilidad.
       if (subsErr) console.error("orgs list: subscriptions enrichment failed:", subsErr)
       if (usersErr) console.error("orgs list: users-count enrichment failed:", usersErr)
-      if (actErr) console.error("orgs list: last-activity enrichment failed:", actErr)
 
       subscriptionsMap = (subscriptions || []).reduce(
         (acc, sub) => {
@@ -305,16 +277,7 @@ export async function GET(request: Request) {
         {} as Record<string, number>
       )
 
-      // Solo guardamos la primera aparición (más reciente) por org
-      lastActivityMap = (lastActivities || []).reduce(
-        (acc, log) => {
-          if (!acc[log.organization_id]) {
-            acc[log.organization_id] = log.created_at
-          }
-          return acc
-        },
-        {} as Record<string, string>
-      )
+      lastActivityMap = lastActivities
     }
 
     // Detección de posibles duplicados: traer (id, nombre, slug) de TODAS las orgs
@@ -374,7 +337,7 @@ export async function GET(request: Request) {
     let result = (organizations || []).map((org) => ({
       ...org,
       usersCount: usersCountMap[org.id] || 0,
-      last_activity_at: lastActivityMap[org.id] || null,
+      last_activity_at: lastActivityMap.get(org.id) || null,
       subscription: subscriptionsMap[org.id] || null,
       possibleDuplicates: dupByOrgId.get(org.id) || undefined,
     }))

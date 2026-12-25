@@ -9,7 +9,9 @@ import { supabaseAdmin } from "@/lib/supabase"
  *  - una columna inexistente en select/filtro/orden devuelve
  *    `{ data: null, error: { code: "42703" } }` (supabase-js no tira excepcion),
  *  - los filtros gte/lte/eq/in/is se aplican sobre las filas del fixture,
- *  - los resultados se truncan a 1000 filas (max_rows de PostgREST).
+ *  - los resultados se truncan a 1000 filas (max_rows de PostgREST),
+ *  - un embebido de `organizations` (`audit_logs(created_at)`) trae las filas hijas por
+ *    organization_id, y `order`/`limit` con `referencedTable` se aplican POR CADA organizacion.
  *
  * Solo `ordenes_servicio` tiene lista de columnas (la tabla que no tiene
  * created_at/updated_at). El resto de las tablas acepta cualquier columna.
@@ -78,6 +80,9 @@ export function createPostgrestFake(
     let limit: number | null = null
     let range: [number, number] | null = null
     let mutation: string | null = null
+    const embeds: string[] = []
+    const embedOrders: Record<string, Array<{ col: string; asc: boolean }>> = {}
+    const embedLimits: Record<string, number> = {}
 
     const track = (col: unknown) => {
       if (typeof col === "string") usedColumns.push(col)
@@ -95,6 +100,9 @@ export function createPostgrestFake(
     add("select", (cols?: string, opts?: { count?: string; head?: boolean }) => {
       if (mutation) return
       if (typeof cols === "string") {
+        if (table === "organizations") {
+          for (const m of cols.matchAll(/(\w+)\s*\(/g)) if (tables[m[1]]) embeds.push(m[1])
+        }
         selectCols = cols.split(",").map((c) => c.trim()).filter(Boolean)
         selectCols.forEach((c) => {
           if (!/[(:*!]/.test(c)) usedColumns.push(c)
@@ -114,14 +122,38 @@ export function createPostgrestFake(
     add("not", (c, op, v) => {
       track(c)
       if (op === "is" && v === null) filters.push((r) => get(r, c) != null)
+      if (op === "in") {
+        const vs = String(v).replace(/^\(|\)$/g, "").split(",").map((x) => x.replace(/^"|"$/g, ""))
+        filters.push((r) => !vs.includes(String(get(r, c))))
+      }
     })
     add("like", (c) => { track(c) })
-    add("order", (c, o?: { ascending?: boolean }) => { track(c); orders.push({ col: c, asc: o?.ascending !== false }) })
-    add("limit", (n) => { limit = n })
+    add("order", (c, o?: { ascending?: boolean; referencedTable?: string }) => {
+      const orden = { col: c, asc: o?.ascending !== false }
+      if (o?.referencedTable) {
+        ;(embedOrders[o.referencedTable] ??= []).push(orden)
+        return
+      }
+      track(c)
+      orders.push(orden)
+    })
+    add("limit", (n, o?: { referencedTable?: string }) => {
+      if (o?.referencedTable) embedLimits[o.referencedTable] = n
+      else limit = n
+    })
     add("range", (from, to) => { range = [from, to] })
     for (const m of ["insert", "update", "upsert", "delete"]) {
       add(m, (payload) => { mutation = m; writes.push({ table, op: m, payload }) })
     }
+
+    const sortRows = (rows: Row[], by: Array<{ col: string; asc: boolean }>): Row[] =>
+      [...rows].sort((a, b) => {
+        for (const { col, asc } of by) {
+          const c = String(a[col] ?? "").localeCompare(String(b[col] ?? ""))
+          if (c !== 0) return asc ? c : -c
+        }
+        return 0
+      })
 
     const resolve = (): Row => {
       const failure = options.failTables?.[table]
@@ -141,19 +173,21 @@ export function createPostgrestFake(
       }
 
       let rows = (tables[table] || []).filter((r) => filters.every((f) => f(r)))
-      if (orders.length) {
-        rows = [...rows].sort((a, b) => {
-          for (const { col, asc } of orders) {
-            const c = String(a[col] ?? "").localeCompare(String(b[col] ?? ""))
-            if (c !== 0) return asc ? c : -c
-          }
-          return 0
-        })
-      }
+      if (orders.length) rows = sortRows(rows, orders)
       const total = rows.length
       if (range) rows = rows.slice(range[0], range[1] + 1)
       if (limit !== null) rows = rows.slice(0, limit)
       rows = rows.slice(0, MAX_ROWS)
+      if (embeds.length) {
+        rows = rows.map((r) => {
+          const out: Row = { ...r }
+          for (const e of embeds) {
+            const hijas = tables[e].filter((h) => h.organization_id === r.id)
+            out[e] = sortRows(hijas, embedOrders[e] ?? []).slice(0, embedLimits[e] ?? hijas.length)
+          }
+          return out
+        })
+      }
 
       if (head) return { data: null, error: null, count: wantCount ? total : null }
       // Con embebidos (organizations!inner(...)) o * se devuelve la fila completa.
