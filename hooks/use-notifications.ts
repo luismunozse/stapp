@@ -12,8 +12,12 @@ import { confirmarSalida } from "@/lib/cambios-sin-guardar"
 type CountData = { count: number }
 type ListData = { notifications: UserNotification[]; nextCursor: string | null }
 
-/** Cada cuánto se consulta el contador de no leídas. SWR no consulta con la pestaña oculta. */
-export const INTERVALO_NOTIFICACIONES_MS = 15000
+/**
+ * Cada cuánto se consulta el contador de no leídas. SWR no consulta con la
+ * pestaña oculta y vuelve a consultar al recuperar el foco. Cada consulta es una
+ * invocación por usuario conectado: acortarlo sube el costo de Vercel.
+ */
+export const INTERVALO_NOTIFICACIONES_MS = 60_000
 
 /**
  * Campanita: no usa Supabase Realtime. La tabla user_notifications está cerrada
