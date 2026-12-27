@@ -163,7 +163,7 @@ export function CurrentPlan({
               <p className="font-medium text-sm">Suscripción cancelada</p>
               <p className="text-xs sm:text-sm">
                 {periodEnd
-                  ? `Tenés el plan Profesional hasta ${periodEnd}. Después tu cuenta pasa al plan Free, con todos tus datos.`
+                  ? `Tenés el plan Profesional hasta el ${periodEnd}. Después tu cuenta pasa al plan Free, con todos tus datos.`
                   : "Tu cuenta pasa al plan Free, con todos tus datos."}
               </p>
             </div>
