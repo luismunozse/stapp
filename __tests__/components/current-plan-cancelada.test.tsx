@@ -35,7 +35,7 @@ const CANCELADA = {
 describe("CurrentPlan — suscripción cancelada", () => {
   it("dice hasta cuándo tiene el Profesional y que después pasa al plan Free", () => {
     render(<CurrentPlan subscription={CANCELADA} {...CALLBACKS} />)
-    expect(screen.getByText(/hasta 19 de septiembre de 2026.*plan Free/)).toBeTruthy()
+    expect(screen.getByText(/hasta el 19 de septiembre de 2026\..*plan Free/)).toBeTruthy()
   })
 
   it("cancelada antes del primer cobro no muestra una fecha vacía", () => {
