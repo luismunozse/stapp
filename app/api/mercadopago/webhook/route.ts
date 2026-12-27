@@ -8,6 +8,7 @@ import {
   revokeSubscriptionPayment,
   type ReversalKind,
 } from "@/lib/subscription-reversals"
+import { pasarAFreePorAviso } from "@/lib/subscriptions/baja-a-free"
 import { sumarMeses } from "@/lib/subscriptions/periodo"
 import { MOTIVO_DOS_COBROS, dejarUnSoloCobro } from "@/lib/subscriptions/un-solo-cobro"
 import { escapeHtml } from "@/lib/escape-html"
@@ -961,7 +962,7 @@ export async function handlePreApprovalNotification(
 
   // La baja de la adhesion corta los cobros futuros, no lo ya pagado: con el
   // periodo vigente la suscripcion sigue ACTIVE hasta su fin, marcada para
-  // cancelar (hasValidAccess la pasa a CANCELED al vencer).
+  // cancelar (al vencer, hasValidAccess la pasa al plan Free).
   if (
     status === "CANCELED" &&
     actual?.status === "ACTIVE" &&
@@ -979,6 +980,25 @@ export async function handlePreApprovalNotification(
       .eq("mercadopago_preapproval_id", preApprovalId)
     if (bajaError) throw bajaError
     console.log(`[MP webhook] PreApproval ${preApprovalId} cancelada: acceso hasta ${actual.current_period_end}`)
+    return { status: "PROCESSED", organizationId }
+  }
+
+  // Baja sin periodo pago por delante (vencido, o sin primer cobro): no hay nada
+  // que esperar, pasa al plan Free. Salvo que el superadmin la haya cancelado de
+  // inmediato: ese bloqueo no lo levanta el aviso de MercadoPago, solo se deja
+  // de guardar la adhesion.
+  if (status === "CANCELED" && actual) {
+    if (actual.status === "CANCELED") {
+      const { error: limpiarError } = await supabaseAdmin
+        .from("subscriptions")
+        .update({ ...SIN_ADHESION })
+        .eq("id", actual.id)
+        .eq("mercadopago_preapproval_id", preApprovalId)
+      if (limpiarError) throw limpiarError
+    } else {
+      await pasarAFreePorAviso(actual, { columna: "mercadopago_preapproval_id", valor: preApprovalId })
+    }
+    console.log(`[MP webhook] PreApproval ${preApprovalId} cancelada sin periodo pago por delante`)
     return { status: "PROCESSED", organizationId }
   }
 
@@ -1009,11 +1029,7 @@ export async function handlePreApprovalNotification(
       plan_id: externalRef.plan_id ?? undefined,
       billing_period: externalRef.billing_period ?? undefined,
       payment_provider: "MERCADOPAGO",
-      // Dada de baja, la adhesion deja de estar guardada: si quedaba, la
-      // suscripcion seguia figurando "con debito automatico" (12 dias de
-      // gracia al vencer, sin ningun cobro en camino) y el panel no ofrecia
-      // volver a adherir.
-      ...(status === "CANCELED" ? SIN_ADHESION : { mercadopago_preapproval_id: preApprovalId }),
+      mercadopago_preapproval_id: preApprovalId,
       // Cuándo se autorizó la adhesión vigente: desde ahí corre la gracia del
       // primer cobro en el barrido diario, y solo cuentan los pagos posteriores.
       // Un aviso repetido de la misma adhesión no lo mueve.

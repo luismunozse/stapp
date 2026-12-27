@@ -9,9 +9,9 @@ vi.mock("@/lib/cron-auth", () => ({
 import { GET } from "@/app/api/cron/subscription-sweep/route"
 
 /**
- * Una suscripcion que el taller cancelo (cancel_at_period_end) termina como
- * CANCELED cuando vence lo pagado: no hay cobro que esperar, asi que no aplica
- * la gracia del debito automatico ni se la marca PAST_DUE ("el pago fallo").
+ * Una suscripcion que el taller cancelo (cancel_at_period_end) pasa al plan
+ * Free cuando vence lo pagado: no hay cobro que esperar, asi que no aplica la
+ * gracia del debito automatico ni se la marca PAST_DUE ("el pago fallo").
  */
 const AHORA_ISO = "2026-08-22T12:00:00.000Z"
 
@@ -35,7 +35,7 @@ describe("GET /api/cron/subscription-sweep — suscripcion cancelada", () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it("al vencer el periodo pasa a CANCELED, sin esperar la gracia de reintentos", async () => {
+  it.each(["MERCADOPAGO", "CREEM", "MANUAL"])("(%s) al vencer el periodo pasa a Free, sin esperar la gracia de reintentos", async (proveedor) => {
     let llamadas = 0
     const subsChains: any[] = []
     const historyChain = createChainMock(null, null)
@@ -44,7 +44,7 @@ describe("GET /api/cron/subscription-sweep — suscripcion cancelada", () => {
       if (table === "subscription_history") return historyChain as any
       if (table === "subscriptions") {
         llamadas++
-        const chain = createChainMock(llamadas === 1 ? [CANCELADA_VENCIDA] : [])
+        const chain = createChainMock(llamadas === 1 ? [{ ...CANCELADA_VENCIDA, payment_provider: proveedor }] : [])
         subsChains.push(chain)
         return chain as any
       }
@@ -58,8 +58,23 @@ describe("GET /api/cron/subscription-sweep — suscripcion cancelada", () => {
     expect(body.results.canceledAtPeriodEnd).toBe(1)
     expect(body.results.markedPastDue).toBe(0)
     const updates = subsChains.flatMap((c) => c.update.mock.calls.map((x: any[]) => x[0]))
-    expect(updates).toContainEqual(expect.objectContaining({ status: "CANCELED" }))
-    expect(updates).not.toContainEqual(expect.objectContaining({ status: "PAST_DUE" }))
-    expect(historyChain.insert).toHaveBeenCalledWith(expect.objectContaining({ action: "CANCELED" }))
+    expect(updates).toEqual([
+      expect.objectContaining({
+        plan_id: "plan-free-1",
+        status: "ACTIVE",
+        payment_provider: null,
+        current_period_end: null,
+        cancel_at_period_end: false,
+        mercadopago_preapproval_id: null,
+      }),
+    ])
+    expect(historyChain.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "CANCELED",
+        previous_status: "ACTIVE",
+        new_status: "ACTIVE",
+        details: expect.objectContaining({ previous_plan_id: "plan-pro", new_plan_id: "plan-free-1" }),
+      })
+    )
   })
 })

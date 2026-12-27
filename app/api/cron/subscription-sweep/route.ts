@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server"
 import { supabaseAdmin } from "@/lib/supabase"
 import { requireCronAuth } from "@/lib/cron-auth"
+import { camposDeBajaAFree } from "@/lib/subscriptions/baja-a-free"
 import { esAdhesionSinCobro, inicioAdhesion, venceLaGracia } from "@/lib/subscriptions/sweep-rules"
 
 // Cron diario: barre subscriptions ACTIVE con current_period_end vencido.
+//   - Cancelada por el taller → plan Free
 //   - MANUAL  → downgrade plan a Free (admin no renovó → asumimos churn)
 //   - MERCADOPAGO/REBILL/CREEM → status PAST_DUE (esperamos resolución webhook)
 //
@@ -94,11 +96,11 @@ export async function GET(request: Request) {
         : sub.organizations?.slug
 
       // Cancelada por el taller: el periodo pago termino y no hay cobro que
-      // esperar. Termina como CANCELED, no como PAST_DUE ("el pago fallo").
-      if (sub.cancel_at_period_end && sub.payment_provider !== "MANUAL") {
+      // esperar. Pasa al plan Free, no a PAST_DUE ("el pago fallo").
+      if (sub.cancel_at_period_end) {
         const { error: upErr } = await supabaseAdmin
           .from("subscriptions")
-          .update({ status: "CANCELED", cancel_at_period_end: false, updated_at: nowIso })
+          .update(camposDeBajaAFree(freePlan.id, nowIso))
           .eq("id", sub.id)
           .eq("status", "ACTIVE")
           .eq("cancel_at_period_end", true)
@@ -115,8 +117,14 @@ export async function GET(request: Request) {
           organization_id: sub.organization_id,
           action: "CANCELED",
           previous_status: "ACTIVE",
-          new_status: "CANCELED",
-          details: { reason: "cron_sweep_cancel_at_period_end", expired_at: sub.current_period_end },
+          new_status: "ACTIVE",
+          details: {
+            reason: "cron_sweep_cancel_at_period_end",
+            payment_provider: sub.payment_provider,
+            previous_plan_id: sub.plan_id,
+            new_plan_id: freePlan.id,
+            expired_at: sub.current_period_end,
+          },
           performed_by: "system:cron",
         })
 

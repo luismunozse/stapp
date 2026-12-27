@@ -101,7 +101,7 @@ const faqData = [
   {
     question: "\u00bfPuedo cancelar mi suscripci\u00f3n en cualquier momento?",
     answer:
-      "S\u00ed, pod\u00e9s cancelar cuando quieras sin penalidades ni cargos ocultos. Mantendr\u00e1s el acceso a todas las funciones hasta el final del per\u00edodo ya facturado.",
+      "S\u00ed, pod\u00e9s cancelar cuando quieras sin penalidades ni cargos ocultos. Manten\u00e9s todas las funciones hasta el final del per\u00edodo ya facturado y despu\u00e9s tu cuenta pasa al plan Free, con todos tus datos.",
   },
   {
     question: "\u00bfMis datos est\u00e1n seguros?",

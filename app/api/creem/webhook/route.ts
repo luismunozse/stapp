@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { organizationAcceptsBilling } from "@/lib/account-deletion/org-state"
 import { fechaDeAltaEnCreem, verifyCreemSignature } from "@/lib/creem"
 import { isCreemLiveEvent, isCreemTestEvent, isProductionDeployment } from "@/lib/creem-mode"
+import { pasarAFreePorAviso } from "@/lib/subscriptions/baja-a-free"
 import { sumarMeses } from "@/lib/subscriptions/periodo"
 import { MOTIVO_DOS_COBROS, dejarUnSoloCobro } from "@/lib/subscriptions/un-solo-cobro"
 import { beginWebhookEvent, finishWebhookEvent } from "@/lib/webhook-log"
@@ -568,7 +569,7 @@ async function handleSubscriptionEnded(
 
   // La baja corta los cobros futuros, no lo ya pagado: con período vigente la
   // suscripción sigue ACTIVE hasta su fin, marcada para cancelar (el barrido
-  // diario y hasValidAccess la pasan a CANCELED al vencer). Antes quedaba
+  // diario y hasValidAccess la pasan al plan Free al vencer). Antes quedaba
   // CANCELED en el momento, también cuando el propio taller cancelaba desde
   // el panel: perdía los días que había pagado.
   if (
@@ -606,16 +607,19 @@ async function handleSubscriptionEnded(
     return { status: "SKIPPED", reason: "periodo_pago_por_otro_medio", organizationId }
   }
 
-  const newStatus = eventType === "subscription.canceled" ? "CANCELED" : "PAST_DUE"
+  // Baja sin período pago por delante: pasa al plan Free. Salvo que el
+  // superadmin la haya cancelado de inmediato: ese bloqueo no lo levanta Creem.
+  if (eventType === "subscription.canceled") {
+    if (actual.status === "CANCELED") {
+      return { status: "SKIPPED", reason: "subscription_ya_cancelada", organizationId }
+    }
+    await pasarAFreePorAviso(actual, { columna: "payment_provider", valor: "CREEM" })
+    return { status: "PROCESSED", reason: "subscription_canceled", organizationId }
+  }
 
   const { error } = await supabaseAdmin
     .from("subscriptions")
-    .update({
-      status: newStatus,
-      ...(eventType === "subscription.canceled"
-        ? { canceled_at: actual.canceled_at ?? ahora.toISOString(), cancel_at_period_end: false }
-        : {}),
-    })
+    .update({ status: "PAST_DUE" })
     .eq("id", actual.id)
     .eq("payment_provider", "CREEM")
 
@@ -623,7 +627,7 @@ async function handleSubscriptionEnded(
     console.error(`[creem-webhook] Error updating subscription ${organizationId}:`, error)
     throw error
   }
-  return { status: "PROCESSED", reason: `subscription_${newStatus.toLowerCase()}`, organizationId }
+  return { status: "PROCESSED", reason: "subscription_past_due", organizationId }
 }
 
 /** Id de una referencia de Creem que puede venir expandida (objeto) o como string. */
