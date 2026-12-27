@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
 import { safeParseBody } from "@/lib/api-utils"
 import { fetchAllRowsIn } from "@/lib/fetch-all-rows"
+import { leerCancelaciones } from "@/lib/superadmin-cancelaciones"
 
 const ENVIALOSIMPLE_API_URL = "https://backend.envialosimple.email/api/v1/mail/send"
 const EMAIL_FROM = process.env.EMAIL_FROM || "noreply@stapp.com.ar"
@@ -36,8 +37,12 @@ export async function GET() {
     // corta en 1000 filas sin error; y la de órdenes filtraba por created_at,
     // que ordenes_servicio no tiene: fallaba en silencio y TODAS las orgs
     // activas caían en "inactivos".
-    const [segmentosRes, historialRes] = await Promise.all([
+    const [segmentosRes, cancelaciones, historialRes] = await Promise.all([
       supabaseAdmin.rpc("superadmin_campania_segmentos"),
+
+      // No salen del SQL: esa función busca status CANCELED, y quien cancela
+      // su plan ahora pasa a Free.
+      leerCancelaciones(),
 
       // Historial de campañas
       supabaseAdmin
@@ -53,7 +58,6 @@ export async function GET() {
     type OrgSegmento = { id: string; nombre: string; slug: string; trial_end?: string | null }
     const seg = (segmentosRes.data ?? {}) as {
       trials?: OrgSegmento[]
-      cancelados?: OrgSegmento[]
       inactivas_7?: OrgSegmento[]
       inactivas_30?: OrgSegmento[]
     }
@@ -73,7 +77,7 @@ export async function GET() {
 
     const inactivos7 = seg.inactivas_7 ?? []
     const inactivos30 = seg.inactivas_30 ?? []
-    const cancelados = seg.cancelados ?? []
+    const cancelados: OrgSegmento[] = cancelaciones.map((c) => ({ id: c.organizationId, nombre: c.nombre, slug: c.slug }))
 
     const formatOrgs = (data: OrgSegmento[]) =>
       data.map((o) => ({

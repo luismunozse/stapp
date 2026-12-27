@@ -1301,7 +1301,7 @@ export const manualSections: ManualSection[] = [
       },
       {
         subtitle: "Cancelación",
-        body: "Podés cancelar tu suscripción en cualquier momento sin penalidades. Mantendrás el acceso hasta el final del período ya facturado.",
+        body: "Podés cancelar tu suscripción en cualquier momento sin penalidades. Mantenés el plan Profesional hasta el final del período ya facturado y después tu cuenta pasa al plan Free, con todos tus datos.",
       },
       {
         subtitle: "Gestión de suscripción",

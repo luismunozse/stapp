@@ -50,7 +50,8 @@ export function CurrentPlan({
 
   const isPremium = subscription.planTipo === "PREMIUM"
   const isTrialing = subscription.status === "TRIALING"
-  const isCanceled = subscription.cancelAtPeriodEnd
+  // Ya en Free no hay nada pago que termine, aunque la marca haya quedado puesta.
+  const isCanceled = subscription.cancelAtPeriodEnd && isPremium
   const isPaid = subscription.paymentProvider !== null
 
   const puedeAdherirse =
@@ -161,7 +162,9 @@ export function CurrentPlan({
             <div>
               <p className="font-medium text-sm">Suscripción cancelada</p>
               <p className="text-xs sm:text-sm">
-                Acceso al plan Profesional hasta {periodEnd}.
+                {periodEnd
+                  ? `Tenés el plan Profesional hasta ${periodEnd}. Después tu cuenta pasa al plan Free, con todos tus datos.`
+                  : "Tu cuenta pasa al plan Free, con todos tus datos."}
               </p>
             </div>
           </div>

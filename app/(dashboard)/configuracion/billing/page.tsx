@@ -128,7 +128,7 @@ function BillingContent() {
   const handleCancelSubscription = async () => {
     const confirmed = await confirm({
       title: "Cancelar suscripción",
-      description: "¿Seguro que querés cancelar tu suscripción? Vas a mantener el acceso hasta el final del período actual.",
+      description: "¿Seguro que querés cancelar tu suscripción? Vas a mantener el plan Profesional hasta el final del período actual. Después tu cuenta pasa al plan Free, con todos tus datos.",
       confirmText: "Sí, cancelar",
       cancelText: "No, mantener",
       variant: "warning",

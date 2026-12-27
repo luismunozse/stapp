@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireSuperadmin } from "@/lib/superadmin-auth"
 import { supabaseAdmin } from "@/lib/supabase"
-import { fetchAllRows } from "@/lib/fetch-all-rows"
+import { leerCancelaciones } from "@/lib/superadmin-cancelaciones"
 
 /** Lo que devuelve superadmin_engagement_metricas (migración 398). */
 interface MetricasEngagement {
@@ -53,12 +53,8 @@ export async function GET() {
         p_desde_7d: sevenDaysAgo.toISOString(),
       }),
 
-      // Orgs que cancelaron en los últimos 30 días (churn), paginado
-      fetchAllRows<{ organization_id: string; canceled_at: string; organizations: { nombre: string; slug: string } | null }>(
-        "subscriptions",
-        "id, organization_id, canceled_at, organizations(nombre, slug)",
-        (q) => q.eq("status", "CANCELED").not("canceled_at", "is", null).gte("canceled_at", thirtyDaysAgo.toISOString())
-      ),
+      // Orgs que cancelaron en los últimos 30 días (churn)
+      leerCancelaciones(thirtyDaysAgo),
 
       // Trials vencidos sin conversión (solo el conteo)
       supabaseAdmin
@@ -197,9 +193,9 @@ export async function GET() {
       trend,
       emailStats,
       churned: churned.map(c => ({
-        organizationId: c.organization_id,
-        nombre: (c.organizations as { nombre: string })?.nombre || "Unknown",
-        canceledAt: c.canceled_at,
+        organizationId: c.organizationId,
+        nombre: c.nombre,
+        canceledAt: c.canceledAt,
       })),
       trialsExpiredWithoutConversion: expiredTrialsRes.count ?? 0,
     })

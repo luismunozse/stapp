@@ -258,13 +258,25 @@ describe("/api/superadmin/email-campaigns — audiences", () => {
       { id: "t-vencido", nombre: "Vencido", slug: "v", trial_end: new Date(ahora - 86400000).toISOString() },
       { id: "t-2d", nombre: "Dos días", slug: "d", trial_end: new Date(ahora + 2 * 86400000).toISOString() },
     ],
-    cancelados: [{ id: "c-1", nombre: "Cancelada", slug: "c" }],
     inactivas_7: [{ id: "i-1", nombre: "Dormida", slug: "i1" }, { id: "i-2", nombre: "Siesta", slug: "i2" }],
     inactivas_30: [{ id: "i-1", nombre: "Dormida", slug: "i1" }],
   }
 
   it("GET builds the segments from the SQL function, and never reads orders to guess inactivity", async () => {
-    const mem = montarSupabaseEnMemoria({ lifecycle_emails: [] }, { resultadoRpc: () => SEGMENTOS })
+    const org = (id: string, nombre: string, slug: string) => ({ id, nombre, slug, activo: true, deleted_at: null })
+    const hace = new Date(ahora - 90 * 86400000).toISOString()
+    const mem = montarSupabaseEnMemoria(
+      {
+        lifecycle_emails: [],
+        subscriptions: [
+          // Canceló y pasó a Free: es a quien se le escribe para que vuelva.
+          { id: "s-1", organization_id: "c-1", canceled_at: hace, cancel_at_period_end: false, organizations: org("c-1", "Cancelada", "c") },
+          { id: "s-2", organization_id: "c-2", canceled_at: hace, cancel_at_period_end: true, organizations: org("c-2", "Todavía paga", "p") },
+          { id: "s-3", organization_id: "c-3", canceled_at: null, cancel_at_period_end: false, organizations: org("c-3", "Nunca canceló", "n") },
+        ],
+      },
+      { resultadoRpc: () => SEGMENTOS }
+    )
     const res = await parseResponse(await getCampaigns())
 
     expect(res.status).toBe(200)
@@ -354,8 +366,12 @@ describe("GET /api/superadmin/stats/engagement", () => {
     montarSupabaseEnMemoria(
       {
         subscriptions: [
-          { id: "s-1", organization_id: "org-9", status: "CANCELED", canceled_at: new Date().toISOString(), trial_end: null, organizations: { nombre: "Se fue", slug: "sefue" } },
-          { id: "s-2", organization_id: "org-8", status: "TRIALING", canceled_at: null, trial_end: "2020-01-01T00:00:00Z", organizations: null },
+          { id: "s-1", organization_id: "org-9", status: "ACTIVE", canceled_at: new Date().toISOString(), cancel_at_period_end: false, trial_end: null, organizations: { id: "org-9", nombre: "Se fue", slug: "sefue", activo: true, deleted_at: null } },
+          { id: "s-2", organization_id: "org-8", status: "TRIALING", canceled_at: null, cancel_at_period_end: false, trial_end: "2020-01-01T00:00:00Z", organizations: null },
+          // Canceló pero todavía usa lo que pagó: no es una baja.
+          { id: "s-3", organization_id: "org-7", status: "ACTIVE", canceled_at: new Date().toISOString(), cancel_at_period_end: true, trial_end: null, organizations: { id: "org-7", nombre: "Todavía", slug: "todavia", activo: true, deleted_at: null } },
+          // Eliminó el taller: canceled_at queda escrito, pero ya no hay a quién recuperar.
+          { id: "s-4", organization_id: "org-6", status: "ACTIVE", canceled_at: new Date().toISOString(), cancel_at_period_end: false, trial_end: null, organizations: { id: "org-6", nombre: "Borrado", slug: "borrado", activo: false, deleted_at: new Date().toISOString() } },
         ],
       },
       { resultadoRpc: () => METRICAS }

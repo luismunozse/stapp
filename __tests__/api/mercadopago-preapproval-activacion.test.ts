@@ -153,17 +153,17 @@ describe("handlePreApprovalNotification", () => {
       expect(escrito).not.toHaveProperty("status")
     })
 
-    it("con el periodo vencido pasa a CANCELED", async () => {
+    it("con el periodo vencido pasa al plan Free", async () => {
       cancelada()
       const subs = createChainMock(
         { id: "sub-1", status: "ACTIVE", mercadopago_preapproval_id: "pre-1", current_period_end: pasado, canceled_at: null },
         null,
       )
-      mockSupabaseFrom({ subscriptions: subs, organizations: ORG_ACTIVA })
+      mockSupabaseFrom({ subscriptions: subs, organizations: ORG_ACTIVA, plans: createChainMock({ id: "plan-free" }) })
 
       await handlePreApprovalNotification("pre-1")
 
-      expect(subs.update).toHaveBeenCalledWith(expect.objectContaining({ status: "CANCELED" }))
+      expect(subs.update).toHaveBeenCalledWith(expect.objectContaining({ status: "ACTIVE", plan_id: "plan-free" }))
     })
 
     it("la baja de una adhesion vieja no toca la vigente", async () => {

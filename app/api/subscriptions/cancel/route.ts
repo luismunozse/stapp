@@ -91,7 +91,7 @@ export async function POST() {
 
     return NextResponse.json({
       success: true,
-      message: "Suscripción cancelada. Tendrás acceso hasta el final del período actual.",
+      message: "Suscripción cancelada. Tenés el plan Profesional hasta el final del período actual y después tu cuenta pasa al plan Free, con todos tus datos.",
     })
   } catch (error) {
     console.error("Error canceling subscription:", error)
