@@ -1352,7 +1352,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                       </div>
                       {item.moneda && <EquivalenteLocal monto={item.precioVenta} moneda={item.moneda} />}
                     </div>
-                    <div className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
+                    <div role="presentation" className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
                       {item.deletedAt ? (
                         <span className="text-sm font-bold tabular-nums">{item.stock}</span>
                       ) : (

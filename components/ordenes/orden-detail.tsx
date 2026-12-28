@@ -713,11 +713,9 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
         <div className="flex items-start gap-3 lg:items-center lg:gap-4">
           {/* Phones: back arrow + "Orden …" live in the app bar (AppTitleSync) */}
           <AppTitleSync title={orden.codigoOrden || `Orden #${orden.numeroOrden}`} backHref={listaHref} />
-          <Link href={listaHref} aria-label="Volver a órdenes" className="max-lg:hidden">
-            <IconButton label="Volver a órdenes" variant="outline">
-              <ArrowLeft className="h-4 w-4" />
-            </IconButton>
-          </Link>
+          <IconButton label="Volver a órdenes" variant="outline" href={listaHref} className="max-lg:hidden">
+            <ArrowLeft className="h-4 w-4" />
+          </IconButton>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <h1 className="text-xl font-bold max-lg:sr-only lg:text-2xl">

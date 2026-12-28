@@ -63,18 +63,16 @@ export function FeatureLockedView({
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2 pt-3 border-t">
-            <Link href={billingHref} className="flex-1">
-              <Button className="w-full bg-amber-600 hover:bg-amber-700 text-white" size="lg">
+            <Button asChild className="w-full sm:w-auto sm:flex-1 bg-amber-600 hover:bg-amber-700 text-white" size="lg">
+              <Link href={billingHref}>
                 <Crown className="h-4 w-4 mr-2" />
                 Ver planes
                 <ArrowRight className="h-4 w-4 ml-2" />
-              </Button>
-            </Link>
-            <Link href="/dashboard" className="sm:w-auto">
-              <Button variant="outline" size="lg" className="w-full">
-                Volver al inicio
-              </Button>
-            </Link>
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
+              <Link href="/dashboard">Volver al inicio</Link>
+            </Button>
           </div>
         </CardContent>
       </Card>

@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { Plus, FolderTree, Pencil, Trash2, GripVertical, ImageOff, X } from "lucide-react"
+import { Plus, FolderTree, Pencil, Trash2, GripVertical, ImageOff, X, ChevronUp, ChevronDown } from "lucide-react"
 import { toast } from "sonner"
 import { subirImagenCatalogo } from "@/lib/catalogo/upload-imagen"
 import { FotoPicker } from "./foto-picker"
@@ -73,6 +73,14 @@ export function CatalogoCategoriasTab() {
 
   const dnd = useDragReorder(categorias, handleReorder)
 
+  // Arrastrar no anda con el teclado ni con el dedo.
+  const mover = (idx: number, delta: -1 | 1) => {
+    const next = [...categorias]
+    const [movida] = next.splice(idx, 1)
+    next.splice(idx + delta, 0, movida)
+    void handleReorder(next)
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -114,7 +122,27 @@ export function CatalogoCategoriasTab() {
               className={`transition-opacity cursor-move ${dnd.draggingId === cat.id ? "opacity-40" : ""}`}
             >
               <CardContent className="p-3 flex items-center justify-between gap-3">
-                <GripVertical className="h-4 w-4 text-muted-foreground shrink-0" />
+                <GripVertical className="hidden h-4 w-4 text-muted-foreground shrink-0 [@media(hover:hover)]:block" aria-hidden />
+                <div className="flex shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => mover(idx, -1)}
+                    disabled={idx === 0}
+                    aria-label={`Subir ${cat.nombre}`}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded hover:bg-muted disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <ChevronUp className="h-4 w-4" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => mover(idx, 1)}
+                    disabled={idx === categorias.length - 1}
+                    aria-label={`Bajar ${cat.nombre}`}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded hover:bg-muted disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <ChevronDown className="h-4 w-4" aria-hidden />
+                  </button>
+                </div>
                 {cat.imagen_url && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={cat.imagen_url} alt="" className="h-9 w-9 rounded object-cover border shrink-0" />

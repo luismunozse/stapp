@@ -255,9 +255,10 @@ export function ConversacionesContent() {
           ) : (
             <div className="space-y-2">
               {conversaciones.map((conv) => (
-                <div
+                <button
+                  type="button"
                   key={conv.id}
-                  className="flex items-center gap-4 p-3 rounded-lg border hover:bg-muted/50 cursor-pointer transition-colors"
+                  className="flex w-full items-center gap-4 p-3 text-left rounded-lg border hover:bg-muted/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => handleSelectConv(conv.id)}
                 >
                   {/* Icon */}
@@ -309,7 +310,7 @@ export function ConversacionesContent() {
                       })}
                     </span>
                   </div>
-                </div>
+                </button>
               ))}
               <DataTablePagination page={page} pageSize={PAGE_SIZE} total={total} dataLength={conversaciones.length} onPageChange={setPage} />
             </div>

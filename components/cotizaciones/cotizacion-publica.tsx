@@ -698,17 +698,12 @@ export function CotizacionPublica({ token }: { token: string }) {
       {/* Acciones */}
       <div className="flex flex-col gap-3">
         {/* Descargar PDF */}
-        <a
-          href={`/api/public/cotizaciones/${data.publicToken}/pdf`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-full"
-        >
-          <Button variant="outline" className="w-full">
+        <Button asChild variant="outline" className="w-full">
+          <a href={`/api/public/cotizaciones/${data.publicToken}/pdf`} target="_blank" rel="noopener noreferrer">
             <Download className="mr-2 h-4 w-4" />
             Descargar PDF
-          </Button>
-        </a>
+          </a>
+        </Button>
 
         {/* Aprobar/Rechazar - solo si ENVIADA y no vencida */}
         {data.estado === "ENVIADA" && !isExpired && !showApproval && !showReject && (

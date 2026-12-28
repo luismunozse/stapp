@@ -309,9 +309,9 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
     return (
       <>
         <EmptyState icon={ShoppingCart} title="Venta no encontrada" variant="error" />
-        <Link href="/ventas">
-          <Button variant="link">Volver a ventas</Button>
-        </Link>
+        <Button asChild variant="link">
+          <Link href="/ventas">Volver a ventas</Link>
+        </Button>
       </>
     )
   }

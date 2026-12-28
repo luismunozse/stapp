@@ -291,6 +291,8 @@ export function InventarioSearchCombobox({
                 const disponible = disponibleDe(item)
                 const sinStock = disponible <= 0
                 return (
+                  // Las flechas y Enter se atienden en el campo, que es el que tiene el foco.
+                  // eslint-disable-next-line jsx-a11y/click-events-have-key-events
                   <li
                     key={item.id}
                     role="option"

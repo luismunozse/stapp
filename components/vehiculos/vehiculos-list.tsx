@@ -6,6 +6,7 @@ import useSWR from "swr"
 import { Plus, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DataTable, type Column } from "@/components/ui/data-table"
+import { EnlaceFila } from "@/components/ui/enlace-fila"
 import { Input } from "@/components/ui/input"
 import { nombreVehiculo, type Vehiculo } from "@/lib/vehiculos/vehiculo"
 import { VehiculoForm } from "./vehiculo-form"
@@ -41,7 +42,7 @@ export function VehiculosList() {
   )
 
   const columns: Column<Vehiculo>[] = [
-    { key: "patente", header: "Patente", render: (v) => <span className="font-medium">{v.patente}</span> },
+    { key: "patente", header: "Patente", render: (v) => <EnlaceFila href={`/vehiculos/${v.id}`} className="font-medium hover:underline">{v.patente}</EnlaceFila> },
     { key: "modelo", header: "Vehículo", render: (v) => [v.marca, v.modelo].filter(Boolean).join(" ") || "—" },
     { key: "anio", header: "Año", render: (v) => v.anio ?? "—" },
     { key: "kilometraje", header: "Kilometraje", render: (v) => <span className="tabular-nums">{formatKm(v.kilometraje)}</span> },
@@ -84,7 +85,7 @@ export function VehiculosList() {
           renderMobileCard={(v) => (
             <div className="space-y-1">
               <div className="flex items-start justify-between gap-2 text-sm">
-                <span className="min-w-0 break-words font-medium">{nombreVehiculo(v)}</span>
+                <EnlaceFila href={`/vehiculos/${v.id}`} className="min-w-0 break-words font-medium">{nombreVehiculo(v)}</EnlaceFila>
                 <span className="shrink-0 font-medium">{v.patente}</span>
               </div>
               <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">

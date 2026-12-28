@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { EnlaceFila } from "@/components/ui/enlace-fila"
 import { DataTable, Column } from "@/components/ui/data-table"
 import { Search, Eye, Power, PowerOff, Building2, Download, CheckCircle, XCircle, X, Phone, AlertTriangle, Users, CreditCard, CalendarPlus, TrendingUp, ExternalLink, Trash2, Copy, MoreHorizontal } from "lucide-react"
 import {
@@ -323,7 +324,7 @@ export default function OrganizacionesPage() {
             />
             <div>
               <div className="font-medium flex items-center gap-1.5">
-                <span>{org.nombre}</span>
+                <EnlaceFila href={`/superadmin/organizaciones/${org.id}`} className="hover:underline">{org.nombre}</EnlaceFila>
                 {org.possibleDuplicates && org.possibleDuplicates.length > 0 && (
                   <span
                     title={dupTitle}
@@ -461,7 +462,7 @@ export default function OrganizacionesPage() {
       key: "actions",
       header: "Acciones",
       render: (org) => (
-        <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+        <div role="presentation" className="flex gap-1" onClick={(e) => e.stopPropagation()}>
           <Button
             size="sm"
             variant="ghost"

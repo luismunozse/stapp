@@ -226,18 +226,26 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
     return (
       <div key={e.id} className={isNested ? "ml-4" : ""}>
         <div
-          className={`flex items-start justify-between gap-3 p-2 rounded border bg-card text-xs cursor-pointer hover:bg-muted/50 transition-colors ${
+          className={`relative flex items-start justify-between gap-3 p-2 rounded border bg-card text-xs hover:bg-muted/50 transition-colors ${
             isNested ? "border-dashed" : ""
           }`}
-          onClick={() => toggleExpand(e.id)}
         >
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              {isExpanded ? (
-                <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" />
-              ) : (
-                <ChevronRight className="h-3 w-3 text-muted-foreground shrink-0" />
-              )}
+              {/* Su área cubre la fila: "Reintentar" va por encima. */}
+              <button
+                type="button"
+                aria-expanded={isExpanded}
+                aria-label={`Detalle del evento ${e.event_type || e.provider_event_id || e.provider}`}
+                onClick={() => toggleExpand(e.id)}
+                className="no-touch-min shrink-0 rounded after:absolute after:inset-0 after:rounded focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+              >
+                {isExpanded ? (
+                  <ChevronDown className="h-3 w-3 text-muted-foreground" />
+                ) : (
+                  <ChevronRight className="h-3 w-3 text-muted-foreground" />
+                )}
+              </button>
               <Badge variant="outline" className="text-xs">
                 {e.provider}
               </Badge>
@@ -278,11 +286,8 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
               <Button
                 size="sm"
                 variant="ghost"
-                className="h-6 px-2 text-xs"
-                onClick={(ev) => {
-                  ev.stopPropagation()
-                  handleRetry(e.provider_event_id!)
-                }}
+                className="relative z-10 h-6 px-2 text-xs"
+                onClick={() => handleRetry(e.provider_event_id!)}
                 disabled={retryingId === e.provider_event_id}
                 title="Reintentar reconciliación"
               >
@@ -457,16 +462,23 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
               return (
                 <div key={`group-${item.paymentId}`}>
                   <div
-                    className="flex items-start justify-between gap-3 p-2 rounded border border-red-300 bg-red-50/50 dark:bg-red-950/20 text-xs cursor-pointer hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
-                    onClick={() => toggleGroup(item.paymentId)}
+                    className="relative flex items-start justify-between gap-3 p-2 rounded border border-red-300 bg-red-50/50 dark:bg-red-950/20 text-xs hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
                   >
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        {isGroupExpanded ? (
-                          <ChevronDown className="h-3 w-3 text-destructive-text shrink-0" />
-                        ) : (
-                          <ChevronRight className="h-3 w-3 text-destructive-text shrink-0" />
-                        )}
+                        <button
+                          type="button"
+                          aria-expanded={isGroupExpanded}
+                          aria-label={`Intentos del pago ${item.paymentId}`}
+                          onClick={() => toggleGroup(item.paymentId)}
+                          className="no-touch-min shrink-0 rounded after:absolute after:inset-0 after:rounded focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                        >
+                          {isGroupExpanded ? (
+                            <ChevronDown className="h-3 w-3 text-destructive-text" />
+                          ) : (
+                            <ChevronRight className="h-3 w-3 text-destructive-text" />
+                          )}
+                        </button>
                         <Badge variant="destructive" className="text-xs">
                           {item.count} intentos fallidos
                         </Badge>
@@ -488,11 +500,8 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-6 px-2 text-xs"
-                          onClick={(ev) => {
-                            ev.stopPropagation()
-                            handleRetry(item.paymentId)
-                          }}
+                          className="relative z-10 h-6 px-2 text-xs"
+                          onClick={() => handleRetry(item.paymentId)}
                           disabled={retryingId === item.paymentId}
                           title="Reintentar reconciliación"
                         >

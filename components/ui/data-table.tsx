@@ -86,6 +86,9 @@ export interface DataTableProps<T> {
    * interactivo de la fila (botones de acción, links, inputs) NO lo disparan:
    * ver `naceDeControlInteractivo`. Para excluir una zona que no es un control,
    * marcarla con `data-no-row-click`.
+   *
+   * Es un atajo para el mouse: una fila no recibe foco. Si abre otra pantalla,
+   * el dato que la identifica va en un `EnlaceFila`; si no, hace falta un botón.
    */
   onRowClick?: (item: T) => void
   rowClassName?: (item: T) => string
@@ -220,6 +223,8 @@ export function DataTable<T>({
             data.map((item) => {
               const key = keyExtractor(item)
               return (
+                // El toque en la tarjeta es un atajo: adentro va un EnlaceFila o un botón.
+                // eslint-disable-next-line jsx-a11y/click-events-have-key-events
                 <div
                   key={key}
                   onClick={(e) => {
@@ -287,7 +292,7 @@ export function DataTable<T>({
                       column.headerClassName
                     )}
                   >
-                    {column.sortable ? (
+                    {column.sortable && onSort ? (
                       <button
                         type="button"
                         onClick={() => handleSort(column.key)}

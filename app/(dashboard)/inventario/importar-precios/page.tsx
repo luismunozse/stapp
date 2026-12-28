@@ -745,7 +745,15 @@ export default function ImportarPreciosPage() {
                         }`}
                       >
                         <td className="px-2 py-1 text-muted-foreground tabular-nums w-10">
-                          {idx + 1}
+                          {/* El clic sube a la fila: el botón está para el teclado y el lector de pantalla. */}
+                          <button
+                            type="button"
+                            aria-pressed={isHeader}
+                            aria-label={`Usar la fila ${idx + 1} como encabezados: ${row.filter((c) => c !== null && c !== undefined && c !== "").slice(0, 4).join(", ") || "vacía"}`}
+                            className="min-w-6 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            {idx + 1}
+                          </button>
                         </td>
                         {row.map((cell, ci) => (
                           <td key={ci} className="px-2 py-1 whitespace-nowrap max-w-[200px] truncate">

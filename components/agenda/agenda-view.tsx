@@ -557,6 +557,8 @@ function TimelineView({
               <div key={key} className="relative border-l">
                 {/* Grid lines */}
                 {horas.map((h) => (
+                  // Atajo del mouse: con el teclado se agenda desde "Nuevo turno".
+                  // eslint-disable-next-line jsx-a11y/click-events-have-key-events
                   <div
                     key={h}
                     className="absolute left-0 right-0 border-t border-border/50 hover:bg-accent/30 cursor-pointer"
