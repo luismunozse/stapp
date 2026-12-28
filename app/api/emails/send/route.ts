@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     // Obtener nombre de la organización
     const { data: org } = await supabaseAdmin
       .from("organizations")
-      .select("nombre")
+      .select("nombre, logo_url")
       .eq("id", organizationId!)
       .single()
 
@@ -88,6 +88,7 @@ export async function POST(request: Request) {
         asunto,
         contenido,
         nombreOrganizacion,
+        logoUrl: org?.logo_url,
       })
 
       await registrar({ estado: "ENVIADO" })

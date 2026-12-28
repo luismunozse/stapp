@@ -3,6 +3,7 @@ import { sendCustomer } from "@/lib/email/index"
 import { renderTemplate, getPlantilla } from "@/lib/whatsapp/plantillas-catalog"
 import { resolveWhatsAppSender } from "@/lib/whatsapp/resolve-sender"
 import { escapeHtml } from "@/lib/escape-html"
+import { encabezadoTaller } from "@/lib/email/encabezado-taller"
 
 const TURNO_TIPO_TO_CATALOG_KEY: Record<string, string> = {
   confirmacion: "turno_confirmacion",
@@ -68,6 +69,7 @@ function buildTemplate(
   tipo: TurnoNotifTipo,
   ctx: TurnoCtx,
   plantillasOverride?: Record<string, string> | null,
+  logoUrl?: string | null,
 ): TemplateOut {
   const fechaTxt = fmtFecha(ctx.inicio, ctx.zonaHoraria)
   const finTxt = ctx.fin
@@ -91,6 +93,7 @@ function buildTemplate(
 
   const baseHtml = (title: string, body: string) => `
     <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+      ${encabezadoTaller(ctx.organizationName, logoUrl)}
       <h2 style="color: #111;">${title}</h2>
       <p>Hola ${nombreHtml},</p>
       ${body}
@@ -248,11 +251,11 @@ export async function sendTurnoNotification(
 
   const { data: orgConfig } = await supabaseAdmin
     .from("organizations")
-    .select("notificaciones_email, notificaciones_whatsapp, plantillas_whatsapp")
+    .select("notificaciones_email, notificaciones_whatsapp, plantillas_whatsapp, logo_url")
     .eq("id", ctx.organizationId)
     .single()
 
-  const tpl = buildTemplate(tipo, ctx, orgConfig?.plantillas_whatsapp ?? null)
+  const tpl = buildTemplate(tipo, ctx, orgConfig?.plantillas_whatsapp ?? null, orgConfig?.logo_url)
 
   // Email
   if (usarEmail && orgConfig?.notificaciones_email !== false && ctx.destinatarioEmail) {

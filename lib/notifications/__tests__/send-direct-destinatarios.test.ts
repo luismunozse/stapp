@@ -32,7 +32,7 @@ const ORDEN = { id: "o1", organization_id: "org1", sucursal_id: "suc-1", tecnico
 
 async function avisados(tipo: "CAMBIO_ESTADO" | "PRESUPUESTO_DEFINIDO", ordenes: Record<string, unknown>[] = [ORDEN]) {
   const mem = montarSupabaseEnMemoria({
-    organizations: [{ id: "org1", notificaciones_email: false, notificaciones_whatsapp: false, plantillas_whatsapp: null, pais: "AR", avisos_estado_omitidos: null }],
+    organizations: [{ id: "org1", notificaciones_email: false, notificaciones_whatsapp: false, plantillas_whatsapp: null, pais: "AR", avisos_estado_omitidos: null, logo_url: null }],
     users: USUARIOS,
     ordenes_servicio: ordenes,
   })
