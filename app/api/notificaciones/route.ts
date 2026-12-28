@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAuth } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { NotificationService } from "@/lib/notifications"
+import { puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { ordenEnAlcance, resolverAlcanceOrdenesDeSesion, resolverAlcanceOrdenesPorId } from "@/lib/ordenes/alcance-lectura"
 
 export async function GET(request: Request) {
@@ -43,6 +44,13 @@ export async function GET(request: Request) {
       limit,
       alcance
     )
+
+    // El destinatario y el enlace de un WhatsApp llevan el número del cliente.
+    if (!(await puedeVerTelefonoClientes(role, organizationId!))) {
+      return NextResponse.json(
+        history.map((h: any) => (h.canal === "WHATSAPP" ? { ...h, destinatario: null, whatsappUrl: undefined } : h))
+      )
+    }
 
     return NextResponse.json(history)
   } catch (error) {

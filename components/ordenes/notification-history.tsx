@@ -32,7 +32,9 @@ interface NotificationLog {
   bounce_tipo?: string | null
   destinatario: string
   asunto?: string
-  createdAt: string
+  created_at: string
+  /** Solo en un WhatsApp que STApp preparó y no pudo mandar. */
+  whatsappUrl?: string | null
 }
 
 interface OrdenEvento {
@@ -62,6 +64,7 @@ interface TimelineEntry {
   estadoEntrega?: string | null
   destinatario?: string
   asunto?: string
+  whatsappUrl?: string | null
 }
 
 interface NotificationHistoryProps {
@@ -80,6 +83,13 @@ const eventoConfig: Record<string, { label: string; icon: typeof Clock; color: s
   AVANCE: { label: "Avance", icon: Wrench, color: "text-teal-600" },
   TOTAL_MODIFICADO: { label: "Total modificado", icon: DollarSign, color: "text-amber-700" },
   COTIZACION_CAMBIADA: { label: "Cotización cambiada", icon: DollarSign, color: "text-amber-700" },
+}
+
+const ESTADO_ENVIO: Record<string, { label: string; icon: typeof Clock; color: string }> = {
+  ENVIADO: { label: "Enviado", icon: CheckCircle, color: "text-success-text border-green-300 dark:border-green-700" },
+  // Sigue siendo cierto si el taller después lo manda a mano, que no queda registrado.
+  PENDIENTE: { label: "No salió solo", icon: Clock, color: "text-warning-text border-amber-300 dark:border-amber-700" },
+  FALLIDO: { label: "Fallido", icon: XCircle, color: "text-destructive-text border-red-300 dark:border-red-700" },
 }
 
 export function NotificationHistory({ ordenId }: NotificationHistoryProps) {
@@ -123,7 +133,8 @@ export function NotificationHistory({ ordenId }: NotificationHistoryProps) {
           entries.push({
             id: n.id,
             source: "notificacion",
-            date: n.createdAt,
+            date: n.created_at,
+            whatsappUrl: n.whatsappUrl,
             canal: n.canal,
             estadoEnvio: n.estado,
             estadoEntrega: n.estado_entrega,
@@ -148,6 +159,9 @@ export function NotificationHistory({ ordenId }: NotificationHistoryProps) {
     if (!estado) return estado
     return (ESTADO_LABELS as Record<string, string>)[estado] || estado
   }
+
+  // Solo se ofrece mandar el último WhatsApp: los anteriores hablan de un estado que ya pasó.
+  const ultimoWhatsapp = timeline.find((e) => e.source === "notificacion" && e.canal === "WHATSAPP")
 
   if (loading) {
     return (
@@ -203,7 +217,11 @@ export function NotificationHistory({ ordenId }: NotificationHistoryProps) {
                     {entry.source === "evento" ? (
                       <EventoEntry entry={entry} estadoLabel={estadoLabel} formatDateTime={formatDateTime} />
                     ) : (
-                      <NotificacionEntry entry={entry} formatDateTime={formatDateTime} />
+                      <NotificacionEntry
+                        entry={entry}
+                        formatDateTime={formatDateTime}
+                        enlaceParaEnviar={entry === ultimoWhatsapp ? entry.whatsappUrl : null}
+                      />
                     )}
                   </div>
                 </div>
@@ -256,10 +274,13 @@ function EventoEntry({
 function NotificacionEntry({
   entry,
   formatDateTime,
+  enlaceParaEnviar,
 }: {
   entry: TimelineEntry
   formatDateTime: (s: string) => string
+  enlaceParaEnviar?: string | null
 }) {
+  const envio = ESTADO_ENVIO[entry.estadoEnvio ?? ""] ?? ESTADO_ENVIO.FALLIDO
   return (
     <div>
       <div className="flex items-center gap-2 flex-wrap">
@@ -271,20 +292,9 @@ function NotificacionEntry({
         <span className="font-medium text-sm">
           Notificación {entry.canal === "EMAIL" ? "por email" : "por WhatsApp"}
         </span>
-        <Badge
-          variant="outline"
-          className={`text-xs ${
-            entry.estadoEnvio === "ENVIADO"
-              ? "text-success-text border-green-300 dark:border-green-700"
-              : "text-destructive-text border-red-300 dark:border-red-700"
-          }`}
-        >
-          {entry.estadoEnvio === "ENVIADO" ? (
-            <CheckCircle className="h-3 w-3 mr-1" />
-          ) : (
-            <XCircle className="h-3 w-3 mr-1" />
-          )}
-          {entry.estadoEnvio === "ENVIADO" ? "Enviado" : "Fallido"}
+        <Badge variant="outline" className={`text-xs ${envio.color}`}>
+          <envio.icon className="h-3 w-3 mr-1" />
+          {envio.label}
         </Badge>
         {entry.estadoEntrega === "ENTREGADO" && (
           <Badge variant="outline" className="text-xs font-normal text-success-text border-success-200">Entregado</Badge>
@@ -301,6 +311,17 @@ function NotificacionEntry({
       </div>
       {entry.destinatario && (
         <p className="text-sm text-muted-foreground mt-0.5">{entry.destinatario}</p>
+      )}
+      {enlaceParaEnviar && (
+        <a
+          href={enlaceParaEnviar}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-1 inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-success-text underline sm:min-h-0"
+        >
+          <WhatsAppIcon className="h-3.5 w-3.5" />
+          Enviar por WhatsApp
+        </a>
       )}
       <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
         <Clock className="h-3 w-3" />

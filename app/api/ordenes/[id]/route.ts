@@ -15,6 +15,7 @@ import { esTransicionValida, getMensajeTransicionInvalida, validarCamposRequerid
 import type { EstadoOrden } from "@/types"
 import { z } from "zod"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
+import { formatMontoPublico } from "@/lib/monto-publico"
 import { leerConfigGarantias } from "@/lib/garantias/config-org"
 import { tipoValidaImei } from "@/lib/tipos-dispositivo-config"
 import { isValidImei } from "@/lib/imei"
@@ -455,7 +456,7 @@ export async function PUT(
       }) < 0) {
         return NextResponse.json(
           {
-            error: `No se puede bajar el costo final por debajo de lo ya cobrado ($${totalCobradoActual.toLocaleString()}). Para devolver dinero al cliente hay que registrar una devolución, no editar el costo final.`,
+            error: `No se puede bajar el costo final por debajo de lo ya cobrado (${formatMontoPublico(totalCobradoActual, (orden.organizations as any)?.moneda)}). Para devolver dinero al cliente hay que registrar una devolución, no editar el costo final.`,
           },
           { status: 400 }
         )
@@ -643,7 +644,7 @@ export async function PUT(
             orden_id: id,
             organization_id: organizationId!,
             tipo: "PRESUPUESTO_DEFINIDO",
-            descripcion: `Presupuesto definido: $${data.presupuesto!.toLocaleString()}`,
+            descripcion: `Presupuesto definido: ${formatMontoPublico(data.presupuesto!, (orden.organizations as any)?.moneda)}`,
             metadata: { presupuesto: data.presupuesto },
             created_by: userId,
           })
