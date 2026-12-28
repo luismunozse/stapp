@@ -727,16 +727,12 @@ export function SeguimientoContent({ token }: { token: string }) {
                 </p>
 
                 {rejectedCotizacion.publicToken && (
-                  <a
-                    href={`/api/public/cotizaciones/${rejectedCotizacion.publicToken}/pdf`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <Button variant="outline" size="sm" className="w-full">
+                  <Button asChild variant="outline" size="sm" className="w-full">
+                    <a href={`/api/public/cotizaciones/${rejectedCotizacion.publicToken}/pdf`} target="_blank" rel="noopener noreferrer">
                       <Download className="mr-2 h-4 w-4" />
                       Descargar PDF
-                    </Button>
-                  </a>
+                    </a>
+                  </Button>
                 )}
               </div>
             </div>

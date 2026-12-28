@@ -8,6 +8,7 @@ import { StatusPill } from "@/components/ui/status-pill"
 import { Card, CardContent } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DataTable, type Column } from "@/components/ui/data-table"
+import { EnlaceFila } from "@/components/ui/enlace-fila"
 import { Plus, Package, Send, PackageCheck, X, Truck } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { OrdenCompraForm } from "./orden-compra-form"
@@ -128,7 +129,7 @@ export function OrdenesCompraList() {
       key: "numeroOC",
       header: "N° OC",
       headerClassName: "whitespace-nowrap",
-      render: (oc) => <span className="font-mono font-medium">{oc.numeroOC}</span>,
+      render: (oc) => <EnlaceFila href={`/ordenes-compra/${oc.id}`} className="font-mono font-medium hover:underline">{oc.numeroOC}</EnlaceFila>,
     },
     {
       key: "estado",

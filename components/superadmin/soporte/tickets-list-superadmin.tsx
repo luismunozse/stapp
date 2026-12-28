@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
+import { TarjetaBoton } from "@/components/ui/tarjeta-boton"
 import {
   HelpCircle,
   MessageSquare,
@@ -150,34 +151,38 @@ export function TicketsListSuperadmin() {
       {/* Stats - clickeables */}
       {stats && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <Card
-            className={`p-3 cursor-pointer transition-all hover:ring-2 hover:ring-blue-400 ${filtroEstado === "ABIERTO" ? "ring-2 ring-blue-500" : ""}`}
+          <TarjetaBoton
+            elegida={filtroEstado === "ABIERTO"}
+            className={`p-3 transition-all hover:ring-2 hover:ring-blue-400 ${filtroEstado === "ABIERTO" ? "ring-2 ring-blue-500" : ""}`}
             onClick={() => handleStatClick("ABIERTO")}
           >
             <p className="text-2xl font-bold text-blue-600">{stats.abiertos}</p>
             <p className="text-xs text-muted-foreground">Abiertos</p>
-          </Card>
-          <Card
-            className={`p-3 cursor-pointer transition-all hover:ring-2 hover:ring-amber-400 ${filtroEstado === "EN_PROCESO" ? "ring-2 ring-amber-500" : ""}`}
+          </TarjetaBoton>
+          <TarjetaBoton
+            elegida={filtroEstado === "EN_PROCESO"}
+            className={`p-3 transition-all hover:ring-2 hover:ring-amber-400 ${filtroEstado === "EN_PROCESO" ? "ring-2 ring-amber-500" : ""}`}
             onClick={() => handleStatClick("EN_PROCESO")}
           >
             <p className="text-2xl font-bold text-warning-text">{stats.enProceso}</p>
             <p className="text-xs text-muted-foreground">En proceso</p>
-          </Card>
-          <Card
-            className={`p-3 cursor-pointer transition-all hover:ring-2 hover:ring-green-400 ${filtroEstado === "RESUELTO" ? "ring-2 ring-green-500" : ""}`}
+          </TarjetaBoton>
+          <TarjetaBoton
+            elegida={filtroEstado === "RESUELTO"}
+            className={`p-3 transition-all hover:ring-2 hover:ring-green-400 ${filtroEstado === "RESUELTO" ? "ring-2 ring-green-500" : ""}`}
             onClick={() => handleStatClick("RESUELTO")}
           >
             <p className="text-2xl font-bold text-success-text">{stats.resueltos}</p>
             <p className="text-xs text-muted-foreground">Resueltos</p>
-          </Card>
-          <Card
-            className={`p-3 cursor-pointer transition-all hover:ring-2 hover:ring-border ${filtroEstado === "" ? "ring-2 ring-muted-foreground" : ""}`}
+          </TarjetaBoton>
+          <TarjetaBoton
+            elegida={filtroEstado === ""}
+            className={`p-3 transition-all hover:ring-2 hover:ring-border ${filtroEstado === "" ? "ring-2 ring-muted-foreground" : ""}`}
             onClick={() => { setFiltroEstado(""); setPage(1) }}
           >
             <p className="text-2xl font-bold">{stats.total}</p>
             <p className="text-xs text-muted-foreground">Total</p>
-          </Card>
+          </TarjetaBoton>
         </div>
       )}
 

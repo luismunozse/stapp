@@ -4,7 +4,6 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { OrderStatusBadge } from "@/components/ui/badge"
 import { MoreVertical, Trash2, Calendar, Smartphone, AlertTriangle, Clock, Printer } from "lucide-react"
-import Link from "next/link"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { EnlaceFila } from "@/components/ui/enlace-fila"
 import { useCurrency } from "@/contexts/currency-context"
 import { PracticaBadge } from "@/components/onboarding/practica-badge"
 import { CobroResumen } from "@/components/ui/cobro-resumen"
@@ -24,14 +24,13 @@ interface OrdenMobileCardProps {
   onDelete: (e: React.MouseEvent, orden: OrdenServicio) => void
   onPrint: (e: React.MouseEvent, orden: OrdenServicio) => void
   deleting: boolean
-  onClick: () => void
   hideDelete?: boolean
   /** Only for the onboarding practice order (ADMIN). */
   onBorrarPractica?: () => void
   borrandoPractica?: boolean
 }
 
-export function OrdenMobileCard({ orden, onDelete, onPrint, deleting, onClick, hideDelete, onBorrarPractica, borrandoPractica }: OrdenMobileCardProps) {
+export function OrdenMobileCard({ orden, onDelete, onPrint, deleting, hideDelete, onBorrarPractica, borrandoPractica }: OrdenMobileCardProps) {
   const { formatDate, timezone } = useCurrency()
 
   // Días calendario en la zona de la organización; null si no hay fecha o la orden ya cerró.
@@ -40,19 +39,20 @@ export function OrdenMobileCard({ orden, onDelete, onPrint, deleting, onClick, h
   const porVencer = diasParaVencerOrden !== null && diasParaVencerOrden >= 0
 
   return (
-    <Card className="cursor-pointer active:bg-muted/50 active:scale-[0.99] active:duration-0 transition-[background-color,transform]" onClick={onClick}>
+    <Card className="relative cursor-pointer active:bg-muted/50 active:scale-[0.99] active:duration-0 transition-[background-color,transform]">
       <CardContent className="p-3">
         {/* Row 1: code · client  |  status */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <Link
+              <EnlaceFila
+                estirado
+                prefetch={null}
                 href={`/ordenes/${orden.id}`}
-                onClick={(e) => e.stopPropagation()}
                 className="text-primary font-semibold text-sm shrink-0"
               >
                 {orden.codigoOrden || `#${orden.numeroOrden}`}
-              </Link>
+              </EnlaceFila>
               <span className="truncate text-sm font-medium">{orden.cliente?.nombre || "-"}</span>
             </div>
             {orden.esPractica && <div className="mt-1"><PracticaBadge conAviso /></div>}
@@ -101,7 +101,7 @@ export function OrdenMobileCard({ orden, onDelete, onPrint, deleting, onClick, h
             <PrecioOrden orden={orden} enLinea />
           </div>
 
-          <div role="group" className="-my-1 -mr-1 flex shrink-0 items-center" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          <div className="relative z-10 -my-1 -mr-1 flex shrink-0 items-center">
             {orden.esPractica ? (
               onBorrarPractica && (
                 <Button

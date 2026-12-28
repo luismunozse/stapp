@@ -289,7 +289,9 @@ export default function ManualPage() {
           {/* Sidebar - Mobile */}
           {sidebarOpen && (
             <div className="fixed inset-0 z-40 lg:hidden">
-              <div
+              <button
+                type="button"
+                aria-label="Cerrar el índice"
                 className="fixed inset-0 bg-black/50"
                 onClick={() => setSidebarOpen(false)}
               />

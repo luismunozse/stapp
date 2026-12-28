@@ -734,9 +734,9 @@ export default function CotizacionesPage() {
               Podés seguir viendo y cerrando los que ya tenés. Para crear nuevos, pasate a Profesional.
             </p>
           </div>
-          <Link href="/precios">
-            <Button size="sm">Ver planes</Button>
-          </Link>
+          <Button asChild size="sm">
+            <Link href="/precios">Ver planes</Link>
+          </Button>
         </div>
       )}
 

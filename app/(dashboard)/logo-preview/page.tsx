@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { TarjetaBoton } from "@/components/ui/tarjeta-boton"
 import { cn } from "@/lib/utils"
 import {
   LogoWrenchCircuit,
@@ -116,10 +117,11 @@ export default function LogoPreviewPage() {
       {/* Logo grid */}
       <div className="grid md:grid-cols-2 gap-6 mb-8">
         {logos.map(({ id, name, desc, component: Logo }) => (
-          <Card
+          <TarjetaBoton
             key={id}
+            elegida={selectedLogo === id}
             className={cn(
-              "cursor-pointer transition-all hover:shadow-md",
+              "transition-all hover:shadow-md",
               selectedLogo === id && "ring-2 ring-primary"
             )}
             onClick={() => setSelectedLogo(id)}
@@ -192,7 +194,7 @@ export default function LogoPreviewPage() {
                 <span className="text-xs px-2 py-1 bg-muted rounded">Email</span>
               </div>
             </CardContent>
-          </Card>
+          </TarjetaBoton>
         ))}
       </div>
 

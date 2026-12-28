@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { Button, type ButtonProps } from "./button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip"
 import { cn } from "@/lib/utils"
@@ -14,6 +15,8 @@ export interface IconButtonProps
   label: string
   /** El ícono. Se marca `aria-hidden` porque el nombre sale de `label`. */
   children: React.ReactNode
+  /** Si lleva a otra pantalla: se dibuja como enlace, no como botón. */
+  href?: string
   /** Mostrar el tooltip con el `label` al pasar el mouse o enfocar (default `true`). */
   tooltip?: boolean
   tooltipSide?: "top" | "right" | "bottom" | "left"
@@ -29,24 +32,27 @@ export interface IconButtonProps
  */
 const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
   (
-    { label, tooltip = true, tooltipSide, className, variant = "ghost", children, ...props },
+    { label, href, tooltip = true, tooltipSide, className, variant = "ghost", children, ...props },
     ref,
   ) => {
+    const icono = React.isValidElement<{ "aria-hidden"?: boolean | "true" | "false" }>(children)
+      ? React.cloneElement(children, { "aria-hidden": true })
+      : children
+
     const button = (
       <Button
         ref={ref}
         size="icon"
         variant={variant}
         aria-label={label}
+        asChild={!!href}
         className={cn(
           "[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
           className,
         )}
         {...props}
       >
-        {React.isValidElement<{ "aria-hidden"?: boolean | "true" | "false" }>(children)
-          ? React.cloneElement(children, { "aria-hidden": true })
-          : children}
+        {href ? <Link href={href}>{icono}</Link> : icono}
       </Button>
     )
 

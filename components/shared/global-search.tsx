@@ -202,6 +202,8 @@ export function GlobalSearch({ navItems, acciones }: GlobalSearchProps) {
                 const i = indice
                 const Icon = entrada.icon
                 return (
+                  // Las flechas y Enter se atienden en el campo, que es el que tiene el foco.
+                  // eslint-disable-next-line jsx-a11y/click-events-have-key-events
                   <div
                     key={entrada.key}
                     id={optionId(i)}

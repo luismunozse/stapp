@@ -35,7 +35,7 @@ import {
   X,
   Trophy,
 } from "lucide-react"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { EnlaceFila } from "@/components/ui/enlace-fila"
 import { TecnicoForm } from "./tecnico-form"
 import { useModal } from "@/contexts/modal-context"
 import { useCurrency } from "@/contexts/currency-context"
@@ -443,202 +443,187 @@ export function TecnicosList() {
             if (k && k.vencidas > 0) alertas.push(cuantos(k.vencidas, "vencida", "vencidas"))
 
             return (
-              <Link key={tecnico.id} href={`/tecnicos/${tecnico.id}`}>
-                <Card
-                  className={cn(
-                    "hover:shadow-md transition-shadow cursor-pointer h-full",
-                    !tecnico.activo && "opacity-70",
-                    alertas.length > 0 && "border-amber-300 dark:border-amber-900"
-                  )}
-                >
-                  <CardHeader className="p-3 sm:p-5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                        <div
+              <Card
+                key={tecnico.id}
+                className={cn(
+                  "relative hover:shadow-md transition-shadow cursor-pointer h-full",
+                  !tecnico.activo && "opacity-70",
+                  alertas.length > 0 && "border-amber-300 dark:border-amber-900"
+                )}
+              >
+                <CardHeader className="p-3 sm:p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                      <div
+                        className={cn(
+                          "p-1.5 sm:p-2 rounded-lg shrink-0",
+                          tecnico.activo ? "bg-primary/10" : "bg-muted"
+                        )}
+                      >
+                        <Wrench
                           className={cn(
-                            "p-1.5 sm:p-2 rounded-lg shrink-0",
-                            tecnico.activo ? "bg-primary/10" : "bg-muted"
+                            "h-4 w-4 sm:h-6 sm:w-6",
+                            tecnico.activo ? "text-primary" : "text-muted-foreground"
                           )}
-                        >
-                          <Wrench
-                            className={cn(
-                              "h-4 w-4 sm:h-6 sm:w-6",
-                              tecnico.activo ? "text-primary" : "text-muted-foreground"
-                            )}
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <TooltipProvider delayDuration={300}>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <CardTitle className="text-sm sm:text-base truncate flex items-center gap-1.5">
-                                  {tecnico.nombre}
-                                  {!tecnico.activo && (
-                                    <Badge
-                                      variant="outline"
-                                      className="text-xs font-normal bg-muted"
-                                    >
-                                      Inactivo
-                                    </Badge>
-                                  )}
-                                </CardTitle>
-                              </TooltipTrigger>
-                              <TooltipContent side="top">
-                                <p className="font-medium">{tecnico.nombre}</p>
-                                <p className="text-xs text-muted-foreground">{tecnico.email}</p>
-                              </TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
-                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
-                            <Mail className="h-3 w-3 shrink-0" />
-                            <TooltipProvider delayDuration={300}>
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <span className="truncate">{tecnico.email}</span>
-                                </TooltipTrigger>
-                                <TooltipContent side="bottom">{tecnico.email}</TooltipContent>
-                              </Tooltip>
-                            </TooltipProvider>
-                          </div>
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <CardTitle className="text-sm sm:text-base flex flex-wrap items-center gap-1.5">
+                          <EnlaceFila estirado prefetch={null} href={`/tecnicos/${tecnico.id}`} className="min-w-0 break-words">
+                            {tecnico.nombre}
+                          </EnlaceFila>
+                          {!tecnico.activo && (
+                            <Badge
+                              variant="outline"
+                              className="text-xs font-normal bg-muted"
+                            >
+                              Inactivo
+                            </Badge>
+                          )}
+                        </CardTitle>
+                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
+                          <Mail className="h-3 w-3 shrink-0" />
+                          {/* Entero: el enlace cubre la tarjeta y no deja mostrarlo al pasar el mouse. */}
+                          <span className="min-w-0 break-all">{tecnico.email}</span>
                         </div>
                       </div>
-                      {isAdmin && (
-                        <div className="flex gap-1 shrink-0">
-                          <IconButton
-                            label="Editar técnico"
-                            variant="ghost"
-                            className="h-7 w-7 sm:h-8 sm:w-8"
-                            onClick={(e) => handleEdit(tecnico, e)}
-                          >
-                            <Edit className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                          </IconButton>
-                          <IconButton
-                            label="Eliminar técnico"
-                            variant="ghost"
-                            className="h-7 w-7 sm:h-8 sm:w-8 text-destructive-text hover:text-destructive-text"
-                            onClick={(e) =>
-                              handleDelete(tecnico.id, tecnico.ordenesActivas, e)
-                            }
-                            disabled={deletingId === tecnico.id}
-                          >
-                            <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                          </IconButton>
-                        </div>
+                    </div>
+                    {isAdmin && (
+                      <div className="relative z-10 flex gap-1 shrink-0">
+                        <IconButton
+                          label={`Editar a ${tecnico.nombre}`}
+                          variant="ghost"
+                          className="h-7 w-7 sm:h-8 sm:w-8"
+                          onClick={(e) => handleEdit(tecnico, e)}
+                        >
+                          <Edit className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                        </IconButton>
+                        <IconButton
+                          label={`Eliminar a ${tecnico.nombre}`}
+                          variant="ghost"
+                          className="h-7 w-7 sm:h-8 sm:w-8 text-destructive-text hover:text-destructive-text"
+                          onClick={(e) =>
+                            handleDelete(tecnico.id, tecnico.ordenesActivas, e)
+                          }
+                          disabled={deletingId === tecnico.id}
+                        >
+                          <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                        </IconButton>
+                      </div>
+                    )}
+                  </div>
+                </CardHeader>
+
+                <CardContent className="p-3 sm:p-5 pt-0 space-y-2.5">
+                  {/* Especialidades */}
+                  {tecnico.especialidades && tecnico.especialidades.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {tecnico.especialidades.slice(0, 4).map((esp) => (
+                        <Badge
+                          key={esp}
+                          variant="secondary"
+                          className="text-xs font-normal px-1.5 py-0"
+                        >
+                          {esp}
+                        </Badge>
+                      ))}
+                      {tecnico.especialidades.length > 4 && (
+                        <Badge
+                          variant="outline"
+                          className="text-xs font-normal px-1.5 py-0"
+                        >
+                          +{tecnico.especialidades.length - 4}
+                        </Badge>
                       )}
                     </div>
-                  </CardHeader>
+                  )}
 
-                  <CardContent className="p-3 sm:p-5 pt-0 space-y-2.5">
-                    {/* Especialidades */}
-                    {tecnico.especialidades && tecnico.especialidades.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {tecnico.especialidades.slice(0, 4).map((esp) => (
-                          <Badge
-                            key={esp}
-                            variant="secondary"
-                            className="text-xs font-normal px-1.5 py-0"
-                          >
-                            {esp}
-                          </Badge>
-                        ))}
-                        {tecnico.especialidades.length > 4 && (
-                          <Badge
-                            variant="outline"
-                            className="text-xs font-normal px-1.5 py-0"
-                          >
-                            +{tecnico.especialidades.length - 4}
-                          </Badge>
-                        )}
+                  {/* Órdenes */}
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="flex items-center justify-between p-2 rounded bg-muted/50">
+                      <div className="flex items-center gap-1.5 text-muted-foreground">
+                        <ClipboardList className="h-3 w-3" />
+                        Activas
                       </div>
-                    )}
+                      <span className="font-semibold">{tecnico.ordenesActivas}</span>
+                    </div>
+                    <div className="flex items-center justify-between p-2 rounded bg-muted/50">
+                      <div className="flex items-center gap-1.5 text-muted-foreground">
+                        <CheckCircle className="h-3 w-3" />
+                        Hechas
+                      </div>
+                      <span className="font-semibold text-success-text">
+                        {tecnico.ordenesCompletadas}
+                      </span>
+                    </div>
+                  </div>
 
-                    {/* Órdenes */}
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="flex items-center justify-between p-2 rounded bg-muted/50">
-                        <div className="flex items-center gap-1.5 text-muted-foreground">
-                          <ClipboardList className="h-3 w-3" />
-                          Activas
-                        </div>
-                        <span className="font-semibold">{tecnico.ordenesActivas}</span>
+                  {/* KPIs del período (admin) */}
+                  {isAdmin && summary && (
+                    <div className="space-y-1.5 text-xs pt-1 border-t">
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground flex items-center gap-1">
+                          <DollarSign className="h-3 w-3" />
+                          Ingresos {summary.rangoDias}d
+                        </span>
+                        <span className="font-medium">{formatPrice(k?.ingresos ?? 0)}</span>
                       </div>
-                      <div className="flex items-center justify-between p-2 rounded bg-muted/50">
-                        <div className="flex items-center gap-1.5 text-muted-foreground">
-                          <CheckCircle className="h-3 w-3" />
-                          Hechas
-                        </div>
-                        <span className="font-semibold text-success-text">
-                          {tecnico.ordenesCompletadas}
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground flex items-center gap-1">
+                          <ShieldAlert className="h-3 w-3" />
+                          SLA
+                        </span>
+                        <span
+                          className={cn(
+                            "font-medium",
+                            slaBajo && "text-destructive-text"
+                          )}
+                        >
+                          {k?.tasaSla == null ? "—" : formatPct(k.tasaSla)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground flex items-center gap-1">
+                          <RotateCcw className="h-3 w-3" />
+                          Reingresos
+                        </span>
+                        <span
+                          className={cn(
+                            "font-medium",
+                            muchosReingresos && "text-warning-text"
+                          )}
+                        >
+                          {k?.completadas ? formatPct(k.tasaReingresos) : "—"}
                         </span>
                       </div>
                     </div>
+                  )}
 
-                    {/* KPIs del período (admin) */}
-                    {isAdmin && summary && (
-                      <div className="space-y-1.5 text-xs pt-1 border-t">
-                        <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground flex items-center gap-1">
-                            <DollarSign className="h-3 w-3" />
-                            Ingresos {summary.rangoDias}d
-                          </span>
-                          <span className="font-medium">{formatPrice(k?.ingresos ?? 0)}</span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground flex items-center gap-1">
-                            <ShieldAlert className="h-3 w-3" />
-                            SLA
-                          </span>
-                          <span
-                            className={cn(
-                              "font-medium",
-                              slaBajo && "text-destructive-text"
-                            )}
-                          >
-                            {k?.tasaSla == null ? "—" : formatPct(k.tasaSla)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground flex items-center gap-1">
-                            <RotateCcw className="h-3 w-3" />
-                            Reingresos
-                          </span>
-                          <span
-                            className={cn(
-                              "font-medium",
-                              muchosReingresos && "text-warning-text"
-                            )}
-                          >
-                            {k?.completadas ? formatPct(k.tasaReingresos) : "—"}
-                          </span>
-                        </div>
+                  {/* Alertas */}
+                  {alertas.length > 0 && (
+                    <div className="flex items-start gap-1.5 p-1.5 rounded bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900">
+                      <AlertTriangle className="h-3 w-3 text-warning-text shrink-0 mt-0.5" />
+                      <div className="text-xs text-amber-900 dark:text-amber-200 leading-tight">
+                        {alertas.join(" · ")}
                       </div>
-                    )}
-
-                    {/* Alertas */}
-                    {alertas.length > 0 && (
-                      <div className="flex items-start gap-1.5 p-1.5 rounded bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900">
-                        <AlertTriangle className="h-3 w-3 text-warning-text shrink-0 mt-0.5" />
-                        <div className="text-xs text-amber-900 dark:text-amber-200 leading-tight">
-                          {alertas.join(" · ")}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* % Comisión + ver detalle */}
-                    <div className="flex items-center justify-between pt-2 border-t text-xs">
-                      <span className="text-muted-foreground">
-                        % Comisión{" "}
-                        <span className="font-medium text-foreground">
-                          {Number(tecnico.porcentajeComision ?? 0).toFixed(2)}%
-                        </span>
-                      </span>
-                      <span className="flex items-center gap-1 text-primary font-medium">
-                        <Eye className="h-3 w-3" />
-                        Ver
-                      </span>
                     </div>
-                  </CardContent>
-                </Card>
-              </Link>
+                  )}
+
+                  {/* % Comisión + ver detalle */}
+                  <div className="flex items-center justify-between pt-2 border-t text-xs">
+                    <span className="text-muted-foreground">
+                      % Comisión{" "}
+                      <span className="font-medium text-foreground">
+                        {Number(tecnico.porcentajeComision ?? 0).toFixed(2)}%
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-1 text-primary font-medium">
+                      <Eye className="h-3 w-3" />
+                      Ver
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
             )
           })}
         </ListaAnimada>

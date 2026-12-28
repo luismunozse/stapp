@@ -58,6 +58,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         <Slot
           className={cn(buttonVariants({ variant, size, className }))}
           ref={ref}
+          data-boton=""
           data-touch-icon={size === "icon" ? "" : undefined}
           // Slot tipa sus props como HTMLAttributes<HTMLElement> (sin `disabled`);
           // se pasa por spread para reenviarlo al hijo como antes.

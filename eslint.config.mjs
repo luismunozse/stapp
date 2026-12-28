@@ -135,6 +135,34 @@ const stappPlugin = {
         };
       },
     },
+    "boton-dentro-de-enlace": {
+      meta: {
+        type: "problem",
+        docs: { description: "Prohíbe un botón adentro de un enlace" },
+        messages: {
+          anidado:
+            "Un botón dentro de un enlace son dos paradas de Tab para la misma acción. Usá <Button asChild><Link>…</Link></Button> o <IconButton href>. Si es una tarjeta con botones propios, el enlace va en el título (EnlaceFila).",
+        },
+        schema: [],
+      },
+      create(context) {
+        const ENLACES = new Set(["Link", "a", "EnlaceFila"]);
+        const BOTONES = new Set(["Button", "IconButton", "button"]);
+        return {
+          JSXOpeningElement(node) {
+            if (!BOTONES.has(node.name.name)) return;
+            for (let p = node.parent.parent; p; p = p.parent) {
+              // Lo que se pasa por una prop se dibuja en otro lado.
+              if (p.type === "JSXAttribute") return;
+              if (p.type === "JSXElement" && ENLACES.has(p.openingElement.name.name)) {
+                context.report({ node, messageId: "anidado" });
+                return;
+              }
+            }
+          },
+        };
+      },
+    },
     "texto-minimo-12px": {
       meta: {
         type: "suggestion",
@@ -195,6 +223,18 @@ const eslintConfig = [
           message: "Usá Spinner o AroCarga (components/ui/spinner), o STAppSpinner para esperas grandes.",
         }],
       }],
+    },
+  },
+  {
+    // Todo lo que se toca con el mouse se tiene que poder tocar con el teclado.
+    // `Card` es un div: sin decírselo, la regla no lo mira.
+    files: ["app/**/*.tsx", "components/**/*.tsx"],
+    ignores: ["**/__tests__/**", "**/*.test.tsx"],
+    plugins: { stapp: stappPlugin },
+    settings: { "jsx-a11y": { components: { Card: "div", CardHeader: "div", CardContent: "div" } } },
+    rules: {
+      "jsx-a11y/click-events-have-key-events": "error",
+      "stapp/boton-dentro-de-enlace": "error",
     },
   },
   {

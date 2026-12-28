@@ -160,11 +160,9 @@ export function GastosResumen({ desde, hasta }: GastosResumenProps) {
                 <div className="text-sm text-muted-foreground text-center py-10 flex flex-col items-center gap-2">
                   <Receipt className="h-8 w-8 opacity-40" />
                   <div>No hay gastos registrados en este período</div>
-                  <Link href="/caja">
-                    <Button variant="outline" size="sm" className="mt-2">
-                      Registrar un gasto
-                    </Button>
-                  </Link>
+                  <Button asChild variant="outline" size="sm" className="mt-2">
+                    <Link href="/caja">Registrar un gasto</Link>
+                  </Button>
                 </div>
               ) : (
                 <div className="space-y-4">

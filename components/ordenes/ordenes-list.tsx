@@ -693,11 +693,11 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
       className: "w-auto sm:w-[130px]",
       render: (orden) => (
         <div role="group" className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-          <Link href={`/ordenes/${orden.id}`}>
-            <Button variant="ghost" size="icon" aria-label="Ver orden">
-              <Eye className="h-4 w-4" />
-            </Button>
-          </Link>
+          <Button asChild variant="ghost" size="icon">
+            <Link href={`/ordenes/${orden.id}`} aria-label={`Ver orden ${orden.codigoOrden || `#${orden.numeroOrden}`}`}>
+              <Eye className="h-4 w-4" aria-hidden />
+            </Link>
+          </Button>
           {orden.esPractica ? (
             isAdmin && (
               <Button
@@ -1314,7 +1314,6 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                       onDelete={handleDelete}
                       onPrint={handlePrint}
                       deleting={deleting === orden.id}
-                      onClick={() => router.push(`/ordenes/${orden.id}`)}
                       hideDelete={isTecnico}
                       onBorrarPractica={isAdmin ? () => void borrarPractica() : undefined}
                       borrandoPractica={borrandoPractica}

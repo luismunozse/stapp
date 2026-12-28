@@ -267,8 +267,10 @@ export function FeatureUsageContent() {
               <div className="space-y-2 max-h-[600px] overflow-y-auto">
                 {filteredOrgs.map(org => (
                   <div key={org.id}>
-                    <div
-                      className="flex items-center justify-between py-3 px-3 border rounded-lg hover:bg-muted/50 transition-colors cursor-pointer"
+                    <button
+                      type="button"
+                      aria-expanded={expandedOrg === org.id}
+                      className="flex w-full items-center justify-between py-3 px-3 text-left border rounded-lg hover:bg-muted/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       onClick={() => setExpandedOrg(expandedOrg === org.id ? null : org.id)}
                     >
                       <div className="min-w-0 flex-1">
@@ -294,7 +296,7 @@ export function FeatureUsageContent() {
                           </span>
                         </div>
                       </div>
-                    </div>
+                    </button>
 
                     {/* Expanded: feature detail */}
                     {expandedOrg === org.id && (

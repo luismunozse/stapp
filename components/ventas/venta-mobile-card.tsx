@@ -3,6 +3,7 @@
 import { Card, CardContent } from "@/components/ui/card"
 import { productosQueCoinciden } from "@/lib/ventas/productos-que-coinciden"
 import { Button } from "@/components/ui/button"
+import { EnlaceFila } from "@/components/ui/enlace-fila"
 import { CobroResumen } from "@/components/ui/cobro-resumen"
 import { VentaEstadoBadge } from "@/components/ventas/venta-estado-badge"
 import { FileText, Calendar } from "lucide-react"
@@ -38,12 +39,11 @@ interface VentaListItem {
 
 interface VentaMobileCardProps {
   venta: VentaListItem
-  onClick: () => void
   /** Lo buscado: si coincide con un producto de la venta, se muestra cuál. */
   busqueda?: string
 }
 
-export function VentaMobileCard({ venta, onClick, busqueda }: VentaMobileCardProps) {
+export function VentaMobileCard({ venta, busqueda }: VentaMobileCardProps) {
   const { formatPrice, formatDate } = useCurrency()
 
   const anulada = venta.estado === "ANULADA"
@@ -51,14 +51,14 @@ export function VentaMobileCard({ venta, onClick, busqueda }: VentaMobileCardPro
   const coinciden = busqueda ? productosQueCoinciden(venta.items, busqueda) : []
 
   return (
-    <Card className="cursor-pointer active:bg-muted/50 active:scale-[0.99] active:duration-0 transition-[background-color,transform]" onClick={onClick}>
+    <Card className="relative cursor-pointer active:bg-muted/50 active:scale-[0.99] active:duration-0 transition-[background-color,transform]">
       <CardContent className="p-3">
         {/* Row 1: number · client  |  total */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="shrink-0 font-mono text-sm font-semibold text-primary">
+            <EnlaceFila estirado href={`/ventas/${venta.id}`} className="shrink-0 font-mono text-sm font-semibold text-primary">
               V{String(venta.numeroVenta).padStart(4, "0")}
-            </span>
+            </EnlaceFila>
             <span className="truncate text-sm font-medium">{venta.clienteNombre}</span>
           </div>
           <span
@@ -91,17 +91,14 @@ export function VentaMobileCard({ venta, onClick, busqueda }: VentaMobileCardPro
                 className="justify-end"
               />
             )}
-            <div role="group" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            <div className="relative z-10">
               <Button
                 variant="ghost"
                 size="sm"
                 className="h-9 w-9 p-0 text-muted-foreground hover:text-primary"
                 aria-label="Descargar comprobante"
                 title="Descargar comprobante"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  window.open(`/api/ventas/${venta.id}/pdf`, "_blank")
-                }}
+                onClick={() => window.open(`/api/ventas/${venta.id}/pdf`, "_blank")}
               >
                 <FileText className="h-4 w-4" />
               </Button>

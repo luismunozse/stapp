@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DatePicker } from "@/components/ui/date-picker"
 import { DataTable, DataTablePagination, type Column } from "@/components/ui/data-table"
+import { EnlaceFila } from "@/components/ui/enlace-fila"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Search, Filter, X, Wrench, Calendar } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
@@ -131,7 +132,9 @@ export function CobrosReparacionesList() {
       header: "Orden",
       render: (cobro) => (
         <div>
-          <span className="font-mono font-medium text-primary">{etiquetaOrden(cobro.orden)}</span>
+          <EnlaceFila href={`/ordenes/${cobro.orden.id}`} className="font-mono font-medium text-primary hover:underline">
+            {etiquetaOrden(cobro.orden)}
+          </EnlaceFila>
           {cobro.orden.equipo && (
             <div className="text-xs text-muted-foreground">{cobro.orden.equipo}</div>
           )}
@@ -335,16 +338,19 @@ export function CobrosReparacionesList() {
                   {cobros.map((cobro) => (
                     <Card
                       key={cobro.id}
-                      className="cursor-pointer active:bg-muted/50 active:scale-[0.99] active:duration-0 transition-[background-color,transform]"
-                      onClick={() => irALaOrden(cobro)}
+                      className="relative cursor-pointer active:bg-muted/50 active:scale-[0.99] active:duration-0 transition-[background-color,transform]"
                     >
                       <CardContent className="p-3">
                         {/* Row 1: order · client  |  amount */}
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="shrink-0 font-mono text-sm font-semibold text-primary">
+                            <EnlaceFila
+                              estirado
+                              href={`/ordenes/${cobro.orden.id}`}
+                              className="shrink-0 font-mono text-sm font-semibold text-primary"
+                            >
                               {etiquetaOrden(cobro.orden)}
-                            </span>
+                            </EnlaceFila>
                             <span className="truncate text-sm font-medium">
                               {cobro.orden.clienteNombre || "Sin cliente"}
                             </span>

@@ -195,11 +195,9 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
         <ErrorDeCarga que="la recepción" error={errorCarga} conDatos onReintentar={() => void fetchRecepcion()} />
       )}
       <div className="flex items-center gap-4">
-        <Link href="/ordenes">
-          <IconButton label="Volver a órdenes" variant="outline">
-            <ArrowLeft className="h-4 w-4" />
-          </IconButton>
-        </Link>
+        <IconButton label="Volver a órdenes" variant="outline" href="/ordenes">
+          <ArrowLeft className="h-4 w-4" />
+        </IconButton>
         <div>
           <h1 className="text-2xl font-bold">Lote {recepcion.codigo}</h1>
           <p className="text-sm text-muted-foreground">
