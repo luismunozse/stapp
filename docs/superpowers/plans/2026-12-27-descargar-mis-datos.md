@@ -62,7 +62,7 @@
 
 **Interfaces:** Produces `accesoAlRespaldo()` → `{ error: NextResponse } | { org, userId, email }` y `auditarRespaldo(...)`. `GET /api/account/export/archivos` → `{ archivos: number, bytes: number, partes: { n: number, archivos: number, bytes: number }[] }`. `GET /api/account/export/archivos/parte?n=2` → ZIP.
 
-- [ ] Pruebas: 401, 403 por rol, 403 superadmin e impersonada, lista correcta, 404 con `n` inexistente o inválido, auditoría, `maxDuration` 300 igual en la ruta y en `vercel.json`.
+- [ ] Pruebas: 401, 403 por rol, 403 superadmin e impersonada, lista correcta, 404 con `n` inexistente o inválido, auditoría, `maxDuration` 240 igual en la ruta y en `vercel.json`.
 - [ ] Verlas fallar, implementar, verlas pasar junto con `account-export.test.ts`, commit.
 
 ### Task 4: Pantalla

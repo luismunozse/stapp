@@ -4,7 +4,8 @@ import { buildArchivosStream, listarArchivos, partirEnPartes } from "@/lib/accou
 
 // La función sigue viva hasta que el navegador termina de bajar: con 60 s, una
 // conexión de 10 Mbps cortaría una parte de 100 MB. Mismo valor en vercel.json.
-export const maxDuration = 300
+// Tiene que ser menor que GRACIA_CONCILIACION_MS (5 min), ver facturacion/arca.
+export const maxDuration = 240
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
 

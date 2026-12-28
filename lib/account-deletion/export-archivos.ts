@@ -8,8 +8,8 @@ import { buildZipStream } from "./zip"
 
 /** Peso máximo de cada ZIP de fotos. El ZIP se arma en memoria (ver zip.ts). */
 export const MAX_PARTE_BYTES = 100 * 1024 * 1024
-/** Tiempo para juntar los archivos; el resto de los 300 s de la ruta es para que terminen de bajar. */
-const PRESUPUESTO_MS = 200_000
+/** Tiempo para juntar los archivos; el resto de los 240 s de la ruta es para que terminen de bajar. */
+const PRESUPUESTO_MS = 150_000
 const EN_PARALELO = 8
 const FIRMAS_POR_PEDIDO = 50
 

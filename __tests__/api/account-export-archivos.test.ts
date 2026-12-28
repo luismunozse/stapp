@@ -108,7 +108,7 @@ describe("respaldo de fotos y archivos", () => {
 
   it("el tiempo de cada ruta coincide con vercel.json (el glob general corta a los 30 s)", () => {
     const { functions } = JSON.parse(readFileSync("vercel.json", "utf8"))
-    expect(parte.maxDuration).toBe(300)
+    expect(parte.maxDuration).toBe(240)
     expect(functions["app/api/account/export/archivos/parte/route.ts"].maxDuration).toBe(parte.maxDuration)
     expect(functions["app/api/account/export/archivos/route.ts"].maxDuration).toBe(lista.maxDuration)
   })

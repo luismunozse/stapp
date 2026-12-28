@@ -42,7 +42,7 @@ Una sección "Descargar mis datos" en Configuración. La misma sección aparece 
 
 - Las partes se cortan por fecha de carga: un archivo nuevo cae siempre al final y no corre las partes ya bajadas.
 - El peso sale de las filas de la base, no de listar el Storage (sería un pedido por orden).
-- Cada parte tiene hasta 300 s. El armado no espera al navegador, pero la función sigue viva hasta que termina de bajar: con 60 s, una conexión de 10 Mbps cortaría 100 MB.
+- Cada parte tiene hasta 240 s: la conciliación de notas de crédito espera 5 minutos y exige que ninguna función dure tanto. El armado no espera al navegador, pero la función sigue viva hasta que termina de bajar: con 60 s, una conexión de 10 Mbps cortaría 100 MB.
 - Las firmas de recepción y entrega están en la base como PNG en base64: salen como archivo en la carpeta de la orden y no como texto en la planilla.
 - No se exportan la clave de desbloqueo del equipo, el token público de seguimiento ni las columnas internas de búsqueda.
 - En la app Android, las fotos se bajan desde el navegador: el guardado nativo pasa el archivo entero por memoria. Los datos sí se bajan desde la app.
