@@ -3,6 +3,8 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { transicionarOrden } from "@/lib/orden-transicion"
 import { restaurarOriginalDeRevision } from "@/lib/cotizacion-revision"
 import { montoCalculadoDeOrden } from "@/lib/cotizacion-presupuesto"
+import { avisarRespuestaPresupuesto } from "@/lib/cotizaciones/avisar-respuesta"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 
 export async function POST(
   request: Request,
@@ -21,7 +23,8 @@ export async function POST(
     let motivo: string | null = null
     try {
       const body = await request.json()
-      motivo = body.motivo || null
+      // Ruta sin sesión: mismo tope que el rechazo desde el seguimiento.
+      if (typeof body?.motivo === "string") motivo = body.motivo.trim().slice(0, 500) || null
     } catch {
       // Body is optional
     }
@@ -57,6 +60,7 @@ export async function POST(
       .update({
         estado: "RECHAZADA",
         motivo_rechazo: motivo,
+        fecha_rechazo: new Date().toISOString(),
       })
       .eq("id", cotizacion.id)
 
@@ -121,6 +125,8 @@ export async function POST(
         })
       }
     }
+
+    despuesDeResponder(avisarRespuestaPresupuesto(cotizacion.id, "rechazado", motivo))
 
     return NextResponse.json({ message: "Cotización rechazada" })
   } catch (error) {
