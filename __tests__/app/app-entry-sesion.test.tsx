@@ -19,6 +19,7 @@ describe("/app-entry con un negocio guardado", () => {
     fetchMock.mockReset()
     localStorage.clear()
     localStorage.setItem(TENANT_STORAGE_KEY, "taller-juan")
+    negocio = { body: { tenant: { nombre: "Taller Juan" } }, status: 200 }
     vi.stubGlobal("fetch", fetchMock)
     Object.defineProperty(window, "location", {
       configurable: true,
@@ -33,8 +34,12 @@ describe("/app-entry con un negocio guardado", () => {
     Object.defineProperty(window, "location", { configurable: true, value: locationOriginal })
   })
 
+  let negocio: { body: unknown; status: number }
   const responde = (body: unknown, status = 200) =>
-    fetchMock.mockImplementation(async () => new Response(JSON.stringify(body), { status }))
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).startsWith("/api/public/tenant")
+        ? new Response(JSON.stringify(negocio.body), { status: negocio.status })
+        : new Response(JSON.stringify(body), { status }))
 
   it("con la sesión vigente entra directo al panel", async () => {
     responde({ user: { id: "u1", organizationId: "org-1" } })
@@ -83,5 +88,77 @@ describe("/app-entry con un negocio guardado", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^taller-juan/ }))
     await waitFor(() => expect(replace).toHaveBeenCalledWith(PANEL))
     expect(localStorage.getItem(TENANT_STORAGE_KEY)).toBe("taller-juan")
+  })
+
+  // Guardaba el nombre antes de saber si existía: un error de tipeo dejaba la app atada a
+  // "Negocio no encontrado" en cada apertura, sin forma de cambiarlo.
+  describe("negocio mal escrito o que ya no existe", () => {
+    const escribir = async (slug: string) => {
+      fireEvent.change(await screen.findByLabelText("Identificador"), { target: { value: slug } })
+      fireEvent.click(screen.getByRole("button", { name: /Continuar/ }))
+    }
+
+    it("si no existe, avisa ahí mismo y no lo recuerda", async () => {
+      localStorage.clear()
+      negocio.body = { tenant: null }
+      responde(null)
+      render(<AppEntryPage />)
+      await escribir("taler-juan")
+      expect(await screen.findByRole("alert")).toHaveTextContent(/No encontramos/)
+      expect(screen.getByLabelText("Identificador")).toHaveValue("taler-juan")
+      expect(replace).not.toHaveBeenCalled()
+      expect(localStorage.getItem(TENANT_STORAGE_KEY)).toBeNull()
+      expect(localStorage.getItem(RECENT_TENANTS_KEY) ?? "[]").toBe("[]")
+    })
+
+    it("si existe, lo recuerda y entra", async () => {
+      localStorage.clear()
+      responde(null)
+      render(<AppEntryPage />)
+      await escribir("taller-juan")
+      await waitFor(() => expect(replace).toHaveBeenCalledWith(LOGIN))
+      expect(localStorage.getItem(TENANT_STORAGE_KEY)).toBe("taller-juan")
+    })
+
+    it("si no se pudo consultar, entra igual pero no lo recuerda todavía", async () => {
+      localStorage.clear()
+      negocio = { body: { error: "x" }, status: 500 }
+      responde(null)
+      render(<AppEntryPage />)
+      await escribir("taller-juan")
+      await waitFor(() => expect(replace).toHaveBeenCalledWith(LOGIN))
+      expect(localStorage.getItem(TENANT_STORAGE_KEY)).toBeNull()
+    })
+
+    it("una app que ya quedó atada a un nombre inexistente se suelta sola", async () => {
+      localStorage.setItem(RECENT_TENANTS_KEY, JSON.stringify(["taller-juan", "otro"]))
+      negocio.body = { tenant: null }
+      responde(null)
+      render(<AppEntryPage />)
+      expect(await screen.findByLabelText("Identificador")).toBeInTheDocument()
+      expect(replace).not.toHaveBeenCalled()
+      expect(localStorage.getItem(TENANT_STORAGE_KEY)).toBeNull()
+      expect(JSON.parse(localStorage.getItem(RECENT_TENANTS_KEY)!)).toEqual(["otro"])
+    })
+
+    it("un corte al abrir no olvida el negocio guardado", async () => {
+      fetchMock.mockRejectedValue(new TypeError("Failed to fetch"))
+      render(<AppEntryPage />)
+      await waitFor(() => expect(replace).toHaveBeenCalledWith(LOGIN))
+      expect(localStorage.getItem(TENANT_STORAGE_KEY)).toBe("taller-juan")
+    })
+  })
+
+  // "Cambiar de empresa" borraba lo guardado en el subdominio del negocio, pero /app-entry lee lo
+  // del dominio raíz: volvía siempre al mismo.
+  it("con ?cambiar=1 olvida el negocio y deja elegir otro", async () => {
+    Object.assign(window.location, { search: "?cambiar=1" })
+    localStorage.setItem(RECENT_TENANTS_KEY, JSON.stringify(["taller-juan"]))
+    responde({ user: { id: "u1", organizationId: "org-1" } })
+    render(<AppEntryPage />)
+    expect(await screen.findByLabelText("Identificador")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /^taller-juan/ })).toBeInTheDocument()
+    expect(replace).not.toHaveBeenCalled()
+    expect(localStorage.getItem(TENANT_STORAGE_KEY)).toBeNull()
   })
 })
