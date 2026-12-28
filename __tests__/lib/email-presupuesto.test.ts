@@ -77,6 +77,22 @@ describe("correo del presupuesto", () => {
     expect(enviado().html).not.toContain("Diagnóstico")
   })
 
+  it("lleva el logo del taller en el encabezado, con el nombre", async () => {
+    await sendCotizacionEmail({ ...base, logoUrl: "https://cdn.test/logos/org/logo.png?v=1&x=2" })
+    expect(enviado().html).toContain('src="https://cdn.test/logos/org/logo.png?v=1&amp;x=2"')
+    expect(enviado().html).toContain("Taller Centro</span>")
+  })
+
+  it.each([
+    ["sin logo", null],
+    ["con el logo en blanco", "  "],
+    ["con algo que no es una dirección web", `javascript:alert(1)`],
+  ])("%s queda solo el nombre, sin una imagen rota", async (_caso, logoUrl) => {
+    await sendCotizacionEmail({ ...base, logoUrl })
+    expect(enviado().html).not.toContain("<img")
+    expect(enviado().html).toContain("Taller Centro</span>")
+  })
+
   it("escapa el nombre del taller en el HTML y no rompe el remitente", async () => {
     await sendCotizacionEmail({ ...base, nombreTaller: `Taller <b>"Uno"</b>` })
     expect(enviado().html).not.toContain("<b>")

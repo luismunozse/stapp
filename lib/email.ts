@@ -30,6 +30,8 @@ const getBaseTemplate = (options: {
   footerText?: string
   /** Correo que firma el taller: su nombre va en el encabezado en vez de STApp. Ya escapado. */
   nombreEncabezado?: string
+  /** Logo del taller, arriba de su nombre. Ya escapado. */
+  logoEncabezado?: string | null
   rootDomain: string
 }) => {
   const {
@@ -38,8 +40,22 @@ const getBaseTemplate = (options: {
     content,
     footerText = "Este correo fue enviado automáticamente. Por favor no respondas a este mensaje.",
     nombreEncabezado,
+    logoEncabezado,
     rootDomain,
   } = options
+
+  // El logo va sobre blanco: muchos son oscuros o transparentes y se perdían en el azul.
+  // `height` es para Outlook, que ignora max-height.
+  // Arriba del nombre y no al lado: en un celular, uno apaisado no le dejaba lugar.
+  const logoTaller = nombreEncabezado && logoEncabezado
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 auto 12px auto;">
+                      <tr>
+                        <td style="background-color: #ffffff; padding: 8px; border-radius: 12px; line-height: 0;">
+                          <img src="${logoEncabezado}" alt="" height="56" style="display: block; height: auto; width: auto; max-height: 56px; max-width: 180px;" />
+                        </td>
+                      </tr>
+                    </table>`
+    : ""
 
   return `
     <!DOCTYPE html>
@@ -69,6 +85,7 @@ const getBaseTemplate = (options: {
                 <!-- Header con logo -->
                 <tr>
                   <td style="background: ${headerGradient}; padding: 32px 40px; text-align: center; border-radius: 16px 16px 0 0;">
+                    ${logoTaller}
                     <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 auto;">
                       <tr>
                         ${nombreEncabezado ? "" : `<td style="vertical-align: middle; padding-right: 10px;">
@@ -523,6 +540,7 @@ interface SendCotizacionEmailParams {
   moneda?: string
   zonaHoraria?: string
   nombreTaller: string
+  logoUrl?: string | null
   slug?: string | null
   /** Token del enlace público, el mismo que se comparte por WhatsApp. */
   publicToken?: string | null
@@ -546,6 +564,7 @@ export async function sendCotizacionEmail({
   moneda,
   zonaHoraria,
   nombreTaller,
+  logoUrl,
   slug,
   publicToken,
   emailTaller,
@@ -694,6 +713,7 @@ export async function sendCotizacionEmail({
       content,
       rootDomain,
       nombreEncabezado: tallerSeguro,
+      logoEncabezado: /^https?:\/\//i.test(logoUrl?.trim() ?? "") ? escapeHtml(logoUrl!.trim()) : null,
       footerText: `Enviado por ${tallerSeguro} a través de STApp.`,
     }),
   })

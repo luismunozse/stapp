@@ -159,6 +159,7 @@ export async function POST(
       moneda: org?.moneda || "ARS",
       zonaHoraria: org?.zona_horaria || "America/Argentina/Buenos_Aires",
       nombreTaller: org?.nombre_mostrar || org?.nombre || "Servicio Técnico",
+      logoUrl: org?.logo_url,
       slug: org?.slug,
       publicToken: cotizacion.public_token,
       emailTaller: org?.email,
