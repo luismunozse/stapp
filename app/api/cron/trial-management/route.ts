@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { supabaseAdmin } from "@/lib/supabase"
+import { getReactivationEmailHtml } from "@/lib/emails/fin-de-prueba"
 import { resolveTemplate } from "@/lib/emails/template-resolver"
 import { requireCronAuth } from "@/lib/cron-auth"
 import { fetchAllRows } from "@/lib/fetch-all-rows"
@@ -146,7 +147,7 @@ export async function GET(request: Request) {
           reactivarUrl,
         }
         const resolved = await resolveTemplate("TRIAL_REACTIVATION_INVITE", data, () => ({
-          subject: "Reactivá tu cuenta en STApp - Tenés 7 días más para probar",
+          subject: "Tenés 7 días más para probar STApp Profesional",
           html: getReactivationEmailHtml(admin.nombre, org.nombre, reactivarUrl),
         }))
 
@@ -175,38 +176,4 @@ export async function GET(request: Request) {
     console.error("Error en cron trial-management:", error)
     return NextResponse.json({ error: "Error procesando trials" }, { status: 500 })
   }
-}
-
-// Email template: invitación a reactivar (sin extender automáticamente)
-function getReactivationEmailHtml(nombre: string, org: string, reactivarUrl: string): string {
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
-<body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#f3f4f6;">
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;"><tr><td align="center" style="padding:40px 20px;">
-<table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;">
-<tr><td style="background:linear-gradient(135deg,#f59e0b,#d97706);padding:32px 40px;text-align:center;border-radius:16px 16px 0 0;">
-<table cellpadding="0" cellspacing="0" style="margin:0 auto;"><tr>
-<td style="vertical-align:middle;padding-right:10px;"><img src="https://${ROOT_DOMAIN}/icon-192.png" style="height:36px;width:36px;border-radius:8px;" /></td>
-<td style="vertical-align:middle;"><span style="color:#fff;font-size:24px;font-weight:700;">STApp</span></td>
-</tr></table></td></tr>
-<tr><td style="background:#fff;padding:40px;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 16px 16px;">
-<h1 style="color:#1f2937;font-size:24px;font-weight:700;text-align:center;margin:0 0 16px;">Tenés 7 días más para probar STApp</h1>
-<p style="color:#4b5563;font-size:16px;text-align:center;margin:0 0 24px;">Hola <strong>${nombre}</strong>, tu prueba gratuita de <strong>${org}</strong> venció, pero no queremos que te vayas sin conocer todo lo que STApp puede hacer por tu taller.</p>
-<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;"><tr>
-<td style="background:#fffbeb;padding:24px;border-radius:12px;border:1px solid #fde68a;text-align:center;">
-<p style="color:#92400e;font-size:16px;margin:0;font-weight:600;">Hacé clic abajo para reactivar tu cuenta por 7 días más.</p>
-</td></tr></table>
-<p style="color:#4b5563;font-size:15px;text-align:center;margin:0 0 8px;">Aprovechá para:</p>
-<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
-<tr><td style="color:#4b5563;font-size:15px;padding:4px 0;">• Cargar tus clientes y órdenes reales</td></tr>
-<tr><td style="color:#4b5563;font-size:15px;padding:4px 0;">• Probar las notificaciones por WhatsApp</td></tr>
-<tr><td style="color:#4b5563;font-size:15px;padding:4px 0;">• Ver cómo funciona el seguimiento público</td></tr>
-<tr><td style="color:#4b5563;font-size:15px;padding:4px 0;">• Cobrar órdenes con múltiples métodos de pago</td></tr>
-</table>
-<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:16px 0;">
-<a href="${reactivarUrl}" style="background:#f59e0b;color:#fff;padding:16px 32px;text-decoration:none;border-radius:10px;font-weight:600;font-size:16px;display:inline-block;">Reactivar mi cuenta</a>
-</td></tr></table>
-<p style="color:#9ca3af;font-size:13px;text-align:center;margin:24px 0 0;">Los 7 días empiezan a correr desde que hacés clic. Tus datos siguen ahí, tal como los dejaste.</p>
-</td></tr>
-<tr><td style="padding:24px 40px;text-align:center;"><p style="color:#9ca3af;font-size:13px;margin:0;">Este correo fue enviado automáticamente por STApp.</p></td></tr>
-</table></td></tr></table></body></html>`
 }

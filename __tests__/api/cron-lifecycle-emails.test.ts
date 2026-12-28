@@ -89,6 +89,24 @@ describe("GET /api/cron/lifecycle-emails: actividad de ordenes", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  // Iba a www.stapp.com.ar/configuracion/billing, que no es el panel de ningún taller.
+  it.each([
+    ["TRIAL_DAY_25_REMINDER", 4.5],
+    ["TRIAL_DAY_28_URGENCY", 1.5],
+  ])("%s lleva a la suscripción del propio taller", async (tipo, dias) => {
+    installPostgrestFake({
+      organizations: [org("o1")],
+      users: [admin("o1")],
+      ordenes_servicio: [],
+      subscriptions: [{ organization_id: "o1", status: "TRIALING", trial_end: daysAgo(-dias) }],
+    })
+
+    await GET(request())
+
+    const llamada = vi.mocked(resolveTemplate).mock.calls.find((c) => c[0] === tipo)
+    expect(llamada?.[1].billingUrl).toBe("https://o1.stapp.com.ar/configuracion/billing")
+  })
+
   it("las ordenes de practica no cuentan para el win-back", async () => {
     installPostgrestFake({
       organizations: [org("o1")],
