@@ -20,6 +20,7 @@ import {
   MapPin,
   Wrench,
   PenTool,
+  Search,
   CalendarClock,
   ClipboardCheck,
   RefreshCw,
@@ -80,6 +81,10 @@ interface CotizacionData {
   } | null
   /** El equipo no ingresó al taller: presupuesto estimativo. */
   sinRevisar?: boolean
+  /** Del dictamen del propio presupuesto. */
+  diagnosticoTecnico?: string | null
+  /** El que cargó el técnico en la orden, cuando el presupuesto no trae uno propio. */
+  diagnosticoOrden?: string | null
   vocabulario?: { equipo: string; serie: string } | null
   orden: {
     numeroOrden: number
@@ -268,6 +273,7 @@ export function CotizacionPublica({ token }: { token: string }) {
   const isExpired = presupuestoVencido(data.fechaVencimiento, data.zonaHoraria)
   const fmt = (v: number) => formatMontoPublico(v, data.moneda)
 
+  const diagnostico = data.diagnosticoTecnico || data.diagnosticoOrden
   const hasGlobalDiscount = (data.descuentoGlobalValor || 0) > 0
   const hasIVA = (data.ivaPorcentaje || 0) > 0
 
@@ -495,6 +501,20 @@ export function CotizacionPublica({ token }: { token: string }) {
                 <p className="whitespace-pre-wrap">{data.checklist.notas}</p>
               </div>
             )}
+          </CardContent>
+        </Card>
+      )}
+
+      {diagnostico && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg flex items-center gap-2">
+              <Search className="h-5 w-5" />
+              Diagnóstico
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm whitespace-pre-wrap break-words">{diagnostico}</p>
           </CardContent>
         </Card>
       )}

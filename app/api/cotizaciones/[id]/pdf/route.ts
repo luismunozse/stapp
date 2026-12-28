@@ -22,7 +22,7 @@ export async function GET(
       .select(`
         *,
         ordenes_servicio!cotizaciones_orden_id_fkey (
-          id, numero_orden, dispositivo, problema_reportado, organization_id, sucursal_id, tecnico_id,
+          id, numero_orden, dispositivo, problema_reportado, diagnostico, organization_id, sucursal_id, tecnico_id,
           clientes (*),
           organizations (id, nombre_mostrar, telefono, direccion, logo_url, moneda, zona_horaria)
         ),

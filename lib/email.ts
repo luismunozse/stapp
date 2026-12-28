@@ -529,6 +529,8 @@ interface SendCotizacionEmailParams {
   /** Casilla del taller: ahí llega lo que responda el cliente. */
   emailTaller?: string | null
   telefonoTaller?: string | null
+  /** Lo que encontró el técnico; sin dato no se menciona. */
+  diagnostico?: string | null
   /** Informe técnico sin precio: no hay nada que aprobar. */
   esInforme?: boolean
 }
@@ -548,6 +550,7 @@ export async function sendCotizacionEmail({
   publicToken,
   emailTaller,
   telefonoTaller,
+  diagnostico,
   esInforme = false,
 }: SendCotizacionEmailParams) {
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
@@ -560,6 +563,7 @@ export async function sendCotizacionEmail({
   const enlace =
     slug && publicToken ? `https://${slug}.${rootDomain}/cotizacion/${encodeURIComponent(publicToken)}` : null
   const responderA = emailTaller?.trim() || undefined
+  const diagnosticoSeguro = escapeHtml(diagnostico?.trim() || "").replace(/\r?\n/g, "<br>")
 
   const vencimientoText = fechaVencimiento
     ? `📅 Válida hasta el <strong>${formatDateValue(fechaVencimiento, zonaHoraria)}</strong>`
@@ -639,6 +643,13 @@ export async function sendCotizacionEmail({
         </tr>
       </table>
     `, "#ffffff")}
+
+    ${diagnosticoSeguro ? getInfoCard(`
+      <p class="text-muted" style="color: #6b7280; font-size: 13px; margin: 0 0 8px 0; text-transform: uppercase; letter-spacing: 1px;">
+        Diagnóstico
+      </p>
+      <p class="text-body" style="color: #4b5563; font-size: 15px; line-height: 1.5; margin: 0;">${diagnosticoSeguro}</p>
+    `) : ""}
 
     ${esInforme ? "" : getInfoCard(`
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
