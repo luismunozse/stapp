@@ -631,7 +631,8 @@ export function OrgQuickActions({
               <div>
                 <DialogTitle>Archivar organización</DialogTitle>
                 <DialogDescription className="mt-1">
-                  Esta acción no se puede deshacer. Escribí el slug{" "}
+                  Sus usuarios pierden el acceso y se cancela su débito automático. Los datos se
+                  conservan y la podés restaurar desde esta misma pantalla. Escribí el slug{" "}
                   <code className="bg-muted px-1 rounded text-xs font-mono">
                     {organization.slug}
                   </code>{" "}

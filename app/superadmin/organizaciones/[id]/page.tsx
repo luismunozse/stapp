@@ -18,6 +18,7 @@ import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { OrgCommandHeader } from "./_components/org-command-header"
 import { OrgQuickActions } from "./_components/org-quick-actions"
+import { OrgArchivada } from "./_components/org-archivada"
 import { OrgLimitsSection } from "./_components/org-limits-section"
 import { OrgFeatureFlagsSection } from "./_components/org-feature-flags-section"
 import { OrgFacturacionDelegadaSection } from "./_components/org-facturacion-delegada-section"
@@ -171,11 +172,15 @@ export default function OrganizacionDetallePage({ params }: PageProps) {
       <OrgCommandHeader organization={organization} subscription={subscription} />
 
       {/* 2. Quick actions (suspend/reactivate, extend trial, change plan, cancel, archive) */}
-      <OrgQuickActions
-        organization={organization}
-        subscription={subscription}
-        onUpdated={refresh}
-      />
+      {organization.deleted_at ? (
+        <OrgArchivada organization={organization} onUpdated={refresh} />
+      ) : (
+        <OrgQuickActions
+          organization={organization}
+          subscription={subscription}
+          onUpdated={refresh}
+        />
+      )}
 
       {/* 3. Usage summary */}
       <OrgUsageTab usage={usage} ordersHistory={ordersHistory} />

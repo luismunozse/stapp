@@ -29,7 +29,7 @@ describe("POST bulk-delete — archive by default", () => {
       update: vi.fn().mockReturnValue(updateChain),
       delete: vi.fn().mockReturnValue(createChainMock(null, null)),
     }
-    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null) })
+    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null), subscriptions: createChainMock(null, null) })
 
     const res = await POST(postJson({ ids: [O1, O2] }))
     const { status } = await parseResponse(res)
@@ -46,7 +46,7 @@ describe("POST bulk-delete — archive by default", () => {
       update: vi.fn().mockReturnValue(updateChain),
       delete: vi.fn().mockReturnValue(createChainMock(null, null)),
     }
-    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null) })
+    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null), subscriptions: createChainMock(null, null) })
 
     const res = await POST(postJson({ ids: [O1, O2] }))
     const { status, body } = await parseResponse(res)
@@ -65,7 +65,7 @@ describe("POST bulk-delete — archive by default", () => {
       update: vi.fn().mockReturnValue(createChainMock(null, null)),
       delete: vi.fn().mockReturnValue(createChainMock(null, null, 2)),
     }
-    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null) })
+    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null), subscriptions: createChainMock(null, null) })
 
     const res = await POST(postJson({ ids: [O1, O2], ...extra }))
     const { status, body } = await parseResponse(res)
@@ -82,7 +82,7 @@ describe("POST bulk-delete — archive by default", () => {
       update: vi.fn().mockReturnValue(createChainMock(null, null)),
       delete: vi.fn().mockReturnValue(createChainMock(null, null)),
     }
-    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null) })
+    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null), subscriptions: createChainMock(null, null) })
 
     expect((await POST(postJson({ ids: ["  "] }))).status).toBe(400)
     const muchos = Array.from({ length: 101 }, (_, i) => `cm${String(i).padStart(22, "0")}`)
@@ -96,7 +96,7 @@ describe("POST bulk-delete — archive by default", () => {
       update: vi.fn().mockReturnValue(createChainMock(null, null)),
       delete: vi.fn().mockReturnValue(createChainMock(null, null)),
     }
-    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null) })
+    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null), subscriptions: createChainMock(null, null) })
 
     expect((await POST(postJson({ ids: [O1] }))).status).toBe(200)
     expect(orgRouter.update).toHaveBeenCalled()
@@ -108,7 +108,7 @@ describe("POST bulk-delete — archive by default", () => {
       update: vi.fn().mockReturnValue(createChainMock(null, null)),
       delete: vi.fn().mockReturnValue(createChainMock(null, null)),
     }
-    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null) })
+    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null), subscriptions: createChainMock(null, null) })
 
     const res = await POST(postJson({ ids: [O1] }))
     const { status, body } = await parseResponse(res)
@@ -124,7 +124,7 @@ describe("POST bulk-delete — archive by default", () => {
       update: vi.fn().mockReturnValue(updateChain),
       delete: vi.fn().mockReturnValue(createChainMock(null, null, 2)),
     }
-    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null) })
+    mockSupabaseFrom({ organizations: orgRouter as any, audit_logs: createChainMock(null, null), subscriptions: createChainMock(null, null) })
 
     const res = await POST(postJson({ ids: [O1, O2], confirm: true }))
     const { status } = await parseResponse(res)

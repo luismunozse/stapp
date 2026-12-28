@@ -19,6 +19,8 @@ export interface OrganizationListItem {
   telefono: string | null
   activo: boolean
   created_at: string
+  /** Archivada desde. Null = no está archivada. */
+  deleted_at: string | null
   usersCount: number
   last_activity_at: string | null
   subscription: {
@@ -52,6 +54,12 @@ export interface OrganizationDetail {
   suspension_reason: string | null
   suspended_at: string | null
   suspended_by: string | null
+  /** Archivada desde. Null = no está archivada. */
+  deleted_at: string | null
+  deleted_by: string | null
+  archived_reason: string | null
+  /** El taller pidió la baja: se borra sola al vencer la gracia. */
+  deletion_requested_at: string | null
 }
 
 export interface OrganizationUser {

@@ -32,6 +32,7 @@ import { LastUpdated } from "@/components/superadmin/last-updated"
 import type { OrganizationListItem, OrganizationsKpis } from "@/types/superadmin"
 import { getEffectivePlanLabel, isEffectivelyPremium, isTrialExpired, isActiveExpired } from "@/lib/subscription-status"
 import { AroCarga } from "@/components/ui/spinner"
+import { toast } from "sonner"
 
 const PAGE_SIZE = 20
 
@@ -39,6 +40,17 @@ interface OrgsResponse {
   organizations: OrganizationListItem[]
   total: number
   kpis?: OrganizationsKpis
+}
+
+/** Los talleres de una acción en lote, por nombre: una cantidad sola no deja ver un error. */
+function TalleresElegidos({ orgs }: { orgs: { id: string; nombre: string }[] }) {
+  return (
+    <ul className="max-h-40 list-disc space-y-0.5 overflow-y-auto pl-5 text-sm">
+      {orgs.map((org) => (
+        <li key={org.id}>{org.nombre}</li>
+      ))}
+    </ul>
+  )
 }
 
 export default function OrganizacionesPage() {
@@ -55,7 +67,7 @@ export default function OrganizacionesPage() {
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
   const [togglingId, setTogglingId] = useState<string | null>(null)
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [selectedKeys, setSelectedIds] = useState<string[]>([])
   const [confirmDeactivateOpen, setConfirmDeactivateOpen] = useState(false)
   const [confirmToggleOrg, setConfirmToggleOrg] = useState<{ id: string; nombre: string; activo: boolean } | null>(null)
   // La API exige un motivo para suspender (queda en suspension_reason y en el audit log).
@@ -74,8 +86,19 @@ export default function OrganizacionesPage() {
 
   const { data: leido, error, loading, fetchData } = useSuperadminFetch<OrgsResponse>()
   const { mutate } = useSuperadminMutation()
-  const { mutate: bulkMutate, loading: bulkLoading } = useSuperadminMutation()
+  const { mutate: bulkMutate, loading: cambiandoEstado } = useSuperadminMutation()
+  const { mutate: archivarLote, loading: archivandoLote } = useSuperadminMutation<{
+    message: string
+    fallidas: { id: string; nombre: string; motivo: string }[]
+  }>()
+  const bulkLoading = cambiandoEstado || archivandoLote
   const { formattedLastUpdated, markUpdated } = useLastUpdated()
+
+  // Solo cuentan los elegidos que se ven: los de otra página u otro filtro no entran
+  // en una acción que no los muestra.
+  const elegidos = organizations.filter((org) => selectedKeys.includes(org.id))
+  const selectedIds = elegidos.map((org) => org.id)
+  const viendoArchivadas = statusFilter === "archived"
 
   const handleSort = (key: string) => {
     let newDir: "asc" | "desc" = "asc"
@@ -195,11 +218,10 @@ export default function OrganizacionesPage() {
   }
 
   const handleExportSelectedCSV = () => {
-    const selected = organizations.filter((org) => selectedIds.includes(org.id))
-    if (selected.length === 0) return
+    if (elegidos.length === 0) return
     const csv = [
       "nombre,slug,email,telefono,plan,estado,creada",
-      ...selected.map((org) =>
+      ...elegidos.map((org) =>
         [
           `"${org.nombre}"`,
           org.slug,
@@ -220,10 +242,10 @@ export default function OrganizacionesPage() {
     URL.revokeObjectURL(url)
   }
 
-  const handleBulkToggle = async (activo: boolean) => {
+  const handleBulkToggle = async (activo: boolean, motivo?: string) => {
     await bulkMutate("/api/superadmin/organizations/bulk-toggle", {
       method: "POST",
-      body: { ids: selectedIds, activo },
+      body: activo ? { ids: selectedIds, activo } : { ids: selectedIds, activo, motivo },
       successMessage: activo
         ? `${selectedIds.length} organizaciones activadas`
         : `${selectedIds.length} organizaciones desactivadas`,
@@ -252,13 +274,14 @@ export default function OrganizacionesPage() {
   }
 
   const handleBulkDelete = async () => {
-    await bulkMutate("/api/superadmin/organizations/bulk-delete", {
+    await archivarLote("/api/superadmin/organizations/bulk-delete", {
       method: "POST",
       body: { ids: selectedIds },
-      successMessage: `${selectedIds.length} organizaciones archivadas`,
       errorMessage: "Error al archivar organizaciones",
-      onSuccess: () => {
-        setSelectedIds([])
+      onSuccess: ({ message, fallidas }) => {
+        if (fallidas.length > 0) toast.warning(message, { duration: 15000 })
+        else toast.success(message)
+        setSelectedIds(fallidas.map((f) => f.id))
         setConfirmBulkDelete(false)
         fetchOrganizations()
       },
@@ -419,8 +442,8 @@ export default function OrganizacionesPage() {
       header: "Estado",
       sortable: true,
       render: (org) => (
-        <Badge variant={org.activo ? "default" : "destructive"}>
-          {org.activo ? "Activa" : "Inactiva"}
+        <Badge variant={org.deleted_at ? "secondary" : org.activo ? "default" : "destructive"}>
+          {org.deleted_at ? "Archivada" : org.activo ? "Activa" : "Inactiva"}
         </Badge>
       ),
     },
@@ -444,46 +467,51 @@ export default function OrganizacionesPage() {
           >
             <Eye className="h-4 w-4" />
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={(e) => handleToggleStatus(e, org)}
-            title={org.activo ? "Desactivar" : "Activar"}
-            disabled={togglingId === org.id}
-          >
-            {togglingId === org.id ? (
-              <AroCarga className="h-4 w-4" />
-            ) : org.activo ? (
-              <PowerOff className="h-4 w-4 text-destructive-text" />
-            ) : (
-              <Power className="h-4 w-4 text-success-text" />
-            )}
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+          {/* Una archivada se restaura o se borra desde su detalle. */}
+          {!org.deleted_at && (
+            <>
               <Button
                 size="sm"
                 variant="ghost"
-                title="Más acciones"
-                disabled={deletingId === org.id}
+                onClick={(e) => handleToggleStatus(e, org)}
+                title={org.activo ? "Desactivar" : "Activar"}
+                disabled={togglingId === org.id}
               >
-                {deletingId === org.id ? (
+                {togglingId === org.id ? (
                   <AroCarga className="h-4 w-4" />
+                ) : org.activo ? (
+                  <PowerOff className="h-4 w-4 text-destructive-text" />
                 ) : (
-                  <MoreHorizontal className="h-4 w-4" />
+                  <Power className="h-4 w-4 text-success-text" />
                 )}
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem
-                onClick={() => setConfirmDeleteOrg({ id: org.id, nombre: org.nombre })}
-                className="text-destructive-text hover:bg-red-50 dark:hover:bg-red-950 focus:bg-red-50 dark:focus:bg-red-950"
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Archivar
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    title="Más acciones"
+                    disabled={deletingId === org.id}
+                  >
+                    {deletingId === org.id ? (
+                      <AroCarga className="h-4 w-4" />
+                    ) : (
+                      <MoreHorizontal className="h-4 w-4" />
+                    )}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem
+                    onClick={() => setConfirmDeleteOrg({ id: org.id, nombre: org.nombre })}
+                    className="text-destructive-text hover:bg-red-50 dark:hover:bg-red-950 focus:bg-red-50 dark:focus:bg-red-950"
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Archivar
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          )}
         </div>
       ),
     },
@@ -532,15 +560,15 @@ export default function OrganizacionesPage() {
               },
             },
             {
-              title: "Activas en trial",
+              title: "En prueba",
               value: kpis.activeTrial,
               icon: Users,
-              description: "Plan Profesional (trial)",
+              description: "Con la prueba vigente",
               color: "text-warning-text",
               bgColor: "bg-amber-100 dark:bg-amber-950",
               filter: () => {
                 setStatusFilter("active")
-                setPlanFilter("free")
+                setPlanFilter("trial")
                 setPage(1)
               },
             },
@@ -664,6 +692,7 @@ export default function OrganizacionesPage() {
                   <SelectItem value="active">Activas</SelectItem>
                   <SelectItem value="inactive">Inactivas</SelectItem>
                   <SelectItem value="no_activity">Sin actividad (30d)</SelectItem>
+                  <SelectItem value="archived">Archivadas</SelectItem>
                 </SelectContent>
               </Select>
               <Select
@@ -679,6 +708,7 @@ export default function OrganizacionesPage() {
                 <SelectContent>
                   <SelectItem value="all">Todos los planes</SelectItem>
                   <SelectItem value="free">Free / Trial</SelectItem>
+                  <SelectItem value="trial">Trial vigente</SelectItem>
                   <SelectItem value="premium">Profesional (pago)</SelectItem>
                   <SelectItem value="trial_expired">Trial expirado</SelectItem>
                 </SelectContent>
@@ -711,7 +741,10 @@ export default function OrganizacionesPage() {
                   size="sm"
                   variant="outline"
                   className="text-destructive-text border-red-600 hover:bg-red-50"
-                  onClick={() => setConfirmDeactivateOpen(true)}
+                  onClick={() => {
+                    setSuspendReason("")
+                    setConfirmDeactivateOpen(true)
+                  }}
                   disabled={bulkLoading}
                 >
                   <XCircle className="h-4 w-4 mr-1.5" />
@@ -752,12 +785,12 @@ export default function OrganizacionesPage() {
             keyExtractor={(org) => org.id}
             rowLabel={(org) => org.nombre}
             loading={loading}
-            emptyMessage="No se encontraron organizaciones"
+            emptyMessage={viendoArchivadas ? "No hay organizaciones archivadas" : "No se encontraron organizaciones"}
             onRowClick={(org) => router.push(`/superadmin/organizaciones/${org.id}`)}
             sortKey={sortKey}
             sortDirection={sortDir}
             onSort={handleSort}
-            selectable={true}
+            selectable={!viendoArchivadas}
             selectedKeys={selectedIds}
             onSelectionChange={setSelectedIds}
             pagination={{
@@ -842,9 +875,21 @@ export default function OrganizacionesPage() {
             <DialogDescription>
               Estás por desactivar {selectedIds.length} organización{selectedIds.length > 1 ? "es" : ""}.
               Los usuarios de estas organizaciones perderán acceso al sistema.
-              Esta acción se puede revertir.
+              Esta acción se puede revertir. El motivo queda registrado en el audit log.
             </DialogDescription>
           </DialogHeader>
+          <TalleresElegidos orgs={elegidos} />
+          <div className="space-y-1.5 py-2">
+            <Label htmlFor="bulk-suspend-reason">Motivo de la suspensión</Label>
+            <Textarea
+              id="bulk-suspend-reason"
+              value={suspendReason}
+              onChange={(e) => setSuspendReason(e.target.value)}
+              placeholder="Ej: falta de pago, uso indebido, solicitud del cliente…"
+              rows={3}
+              maxLength={500}
+            />
+          </div>
           <div className="flex gap-3 justify-end pt-2">
             <Button
               variant="outline"
@@ -856,10 +901,10 @@ export default function OrganizacionesPage() {
             <Button
               variant="destructive"
               onClick={async () => {
-                await handleBulkToggle(false)
+                await handleBulkToggle(false, suspendReason.trim())
                 setConfirmDeactivateOpen(false)
               }}
-              disabled={bulkLoading}
+              disabled={bulkLoading || !suspendReason.trim()}
             >
               {bulkLoading ? (
                 <>
@@ -887,8 +932,8 @@ export default function OrganizacionesPage() {
             </DialogTitle>
             <DialogDescription>
               Estás por archivar <strong>&quot;{confirmDeleteOrg?.nombre}&quot;</strong>: sus usuarios pierden
-              el acceso y deja de aparecer en los listados. Los datos se conservan y se puede restaurar
-              desde el detalle de la organización, donde también está el borrado definitivo.
+              el acceso y se cancela su débito automático. Los datos se conservan: la encontrás con el filtro
+              &quot;Archivadas&quot; y desde su detalle la podés restaurar o borrar definitivamente.
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-3 justify-end pt-2">
@@ -922,10 +967,11 @@ export default function OrganizacionesPage() {
             </DialogTitle>
             <DialogDescription>
               Estás por archivar {selectedIds.length} organización{selectedIds.length > 1 ? "es" : ""}: sus
-              usuarios pierden el acceso y dejan de aparecer en los listados. Los datos se conservan y cada
-              una se puede restaurar desde su detalle.
+              usuarios pierden el acceso y se cancela su débito automático. Los datos se conservan: las
+              encontrás con el filtro &quot;Archivadas&quot; y cada una se puede restaurar desde su detalle.
             </DialogDescription>
           </DialogHeader>
+          <TalleresElegidos orgs={elegidos} />
           <div className="flex gap-3 justify-end pt-2">
             <Button variant="outline" onClick={() => setConfirmBulkDelete(false)} disabled={bulkLoading}>
               Cancelar
