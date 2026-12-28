@@ -5,6 +5,7 @@ import { formatCliente } from "@/lib/db-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { enforcePlanLimit, isPlanLimitError, planLimitErrorResponse } from "@/lib/plan-limits"
 import { conIdempotenciaDeAlta } from "@/lib/idempotencia-alta"
+import { avisoTelefonoRepetido } from "@/lib/clientes/buscar-telefono-repetido"
 import { traerTodasOFallar } from "@/lib/supabase-paginar"
 import { escapeOrIlikeTerm } from "@/lib/pg-search"
 import { dayRangeUtc } from "@/lib/timezone"
@@ -26,6 +27,8 @@ const clienteSchema = z.object({
   // Una clave por envío: los reintentos de la cola offline reciben el cliente
   // ya creado (ver lib/idempotencia-alta.ts).
   idempotencyKey: z.string().max(100).nullable().optional(),
+  // La persona ya vio el aviso de teléfono repetido y eligió seguir.
+  permitirTelefonoRepetido: z.boolean().optional(),
 })
 
 export async function GET(request: Request) {
@@ -201,6 +204,16 @@ async function crearCliente(
       )
     }
 
+    const verTelefono = await puedeVerTelefonoClientes(role, organizationId!)
+    if (!data.permitirTelefonoRepetido) {
+      const aviso = await avisoTelefonoRepetido({
+        organizationId: organizationId!,
+        telefono: data.telefono,
+        verTelefono,
+      })
+      if (aviso) return aviso
+    }
+
     const insertPayload: Record<string, any> = {
       nombre: data.nombre,
       telefono: data.telefono,
@@ -227,7 +240,7 @@ async function crearCliente(
       .single()
 
     if (dbError) {
-      // Verificar si es error de duplicado
+      // Solo hasta que se aplique la migración 468, que saca la unicidad.
       if (dbError.code === "23505") {
         return NextResponse.json(
           { error: "Ya existe un cliente con ese teléfono" },
@@ -243,7 +256,6 @@ async function crearCliente(
 
     // Quien lo dio de alta acaba de tipear el teléfono, pero la respuesta sigue la misma regla
     // que el resto: así la pantalla no depende de por dónde llegó el cliente.
-    const verTelefono = await puedeVerTelefonoClientes(role, organizationId!)
     return NextResponse.json(
       { ...conTelefonoSegunPermiso(formatCliente(cliente), verTelefono), telefonoOculto: !verTelefono },
       { status: 201 }

@@ -252,8 +252,9 @@ async function practicaGanadora(
 }
 
 // A practice client conserved for real work keeps telefono = "" and es_practica
-// = false, so it collides with the next practice client on UNIQUE(organization_id,
-// telefono). It is never reused: it may be a real customer.
+// = false, so it collides with the next practice client: a shop can have only one
+// client without a phone (clientes_sin_telefono_unico_idx, migration 468). It is
+// never reused: it may be a real customer.
 async function clienteSinTelefonoBloqueante(orgId: string): Promise<NextResponse | null> {
   const { data } = await supabaseAdmin
     .from("clientes")
@@ -349,8 +350,8 @@ export async function POST(request: Request) {
       .select("id")
       .single()
     if (clienteError) {
-      // 23505 on UNIQUE(organization_id, telefono): a concurrent submit created
-      // the practice client first. Return its practice instead of an error.
+      // 23505 on clientes_sin_telefono_unico_idx: a concurrent submit created the
+      // practice client first. Return its practice instead of an error.
       if (clienteError.code === "23505") {
         return await practicaGanadora(orgId, clienteError, () => clienteSinTelefonoBloqueante(orgId))
       }

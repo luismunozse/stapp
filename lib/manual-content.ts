@@ -288,7 +288,7 @@ export const manualSections: ManualSection[] = [
         body: "Podés crear clientes de dos formas: desde la sección \"Clientes\" con el botón \"Nuevo cliente\", o directamente al crear una orden de servicio o venta si el cliente no existe aún.",
         steps: [
           "Completá el nombre y el teléfono (obligatorio, mínimo 7 dígitos). El email es opcional",
-          "El teléfono no se puede repetir dentro del taller: si usás uno que ya tiene otro cliente, vas a ver el aviso \"Ya existe un cliente con ese teléfono\"",
+          "Si el teléfono ya lo tiene otro cliente, te avisamos de quién es antes de guardar. Podés volver a corregirlo o tocar \"Agregar igual\" (por ejemplo, para una familia que comparte número)",
           "Opcionalmente agregá dirección, DNI, razón social y CUIT",
         ],
       },

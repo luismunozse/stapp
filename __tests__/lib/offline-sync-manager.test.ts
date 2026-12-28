@@ -402,6 +402,23 @@ describe("reintentos (2.20)", () => {
     expect(r.synced).toBe(1)
   })
 
+  it("un cliente con teléfono repetido espera la decisión y sale con el permiso al reintentarlo", async () => {
+    idb.seed(STORES.CLIENTS, [op({ storeName: STORES.CLIENTS, url: "/api/clientes", body: { nombre: "Ana" } })])
+    fetchMock.mockResolvedValueOnce(
+      json({ error: "Ya existe un cliente con ese teléfono: Juan", code: "TELEFONO_REPETIDO" }, 409)
+    )
+    await syncStore(STORES.CLIENTS)
+
+    const [repetido] = await getPendingOperations(STORES.CLIENTS)
+    expect(repetido).toMatchObject({ status: "conflict", lastError: "Ya existe un cliente con ese teléfono: Juan" })
+    expect(repetido.body).not.toHaveProperty("permitirTelefonoRepetido")
+
+    await retryOperation(repetido)
+    fetchMock.mockResolvedValueOnce(json({ id: "c1" }, 201))
+    expect((await syncStore(STORES.CLIENTS)).synced).toBe(1)
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ nombre: "Ana", permitirTelefonoRepetido: true })
+  })
+
   it("un ítem abandonado se puede descartar", async () => {
     idb.seed(STORES.ORDERS, [op({ status: "failed", retryCount: MAX_RETRIES })])
     const [abandonado] = await getPendingOperations(STORES.ORDERS)

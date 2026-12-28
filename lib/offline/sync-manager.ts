@@ -15,6 +15,7 @@ import {
   type StoreName,
   type PendingOperation,
 } from "./constants"
+import { esAvisoTelefonoRepetido } from "@/lib/clientes/telefono-repetido"
 
 function generateTempId(): string {
   return `temp_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`
@@ -363,12 +364,19 @@ export function syncAllStores(): Promise<SyncResult> {
  * Vuelve a poner en carrera un ítem fallido, en conflicto o sin dueño. Un ítem
  * sin dueño pasa a ser de quien lo reintenta: es esa persona la que decide
  * enviarlo con su cuenta. Lo de otra cuenta no se puede reintentar.
+ *
+ * Un cliente que volvió con el aviso de teléfono repetido sale con el permiso
+ * puesto: sin conexión no hubo a quién preguntarle, y quien toca "Agregar
+ * igual" acaba de leer el aviso en el panel.
  */
 export async function retryOperation(op: PendingOperation): Promise<boolean> {
   const session = currentSession
   if (!session || op.id === undefined) return false
   if (operationOwnership(op, session) === "ajena") return false
   await updatePendingOperation(op.storeName, op.id, {
+    ...(esAvisoTelefonoRepetido(op.lastError) && {
+      body: { ...op.body, permitirTelefonoRepetido: true },
+    }),
     status: "pending",
     retryCount: 0,
     lastError: null,

@@ -10,6 +10,11 @@ import {
   parseResponse,
 } from "./helpers"
 
+// El aviso de teléfono repetido tiene sus propios tests (clientes-telefono-repetido).
+vi.mock("@/lib/clientes/buscar-telefono-repetido", async (original) => ({
+  ...(await original<typeof import("@/lib/clientes/buscar-telefono-repetido")>()),
+  avisoTelefonoRepetido: vi.fn().mockResolvedValue(null),
+}))
 vi.mock("@/lib/plan-limits", () => ({
   enforcePlanLimit: vi.fn().mockResolvedValue(null),
 }))
