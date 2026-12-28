@@ -8,8 +8,12 @@ vi.mock("@/lib/superadmin-auth", () => ({
 vi.mock("@/lib/superadmin-audit", () => ({
   createSuperadminAuditLogger: vi.fn(() => ({ log: vi.fn().mockResolvedValue(undefined) })),
 }))
+vi.mock("@/lib/facturacion/avisar-delegacion-aprobada", () => ({
+  avisarDelegacionAprobada: vi.fn(),
+}))
 
 import { requireSuperadmin } from "@/lib/superadmin-auth"
+import { avisarDelegacionAprobada } from "@/lib/facturacion/avisar-delegacion-aprobada"
 import { GET, POST } from "@/app/api/superadmin/organizations/[id]/facturacion-delegada/route"
 
 const params = { params: Promise.resolve({ id: "org-1" }) }
@@ -42,6 +46,7 @@ describe("superadmin — verificación de la delegación ARCA", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(requireSuperadmin).mockResolvedValue({ error: null, email: "admin@stapp.com.ar" } as any)
+    vi.mocked(avisarDelegacionAprobada).mockResolvedValue(true)
   })
 
   it("GET devuelve la delegación de la organización", async () => {
@@ -119,5 +124,51 @@ describe("superadmin — verificación de la delegación ARCA", () => {
 
     expect(status).toBe(403)
     expect(cred.update).not.toHaveBeenCalled()
+  })
+
+  describe("aviso al taller", () => {
+    it("al aprobar le avisa al taller y se lo confirma al superadmin", async () => {
+      mockCredenciales(FILA, { ...FILA, estado: "conectado" })
+
+      const { body } = await parseResponse(await POST(post({ accion: "aprobar" }), params))
+
+      expect(avisarDelegacionAprobada).toHaveBeenCalledExactlyOnceWith({ organizationId: "org-1", cuit: "30710955057" })
+      expect(body.message).toBe("Delegación aprobada. Ya le avisamos al taller.")
+    })
+
+    it("si el aviso no salió, la aprobación queda y el superadmin se entera", async () => {
+      vi.mocked(avisarDelegacionAprobada).mockResolvedValue(false)
+      mockCredenciales(FILA, { ...FILA, estado: "conectado" })
+
+      const { status, body } = await parseResponse(await POST(post({ accion: "aprobar" }), params))
+
+      expect(status).toBe(200)
+      expect(body.delegacion.estado).toBe("conectado")
+      expect(body.message).toContain("no pudimos avisarle al taller")
+    })
+
+    it("aprobar una delegación que ya estaba aprobada no avisa de nuevo", async () => {
+      mockCredenciales({ ...FILA, estado: "conectado" }, { ...FILA, estado: "conectado" })
+
+      await POST(post({ accion: "aprobar" }), params)
+
+      expect(avisarDelegacionAprobada).not.toHaveBeenCalled()
+    })
+
+    it("rechazar no manda el aviso de aprobación", async () => {
+      mockCredenciales(FILA, { ...FILA, estado: "error" })
+
+      await POST(post({ accion: "rechazar" }), params)
+
+      expect(avisarDelegacionAprobada).not.toHaveBeenCalled()
+    })
+
+    it("no avisa si la aprobación no se guardó", async () => {
+      mockCredenciales(FILA, null)
+
+      await POST(post({ accion: "aprobar" }), params)
+
+      expect(avisarDelegacionAprobada).not.toHaveBeenCalled()
+    })
   })
 })

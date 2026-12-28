@@ -3,6 +3,7 @@ import { z } from "zod"
 import { requireSuperadmin } from "@/lib/superadmin-auth"
 import { supabaseAdmin } from "@/lib/supabase"
 import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
+import { avisarDelegacionAprobada } from "@/lib/facturacion/avisar-delegacion-aprobada"
 
 /**
  * Verificación de la delegación ARCA de una organización (migración 385).
@@ -111,7 +112,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       })
       .catch(() => {})
 
-    return NextResponse.json({ delegacion: aRespuesta(actualizada as FilaDelegacion) })
+    const delegacion = aRespuesta(actualizada as FilaDelegacion)
+
+    // Solo cuando pasa a aprobada: volver a aprobar lo mismo no es una novedad para el taller.
+    if (accion === "aprobar" && fila.estado !== "conectado") {
+      const avisado = await avisarDelegacionAprobada({ organizationId: id, cuit: fila.cuit })
+      return NextResponse.json({
+        delegacion,
+        message: avisado
+          ? "Delegación aprobada. Ya le avisamos al taller."
+          : "Delegación aprobada, pero no pudimos avisarle al taller: escribile vos.",
+      })
+    }
+
+    return NextResponse.json({ delegacion })
   } catch (err) {
     console.error("[superadmin] Error verificando delegación ARCA:", err)
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 })
