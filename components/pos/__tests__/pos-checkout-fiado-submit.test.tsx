@@ -69,7 +69,7 @@ describe("PosCheckoutDialog — el botón Fiar realmente deja la venta impaga", 
       />
     )
 
-    fireEvent.click(await screen.findByRole("button", { name: /fiar \/ cuenta corriente/i }))
+    fireEvent.click(await screen.findByRole("radio", { name: /dejar pendiente/i }))
     expect(screen.getByText(/venta sin pago/i)).toBeInTheDocument()
 
     fireEvent.click(await botonConfirmarListo())
@@ -103,7 +103,7 @@ describe("PosCheckoutDialog — el botón Fiar realmente deja la venta impaga", 
     // Cashier first picks a non-cash method, so the total is NOT cash-rounded.
     fireEvent.click(await screen.findByRole("button", { name: /t\. crédito/i }))
     // Then decides to fiar instead.
-    fireEvent.click(screen.getByRole("button", { name: /fiar \/ cuenta corriente/i }))
+    fireEvent.click(screen.getByRole("radio", { name: /dejar pendiente/i }))
 
     expect(screen.getByText(/venta sin pago/i)).toBeInTheDocument()
   })
@@ -123,7 +123,7 @@ describe("PosCheckoutDialog — el botón Fiar realmente deja la venta impaga", 
     }
     const { rerender } = render(<PosCheckoutDialog {...props} fiscal={null} />)
 
-    fireEvent.click(await screen.findByRole("button", { name: /fiar \/ cuenta corriente/i }))
+    fireEvent.click(await screen.findByRole("radio", { name: /dejar pendiente/i }))
     expect(screen.getByText(/venta sin pago/i)).toBeInTheDocument()
 
     // Fiscal config resolves now, changing the total under the cashier's feet.

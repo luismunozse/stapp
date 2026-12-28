@@ -668,6 +668,18 @@ export const manualSections: ManualSection[] = [
         seeAlso: ["facturacion-electronica"],
       },
       {
+        subtitle: "Vender y cobrar después",
+        body: "Si el cliente se lleva el producto y paga más adelante, la venta queda con saldo pendiente a su nombre y no entra plata a la caja hasta que registres el pago.",
+        steps: [
+          "Con los productos en el carrito, tocá \"Cobrar\"",
+          "Elegí \"Dejar pendiente\". Si no habías elegido un cliente, buscalo o crealo ahí mismo",
+          "Si deja una parte, tocá \"El cliente deja una entrega a cuenta\" y cargá el monto",
+          "Tocá \"Confirmar venta con saldo\". El administrador puede imprimir el remito con el saldo pendiente desde \"Venta registrada\"",
+          "Cuando el cliente pague, un administrador abre la venta en \"Ventas\" y toca \"Registrar pago\": recién ahí la plata entra en la caja",
+        ],
+        seeAlso: ["ventas", "facturacion"],
+      },
+      {
         subtitle: "Productos con variantes en el POS",
         body: "Los productos con variantes aparecen en una sola tarjeta. Al tocarla se abre una hoja con cada variante y su stock (\"Elegí la variante que vas a vender\"); las que no tienen stock figuran como \"Sin stock\". Si preferís verlas por separado, desactivá \"Agrupar variantes en el punto de venta\" en Configuración > pestaña Empresa > Módulos opcionales.",
         seeAlso: ["variantes"],
