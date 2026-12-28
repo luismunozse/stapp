@@ -104,7 +104,8 @@ describe("PosCheckoutDialog — pagos tras un 409 COTIZACION_CAMBIO", () => {
 
   it("fiado con seña de $5.000: sigue fiado y con la misma seña", async () => {
     render(<Terminal />)
-    fireEvent.click(await screen.findByRole("checkbox"))
+    fireEvent.click(await screen.findByRole("radio", { name: /dejar pendiente/i }))
+    fireEvent.click(screen.getByRole("button", { name: /entrega a cuenta/i }))
     fireEvent.change(screen.getAllByLabelText(/Monto \*/)[0], { target: { value: "5000" } })
 
     await confirmarDosVeces()

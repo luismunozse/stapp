@@ -58,6 +58,13 @@ describe("UpgradeModal — modo de cobro inicial", () => {
       expect(fetchUrls()).toContain("/api/mercadopago/preapproval")
     })
     expect(fetchUrls()).not.toContain("/api/mercadopago/preference")
+    // handleUpgrade sigue después del fetch (import dinámico de Capacitor y
+    // setLoading(false) en el finally). Si el test termina antes, ese setState
+    // cae con jsdom ya desarmado y el run falla con "window is not defined".
+    await waitFor(
+      () => expect(screen.getByRole("button", { name: /continuar al pago/i })).toBeEnabled(),
+      { timeout: 5000 }
+    )
   })
 
   it("sin la prop sigue arrancando en pago unico", () => {

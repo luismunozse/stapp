@@ -1649,6 +1649,7 @@ export function PosTerminal() {
         cotizacionId={pedidoEnCobro?.id ?? null}
         claveCobro={claveCobro}
         onClaveCobro={setClaveCobro}
+        onSetCliente={elegirCliente}
       />
 
       <PosHeldSales
@@ -1747,6 +1748,7 @@ export function PosTerminal() {
             else printTicketHTML(successData)
           }}
           printer={{ connected: printer.connected, printing, impreso: ticketImpreso }}
+          puedeGenerarRemito={isAdmin}
           facturacion={{
             disponible: facturacionDisponible,
             emitiendo: emitiendoFE,
