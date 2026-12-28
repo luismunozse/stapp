@@ -4,6 +4,7 @@ import { formatDateValue } from "@/lib/timezone"
 import { enlaceSeguimiento, generateWhatsAppMessage, formatEstado, resolvePlantillaForTipo } from "@/lib/notifications/whatsapp-message"
 import { formatMontoPublico } from "@/lib/monto-publico"
 import { escapeHtml } from "@/lib/escape-html"
+import { encabezadoTaller } from "@/lib/email/encabezado-taller"
 import { detalleGarantiaCliente, venceTextoCliente } from "@/lib/garantias/aviso-texto"
 import { esAvisoDeEstadoOmitido } from "@/lib/notifications/avisos-estado"
 import { ordenEnAlcance, resolverAlcanceOrdenes } from "@/lib/ordenes/alcance-lectura"
@@ -123,7 +124,7 @@ export async function sendNotificationDirect(params: NotificationParams): Promis
   // Obtener configuración de la organización
   const { data: orgConfig } = await supabaseAdmin
     .from("organizations")
-    .select("notificaciones_email, notificaciones_whatsapp, plantillas_whatsapp, pais, avisos_estado_omitidos")
+    .select("notificaciones_email, notificaciones_whatsapp, plantillas_whatsapp, pais, avisos_estado_omitidos, logo_url")
     .eq("id", organizationId)
     .single()
 
@@ -139,7 +140,7 @@ export async function sendNotificationDirect(params: NotificationParams): Promis
   // Enviar email si está habilitado
   if (!avisoClienteOmitido && orgConfig.notificaciones_email && context.cliente.email) {
     try {
-      const { subject, html } = generateEmailContent(tipo, context)
+      const { subject, html } = generateEmailContent(tipo, context, orgConfig.logo_url)
 
       const result = await sendCustomer({
         to: context.cliente.email,
@@ -184,7 +185,7 @@ export async function sendNotificationDirect(params: NotificationParams): Promis
         canal: "EMAIL",
         estado: "FALLIDO",
         destinatario: context.cliente.email!,
-        asunto: generateEmailContent(tipo, context).subject,
+        asunto: generateEmailContent(tipo, context, orgConfig.logo_url).subject,
         contenido: "",
         error_message: errorMsg,
         proveedor: proveedorCliente(),
@@ -447,7 +448,8 @@ function generateInAppContent(
 
 export function generateEmailContent(
   tipo: string,
-  context: NotificationParams["context"]
+  context: NotificationParams["context"],
+  logoUrl?: string | null
 ): { subject: string; html: string } {
   const baseStyle = `
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -461,6 +463,7 @@ export function generateEmailContent(
   // they are safe but the escapeHtml wrapper is harmless for strings.
   const nombre = escapeHtml(context.cliente.nombre)
   const orgName = escapeHtml(context.organizationName)
+  const encabezado = encabezadoTaller(context.organizationName, logoUrl)
   const dispositivo = escapeHtml(context.orden?.dispositivo)
   const estado = escapeHtml(formatEstado(context.orden?.estado || ""))
   const fechaVencimiento = escapeHtml(
@@ -472,7 +475,7 @@ export function generateEmailContent(
       return {
         subject: `Orden #${context.orden?.numeroOrden} - Estado actualizado`,
         html: `
-          <div style="${baseStyle}">
+          <div style="${baseStyle}">${encabezado}
             <h2>Hola ${nombre}</h2>
             <p>Tu orden <strong>#${context.orden?.numeroOrden}</strong> ha cambiado de estado.</p>
             <p>
@@ -490,7 +493,7 @@ export function generateEmailContent(
       return {
         subject: `Orden #${context.orden?.numeroOrden} - Presupuesto definido`,
         html: `
-          <div style="${baseStyle}">
+          <div style="${baseStyle}">${encabezado}
             <h2>Hola ${nombre}</h2>
             <p>Se ha definido el presupuesto para tu orden <strong>#${context.orden?.numeroOrden}</strong>.</p>
             <p>
@@ -509,7 +512,7 @@ export function generateEmailContent(
       return {
         subject: `Orden #${context.orden?.numeroOrden} - Garantía activa`,
         html: `
-          <div style="${baseStyle}">
+          <div style="${baseStyle}">${encabezado}
             <h2>Hola ${nombre}</h2>
             <p>Tu reparación ha sido completada y se ha creado una garantía.</p>
             <p>
@@ -528,7 +531,7 @@ export function generateEmailContent(
       return {
         subject: `Orden #${context.orden?.numeroOrden} - Re-ingreso por garantía`,
         html: `
-          <div style="${baseStyle}">
+          <div style="${baseStyle}">${encabezado}
             <h2>Hola ${nombre}</h2>
             <p>Aceptamos tu reclamo de garantía: tu equipo reingresó y lo vamos a revisar sin costo.</p>
             <p>
@@ -546,7 +549,7 @@ export function generateEmailContent(
       return {
         subject: `Tu garantía vence el ${formatDateValue(context.garantia?.fechaVencimiento ?? "", context.zonaHoraria)}`,
         html: `
-          <div style="${baseStyle}">
+          <div style="${baseStyle}">${encabezado}
             <h2>Hola ${nombre}</h2>
             <p>Te escribimos de ${orgName} para avisarte que la garantía de ${detalle} ${vence}.</p>
             <p>
@@ -562,7 +565,7 @@ export function generateEmailContent(
       return {
         subject: `Recordatorio: tu dispositivo está listo para retirar`,
         html: `
-          <div style="${baseStyle}">
+          <div style="${baseStyle}">${encabezado}
             <h2>Hola ${nombre}</h2>
             <p>Te recordamos que tu dispositivo ya está listo para ser retirado.</p>
             <p>
@@ -576,7 +579,7 @@ export function generateEmailContent(
     default:
       return {
         subject: `Notificación de ${orgName}`,
-        html: `<div style="${baseStyle}"><p>Tenés una nueva notificación.</p></div>`,
+        html: `<div style="${baseStyle}">${encabezado}<p>Tenés una nueva notificación.</p></div>`,
       }
   }
 }

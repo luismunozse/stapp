@@ -2,6 +2,7 @@ import { formatCurrencyValue, type CurrencyCode, DEFAULT_CURRENCY } from "@/lib/
 import { formatDateValue } from "@/lib/timezone"
 import { CONTACT_EMAIL } from "@/lib/contact"
 import { escapeHtml } from "@/lib/escape-html"
+import { imagenLogoTaller, logoParaCorreo } from "@/lib/email/encabezado-taller"
 
 // ============================================
 // ESTILOS BASE
@@ -44,18 +45,8 @@ const getBaseTemplate = (options: {
     rootDomain,
   } = options
 
-  // El logo va sobre blanco: muchos son oscuros o transparentes y se perdían en el azul.
-  // `height` es para Outlook, que ignora max-height.
   // Arriba del nombre y no al lado: en un celular, uno apaisado no le dejaba lugar.
-  const logoTaller = nombreEncabezado && logoEncabezado
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 auto 12px auto;">
-                      <tr>
-                        <td style="background-color: #ffffff; padding: 8px; border-radius: 12px; line-height: 0;">
-                          <img src="${logoEncabezado}" alt="" height="56" style="display: block; height: auto; width: auto; max-height: 56px; max-width: 180px;" />
-                        </td>
-                      </tr>
-                    </table>`
-    : ""
+  const logoTaller = nombreEncabezado && logoEncabezado ? imagenLogoTaller(logoEncabezado) : ""
 
   return `
     <!DOCTYPE html>
@@ -713,7 +704,7 @@ export async function sendCotizacionEmail({
       content,
       rootDomain,
       nombreEncabezado: tallerSeguro,
-      logoEncabezado: /^https?:\/\//i.test(logoUrl?.trim() ?? "") ? escapeHtml(logoUrl!.trim()) : null,
+      logoEncabezado: logoParaCorreo(logoUrl),
       footerText: `Enviado por ${tallerSeguro} a través de STApp.`,
     }),
   })
@@ -731,6 +722,7 @@ interface SendAdminEmailParams {
   asunto: string
   contenido: string
   nombreOrganizacion: string
+  logoUrl?: string | null
 }
 
 export async function sendAdminEmail({
@@ -739,6 +731,7 @@ export async function sendAdminEmail({
   asunto,
   contenido,
   nombreOrganizacion,
+  logoUrl,
 }: SendAdminEmailParams) {
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
 
@@ -748,6 +741,7 @@ export async function sendAdminEmail({
   const asuntoHtml = escapeHtml(asunto)
   const destinatarioHtml = escapeHtml(nombreDestinatario)
   const organizacionHtml = escapeHtml(nombreOrganizacion)
+  const logo = logoParaCorreo(logoUrl)
 
   const content = `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
@@ -783,6 +777,8 @@ export async function sendAdminEmail({
       preheader: `${destinatarioHtml}, tenés un mensaje de ${organizacionHtml}`,
       content,
       rootDomain,
+      nombreEncabezado: logo ? organizacionHtml : undefined,
+      logoEncabezado: logo,
       footerText: `Este correo fue enviado por ${organizacionHtml} a través de STApp.`,
     }),
   })

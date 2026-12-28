@@ -93,7 +93,7 @@ describe("POST /api/emails/send", () => {
   function mockDb() {
     const historial = createChainMock(null)
     mockSupabaseFrom({
-      organizations: createChainMock({ nombre: "Taller" }),
+      organizations: createChainMock({ nombre: "Taller", logo_url: "https://cdn.test/logo.png" }),
       admin_emails: historial,
     })
     return historial
@@ -113,6 +113,7 @@ describe("POST /api/emails/send", () => {
 
     expect(status).toBe(200)
     expect(sendCustomer).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(sendCustomer).mock.calls[0][0].html).toContain('src="https://cdn.test/logo.png"')
   })
 
   it("guarda en el historial el correo enviado", async () => {
