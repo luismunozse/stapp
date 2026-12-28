@@ -3,6 +3,7 @@ import { requirePosAccess, soloVeSusVentas } from "@/lib/auth-utils"
 import { puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { supabaseAdmin } from "@/lib/supabase"
 import { generateVentaPDF, generateVentaTicketPDF } from "@/lib/pdf"
+import { formatVenta } from "@/lib/db-utils"
 
 export async function GET(
   request: Request,
@@ -21,7 +22,9 @@ export async function GET(
         *,
         clientes (*),
         users:vendedor_id (id, nombre),
-        items_venta (*, inventario (*)),
+        items_venta (*),
+        pagos_venta (*),
+        devoluciones_venta (*),
         organizations!inner (
           nombre,
           nombre_mostrar,
@@ -52,6 +55,9 @@ export async function GET(
       throw dbError
     }
 
+    // Pagos, saldo, IVA y estado: los mismos que muestra la pantalla de la venta.
+    const v = formatVenta(venta)!
+
     // Preparar datos para el PDF
     const pdfData = {
       numeroVenta: venta.numero_venta,
@@ -68,10 +74,18 @@ export async function GET(
         subtotal: parseFloat(item.subtotal),
         diasGarantia: item.dias_garantia,
       })) || [],
-      subtotal: parseFloat(venta.subtotal),
-      descuento: parseFloat(venta.descuento),
-      total: parseFloat(venta.total),
-      metodoPago: venta.metodo_pago,
+      subtotal: v.subtotal,
+      descuento: v.descuento,
+      total: v.total,
+      metodoPago: v.metodoPago,
+      estado: v.estado,
+      ivaRegimen: v.ivaRegimen,
+      ivaTasa: v.ivaTasa,
+      ivaMonto: v.ivaMonto,
+      ivaPorTasa: v.ivaPorTasa,
+      redondeoMonto: v.redondeoMonto,
+      pagos: v.pagos,
+      saldoPendiente: v.saldoPendiente,
       nombreEmpresa: venta.organizations?.nombre_mostrar || venta.organizations?.nombre,
       telefonoEmpresa: venta.organizations?.telefono,
       direccionEmpresa: venta.organizations?.direccion,
@@ -95,7 +109,8 @@ export async function GET(
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `inline; filename="venta-${venta.numero_venta}.pdf"`,
-        "Cache-Control": "private, max-age=3600",
+        // Sin guardar: después de un cobro o una anulación tiene que salir el comprobante nuevo.
+        "Cache-Control": "private, no-store",
       },
     })
   } catch (error) {
