@@ -9,10 +9,9 @@ vi.mock("@/lib/superadmin-auth", () => ({
   requireSuperadmin: vi.fn().mockResolvedValue({ error: null, email: "admin@stapp.com.ar" }),
 }))
 
-vi.mock("@/lib/mercadopago", () => ({ cancelPreApproval: vi.fn() }))
-vi.mock("@/lib/rebill", () => ({ cancelRebillSubscription: vi.fn() }))
+vi.mock("@/lib/mercadopago", () => ({ cancelPreApproval: vi.fn(), getPreApproval: vi.fn() }))
 vi.mock("@/lib/creem", () => ({ cancelCreemSubscription: vi.fn() }))
-import { cancelRebillSubscription } from "@/lib/rebill"
+import { cancelPreApproval } from "@/lib/mercadopago"
 
 import { DELETE } from "@/app/api/superadmin/organizations/[id]/route"
 import { POST as RESTORE } from "@/app/api/superadmin/organizations/[id]/restore/route"
@@ -99,14 +98,14 @@ describe("DELETE /api/superadmin/organizations/[id]", () => {
       ...createChainMock({ id: "o1", nombre: "GuruTech", slug: "guru-tech", deleted_at: null }),
       delete: vi.fn().mockReturnValue(createChainMock(null, null)),
     }
-    // suscripción con id de Rebill; el mock de lib/rebill se define arriba del archivo
+    // suscripción con débito de MercadoPago; el mock de lib/mercadopago se define arriba del archivo
     mockSupabaseFrom({
       organizations: orgChain as any,
       audit_logs: createChainMock(null, null),
-      subscriptions: createChainMock({ id: "s1", canceled_at: null, rebill_subscription_id: "rb1" }, null),
+      subscriptions: createChainMock({ id: "s1", canceled_at: null, mercadopago_preapproval_id: "pre1" }, null),
       support_tickets: createChainMock([], null),
     })
-    vi.mocked(cancelRebillSubscription).mockRejectedValueOnce(new Error("rebill down"))
+    vi.mocked(cancelPreApproval).mockRejectedValueOnce(new Error("mercadopago down"))
     vi.spyOn(console, "error").mockImplementation(() => {})
 
     const res = await DELETE(

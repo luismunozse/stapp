@@ -18,7 +18,7 @@ import { POST } from "@/app/api/superadmin/subscriptions/bulk/route"
 const sub = (n: number, over = {}) => ({
   id: `s${n}`, organization_id: `o${n}`, status: "ACTIVE", current_period_end: "2099-01-01T00:00:00.000Z",
   trial_end: null, cancel_at_period_end: false, canceled_at: null, payment_provider: "MERCADOPAGO",
-  mercadopago_preapproval_id: `pre-${n}`, rebill_subscription_id: null, creem_subscription_id: null, ...over,
+  mercadopago_preapproval_id: `pre-${n}`, creem_subscription_id: null, ...over,
 })
 const lote = async (body: unknown) => {
   const res = await POST(new Request("http://localhost/x", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }))

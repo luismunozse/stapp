@@ -1,18 +1,17 @@
 import { supabaseAdmin } from "@/lib/supabase"
 import { cancelPreApproval, getPreApproval } from "@/lib/mercadopago"
-import { cancelRebillSubscription, getRebillSubscription } from "@/lib/rebill"
 import { cancelCreemSubscription } from "@/lib/creem"
 
 export type CancelResult =
   | { ok: true; canceled: string[]; skipped: boolean }
   | { ok: false; failed: string[]; canceled: string[] }
 
-type ProveedorDeCobro = "MERCADOPAGO" | "REBILL" | "CREEM"
+type ProveedorDeCobro = "MERCADOPAGO" | "CREEM"
 
 /**
  * Un reintento después de un fallo parcial vuelve a llamar al proveedor que ya
  * canceló. Ese rechazo no es un error real. Heurística sobre el mensaje: el
- * texto exacto de MercadoPago/Rebill se confirma en la prueba manual con un
+ * texto exacto de MercadoPago se confirma en la prueba manual con un
  * taller de prueba; si no matchea, el resultado es un 502 reintentable.
  */
 /**
@@ -96,39 +95,37 @@ export const darDeBajaEnCreem = (subscriptionId: string) =>
 export const cortarEnCreem = (subscriptionId: string) =>
   intentarBaja("CREEM", () => cancelCreemSubscription(subscriptionId, "immediate"))
 
-const darDeBajaEnRebill = (subscriptionId: string) =>
-  intentarBaja("REBILL", () => cancelRebillSubscription(subscriptionId), () => getRebillSubscription(subscriptionId))
-
 /**
- * Cancela en cada proveedor pedido que tenga id. Aísla fallos (un id viejo de
- * un proveedor no frena al que cobra) y es idempotente por el lado del
- * proveedor. NO usa `subscriptions.canceled_at` para saltearse proveedores: el
- * webhook de Rebill reactiva sin limpiarlo, y saltearlo podría seguir cobrando
- * a una org eliminada.
+ * Cancela en cada proveedor que tenga id. Aísla fallos (un id viejo de un
+ * proveedor no frena al que cobra) y es idempotente por el lado del proveedor.
+ * NO usa `subscriptions.canceled_at` para saltearse proveedores: si quedó
+ * anotado y el débito sigue vivo, saltearlo seguiría cobrando a una org eliminada.
+ *
+ * Solo MercadoPago y Creem. Rebill nunca cobró y sus columnas (migración 081)
+ * no existen en producción: pedirlas acá hacía fallar la lectura entera, y con
+ * ella renovar, cancelar, archivar y eliminar la cuenta.
  */
-async function cancelarEnProveedores(
-  organizationId: string,
-  proveedores: ProveedorDeCobro[]
-): Promise<CancelResult> {
+async function cancelarEnProveedores(organizationId: string): Promise<CancelResult> {
   const { data: sub, error } = await supabaseAdmin
     .from("subscriptions")
-    .select("mercadopago_preapproval_id, rebill_subscription_id, creem_subscription_id")
+    .select("mercadopago_preapproval_id, creem_subscription_id")
     .eq("organization_id", organizationId)
     .maybeSingle()
 
-  if (error) return { ok: false, failed: ["DB"], canceled: [] }
+  if (error) {
+    console.error(`[suscripciones] ${organizationId}: no se pudo leer la suscripción para cancelar el débito:`, error)
+    return { ok: false, failed: ["DB"], canceled: [] }
+  }
   if (!sub) return { ok: true, canceled: [], skipped: true }
 
-  const bajas: Record<ProveedorDeCobro, { id: string | null; baja: (id: string) => Promise<boolean> }> = {
-    MERCADOPAGO: { id: sub.mercadopago_preapproval_id, baja: darDeBajaEnMercadoPago },
-    REBILL: { id: sub.rebill_subscription_id, baja: darDeBajaEnRebill },
-    CREEM: { id: sub.creem_subscription_id, baja: darDeBajaEnCreem },
-  }
+  const bajas: { proveedor: ProveedorDeCobro; id: string | null; baja: (id: string) => Promise<boolean> }[] = [
+    { proveedor: "MERCADOPAGO", id: sub.mercadopago_preapproval_id, baja: darDeBajaEnMercadoPago },
+    { proveedor: "CREEM", id: sub.creem_subscription_id, baja: darDeBajaEnCreem },
+  ]
 
   const canceled: string[] = []
   const failed: string[] = []
-  for (const proveedor of proveedores) {
-    const { id, baja } = bajas[proveedor]
+  for (const { proveedor, id, baja } of bajas) {
     if (!id) continue
     if (await baja(id)) canceled.push(proveedor)
     else failed.push(proveedor)
@@ -139,17 +136,16 @@ async function cancelarEnProveedores(
 
 /** Baja en todos los proveedores: la organización se elimina. */
 export async function cancelOrganizationSubscriptions(organizationId: string): Promise<CancelResult> {
-  return cancelarEnProveedores(organizationId, ["MERCADOPAGO", "REBILL", "CREEM"])
+  return cancelarEnProveedores(organizationId)
 }
 
 /**
  * Corta el débito automático antes de una acción del panel superadmin
  * (cancelar, renovar a mano, activar en masa): sin esto el proveedor sigue
- * debitando y su webhook revive o extiende la suscripción. Rebill queda afuera
- * porque ya no cobra: un id viejo suyo solo podría trabar la acción.
+ * debitando y su webhook revive o extiende la suscripción.
  */
 export async function cancelarCobroRecurrente(organizationId: string): Promise<CancelResult> {
-  return cancelarEnProveedores(organizationId, ["MERCADOPAGO", "CREEM"])
+  return cancelarEnProveedores(organizationId)
 }
 
 const NOMBRE_PROVEEDOR: Record<string, string> = {

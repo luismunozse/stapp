@@ -46,7 +46,7 @@ describe("purgeOrganization", () => {
   })
 
   it("si falla la cancelación corta: no toca storage ni la fila", async () => {
-    setup({ cancel: { ok: false, failed: ["REBILL"], canceled: [] } })
+    setup({ cancel: { ok: false, failed: ["CREEM"], canceled: [] } })
     const r = await purgeOrganization("o1")
     expect(r).toMatchObject({ ok: false, step: "subscriptions" })
     expect(removePrefix).not.toHaveBeenCalled()
