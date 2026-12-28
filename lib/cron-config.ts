@@ -36,6 +36,10 @@ export interface CronJobDefinition {
   path: string
   schedule: string
   description: string
+  /** A quién le escribe. El panel pide confirmación antes de correrla a mano. */
+  leEscribeA?: string
+  /** Borra datos: corre sola en su horario y el panel no ofrece el botón. */
+  soloAutomatica?: boolean
 }
 
 export const CRON_JOBS: CronJobDefinition[] = [
@@ -59,6 +63,7 @@ export const CRON_JOBS: CronJobDefinition[] = [
     path: "/api/cron/trial-management",
     schedule: "8:00 AM",
     description: "Auto-extiende trials y envía emails",
+    leEscribeA: "los talleres en prueba",
   },
   {
     id: "recordatorios",
@@ -66,6 +71,7 @@ export const CRON_JOBS: CronJobDefinition[] = [
     path: "/api/cron/recordatorios",
     schedule: "Desde las 10:00 AM (hora local de cada taller)",
     description: "Recuerda a clientes retirar equipos (hasta 3 veces por orden)",
+    leEscribeA: "los clientes de los talleres, aunque allá no sea horario de avisos",
   },
   {
     id: "garantias-por-vencer",
@@ -73,6 +79,7 @@ export const CRON_JOBS: CronJobDefinition[] = [
     path: "/api/cron/garantias-por-vencer",
     schedule: "Desde las 10:00 AM (hora local de cada taller)",
     description: "Avisa al cliente antes de que venza su garantía (solo talleres con el aviso prendido)",
+    leEscribeA: "los clientes de los talleres, aunque allá no sea horario de avisos",
   },
   {
     id: "lifecycle-emails",
@@ -80,6 +87,7 @@ export const CRON_JOBS: CronJobDefinition[] = [
     path: "/api/cron/lifecycle-emails",
     schedule: "11:00 AM",
     description: "Welcome, tips, trial expiring, win-back",
+    leEscribeA: "los talleres",
   },
   {
     id: "subscription-sweep",
@@ -108,6 +116,7 @@ export const CRON_JOBS: CronJobDefinition[] = [
     path: "/api/cron/catalogo-pii-purge",
     schedule: "4:00 AM",
     description: "Borra carritos abandonados y views viejos (Ley 25.326)",
+    soloAutomatica: true,
   },
   {
     id: "account-deletion-purge",
@@ -115,6 +124,7 @@ export const CRON_JOBS: CronJobDefinition[] = [
     path: "/api/cron/account-deletion-purge",
     schedule: "5:30 AM",
     description: "Borra talleres y anonimiza usuarios dados de baja hace más de 30 días (dry-run salvo ACCOUNT_DELETION_PURGE_ENABLED=true)",
+    soloAutomatica: true,
   },
 ]
 

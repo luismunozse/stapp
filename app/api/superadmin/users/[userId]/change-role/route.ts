@@ -46,6 +46,26 @@ export async function POST(
 
     const previousRole = user.rol
 
+    // Sin administrador, nadie del taller puede entrar a Configuración ni nombrar a otro.
+    // Se cuentan los que quedan y pueden entrar; si no se pudo contar, no se cambia.
+    if (previousRole === "ADMIN") {
+      const { count, error: countError } = await supabaseAdmin
+        .from("users")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", user.organization_id)
+        .eq("rol", "ADMIN")
+        .is("deleted_at", null)
+        .is("acceso_bloqueado_at", null)
+        .neq("id", userId)
+      if (countError) throw countError
+      if (!count) {
+        return NextResponse.json(
+          { error: `${user.nombre} es el único administrador del taller. Nombrá a otro antes de cambiarle el rol.` },
+          { status: 409 }
+        )
+      }
+    }
+
     // Build the update payload, always including the new role.
     // Additionally manage sucursal_id to prevent cross-branch data leaks:
     //   - ADMIN must have sucursal_id = null (sees all branches via verTodas)
