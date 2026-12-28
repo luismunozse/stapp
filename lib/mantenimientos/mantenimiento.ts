@@ -37,6 +37,7 @@ export const mantenimientoEditSchema = mantenimientoSchema.omit({ clienteId: tru
 
 export interface Mantenimiento {
   id: string
+  sucursalId: string | null
   servicioId: string | null
   /** Nombre del servicio con el modelo, o null si ya no está en la lista. */
   servicio: string | null
@@ -91,6 +92,7 @@ export function formatMantenimiento(fila: any): Mantenimiento {
   const p = precioDeMantenimiento(fila)
   return {
     id: fila.id,
+    sucursalId: fila.sucursal_id ?? null,
     servicioId: fila.servicio_id ?? null,
     servicio: p ? nombreConVariante(fila.servicios.nombre, p.variante) : null,
     variante: fila.variante ?? null,
