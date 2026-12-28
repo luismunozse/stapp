@@ -18,12 +18,6 @@ async function leerTodasLasPaginas<T>(url: string, filtros: Record<string, strin
   }
 }
 
-export async function bajarCSV<T extends object>(filas: T[], columnas: CSVColumn<T>[], archivo: string): Promise<void> {
-  // Con import(): csv-export trae la librería de Excel, que no hace falta para ver la lista.
-  const { arrayToCSV, downloadCSV } = await import("@/lib/csv-export")
-  await downloadCSV(arrayToCSV(filas, columnas), `${archivo}-${todayInTimeZone()}.csv`)
-}
-
 /** Baja en CSV todo lo que cumple los filtros, no solo la página que se ve. */
 export async function exportarLista<T extends object>(opciones: {
   url: string
@@ -34,7 +28,9 @@ export async function exportarLista<T extends object>(opciones: {
 }): Promise<void> {
   try {
     const filas = await leerTodasLasPaginas<T>(opciones.url, opciones.filtros, opciones.campo)
-    await bajarCSV(filas, opciones.columnas, opciones.archivo)
+    // Con import(): csv-export trae la librería de Excel, que no hace falta para ver la lista.
+    const { arrayToCSV, downloadCSV } = await import("@/lib/csv-export")
+    await downloadCSV(arrayToCSV(filas, opciones.columnas), `${opciones.archivo}-${todayInTimeZone()}.csv`)
   } catch (error) {
     console.error("Error exportando la lista:", error)
     toast.error("No se pudo exportar. Probá de nuevo.")

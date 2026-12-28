@@ -27,7 +27,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { formatDate } from "@/lib/utils"
 import type { CSVColumn } from "@/lib/csv-export"
-import { bajarCSV, exportarLista } from "@/lib/superadmin/exportar-lista"
+import { exportarLista } from "@/lib/superadmin/exportar-lista"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { useLastUpdated } from "@/hooks/use-last-updated"
 import { LastUpdated } from "@/components/superadmin/last-updated"
@@ -200,7 +200,27 @@ export default function OrganizacionesPage() {
   const handleExportSelectedCSV = () => {
     const selected = organizations.filter((org) => selectedIds.includes(org.id))
     if (selected.length === 0) return
-    bajarCSV(selected, COLUMNAS_CSV, "organizaciones-seleccionadas")
+    const csv = [
+      "nombre,slug,email,telefono,plan,estado,creada",
+      ...selected.map((org) =>
+        [
+          `"${org.nombre}"`,
+          org.slug,
+          org.email || "-",
+          org.telefono || "-",
+          getEffectivePlanLabel(org.subscription),
+          org.activo ? "Activa" : "Inactiva",
+          org.created_at,
+        ].join(",")
+      ),
+    ].join("\n")
+    const blob = new Blob([csv], { type: "text/csv" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `organizaciones-seleccionadas-${new Date().toISOString().split("T")[0]}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   const handleBulkToggle = async (activo: boolean) => {
