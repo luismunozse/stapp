@@ -19,6 +19,7 @@ function mockDepositos(rows: ReturnType<typeof fila>[]) {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue({
+      ok: true,
       json: async () => ({ data: rows, discrepancia: 0, item: { stockTotal: 10 } }),
     })
   )

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -23,15 +23,32 @@ import {
 } from "lucide-react"
 import { formatDate, formatDateTime } from "@/lib/utils"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
+import type { CSVColumn } from "@/lib/csv-export"
+import { exportarLista } from "@/lib/superadmin/exportar-lista"
+import { AroCarga } from "@/components/ui/spinner"
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
 import { useLastUpdated } from "@/hooks/use-last-updated"
 import { LastUpdated } from "@/components/superadmin/last-updated"
+import { PROVEEDORES_DE_PAGO, nombreDeProveedor } from "@/lib/superadmin/proveedores-de-pago"
 import type { PaymentWithOrg, PaymentStats } from "@/types/superadmin"
 import { formatMonto, formatMontosPorMoneda, type MontoPorMoneda } from "@/lib/superadmin-montos"
 import { ReconcileMpCard } from "./_components/reconcile-mp-card"
 import { WebhookEventsCard } from "./_components/webhook-events-card"
 
 const PAGE_SIZE = 20
+
+const COLUMNAS_CSV: CSVColumn<PaymentWithOrg>[] = [
+  { key: "paid_at", header: "fecha", transform: (paidAt, pago) => paidAt || pago.created_at },
+  { key: "organization.nombre", header: "organizacion" },
+  { key: "amount", header: "monto" },
+  { key: "currency", header: "moneda" },
+  { key: "status", header: "estado" },
+  { key: "payment_provider", header: "proveedor" },
+  { key: "plan_name", header: "plan" },
+  { key: "period_start", header: "periodo_inicio" },
+  { key: "period_end", header: "periodo_fin" },
+  { key: "provider_payment_id", header: "payment_id" },
+]
 
 function isSafeUrl(url: string): boolean {
   try {
@@ -82,22 +99,30 @@ export default function PagosPage() {
   const [searchInput, setSearchInput] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
   const [page, setPage] = useState(1)
+  const [exportando, setExportando] = useState(false)
   const [total, setTotal] = useState(0)
   const [stats, setStats] = useState<PaymentStats | null>(null)
 
-  const { loading, fetchData } = useSuperadminFetch<PaymentsResponse>()
+  const { data: leido, error, loading, fetchData } = useSuperadminFetch<PaymentsResponse>()
   const { formattedLastUpdated, markUpdated } = useLastUpdated()
 
-  const fetchPayments = useCallback(async () => {
-    const params = new URLSearchParams({
-      page: page.toString(),
-      limit: PAGE_SIZE.toString(),
-      includeStats: "true",
+  const filtros = useMemo<Record<string, string>>(
+    () => ({
       ...(statusFilter && { status: statusFilter }),
       ...(providerFilter && { provider: providerFilter }),
       ...(dateFrom && { dateFrom }),
       ...(dateTo && { dateTo }),
       ...(searchQuery && { search: searchQuery }),
+    }),
+    [statusFilter, providerFilter, dateFrom, dateTo, searchQuery]
+  )
+
+  const fetchPayments = useCallback(async () => {
+    const params = new URLSearchParams({
+      ...filtros,
+      page: page.toString(),
+      limit: PAGE_SIZE.toString(),
+      includeStats: "true",
     })
 
     const result = await fetchData(`/api/superadmin/payments?${params}`)
@@ -107,7 +132,7 @@ export default function PagosPage() {
       setStats(result.stats || null)
       markUpdated()
     }
-  }, [page, statusFilter, providerFilter, dateFrom, dateTo, searchQuery, fetchData])
+  }, [page, filtros, fetchData])
 
   useEffect(() => {
     fetchPayments()
@@ -122,30 +147,16 @@ export default function PagosPage() {
     return () => clearTimeout(timer)
   }, [searchInput])
 
-  const handleExportCSV = () => {
-    const csv = [
-      "fecha,organizacion,monto,estado,proveedor,plan,periodo_inicio,periodo_fin,payment_id",
-      ...payments.map((p) =>
-        [
-          p.paid_at || p.created_at,
-          `"${p.organization?.nombre || "-"}"`,
-          p.amount,
-          p.status,
-          p.payment_provider || "-",
-          `"${p.plan_name || "-"}"`,
-          p.period_start || "",
-          p.period_end || "",
-          p.provider_payment_id || "",
-        ].join(",")
-      ),
-    ].join("\n")
-    const blob = new Blob([csv], { type: "text/csv" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `pagos-${new Date().toISOString().split("T")[0]}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+  const handleExportCSV = async () => {
+    setExportando(true)
+    await exportarLista<PaymentWithOrg>({
+      url: "/api/superadmin/payments",
+      filtros,
+      campo: "payments",
+      columnas: COLUMNAS_CSV,
+      archivo: "pagos",
+    })
+    setExportando(false)
   }
 
   const getStatusBadge = (status: string) => {
@@ -239,7 +250,7 @@ export default function PagosPage() {
       key: "payment_provider",
       header: "Proveedor",
       hideOnMobile: true,
-      render: (payment) => payment.payment_provider || "-",
+      render: (payment) => (payment.payment_provider ? nombreDeProveedor(payment.payment_provider) : "-"),
     },
     {
       key: "provider_payment_id",
@@ -306,6 +317,7 @@ export default function PagosPage() {
   return (
     <PageShell
       title="Pagos"
+      carga={{ que: "los pagos", error, conDatos: !!leido, onReintentar: fetchPayments }}
       description="Historial de pagos de todas las organizaciones"
       icon={Receipt}
       meta={
@@ -319,9 +331,9 @@ export default function PagosPage() {
         <Button
           variant="outline"
           onClick={handleExportCSV}
-          disabled={payments.length === 0}
+          disabled={payments.length === 0 || exportando}
         >
-          <Download className="h-4 w-4 mr-2" />
+          {exportando ? <AroCarga className="h-4 w-4 mr-2" /> : <Download className="h-4 w-4 mr-2" />}
           Exportar CSV
         </Button>
       }
@@ -333,10 +345,10 @@ export default function PagosPage() {
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-green-100 dark:bg-green-950 rounded-lg">
-                <TrendingUp className="h-5 w-5 text-green-600" />
+                <TrendingUp className="h-5 w-5 text-success-text" />
               </div>
               <div>
-                <div className="text-xs text-muted-foreground">MRR</div>
+                <div className="text-xs text-muted-foreground">Cobrado este mes</div>
                 <div className="text-xl font-bold">
                   {formatMontosPorMoneda(stats?.mrrPorMoneda)}
                 </div>
@@ -387,14 +399,14 @@ export default function PagosPage() {
               }`}>
                 <AlertCircle className={`h-5 w-5 ${
                   (stats?.webhookErrorRate ?? 0) > 10
-                    ? "text-red-600"
+                    ? "text-destructive-text"
                     : "text-muted-foreground"
                 }`} />
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">Error webhooks (7d)</div>
                 <div className={`text-xl font-bold ${
-                  (stats?.webhookErrorRate ?? 0) > 10 ? "text-red-600" : ""
+                  (stats?.webhookErrorRate ?? 0) > 10 ? "text-destructive-text" : ""
                 }`}>
                   {stats?.webhookErrorRate ?? 0}%
                 </div>
@@ -416,14 +428,14 @@ export default function PagosPage() {
               }`}>
                 <Clock className={`h-5 w-5 ${
                   (stats?.pagosPendientes ?? 0) > 0
-                    ? "text-yellow-600"
+                    ? "text-warning-text"
                     : "text-muted-foreground"
                 }`} />
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">Pagos pendientes</div>
                 <div className={`text-xl font-bold ${
-                  (stats?.pagosPendientes ?? 0) > 0 ? "text-yellow-600" : ""
+                  (stats?.pagosPendientes ?? 0) > 0 ? "text-warning-text" : ""
                 }`}>
                   {stats?.pagosPendientes ?? 0}
                 </div>
@@ -481,9 +493,9 @@ export default function PagosPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos los proveedores</SelectItem>
-                <SelectItem value="MANUAL">Manual</SelectItem>
-                <SelectItem value="MERCADOPAGO">MercadoPago</SelectItem>
-                <SelectItem value="REBILL">Rebill</SelectItem>
+                {Object.entries(PROVEEDORES_DE_PAGO).map(([valor, nombre]) => (
+                  <SelectItem key={valor} value={valor}>{nombre}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <div className="flex items-center gap-2">

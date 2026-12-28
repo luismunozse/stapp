@@ -12,9 +12,12 @@ interface PosShortcutHandlers {
 
 export function usePosShortcuts(handlers: PosShortcutHandlers) {
   useEffect(() => {
-    if (handlers.enabled === false) return
-
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (handlers.enabled === false) {
+        // F5 es "Apartar": con una ventana abierta no hace nada, pero tampoco recarga la página.
+        if (e.key === "F5") e.preventDefault()
+        return
+      }
       const inDialog = (e.target as HTMLElement)?.closest('[role="dialog"]')
 
       switch (e.key) {

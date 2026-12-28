@@ -20,7 +20,7 @@ function createParams(token: string) {
 const eventosDb = [
   {
     id: "e1", tipo: "CAMBIO_ESTADO", estado_anterior: null, estado_nuevo: "RECIBIDO",
-    descripcion: "Orden creada en la recepcion REC-0042", metadata: { interno: true },
+    descripcion: "Orden creada en la recepción REC-0042", metadata: { interno: true },
     created_at: "2026-11-01T10:00:00Z", users: { nombre: "Empleado Interno" },
   },
   {

@@ -38,3 +38,15 @@ export function detalleRepuestosSinDescontar(resultado: unknown): string | null 
   if (pendientes.length === 0) return null
   return pendientes.map(describirRepuesto).join(", ")
 }
+
+/**
+ * Repuestos que el presupuesto tenía apartados y nunca se cargaron en la orden
+ * (migración 463). La entrega suelta su reserva, pero el stock baja por los
+ * repuestos de la orden: si se usaron, hay que cargarlos. Null si no hay ninguno.
+ */
+export function detallePresupuestoSinCargar(resultado: unknown): string | null {
+  if (!resultado || typeof resultado !== "object") return null
+  const lista = (resultado as { presupuestoSinCargar?: unknown }).presupuestoSinCargar
+  if (!Array.isArray(lista) || lista.length === 0) return null
+  return (lista as RepuestoSinDescontar[]).map(describirRepuesto).join(", ")
+}

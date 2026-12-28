@@ -277,7 +277,7 @@ describe("LiquidarComisionesDialog", () => {
     }
     global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ pagoId: "p1" }) }) as any
     renderDialog()
-    expect(screen.getByText("500 de 501 seleccionada(s)")).toBeInTheDocument()
+    expect(screen.getByText("500 de 501 seleccionadas")).toBeInTheDocument()
     expect(screen.getByText("Se preseleccionaron solo las 500 comisiones más antiguas.")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: /^Liquidar/ }))
     await waitFor(() => expect(global.fetch).toHaveBeenCalled())

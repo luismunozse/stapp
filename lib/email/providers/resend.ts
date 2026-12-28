@@ -9,7 +9,7 @@ const API_URL = "https://api.resend.com/emails"
 export const resendProvider: EmailProvider = {
   nombre: "resend",
 
-  async send({ to, subject, html, fromName, substitutions, attachments }) {
+  async send({ to, subject, html, fromName, replyTo, substitutions, attachments }) {
     // Resend no tiene sustituciones del lado del proveedor, y este canal no
     // manda adjuntos. Se rompe fuerte en vez de descartarlos en silencio: un
     // drop mudo convierte un error de ruteo en un correo mutilado que nadie
@@ -35,7 +35,7 @@ export const resendProvider: EmailProvider = {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ from, to, subject, html }),
+      body: JSON.stringify({ from, to, subject, html, ...(replyTo ? { reply_to: replyTo } : {}) }),
     })
 
     if (!response.ok) {

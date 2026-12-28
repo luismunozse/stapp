@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import Link from "next/link"
 import { Card, CardContent } from "@/components/ui/card"
 import { StatusPill } from "@/components/ui/status-pill"
 import { serieEstado } from "@/components/inventario/serie-estado"
@@ -15,6 +14,8 @@ import {
 import { PageShell } from "@/components/ui/page-shell"
 import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface SerieRow {
   id: string
@@ -40,10 +41,11 @@ export default function SeriesGlobalPage() {
   const [q, setQ] = useState("")
   const [results, setResults] = useState<SerieRow[]>([])
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState("")
+  const [error, setError] = useState<unknown>(null)
+  const [intento, setIntento] = useState(0)
 
   useEffect(() => {
-    setError("")
+    setError(null)
     if (q.trim().length < 2) {
       setResults([])
       return
@@ -52,14 +54,10 @@ export default function SeriesGlobalPage() {
     const t = setTimeout(async () => {
       setLoading(true)
       try {
-        const res = await fetch(
-          `/api/inventario/series/buscar?q=${encodeURIComponent(q.trim())}`
-        )
-        const json = await res.json()
-        if (!res.ok) throw new Error(json.error || "Error al buscar")
+        const json = await leerApi(`/api/inventario/series/buscar?q=${encodeURIComponent(q.trim())}`)
         if (!cancelled) setResults(json.data ?? [])
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Error")
+        if (!cancelled) setError(err)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -68,12 +66,12 @@ export default function SeriesGlobalPage() {
       cancelled = true
       clearTimeout(t)
     }
-  }, [q])
+  }, [q, intento])
 
   return (
     <PageShell
       title="Búsqueda de series"
-      description="Buscá un número de serie globalmente para ver su estado, garantía e historial de venta"
+      description="Buscá un número de serie para ver su estado, su garantía y cuándo se vendió"
       icon={Hash}
       backHref="/inventario"
     >
@@ -85,7 +83,8 @@ export default function SeriesGlobalPage() {
               autoFocus
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Escaneá o tipeá número de serie (mín. 2 caracteres)..."
+              placeholder="Escaneá o escribí un número de serie..."
+              aria-label="Número de serie"
               className="pl-9 font-mono"
             />
             {loading && (
@@ -94,14 +93,10 @@ export default function SeriesGlobalPage() {
           </div>
           <p className="text-xs text-muted-foreground flex items-center gap-1">
             <ScanLine className="h-3 w-3" />
-            Compatible con lector de códigos de barras / QR
+            Funciona con lector de códigos de barras o QR
           </p>
         </CardContent>
       </Card>
-
-      {error && (
-        <p className="text-sm text-destructive-text">{error}</p>
-      )}
 
       <Card>
         <CardContent className="p-0">
@@ -113,6 +108,8 @@ export default function SeriesGlobalPage() {
             <div className="flex items-center justify-center py-12">
               <AroCarga className="h-5 w-5 text-muted-foreground" />
             </div>
+          ) : error != null ? (
+            <ErrorDeCarga que="las series" error={error} onReintentar={() => setIntento((n) => n + 1)} />
           ) : results.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
               Sin resultados para “{q}”.
@@ -123,7 +120,7 @@ export default function SeriesGlobalPage() {
                 <thead className="bg-muted/50 text-xs uppercase">
                   <tr>
                     <th className="text-left p-3">Serie</th>
-                    <th className="text-left p-3">Item</th>
+                    <th className="text-left p-3">Ítem</th>
                     <th className="text-left p-3">Lote</th>
                     <th className="text-left p-3">Estado</th>
                     <th className="text-left p-3">Vendida</th>
@@ -136,17 +133,14 @@ export default function SeriesGlobalPage() {
                       <td className="p-3 font-mono text-xs">{s.numero_serie}</td>
                       <td className="p-3">
                         {s.inventario ? (
-                          <Link
-                            href={`/inventario/${s.inventario.id}`}
-                            className="hover:underline"
-                          >
+                          <>
                             <div className="font-medium">{s.inventario.nombre}</div>
                             {s.inventario.codigo && (
                               <div className="text-xs text-muted-foreground">
                                 {s.inventario.codigo}
                               </div>
                             )}
-                          </Link>
+                          </>
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}

@@ -269,7 +269,7 @@ export class NotificationService {
       supabaseAdmin
         .from("notification_logs")
         .select(`
-        id, tipo, canal, estado, destinatario, asunto, error_message, created_at,
+        id, tipo, canal, estado, destinatario, asunto, error_message, created_at, metadata,
         estado_entrega, delivered_at, bounced_at, bounce_tipo, proveedor,
         ordenes_servicio${ordenInner ? "!inner" : ""} (numero_orden),
         clientes (nombre)
@@ -284,7 +284,7 @@ export class NotificationService {
         query = query.eq("orden_id", ordenId)
       }
       const { data } = await query
-      return data || []
+      return (data || []).map(conEnlacePendiente)
     }
 
     // Rows with no order keep their behavior; rows with an order only show when that
@@ -297,6 +297,18 @@ export class NotificationService {
     return [...(sinOrden.data || []), ...(conOrden.data || [])]
       .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .slice(0, limit)
+      .map(conEnlacePendiente)
+  }
+}
+
+/** Deja afuera los datos internos del envío; de un WhatsApp sin enviar conserva el enlace para mandarlo. */
+function conEnlacePendiente({ metadata, ...log }: Record<string, any>) {
+  if (log.canal !== "WHATSAPP" || log.estado !== "PENDIENTE") return log
+  try {
+    const datos = typeof metadata === "string" ? JSON.parse(metadata) : metadata
+    return datos?.whatsappUrl ? { ...log, whatsappUrl: datos.whatsappUrl as string } : log
+  } catch {
+    return log
   }
 }
 

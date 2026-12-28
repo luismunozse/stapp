@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useSession } from "next-auth/react"
-import { Store, Check, ChevronsUpDown } from "lucide-react"
+import { toast } from "sonner"
+import { Store, Check, ChevronsUpDown, RotateCw } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,6 +11,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { confirmarSalida } from "@/lib/cambios-sin-guardar"
+import { MENSAJE_SIN_CONEXION, leerApi } from "@/lib/pedir-api"
 
 interface Sucursal {
   id: string
@@ -37,25 +40,54 @@ export function SucursalSwitcher({
   const [sucursales, setSucursales] = useState<Sucursal[]>([])
   const [activa, setActiva] = useState<string>(TODAS)
   const [saving, setSaving] = useState(false)
+  const [errorCarga, setErrorCarga] = useState(false)
+
+  const leerSucursales = useCallback(async () => {
+    try {
+      const d = await leerApi("/api/sucursales")
+      setSucursales(d.data || [])
+      setErrorCarga(false)
+    } catch {
+      setErrorCarga(true)
+    }
+  }, [])
 
   useEffect(() => {
     if (!isAdmin) return
-    fetch("/api/sucursales")
-      .then((r) => r.json())
-      .then((d) => setSucursales(d.data || []))
-      .catch(() => {})
+    void leerSucursales()
     // La cookie es httpOnly (no legible en client). Espejamos la selección en
     // localStorage solo para reflejarla en la UI; el server lee la cookie real.
     const mirror =
       typeof window !== "undefined" ? window.localStorage.getItem("sucursal-activa-ui") : null
     if (mirror) setActiva(mirror)
-  }, [isAdmin])
+  }, [isAdmin, leerSucursales])
+
+  const isBlock = variant === "block"
+  const claseBoton = isBlock
+    ? "touch-target mt-3 inline-flex w-full items-center gap-2 rounded-lg border border-border/60 bg-background px-3 py-2.5 text-sm font-medium hover:bg-accent disabled:opacity-50"
+    : "inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background px-2.5 py-1 text-xs font-medium hover:bg-accent disabled:opacity-50"
 
   if (!isAdmin) return null
+  // Sin la lista no se sabe en qué sucursal está parado: esconder el selector parecería que hay una sola.
+  if (errorCarga && sucursales.length === 0) {
+    return (
+      <button
+        type="button"
+        className={claseBoton}
+        aria-label="No pudimos cargar las sucursales. Reintentar"
+        onClick={() => void leerSucursales()}
+      >
+        <RotateCw className={`text-muted-foreground ${isBlock ? "h-4 w-4 flex-shrink-0" : "h-3.5 w-3.5"}`} />
+        {isBlock ? "No pudimos cargar las sucursales. Reintentar" : "Reintentar sucursales"}
+      </button>
+    )
+  }
   // Sin multi-sucursal (solo la principal), no mostramos el switcher.
   if (sucursales.length <= 1) return null
 
   const seleccionar = async (id: string) => {
+    // Cambiar de sucursal recarga la pantalla.
+    if (!(await confirmarSalida())) return
     setSaving(true)
     try {
       const res = await fetch("/api/sucursales/set-activa", {
@@ -63,7 +95,9 @@ export function SucursalSwitcher({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sucursalId: id }),
       })
-      if (res.ok) {
+      if (!res.ok) {
+        toast.error("No se pudo cambiar de sucursal", { description: "Seguís trabajando en la misma de antes." })
+      } else {
         setActiva(id)
         if (typeof window !== "undefined") {
           window.localStorage.setItem("sucursal-activa-ui", id)
@@ -82,6 +116,8 @@ export function SucursalSwitcher({
           window.location.reload()
         }
       }
+    } catch {
+      toast.error("No se pudo cambiar de sucursal", { description: MENSAJE_SIN_CONEXION })
     } finally {
       setSaving(false)
     }
@@ -92,19 +128,13 @@ export function SucursalSwitcher({
       ? "Todas las sucursales"
       : sucursales.find((s) => s.id === activa)?.nombre ?? "Sucursal"
 
-  const isBlock = variant === "block"
-
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
           disabled={saving}
-          className={
-            isBlock
-              ? "touch-target mt-3 inline-flex w-full items-center gap-2 rounded-lg border border-border/60 bg-background px-3 py-2.5 text-sm font-medium hover:bg-accent disabled:opacity-50"
-              : "inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background px-2.5 py-1 text-xs font-medium hover:bg-accent disabled:opacity-50"
-          }
+          className={claseBoton}
         >
           <Store
             className={`text-muted-foreground ${isBlock ? "h-4 w-4 flex-shrink-0" : "h-3.5 w-3.5"}`}

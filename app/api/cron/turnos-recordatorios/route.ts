@@ -37,7 +37,9 @@ export async function GET(request: Request) {
 
   const { data: turnos, error } = await supabaseAdmin
     .from("turnos")
-    .select("id, organization_id, inicio, estado")
+    .select("id, organization_id, inicio, estado, organizations!inner(activo, deleted_at)")
+    .eq("organizations.activo", true)
+    .is("organizations.deleted_at", null)
     .gte("inicio", desde.toISOString())
     .lte("inicio", hasta.toISOString())
     .in("estado", ["agendado", "confirmado"])

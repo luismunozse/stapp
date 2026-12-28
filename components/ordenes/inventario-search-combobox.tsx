@@ -242,6 +242,7 @@ export function InventarioSearchCombobox({
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
+          aria-label={placeholder}
           ref={inputRef}
           role="combobox"
           aria-expanded={open}
@@ -322,7 +323,7 @@ export function InventarioSearchCombobox({
                           sinStock
                             ? "text-destructive-text"
                             : disponible <= 3
-                              ? "text-amber-600 dark:text-amber-500"
+                              ? "text-warning-text"
                               : "text-muted-foreground",
                         ].join(" ")}
                       >

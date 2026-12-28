@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi } from "vitest"
 import { render, screen, fireEvent, renderHook, act } from "@testing-library/react"
-import { OrdenPapelSelect, useOrdenPapel } from "@/components/ordenes/orden-papel-select"
+import { OrdenPapelAviso, OrdenPapelSelect, useOrdenPapel } from "@/components/ordenes/orden-papel-select"
 
 let orgDefault: unknown = undefined
 vi.mock("@/contexts/currency-context", async (importOriginal) => {
@@ -13,11 +13,11 @@ vi.mock("@/contexts/currency-context", async (importOriginal) => {
 })
 
 describe("OrdenPapelSelect", () => {
-  it("is a native select with the three sizes and an accessible name", () => {
+  it("is a native select with the four sizes and an accessible name", () => {
     render(<OrdenPapelSelect value="A4" onChange={() => {}} orgDefault="A4" />)
     const select = screen.getByRole("combobox", { name: /Tamaño de hoja para imprimir/i }) as HTMLSelectElement
     expect(select.tagName).toBe("SELECT")
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(["A4", "A5", "A6"])
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(["A4", "A4X2", "A5", "A6"])
     expect(select.value).toBe("A4")
   })
 
@@ -25,7 +25,7 @@ describe("OrdenPapelSelect", () => {
     render(<OrdenPapelSelect value="A4" onChange={() => {}} orgDefault="A6" />)
     const select = screen.getByRole("combobox") as HTMLSelectElement
     const labels = Array.from(select.options).map((o) => o.textContent)
-    expect(labels).toEqual(["A4 (hoja entera)", "A5 (media hoja)", "A6 (un cuarto de hoja) · la del taller"])
+    expect(labels).toEqual(["A4 (hoja entera)", "A4 en 2 hojas (cliente y taller)", "A5 (media hoja)", "A6 (un cuarto de hoja) · la del taller"])
   })
 
   it("reports the size picked", () => {
@@ -38,6 +38,20 @@ describe("OrdenPapelSelect", () => {
   it("can be disabled while a print is being prepared", () => {
     render(<OrdenPapelSelect value="A4" onChange={() => {}} orgDefault="A4" disabled />)
     expect(screen.getByRole("combobox")).toBeDisabled()
+  })
+})
+
+describe("OrdenPapelAviso", () => {
+  it("con dos hojas pide una sola cara, porque la del taller lleva el código de acceso", () => {
+    render(<OrdenPapelAviso papel="A4X2" />)
+    expect(screen.getByText(/una sola cara/i)).toHaveTextContent("código de acceso")
+  })
+
+  it("con las otras hojas no dice nada", () => {
+    for (const papel of ["A4", "A5", "A6"] as const) {
+      const { container } = render(<OrdenPapelAviso papel={papel} />)
+      expect(container).toBeEmptyDOMElement()
+    }
   })
 })
 
@@ -58,11 +72,11 @@ describe("useOrdenPapel", () => {
   })
 
   it("the URL and the selector can never disagree: whatever papel says is what pdfUrl sends", () => {
-    for (const def of [undefined, "A4", "A5", "A6"]) {
+    for (const def of [undefined, "A4", "A4X2", "A5", "A6"]) {
       orgDefault = def
       const { result } = renderHook(() => useOrdenPapel())
       expect(result.current.pdfUrl("o")).toBe(`/api/ordenes/o/pdf?papel=${result.current.papel}`)
-      for (const picked of ["A4", "A5", "A6"] as const) {
+      for (const picked of ["A4", "A4X2", "A5", "A6"] as const) {
         act(() => result.current.setPapel(picked))
         expect(result.current.pdfUrl("o")).toBe(`/api/ordenes/o/pdf?papel=${result.current.papel}`)
         expect(result.current.papel).toBe(picked)

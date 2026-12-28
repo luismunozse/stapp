@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import { useModal } from "@/contexts/modal-context"
+import { parseMonto } from "@/lib/parse-money"
 import { AroCarga } from "@/components/ui/spinner"
 
 interface CostoInlineProps {
@@ -31,8 +32,8 @@ export function CostoInline({ itemId, costo, moneda, onGuardado }: CostoInlinePr
   }
 
   const guardar = async () => {
-    const numero = Number(valor.replace(",", "."))
-    if (valor.trim() === "" || !Number.isFinite(numero) || numero < 0) {
+    const numero = parseMonto(valor)
+    if (numero === null || numero < 0) {
       showError("Ingresá un costo válido")
       return
     }
@@ -65,7 +66,7 @@ export function CostoInline({ itemId, costo, moneda, onGuardado }: CostoInlinePr
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); abrir() }}
-        className="inline-flex items-center gap-1 rounded px-1 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950"
+        className="inline-flex items-center gap-1 rounded px-1 text-warning-text hover:bg-warning/10"
         title="Corregir el costo"
         aria-label="Corregir el costo"
       >

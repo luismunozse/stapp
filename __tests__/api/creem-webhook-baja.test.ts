@@ -35,7 +35,7 @@ const guardada = (over: Record<string, unknown> = {}) => ({
 
 function mockSub(data: unknown) {
   const subscriptions = createChainMock(data, null)
-  mockSupabaseFrom({ subscriptions })
+  mockSupabaseFrom({ subscriptions, plans: createChainMock({ id: "plan-free" }) })
   return subscriptions
 }
 
@@ -64,15 +64,49 @@ describe("webhook de Creem — baja y vencimiento (auditoría 3.23)", () => {
     expect(escrito).not.toHaveProperty("status")
   })
 
-  it("subscription.canceled con el período ya vencido: CANCELED", async () => {
+  it.each(["ACTIVE", "PAST_DUE"])("subscription.canceled con el período ya vencido (%s): pasa al plan Free", async (estado) => {
     const subscriptions = mockSub(
-      guardada({ current_period_end: new Date(Date.now() - 86400000).toISOString() })
+      guardada({ status: estado, current_period_end: new Date(Date.now() - 86400000).toISOString() })
     )
 
     const { body } = await parseResponse(await POST(evento("subscription.canceled", SUB_CREEM)))
 
     expect(body.result).toMatchObject({ status: "PROCESSED", reason: "subscription_canceled" })
-    expect(subscriptions.update).toHaveBeenCalledWith(expect.objectContaining({ status: "CANCELED" }))
+    expect(subscriptions.update).toHaveBeenCalledTimes(1)
+    expect(subscriptions.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        plan_id: "plan-free",
+        status: "ACTIVE",
+        payment_provider: null,
+        current_period_end: null,
+        cancel_at_period_end: false,
+        canceled_at: expect.any(String),
+      })
+    )
+    expect(subscriptions.neq).toHaveBeenCalledWith("status", "CANCELED")
+  })
+
+  it("subscription.canceled no pisa un pago que entró justo: falla para que Creem reintente", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const subscriptions = mockSub(guardada({ current_period_end: null }))
+    const escritura = createChainMock([])
+    subscriptions.update.mockReturnValue(escritura)
+
+    const { status } = await parseResponse(await POST(evento("subscription.canceled", SUB_CREEM)))
+
+    expect(status).toBe(500)
+    expect(escritura.or).toHaveBeenCalledWith(
+      expect.stringMatching(/^status\.neq\.ACTIVE,current_period_end\.is\.null,current_period_end\.lte\./)
+    )
+  })
+
+  it("subscription.canceled no desbloquea a quien el superadmin canceló de inmediato", async () => {
+    const subscriptions = mockSub(guardada({ status: "CANCELED" }))
+
+    const { body } = await parseResponse(await POST(evento("subscription.canceled", SUB_CREEM)))
+
+    expect(body.result).toMatchObject({ status: "SKIPPED", reason: "subscription_ya_cancelada" })
+    expect(subscriptions.update).not.toHaveBeenCalled()
   })
 
   it.each(["subscription.canceled", "subscription.expired"])(

@@ -20,6 +20,9 @@ import {
 } from "lucide-react"
 import type { TipoDispositivoConfig, CampoExtra, AccesorioConfig } from "@/types"
 import { AroCarga } from "@/components/ui/spinner"
+import { useCambiosSinGuardar } from "@/hooks/use-cambios-sin-guardar"
+import { confirmarSalida } from "@/lib/cambios-sin-guardar"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface TipoConfigEditorProps {
   tipoId: string
@@ -37,6 +40,7 @@ const CAMPO_EXTRA_TIPOS = [
 ]
 
 export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }: TipoConfigEditorProps) {
+  const te = useTextosEquipo()
   const [saving, setSaving] = useState(false)
 
   // Campos visibility
@@ -70,25 +74,34 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
   const [infoIcon, setInfoIcon] = useState(config.infoSectionIcon || "")
   const [infoColor, setInfoColor] = useState(config.infoSectionColor || "")
 
+  const newConfig: TipoDispositivoConfig = {
+    campos: {
+      imei: { visible: imeiVisible, label: imeiLabel, placeholder: imeiPlaceholder, ...(imeiValidacionImei ? { validacion: "imei" as const } : {}) },
+      password: { visible: passwordVisible },
+      color: { visible: colorVisible },
+      marca: { visible: marcaVisible },
+    },
+    accesorios,
+    marcas,
+    problemasComunes: problemas,
+    categoriasInventario: categoriasInventario.length > 0 ? categoriasInventario : undefined,
+    camposExtra,
+    ...(infoTitle && { infoSectionTitle: infoTitle }),
+    ...(infoIcon && { infoSectionIcon: infoIcon }),
+    ...(infoColor && { infoSectionColor: infoColor }),
+  }
+
+  const huella = JSON.stringify(newConfig)
+  const [huellaInicial] = useState(huella)
+  useCambiosSinGuardar(huella !== huellaInicial)
+
+  const cerrar = async () => {
+    if (await confirmarSalida()) onClose()
+  }
+
   const handleSave = async () => {
     setSaving(true)
     try {
-      const newConfig: TipoDispositivoConfig = {
-        campos: {
-          imei: { visible: imeiVisible, label: imeiLabel, placeholder: imeiPlaceholder, ...(imeiValidacionImei ? { validacion: "imei" as const } : {}) },
-          password: { visible: passwordVisible },
-          color: { visible: colorVisible },
-          marca: { visible: marcaVisible },
-        },
-        accesorios,
-        marcas,
-        problemasComunes: problemas,
-        categoriasInventario: categoriasInventario.length > 0 ? categoriasInventario : undefined,
-        camposExtra,
-        ...(infoTitle && { infoSectionTitle: infoTitle }),
-        ...(infoIcon && { infoSectionIcon: infoIcon }),
-        ...(infoColor && { infoSectionColor: infoColor }),
-      }
       await onSave(newConfig)
     } finally {
       setSaving(false)
@@ -159,7 +172,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
         <div className="flex items-center justify-between">
           <CardTitle className="text-base">Configuración de {tipoNombre}</CardTitle>
           <div className="flex gap-2">
-            <Button size="sm" variant="ghost" onClick={onClose} disabled={saving}>
+            <Button size="sm" variant="ghost" onClick={() => void cerrar()} disabled={saving}>
               Cancelar
             </Button>
             <Button size="sm" onClick={handleSave} disabled={saving}>
@@ -177,8 +190,8 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
             {/* IMEI */}
             <div className="space-y-2 border rounded-lg p-3">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">IMEI/Serial</span>
-                <button aria-label="Mostrar IMEI/serial" aria-pressed={imeiVisible}
+                <span className="text-sm font-medium">Identificador</span>
+                <button aria-label="Mostrar identificador" aria-pressed={imeiVisible}
                   type="button"
                   onClick={() => setImeiVisible(!imeiVisible)}
                   className="text-muted-foreground hover:text-foreground"
@@ -287,19 +300,21 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                         value={campo.key}
                         onChange={(e) => updateCampoExtra(idx, { key: e.target.value })}
                         placeholder="clave"
+                        aria-label={`Clave del campo ${idx + 1}`}
                         className="h-8 text-xs"
                       />
                       <Input
                         value={campo.label}
                         onChange={(e) => updateCampoExtra(idx, { label: e.target.value })}
                         placeholder="Nombre visible"
+                        aria-label={`Nombre visible del campo ${idx + 1}`}
                         className="h-8 text-xs"
                       />
                       <Select
                         value={campo.tipo}
                         onValueChange={(v) => updateCampoExtra(idx, { tipo: v as CampoExtra["tipo"] })}
                       >
-                        <SelectTrigger className="h-8 text-xs">
+                        <SelectTrigger aria-label={`Tipo del campo ${idx + 1}`} className="h-8 text-xs">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -336,8 +351,9 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                   {campo.tipo === "counter" && (
                     <div className="pl-6 flex gap-2">
                       <div>
-                        <Label className="text-xs text-muted-foreground">Mín.</Label>
+                        <Label htmlFor={`tipo-min-${idx}`} className="text-xs text-muted-foreground">Mín.</Label>
                         <Input
+                          id={`tipo-min-${idx}`}
                           type="number"
                           value={campo.min ?? 0}
                           onChange={(e) => updateCampoExtra(idx, { min: Number(e.target.value) })}
@@ -345,8 +361,9 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                         />
                       </div>
                       <div>
-                        <Label className="text-xs text-muted-foreground">Máx.</Label>
+                        <Label htmlFor={`tipo-max-${idx}`} className="text-xs text-muted-foreground">Máx.</Label>
                         <Input
+                          id={`tipo-max-${idx}`}
                           type="number"
                           value={campo.max ?? 4}
                           onChange={(e) => updateCampoExtra(idx, { max: Number(e.target.value) })}
@@ -365,7 +382,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                         onChange={(e) => updateCampoExtra(idx, { usarComoDispositivo: e.target.checked || undefined })}
                         className="h-3 w-3"
                       />
-                      Usar como nombre de dispositivo
+                      Usar como nombre {te.del}
                     </label>
                   </div>
                 </div>
@@ -385,17 +402,17 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
             <h4 className="text-sm font-medium mb-3">Sección de información adicional</h4>
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <Label className="text-xs">Título</Label>
-                <Input
+                <Label htmlFor="tipo-titulo" className="text-xs">Título</Label>
+                <Input id="tipo-titulo"
                   value={infoTitle}
                   onChange={(e) => setInfoTitle(e.target.value)}
-                  placeholder="Información del equipo"
+                  placeholder={`Información ${te.del}`}
                   className="h-8 text-xs"
                 />
               </div>
               <div>
-                <Label className="text-xs">Ícono (emoji)</Label>
-                <Input
+                <Label htmlFor="tipo-icono" className="text-xs">Ícono (emoji)</Label>
+                <Input id="tipo-icono"
                   value={infoIcon}
                   onChange={(e) => setInfoIcon(e.target.value)}
                   placeholder="Ej: o similar"
@@ -404,9 +421,9 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                 />
               </div>
               <div>
-                <Label className="text-xs">Color</Label>
+                <Label htmlFor="tipo-color" className="text-xs">Color</Label>
                 <Select value={infoColor || ""} onValueChange={setInfoColor}>
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger id="tipo-color" className="h-8 text-xs">
                     <SelectValue placeholder="Sin color" />
                   </SelectTrigger>
                   <SelectContent>
@@ -533,10 +550,10 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
         {/* Categorias de inventario */}
         <div>
           <h4 className="text-sm font-medium mb-3">
-            Categorias de inventario <Badge variant="secondary" className="ml-1">{categoriasInventario.length}</Badge>
+            Categorías de inventario <Badge variant="secondary" className="ml-1">{categoriasInventario.length}</Badge>
           </h4>
           <p className="text-xs text-muted-foreground mb-2">
-            Subcategorias de repuestos/insumos para este tipo de dispositivo (ej: Cartuchos, Toner, Fusor)
+            Subcategorías de repuestos/insumos para este tipo de {te.equipo}
           </p>
           <div className="flex flex-wrap gap-1 mb-2">
             {categoriasInventario.map((c, i) => (

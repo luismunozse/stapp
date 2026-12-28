@@ -3,7 +3,7 @@ import { requireAuth, denyIfNoInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { depositoPorDefecto, moverStockInicialLote } from "@/lib/depositos"
 import { parseCSV, parseExcel } from "@/lib/csv-parser"
-import { validateCSVHeaders, normalizeHeaders, normalizeRow, generateCodigo } from "@/lib/csv-validator"
+import { validateCSVHeaders, normalizeHeaders, normalizeRow, generateCodigo, type TipoImportable } from "@/lib/csv-validator"
 import { validateImportRows, compactRow } from "@/lib/import-rows"
 import { uploadImportFile, base64ToBuffer } from "@/lib/storage"
 import { enforcePlanLimit } from "@/lib/plan-limits"
@@ -11,6 +11,7 @@ import { excedeTechoDeImportacion, MAX_IMPORT_FILE_LABEL } from "@/lib/import-li
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { buildInventarioPayload } from "@/lib/import-inventario-payload"
 import { fetchAllRowsIn } from "@/lib/fetch-all-rows"
+import { traerTodas } from "@/lib/supabase-paginar"
 import { planImportServicios } from "@/lib/import-servicios"
 import { siguientesCodigos } from "@/lib/servicios/codigo-y-duracion"
 import { z } from "zod"
@@ -253,16 +254,20 @@ export async function POST(request: Request) {
     } else if (data.entityType === 'SERVICIOS') {
       // Todos los servicios vigentes de la org: los códigos para no repetirlos y
       // los nombres para no duplicar un servicio que se cargó sin código.
-      const { data: existentes, error: existentesError } = await supabaseAdmin
-        .from('servicios')
-        .select('codigo, nombre')
-        .eq('organization_id', organizationId!)
-        .is('deleted_at', null)
+      // Paginado: una lectura a secas se corta en 1.000 y duplicaba el resto.
+      const { data: existentes, error: existentesError } = await traerTodas<{ codigo: string; nombre: string }>(() =>
+        supabaseAdmin
+          .from('servicios')
+          .select('codigo, nombre')
+          .eq('organization_id', organizationId!)
+          .is('deleted_at', null)
+          .order('id')
+      )
       if (existentesError) throw existentesError
 
       const plan = planImportServicios(
         validRows,
-        (existentes ?? []) as Array<{ codigo: string; nombre: string }>,
+        existentes,
         siguientesCodigos,
       )
       results.skipped.push(...plan.skipped)
@@ -308,6 +313,15 @@ export async function POST(request: Request) {
         for (const e of existing) existingSet.add(e.codigo)
       }
 
+      // Los inactivos no se ofrecen en el inventario: tampoco se importa a ellos.
+      const { data: tiposData, error: tiposError } = await supabaseAdmin
+        .from('tipos_dispositivo')
+        .select('codigo, nombre')
+        .eq('organization_id', organizationId!)
+        .eq('activo', true)
+      if (tiposError) console.error('Import: no se pudieron leer los tipos del negocio:', tiposError)
+      const tipos: TipoImportable[] = tiposData ?? []
+
       const seenInBatch = new Set<string>()
       const toInsert: Array<{ rowNumber: number; row: any; payload: any; sinPrecio?: boolean }> = []
 
@@ -324,7 +338,7 @@ export async function POST(request: Request) {
         toInsert.push({
           rowNumber: v.rowNumber,
           row: v.row,
-          payload: buildInventarioPayload(v.data, v.data.codigo, organizationId!),
+          payload: buildInventarioPayload(v.data, v.data.codigo, organizationId!, tipos),
           sinPrecio: v.sinPrecio,
         })
       }
@@ -336,7 +350,7 @@ export async function POST(request: Request) {
         toInsert.push({
           rowNumber: v.rowNumber,
           row: v.row,
-          payload: buildInventarioPayload(v.data, codigo, organizationId!),
+          payload: buildInventarioPayload(v.data, codigo, organizationId!, tipos),
           sinPrecio: v.sinPrecio,
         })
       }

@@ -188,7 +188,7 @@ export async function POST(
 
     if (fetchError || !cotizacion || !cotizacionEnAlcance(alcance, cotizacion)) {
       return NextResponse.json(
-        { error: "Cotizacion no encontrada" },
+        { error: "Cotización no encontrada" },
         { status: 404 }
       )
     }
@@ -261,7 +261,7 @@ export async function POST(
     for (const reqItem of data.items) {
       if (!itemMap.has(reqItem.cotizacionItemId)) {
         return NextResponse.json(
-          { error: `Item de cotizacion ${reqItem.cotizacionItemId} no encontrado` },
+          { error: `Ítem de cotización ${reqItem.cotizacionItemId} no encontrado` },
           { status: 400 }
         )
       }
@@ -341,6 +341,17 @@ export async function POST(
         // Solo si el presupuesto discrimina IVA (> 0): con 0 (precios finales, el
         // default) la línea queda sin tasa y cae al respaldo, como antes.
         ...(tasaCotizacion > 0 ? { ivaTasa: tasaCotizacion } : {}),
+        // Multimoneda S7 (REQ-5.4): la línea en divisa pasa con la cotización y el importe del
+        // presupuesto; no se consulta la del día. El costo ya está en moneda local.
+        ...(cotItem.moneda_origen
+          ? {
+              monedaOrigen: cotItem.moneda_origen,
+              precioOrigen: cotItem.precio_origen != null ? Number(cotItem.precio_origen) : null,
+              tipoCambio: Number(cotItem.tipo_cambio ?? cotizacion.tipo_cambio),
+              tipoCambioFuente: cotizacion.tipo_cambio_fuente ?? null,
+              costoUnitario: cotItem.costo_unitario != null ? Number(cotItem.costo_unitario) : null,
+            }
+          : {}),
       }
     })
 
@@ -528,7 +539,7 @@ export async function POST(
     }
     console.error("Error converting cotizacion to venta:", error)
     return NextResponse.json(
-      { error: "Error al convertir cotizacion a venta" },
+      { error: "Error al convertir cotización a venta" },
       { status: 500 }
     )
   }

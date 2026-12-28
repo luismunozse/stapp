@@ -36,14 +36,9 @@ describe("links del dashboard a la lista de órdenes", () => {
     entiendeLaLista(href("sla"))
   })
 
-  it("quick actions: 'Ver cobros pendientes' llega filtrado", () => {
-    render(<QuickActions cobrosPendientesCount={2} />)
-    // Two renders of the same action: icon tile (mobile) and pill (desktop)
-    const links = screen.getAllByRole("link", { name: /Ver cobros pendientes/ })
-    expect(links.length).toBeGreaterThan(0)
-    for (const link of links) {
-      expect(link).toHaveAttribute("href", "/ordenes?filtro=pendientesCobro")
-    }
+  it("los cobros pendientes están una sola vez: en la franja, no en los accesos rápidos", () => {
+    render(<QuickActions />)
+    expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/ordenes?nueva=1", "/pos", "/caja"])
   })
 
   it("la página del dashboard no arma query strings a mano hacia /ordenes", () => {

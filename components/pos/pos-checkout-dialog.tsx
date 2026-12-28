@@ -34,9 +34,13 @@ import { cn } from "@/lib/utils"
 import { MoneyInput } from "@/components/ui/money-input"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { esFalla, useSaldoCuenta } from "@/components/ventas/use-saldo-cuenta"
+import { leerApi } from "@/lib/pedir-api"
 import { MultiPagoInput, createPagoLine, type PagoLineItem } from "@/components/pagos/multi-pago-input"
-import type { PosCartItem, PosCliente, DescuentoConfig, FiscalConfig, CobroMostrador } from "./pos-types"
+import type { PosCartItem, PosCliente, DescuentoConfig, FiscalConfig, CobroMostrador, ClaveCobro } from "./pos-types"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
+import { cuantos } from "@/lib/ordenes/cuantos"
 import { computeVentaTotals } from "./pos-types"
 import {
   condicionDeCobro,
@@ -45,7 +49,7 @@ import {
   pagosCobrados,
   round2,
 } from "@/lib/ventas/totales"
-import { buildVentaPayload } from "./pos-payload"
+import { buildVentaPayload, firmaVenta } from "./pos-payload"
 import { avisoLineasAhoraEnDivisa } from "./pos-divisa"
 import { TotalRow } from "@/components/pos/total-row"
 import { PosClientePendiente } from "./pos-cliente-pendiente"
@@ -67,8 +71,15 @@ interface PosCheckoutDialogProps {
   onCotizacionCambiada?: (nueva: number, resultado: ResultadoTipoCambio) => void
   /** Pedido del catálogo que se cobra con esta venta (el servidor suelta su reserva). */
   cotizacionId?: string | null
-  /** Elegir o crear el cliente desde el cobro cuando la venta queda con saldo pendiente. */
-  onSetCliente?: (cliente: PosCliente) => void
+  /** Cobro de este carrito que se mandó y quedó sin respuesta (por ejemplo, se recargó la página). */
+  claveCobro?: ClaveCobro | null
+  /** Avisa la clave antes de mandar la venta, para que sobreviva a una recarga. */
+  onClaveCobro?: (clave: ClaveCobro) => void
+  /**
+   * Elegir o crear el cliente desde el cobro cuando la venta queda con saldo pendiente.
+   * `descuentoPct`: % del cliente si es mayorista, igual que en el carrito.
+   */
+  onSetCliente?: (cliente: PosCliente, descuentoPct?: number) => void
 }
 
 export function PosCheckoutDialog({
@@ -83,6 +94,8 @@ export function PosCheckoutDialog({
   tipoCambio = null,
   onCotizacionCambiada,
   cotizacionId = null,
+  claveCobro = null,
+  onClaveCobro,
   onSetCliente,
 }: PosCheckoutDialogProps) {
   const { formatPrice } = useCurrency()
@@ -91,11 +104,13 @@ export function PosCheckoutDialog({
   const [loading, setLoading] = useState(false)
   const [pagosLines, setPagosLines] = useState<PagoLineItem[]>([createPagoLine(0)])
   const [observaciones, setObservaciones] = useState("")
-  const [saldoCuenta, setSaldoCuenta] = useState(0)
+  const { saldoCuenta, saldoFallo, reintentarSaldo } = useSaldoCuenta(cliente.id)
   const [pagoParcial, setPagoParcial] = useState(false)
   // Con saldo pendiente: si se muestra el input de la entrega a cuenta.
   const [mostrarEntrega, setMostrarEntrega] = useState(false)
-  const [idempotencyKey, setIdempotencyKey] = useState<string>("")
+  // Clave por lo que se cobra (firmaVenta) y no por apertura: si la venta se registró pero se
+  // perdió la respuesta, cerrar y volver a cobrar el mismo carrito no la duplica.
+  const clavesRef = useRef(new Map<string, string>())
   const [recargosMetodo, setRecargosMetodo] = useState<Record<string, number>>({})
   // Si los recargos no cargan no se cobra: el servidor siempre aplica el
   // recargo del método, así que un total calculado sin él o lo rechaza ("no
@@ -105,6 +120,8 @@ export function PosCheckoutDialog({
   const [recargosEstado, setRecargosEstado] = useState<"cargando" | "ok" | "error">("cargando")
   const [recargosIntento, setRecargosIntento] = useState(0)
   const [vendedores, setVendedores] = useState<Array<{ id: string; nombre: string }>>([])
+  const [vendedoresFallo, setVendedoresFallo] = useState(false)
+  const [vendedoresIntento, setVendedoresIntento] = useState(0)
   const [vendedorId, setVendedorId] = useState<string>("")
 
   // Item 7: line items breakdown toggle
@@ -155,7 +172,6 @@ export function PosCheckoutDialog({
     setObservaciones("")
     setPagoParcial(false)
     setMostrarEntrega(false)
-    setIdempotencyKey(crypto.randomUUID())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
@@ -173,26 +189,6 @@ export function PosCheckoutDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [totalEfectivo])
-
-  // Fetch account balance when client changes
-  useEffect(() => {
-    if (!cliente.id) {
-      setSaldoCuenta(0)
-      return
-    }
-    const fetchSaldo = async () => {
-      try {
-        const res = await fetch(`/api/clientes/${cliente.id}/cuenta-corriente`)
-        if (res.ok) {
-          const data = await res.json()
-          setSaldoCuenta(data.saldo || 0)
-        }
-      } catch {
-        setSaldoCuenta(0)
-      }
-    }
-    fetchSaldo()
-  }, [cliente.id])
 
   // Cargar mapa de recargos por método al abrir el diálogo (y al reintentar)
   useEffect(() => {
@@ -226,11 +222,16 @@ export function PosCheckoutDialog({
   useEffect(() => {
     if (!open) return
     setVendedorId(session?.user?.id ?? "")
-    fetch("/api/operadores?rol=VENDEDOR")
-      .then((r) => r.ok ? r.json() : [])
-      .then((data: Array<{ id: string; nombre: string }>) => setVendedores(data))
-      .catch(() => setVendedores([]))
-  }, [open, session?.user?.id])
+    leerApi("/api/operadores?rol=VENDEDOR")
+      .then((data) => {
+        setVendedores(Array.isArray(data) ? data : [])
+        setVendedoresFallo(false)
+      })
+      .catch((err) => {
+        setVendedores([])
+        setVendedoresFallo(esFalla(err))
+      })
+  }, [open, session?.user?.id, vendedoresIntento])
 
   // Re-entrancy guard: un ref (no el state `loading`) porque el callback
   // puede volver a dispararse antes de que React repinte con `loading` en
@@ -304,14 +305,20 @@ export function PosCheckoutDialog({
       if (itemSinSeries) {
         setLoading(false)
         await showError(
-          `Seleccioná ${itemSinSeries.cantidad} serie(s) para "${itemSinSeries.nombre}" antes de cobrar`
+          `Seleccioná ${itemSinSeries.cantidad} ${itemSinSeries.cantidad === 1 ? "número" : "números"} de serie para "${itemSinSeries.nombre}" antes de cobrar`
         )
         return
       }
 
-      // Pre-checkout stock re-validation (fail-open: RPC is the real guard)
+      const firma = firmaVenta({ items, cliente, descuentoGlobal, cotizacionId })
+      const claveAnterior =
+        clavesRef.current.get(firma) ?? (claveCobro?.firma === firma ? claveCobro.clave : undefined)
+
+      // Pre-checkout stock re-validation (fail-open: RPC is the real guard).
+      // En un reintento no se frena por stock: si la venta anterior entró, el stock que falta
+      // es el suyo y el servidor devuelve esa venta por la clave.
       const invItems = items.filter((i) => i.inventarioId)
-      if (invItems.length > 0) {
+      if (invItems.length > 0 && !claveAnterior) {
         const ids = invItems.map((i) => i.inventarioId!)
         try {
           // scope=venta: validate against the sucursal/deposito the sale will
@@ -358,6 +365,10 @@ export function PosCheckoutDialog({
           // Network/fetch error → fail open, continue with sale
         }
       }
+
+      const idempotencyKey = claveAnterior ?? crypto.randomUUID()
+      clavesRef.current.set(firma, idempotencyKey)
+      onClaveCobro?.({ firma, clave: idempotencyKey })
 
       const payload = buildVentaPayload({
         items,
@@ -417,6 +428,7 @@ export function PosCheckoutDialog({
       }
 
       const ventaData = await res.json()
+      clavesRef.current.delete(firma)
       const cobro: CobroMostrador | undefined =
         // Solo si la venta quedó cobrada entera en efectivo: con pago parcial
         // (fiado) el vuelto se calcula contra el total y no es el real.
@@ -469,7 +481,7 @@ export function PosCheckoutDialog({
           <div className="rounded-lg bg-muted/50 p-4">
             <div className="flex justify-between items-center mb-2">
               <span className="text-sm text-muted-foreground">
-                {items.reduce((s, i) => s + i.cantidad, 0)} productos
+                {cuantos(items.reduce((s, i) => s + i.cantidad, 0), "producto", "productos")}
               </span>
               {cliente.nombre && (
                 <Badge variant="outline" className="text-xs">
@@ -634,7 +646,7 @@ export function PosCheckoutDialog({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-7 text-xs"
+                className="h-11 text-xs sm:h-7"
                 onClick={() => onSetCliente({ id: null, nombre: "", telefono: "" })}
               >
                 Cambiar
@@ -652,6 +664,9 @@ export function PosCheckoutDialog({
                 saldoCuenta={saldoCuenta}
                 showCuentaCorriente={!!cliente.id && saldoCuenta > 0}
               />
+              {saldoFallo && (
+                <AvisoFallo onReintentar={reintentarSaldo}>No pudimos consultar el saldo a favor del cliente.</AvisoFallo>
+              )}
             </div>
           ) : !mostrarEntrega && pagosCobrados(pagosLines).length === 0 ? (
             <div className="rounded-lg bg-warning-50 border border-warning/30 p-4 text-center space-y-2">
@@ -666,7 +681,7 @@ export function PosCheckoutDialog({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="text-xs bg-background"
+                className="h-11 bg-background text-xs sm:h-9"
                 onClick={() => setMostrarEntrega(true)}
               >
                 El cliente deja una entrega a cuenta
@@ -680,7 +695,7 @@ export function PosCheckoutDialog({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 text-xs"
+                  className="h-11 text-xs sm:h-7"
                   onClick={() => {
                     setMostrarEntrega(false)
                     const primera = pagosLines[0]
@@ -697,6 +712,9 @@ export function PosCheckoutDialog({
                 saldoCuenta={saldoCuenta}
                 showCuentaCorriente={!!cliente.id && saldoCuenta > 0}
               />
+              {saldoFallo && (
+                <AvisoFallo onReintentar={reintentarSaldo}>No pudimos consultar el saldo a favor del cliente.</AvisoFallo>
+              )}
             </div>
           )}
 
@@ -768,6 +786,11 @@ export function PosCheckoutDialog({
           )}
 
           {/* Vendedor */}
+          {vendedoresFallo && (
+            <AvisoFallo onReintentar={() => setVendedoresIntento((n) => n + 1)}>
+              No pudimos cargar los vendedores: la venta queda a tu nombre.
+            </AvisoFallo>
+          )}
           {vendedores.length > 0 && (
             <div>
               <Label htmlFor="vendedorId" className="text-xs">Vendedor</Label>
@@ -790,8 +813,9 @@ export function PosCheckoutDialog({
 
           {/* Observaciones */}
           <div>
-            <Label className="text-xs">Observaciones (opcional)</Label>
+            <Label htmlFor="checkout-observaciones" className="text-xs">Observaciones (opcional)</Label>
             <Textarea
+              id="checkout-observaciones"
               value={observaciones}
               onChange={(e) => setObservaciones(e.target.value)}
               placeholder="Notas de la venta..."

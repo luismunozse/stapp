@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { supabaseAdmin } from "@/lib/supabase"
 import { queueNotification } from "@/lib/notifications/queue"
-import { notificacionSalio } from "@/lib/notifications/send-direct"
+import { notificacionSalio, quedoPendiente } from "@/lib/notifications/send-direct"
 import { tocaRecordatorioRetiro, type LogRecordatorio } from "@/lib/notifications/recordatorio-retiro"
 import { fetchAllRowsIn } from "@/lib/fetch-all-rows"
 import { requireCronAuth } from "@/lib/cron-auth"
@@ -59,6 +59,7 @@ export async function GET(request: Request) {
       .from("organizations")
       .select("id, nombre, nombre_mostrar, slug, dias_recordatorio, notificaciones_email, notificaciones_whatsapp, moneda, zona_horaria, terminologia")
       .eq("activo", true)
+      .is("deleted_at", null)
 
     if (!organizations) {
       return NextResponse.json({
@@ -70,6 +71,7 @@ export async function GET(request: Request) {
     }
 
     let totalEnviados = 0
+    let totalPendientes = 0
     let totalSinEnvio = 0
     let totalErrores = 0
     let totalOrgsProcesadas = 0
@@ -191,7 +193,8 @@ export async function GET(request: Request) {
             },
           })
           // Sólo cuenta como enviado lo que salió por algún canal.
-          if (notificacionSalio(resultado)) totalEnviados++
+          if (quedoPendiente(resultado)) totalPendientes++
+          else if (notificacionSalio(resultado)) totalEnviados++
           else totalSinEnvio++
         } catch (err) {
           console.error(`Error recordatorio orden ${orden.id}:`, err)
@@ -205,6 +208,8 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       enviados: totalEnviados,
+      // WhatsApp sin conectar: el mensaje quedó armado para que el taller lo mande.
+      pendientes: totalPendientes,
       sinEnvio: totalSinEnvio,
       errores: totalErrores,
       orgsProcesadas: totalOrgsProcesadas,

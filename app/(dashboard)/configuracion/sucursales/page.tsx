@@ -14,6 +14,8 @@ import { SucursalWhatsAppCard } from "@/components/configuracion/sucursal-whatsa
 import { Plus, Pencil, Trash2, Store, Star } from "lucide-react"
 import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface Sucursal {
   id: string
@@ -44,12 +46,16 @@ export default function SucursalesPage() {
   const [activo, setActivo] = useState(true)
   const [error, setError] = useState("")
 
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
+
   const fetchSucursales = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch("/api/sucursales?includeInactive=true")
-      const json = await res.json()
+      const json = await leerApi("/api/sucursales?includeInactive=true")
       setSucursales(json.data || [])
+      setErrorCarga(null)
+    } catch (err) {
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -131,15 +137,12 @@ export default function SucursalesPage() {
     if (!archiveId) return
     setSaving(true)
     try {
-      const res = await fetch(`/api/sucursales/${archiveId}`, { method: "DELETE" })
-      if (!res.ok) {
-        const d = await res.json()
-        // HAS_DATA (409): sugiere desactivar en vez de archivar.
-        toast.error(d.error || "No se pudo archivar la sucursal")
-        return
-      }
+      await pedirApi(`/api/sucursales/${archiveId}`, { method: "DELETE" }, "No se pudo archivar la sucursal")
       setArchiveId(null)
       fetchSucursales()
+    } catch (err) {
+      // HAS_DATA (409): el mensaje del servidor sugiere desactivar en vez de archivar.
+      toast.error(mensajeDeError(err, "No se pudo archivar la sucursal"))
     } finally {
       setSaving(false)
     }
@@ -162,10 +165,16 @@ export default function SucursalesPage() {
       }
     >
 
+      {!!errorCarga && sucursales.length > 0 && (
+        <ErrorDeCarga que="las sucursales" error={errorCarga} conDatos onReintentar={fetchSucursales} />
+      )}
+
       {loading ? (
         <div className="flex items-center justify-center py-12">
           <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
+      ) : errorCarga && sucursales.length === 0 ? (
+        <ErrorDeCarga que="las sucursales" error={errorCarga} onReintentar={fetchSucursales} />
       ) : (
         <div className="space-y-4">
           <SucursalList items={activos} onEdit={openEdit} onArchive={(id) => setArchiveId(id)} />
@@ -185,8 +194,8 @@ export default function SucursalesPage() {
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div>
-              <label className="text-sm font-medium">Nombre</label>
-              <Input
+              <label htmlFor="suc-nombre" className="text-sm font-medium">Nombre</label>
+              <Input id="suc-nombre"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="Ej: Casa Central, Sucursal Norte"
@@ -195,8 +204,8 @@ export default function SucursalesPage() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-sm font-medium">Código (opcional)</label>
-                <Input
+                <label htmlFor="suc-codigo" className="text-sm font-medium">Código (opcional)</label>
+                <Input id="suc-codigo"
                   value={codigo}
                   onChange={(e) => setCodigo(e.target.value)}
                   placeholder="CENTRO"
@@ -204,8 +213,8 @@ export default function SucursalesPage() {
                 />
               </div>
               <div>
-                <label className="text-sm font-medium">Teléfono (opcional)</label>
-                <Input
+                <label htmlFor="suc-telefono" className="text-sm font-medium">Teléfono (opcional)</label>
+                <Input id="suc-telefono"
                   value={telefono}
                   onChange={(e) => setTelefono(e.target.value)}
                   placeholder="+54 11 5555-5555"
@@ -214,8 +223,8 @@ export default function SucursalesPage() {
               </div>
             </div>
             <div>
-              <label className="text-sm font-medium">Dirección (opcional)</label>
-              <Input
+              <label htmlFor="suc-direccion" className="text-sm font-medium">Dirección (opcional)</label>
+              <Input id="suc-direccion"
                 value={direccion}
                 onChange={(e) => setDireccion(e.target.value)}
                 placeholder="Av. Siempre Viva 742"
@@ -223,8 +232,8 @@ export default function SucursalesPage() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium">Notas (opcional)</label>
-              <Input
+              <label htmlFor="suc-notas" className="text-sm font-medium">Notas (opcional)</label>
+              <Input id="suc-notas"
                 value={notas}
                 onChange={(e) => setNotas(e.target.value)}
                 placeholder="Horarios, encargado, etc."
@@ -234,7 +243,7 @@ export default function SucursalesPage() {
             <div className="flex items-center justify-between rounded-lg border p-3">
               <div>
                 <div className="text-sm font-medium flex items-center gap-1.5">
-                  <Star className="h-3.5 w-3.5 text-amber-500" />
+                  <Star className="h-3.5 w-3.5 text-warning-text" />
                   Principal
                 </div>
                 <div className="text-xs text-muted-foreground">
@@ -258,7 +267,7 @@ export default function SucursalesPage() {
                 <Switch checked={activo} onCheckedChange={setActivo} />
               </div>
             )}
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
@@ -316,7 +325,7 @@ function SucursalList({
                 <div className="flex items-center gap-2">
                   <span className="font-medium truncate">{s.nombre}</span>
                   {s.principal && (
-                    <Badge variant="outline" className="text-xs gap-1 border-amber-500/60 text-amber-600">
+                    <Badge variant="outline" className="text-xs gap-1 border-warning/40 text-warning-text">
                       <Star className="h-2.5 w-2.5" /> Principal
                     </Badge>
                   )}

@@ -3,6 +3,7 @@ import { requireSuperadmin } from "@/lib/superadmin-auth"
 import { supabaseAdmin } from "@/lib/supabase"
 import { parsePagination } from "@/lib/api-utils"
 import { escapeOrIlikeTerm } from "@/lib/pg-search"
+import { ultimaActividadPorOrg } from "@/lib/superadmin/ultima-actividad"
 import type { OrganizationsListResponse, OrganizationsKpis } from "@/types/superadmin"
 
 export async function GET(request: Request) {
@@ -71,29 +72,15 @@ export async function GET(request: Request) {
       premiumOrgIds = (premiumSubs || []).map((s) => s.organization_id)
     }
 
-    // Para el filtro "sin actividad en 30 días", obtener IDs
-    let noActivityOrgIds: string[] | null = null
+    // Filtro "sin actividad en 30 días": resolvemos las orgs que SÍ tuvieron
+    // actividad y las excluimos de la lista. Si la lectura falla, lanza: tragarse
+    // el error clasificaría a TODAS las orgs como "sin actividad".
+    let activeOrgIds: string[] = []
     if (status === "no_activity") {
-      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
-      // Orgs que SÍ tuvieron actividad en los últimos 30 días. Chequeamos el
-      // error: si esta query falla y la tragamos, activeOrgIds queda vacío y
-      // TODAS las orgs se clasifican como "sin actividad" (datos erróneos).
-      const { data: activeOrgs, error: activeErr } = await supabaseAdmin
-        .from("audit_logs")
-        .select("organization_id")
-        .gte("created_at", thirtyDaysAgo)
-      if (activeErr) throw activeErr
-      const activeOrgIds = [...new Set((activeOrgs || []).map((a) => a.organization_id))]
-
-      // Obtener TODAS las org IDs para excluir las activas
-      const { data: allOrgs, error: allErr } = await supabaseAdmin
-        .from("organizations")
-        .select("id")
-        .is("deleted_at", null)
-      if (allErr) throw allErr
-      noActivityOrgIds = (allOrgs || [])
-        .map((o) => o.id)
-        .filter((id) => !activeOrgIds.includes(id))
+      const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000
+      activeOrgIds = [...(await ultimaActividadPorOrg())]
+        .filter(([, fecha]) => new Date(fecha).getTime() >= thirtyDaysAgo)
+        .map(([id]) => id)
     }
 
     // Ordenamiento dinámico
@@ -120,7 +107,8 @@ export async function GET(request: Request) {
         email,
         telefono,
         activo,
-        created_at
+        created_at,
+        deleted_at
       `,
         { count: "exact" }
       )
@@ -131,7 +119,9 @@ export async function GET(request: Request) {
       .neq("slug", "superadmin")
 
     // Por defecto ocultar organizaciones archivadas (soft-delete)
-    if (!includeArchived) {
+    if (status === "archived") {
+      query = query.not("deleted_at", "is", null)
+    } else if (!includeArchived) {
       query = query.is("deleted_at", null)
     }
 
@@ -156,29 +146,25 @@ export async function GET(request: Request) {
       query = query.eq("activo", true)
     } else if (status === "inactive") {
       query = query.eq("activo", false)
-    } else if (status === "no_activity" && noActivityOrgIds) {
-      if (noActivityOrgIds.length === 0) {
-        return NextResponse.json({
-          organizations: [],
-          total: 0,
-          page,
-          limit,
-        } satisfies OrganizationsListResponse)
-      }
-      query = query.in("id", noActivityOrgIds)
+    } else if (activeOrgIds.length > 0) {
+      query = query.not("id", "in", `(${activeOrgIds.map((id) => `"${id}"`).join(",")})`)
     }
 
-    // Filtro "trial_expired": orgs en TRIALING con trial_end en el pasado
-    let trialExpiredOrgIds: string[] | null = null
-    if (plan === "trial_expired") {
-      const { data: expiredSubs } = await supabaseAdmin
+    // Filtros "trial" (prueba vigente) y "trial_expired" (TRIALING con trial_end en el pasado)
+    let trialOrgIds: string[] | null = null
+    if (plan === "trial" || plan === "trial_expired") {
+      const ahora = new Date().toISOString()
+      const enPrueba = supabaseAdmin
         .from("subscriptions")
-        .select("organization_id")
+        .select("organization_id, plans!inner(tipo)")
         .eq("status", "TRIALING")
-        .not("trial_end", "is", null)
-        .lt("trial_end", new Date().toISOString())
+        .eq("plans.tipo", "PREMIUM")
+      const { data: trialSubs, error: trialErr } = await (plan === "trial"
+        ? enPrueba.or(`trial_end.is.null,trial_end.gt.${ahora}`)
+        : enPrueba.not("trial_end", "is", null).lt("trial_end", ahora))
+      if (trialErr) throw trialErr
 
-      trialExpiredOrgIds = (expiredSubs || []).map((s) => s.organization_id)
+      trialOrgIds = (trialSubs || []).map((s) => s.organization_id)
     }
 
     // Aplicar filtro de plan a nivel SQL
@@ -201,8 +187,8 @@ export async function GET(request: Request) {
           `(${premiumOrgIds.map((id) => `"${id}"`).join(",")})`
         )
       }
-    } else if (plan === "trial_expired") {
-      if (!trialExpiredOrgIds || trialExpiredOrgIds.length === 0) {
+    } else if (trialOrgIds) {
+      if (trialOrgIds.length === 0) {
         return NextResponse.json({
           organizations: [],
           total: 0,
@@ -210,7 +196,7 @@ export async function GET(request: Request) {
           limit,
         } satisfies OrganizationsListResponse)
       }
-      query = query.in("id", trialExpiredOrgIds)
+      query = query.in("id", trialOrgIds)
     }
 
     // Paginación SQL — solo cuando el orden es por columna real. Para columnas
@@ -228,14 +214,14 @@ export async function GET(request: Request) {
 
     let subscriptionsMap: Record<string, { id: string; status: string; payment_provider: string | null; trial_end: string | null; current_period_end: string | null; plans: { id: string; nombre: string; slug: string | null; tipo: string } | null }> = {}
     let usersCountMap: Record<string, number> = {}
-    let lastActivityMap: Record<string, string> = {}
+    let lastActivityMap = new Map<string, string>()
 
     if (orgIds.length > 0) {
       // Obtener suscripciones, conteo de usuarios y última actividad en paralelo
       const [
         { data: subscriptions, error: subsErr },
         { data: usersCounts, error: usersErr },
-        { data: lastActivities, error: actErr },
+        lastActivities,
       ] = await Promise.all([
         supabaseAdmin
           .from("subscriptions")
@@ -262,16 +248,10 @@ export async function GET(request: Request) {
           .select("organization_id")
           .in("organization_id", orgIds),
 
-        // Última actividad por org: max(created_at) de audit_logs
-        // Usamos un select con order + limit por cada org es ineficiente,
-        // así que traemos los registros más recientes agrupados con RPC
-        // o con una subquery. Supabase no soporta GROUP BY directo,
-        // así que traemos el log más reciente de cada org de la página.
-        supabaseAdmin
-          .from("audit_logs")
-          .select("organization_id, created_at")
-          .in("organization_id", orgIds)
-          .order("created_at", { ascending: false }),
+        ultimaActividadPorOrg(orgIds).catch((actErr) => {
+          console.error("orgs list: last-activity enrichment failed:", actErr)
+          return new Map<string, string>()
+        }),
       ])
 
       // Enriquecimiento no crítico: si una de estas falla la lista igual sirve
@@ -279,7 +259,6 @@ export async function GET(request: Request) {
       // silencio para que sea visible en observabilidad.
       if (subsErr) console.error("orgs list: subscriptions enrichment failed:", subsErr)
       if (usersErr) console.error("orgs list: users-count enrichment failed:", usersErr)
-      if (actErr) console.error("orgs list: last-activity enrichment failed:", actErr)
 
       subscriptionsMap = (subscriptions || []).reduce(
         (acc, sub) => {
@@ -305,16 +284,7 @@ export async function GET(request: Request) {
         {} as Record<string, number>
       )
 
-      // Solo guardamos la primera aparición (más reciente) por org
-      lastActivityMap = (lastActivities || []).reduce(
-        (acc, log) => {
-          if (!acc[log.organization_id]) {
-            acc[log.organization_id] = log.created_at
-          }
-          return acc
-        },
-        {} as Record<string, string>
-      )
+      lastActivityMap = lastActivities
     }
 
     // Detección de posibles duplicados: traer (id, nombre, slug) de TODAS las orgs
@@ -374,7 +344,7 @@ export async function GET(request: Request) {
     let result = (organizations || []).map((org) => ({
       ...org,
       usersCount: usersCountMap[org.id] || 0,
-      last_activity_at: lastActivityMap[org.id] || null,
+      last_activity_at: lastActivityMap.get(org.id) || null,
       subscription: subscriptionsMap[org.id] || null,
       possibleDuplicates: dupByOrgId.get(org.id) || undefined,
     }))
@@ -404,31 +374,26 @@ export async function GET(request: Request) {
       const now = new Date()
       const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
 
-      const [totalRes, trialRes, premiumRes, newRes] = await Promise.all([
-        // Total de orgs activas (excluye archivadas y la org interna del panel)
+      // Suscripciones de talleres que siguen en el sistema: una archivada puede tener
+      // todavía un período pago por delante.
+      const suscripciones = () =>
         supabaseAdmin
-          .from("organizations")
-          .select("id", { count: "exact", head: true })
-          .eq("activo", true)
-          .neq("slug", "superadmin")
-          .is("deleted_at", null),
-        // Activas en trial: plan FREE y activa (sin suscripción premium activa)
-        // Son las orgs activas que NO están en premiumOrgIds (excluye archivadas)
-        supabaseAdmin
-          .from("organizations")
-          .select("id", { count: "exact", head: true })
-          .eq("activo", true)
-          .neq("slug", "superadmin")
-          .is("deleted_at", null),
-        // Premium: ya tenemos premiumOrgIds si lo calculamos antes, sino recalculamos
-        premiumOrgIds
-          ? Promise.resolve({ count: premiumOrgIds.length })
-          : supabaseAdmin
-              .from("subscriptions")
-              .select("organization_id", { count: "exact", head: true })
-              .eq("status", "ACTIVE")
-              .not("payment_provider", "is", null)
-              .eq("plans.tipo", "PREMIUM"),
+          .from("subscriptions")
+          .select("id, plans!inner(tipo), organizations!inner(activo, deleted_at)", { count: "exact", head: true })
+          .eq("plans.tipo", "PREMIUM")
+          .is("organizations.deleted_at", null)
+
+      const [trialRes, premiumRes, newRes] = await Promise.all([
+        // En prueba: solo las vigentes (ver isPremiumTrial en lib/subscription-status.ts)
+        suscripciones()
+          .eq("status", "TRIALING")
+          .eq("organizations.activo", true)
+          .or(`trial_end.is.null,trial_end.gt.${now.toISOString()}`),
+        // Premium efectivo (ver isEffectivelyPremium)
+        suscripciones()
+          .eq("status", "ACTIVE")
+          .not("payment_provider", "is", null)
+          .or(`current_period_end.is.null,current_period_end.gt.${now.toISOString()}`),
         // Nuevas este mes (excluye archivadas y la org interna del panel)
         supabaseAdmin
           .from("organizations")
@@ -437,26 +402,11 @@ export async function GET(request: Request) {
           .neq("slug", "superadmin")
           .is("deleted_at", null),
       ])
-
-      // Para trial necesitamos restar las premium de las activas
-      // Primero obtener premiumOrgIds si no los teníamos
-      let premiumCount: number
-      if (premiumOrgIds) {
-        premiumCount = premiumOrgIds.length
-      } else {
-        const { data: premSubs } = await supabaseAdmin
-          .from("subscriptions")
-          .select("organization_id, plans!inner(tipo)")
-          .eq("status", "ACTIVE")
-          .not("payment_provider", "is", null)
-          .eq("plans.tipo", "PREMIUM")
-          .or(`current_period_end.is.null,current_period_end.gt.${new Date().toISOString()}`)
-        premiumCount = premSubs?.length || 0
-      }
+      // Una tarjeta que no se pudo contar no se muestra como 0.
+      for (const res of [trialRes, premiumRes, newRes]) if (res.error) throw res.error
 
       const totalOrgs = count || 0
-      const activeTotal = totalRes.count || 0
-      const activeTrial = activeTotal - premiumCount
+      const premiumCount = premiumRes.count || 0
       const newThisMonth = newRes.count || 0
       const conversionRate = totalOrgs > 0
         ? Math.round((premiumCount / totalOrgs) * 100 * 10) / 10
@@ -464,7 +414,7 @@ export async function GET(request: Request) {
 
       kpis = {
         totalOrgs,
-        activeTrial: Math.max(0, activeTrial),
+        activeTrial: trialRes.count || 0,
         premium: premiumCount,
         newThisMonth,
         conversionRate,

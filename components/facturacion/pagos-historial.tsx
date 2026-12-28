@@ -3,6 +3,7 @@
 import { Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useCurrency } from "@/contexts/currency-context"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 export interface PagoHistorial {
   id: string
@@ -53,13 +54,13 @@ export function PagosHistorial({ pagos, onCorregir }: PagosHistorialProps) {
           className="flex items-start justify-between gap-3 p-3 bg-muted/50 rounded-lg"
         >
           <div className="space-y-0.5">
-            <div className="font-medium text-green-600">
+            <div className="font-medium text-success-text">
               {formatPrice(pago.monto)}
             </div>
             <div className="text-xs text-muted-foreground">
               {formatDate(pago.fecha)} · {metodoPagoLabels[pago.metodoPago] || pago.metodoPago}
               {pago.cuotas && pago.cuotas > 1 && (
-                <span> · {pago.cuotas} cuotas</span>
+                <span> · {cuantos(pago.cuotas, "cuota", "cuotas")}</span>
               )}
               {pago.recargoPorcentaje && pago.recargoPorcentaje > 0 && (
                 <span> · {pago.recargoPorcentaje}% recargo</span>
@@ -75,7 +76,7 @@ export function PagosHistorial({ pagos, onCorregir }: PagosHistorialProps) {
               </div>
             )}
             {pago.costoFinancieroMonto != null && pago.costoFinancieroMonto > 0 && (
-              <div className="text-xs text-red-500">
+              <div className="text-xs text-destructive-text">
                 Costo terminal ({pago.costoFinancieroPorcentaje}%): -{formatPrice(pago.costoFinancieroMonto)}
                 {" · "}Ingreso real: {formatPrice(pago.monto - pago.costoFinancieroMonto)}
               </div>

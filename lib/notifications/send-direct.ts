@@ -1,10 +1,13 @@
 import { supabaseAdmin } from "@/lib/supabase"
 import { sendCustomer, proveedorCliente } from "@/lib/email/index"
 import { formatDateValue } from "@/lib/timezone"
-import { generateWhatsAppMessage, formatEstado, resolvePlantillaForTipo } from "@/lib/notifications/whatsapp-message"
+import { enlaceSeguimiento, generateWhatsAppMessage, formatEstado, resolvePlantillaForTipo } from "@/lib/notifications/whatsapp-message"
+import { formatMontoPublico } from "@/lib/monto-publico"
 import { escapeHtml } from "@/lib/escape-html"
 import { detalleGarantiaCliente, venceTextoCliente } from "@/lib/garantias/aviso-texto"
 import { esAvisoDeEstadoOmitido } from "@/lib/notifications/avisos-estado"
+import { ordenEnAlcance, resolverAlcanceOrdenes } from "@/lib/ordenes/alcance-lectura"
+import { centralConectado } from "@/lib/whatsapp/conectado"
 
 type NotificationType =
   | "CAMBIO_ESTADO"
@@ -40,6 +43,11 @@ export interface ResultadoNotificacion {
 /** true si el aviso salió por algún canal o quedó listo para mandarlo a mano. */
 export function notificacionSalio(r: ResultadoNotificacion | null | undefined): boolean {
   return r?.email === "ENVIADO" || r?.whatsapp === "ENVIADO" || r?.whatsapp === "PENDIENTE"
+}
+
+/** true si al cliente no le llegó nada y lo único que hay es un WhatsApp para mandar a mano. */
+export function quedoPendiente(r: ResultadoNotificacion | null | undefined): boolean {
+  return r?.whatsapp === "PENDIENTE" && r.email !== "ENVIADO"
 }
 
 interface NotificationParams {
@@ -209,15 +217,8 @@ export async function sendNotificationDirect(params: NotificationParams): Promis
         .eq("organization_id", organizationId)
         .single()
 
-      const provider = (waConfig?.provider || "meta") as "meta" | "evolution"
-      const canSendCentralApi =
-        waConfig?.is_configured &&
-        (provider === "evolution"
-          ? waConfig.evolution_connection_state === "open"
-          : waConfig.is_verified)
-
       // La sucursal conectada puede enviar por API aunque el central no esté configurado.
-      const canSendViaApi = sender.scope === "sucursal" || !!canSendCentralApi
+      const canSendViaApi = sender.scope === "sucursal" || centralConectado(waConfig)
 
       if (canSendViaApi) {
         const { sendWhatsAppText } = await import("@/lib/whatsapp/providers")
@@ -255,6 +256,7 @@ export async function sendNotificationDirect(params: NotificationParams): Promis
             provider: result.provider,
             senderScope: sender.scope,
             llegoAlProveedor: result.llegoAlProveedor === true,
+            ...(result.numeroSinWhatsapp ? { numeroSinWhatsapp: true } : {}),
           }),
           error_message: result.error || null,
         })
@@ -305,12 +307,15 @@ export async function sendNotificationDirect(params: NotificationParams): Promis
   if (SIN_AVISO_IN_APP.has(tipo)) return resultado
   if (IN_APP_SOLO_SI_SALIO.has(tipo) && !notificacionSalio(resultado)) return resultado
   try {
-    const { data: users } = await supabaseAdmin
+    const { data: activos } = await supabaseAdmin
       .from("users")
-      .select("id, rol")
+      .select("id, rol, sucursal_id")
       .eq("organization_id", organizationId)
+      .is("deleted_at", null)
+      .is("acceso_bloqueado_at", null)
 
-    if (users && users.length > 0) {
+    if (activos && activos.length > 0) {
+      const users = await soloQuienesVenLaOrden(activos, organizationId, ordenId)
       const targetUsers = users.filter((u) => {
         if (u.rol === "ADMIN") return true
         if (u.rol === "VENDEDOR" && ["CAMBIO_ESTADO", "PRESUPUESTO_DEFINIDO"].includes(tipo)) return true
@@ -319,7 +324,7 @@ export async function sendNotificationDirect(params: NotificationParams): Promis
       })
 
       if (targetUsers.length > 0) {
-        const { title, body, icon } = generateInAppContent(tipo, context)
+        const { title, body, icon } = generateInAppContent(tipo, context, quedoPendiente(resultado))
         const actionUrl = ordenId ? `/ordenes/${ordenId}` : null
 
         const notifications = targetUsers.map((user) => ({
@@ -346,11 +351,57 @@ export async function sendNotificationDirect(params: NotificationParams): Promis
   return resultado
 }
 
+interface UsuarioAvisable {
+  id: string
+  rol: string
+  sucursal_id?: string | null
+}
+
+/**
+ * Deja a quienes pueden ver la orden según la regla de lectura del resto del
+ * sistema (lib/ordenes/alcance-lectura): al resto el aviso le mostraba el
+ * cliente y el equipo de otra sucursal, con un enlace que no podía abrir.
+ *
+ * Sin orden, o si no se pudo leer, no se filtra: mejor un aviso de más.
+ */
+async function soloQuienesVenLaOrden<U extends UsuarioAvisable>(
+  users: U[],
+  organizationId: string,
+  ordenId: string | null | undefined
+): Promise<U[]> {
+  if (!ordenId || users.every((u) => u.rol === "ADMIN")) return users
+
+  const { data: orden } = await supabaseAdmin
+    .from("ordenes_servicio")
+    .select("sucursal_id, tecnico_id")
+    .eq("id", ordenId)
+    .eq("organization_id", organizationId)
+    .maybeSingle()
+  if (!orden?.sucursal_id) return users
+
+  return users.filter((u) =>
+    ordenEnAlcance(
+      resolverAlcanceOrdenes({
+        role: u.rol,
+        userId: u.id,
+        sucursalId: u.sucursal_id ?? null,
+        verTodas: u.rol === "ADMIN",
+      }),
+      orden
+    )
+  )
+}
+
 // --- Generadores de contenido ---
+
+function montoPresupuesto(context: NotificationParams["context"]): string {
+  return formatMontoPublico(context.orden?.presupuesto ?? 0, context.moneda)
+}
 
 function generateInAppContent(
   tipo: string,
-  context: NotificationParams["context"]
+  context: NotificationParams["context"],
+  pendiente: boolean
 ): { title: string; body: string; icon: string } {
   switch (tipo) {
     case "CAMBIO_ESTADO":
@@ -362,7 +413,7 @@ function generateInAppContent(
     case "PRESUPUESTO_DEFINIDO":
       return {
         title: `Presupuesto definido - Orden #${context.orden?.numeroOrden}`,
-        body: `${context.cliente.nombre} - $${context.orden?.presupuesto?.toLocaleString() || "0"}`,
+        body: `${context.cliente.nombre} - ${montoPresupuesto(context)}`,
         icon: "receipt",
       }
     case "GARANTIA_CREADA":
@@ -385,7 +436,7 @@ function generateInAppContent(
       }
     case "RECORDATORIO_RETIRO":
       return {
-        title: `Recordatorio de retiro - Orden #${context.orden?.numeroOrden}`,
+        title: `${pendiente ? "Falta enviar el recordatorio" : "Recordatorio"} de retiro - Orden #${context.orden?.numeroOrden}`,
         body: `${context.cliente.nombre} - ${context.orden?.dispositivo}`,
         icon: "clock",
       }
@@ -432,7 +483,10 @@ export function generateEmailContent(
           </div>
         `,
       }
-    case "PRESUPUESTO_DEFINIDO":
+    case "PRESUPUESTO_DEFINIDO": {
+      const enlace = enlaceSeguimiento(context)
+      // La página de seguimiento solo deja responder una orden que espera aprobación.
+      const puedeResponder = !!enlace && context.orden?.estado === "PRESUPUESTADO"
       return {
         subject: `Orden #${context.orden?.numeroOrden} - Presupuesto definido`,
         html: `
@@ -441,13 +495,16 @@ export function generateEmailContent(
             <p>Se ha definido el presupuesto para tu orden <strong>#${context.orden?.numeroOrden}</strong>.</p>
             <p>
               <strong>Dispositivo:</strong> ${dispositivo}<br>
-              <strong>Presupuesto:</strong> $${context.orden?.presupuesto?.toLocaleString()}
+              <strong>Presupuesto:</strong> ${escapeHtml(montoPresupuesto(context))}
             </p>
-            <p>Por favor, confirmá si querés seguir con la reparación.</p>
+            ${puedeResponder ? "<p>Podés ver el detalle y aprobarlo o rechazarlo desde acá:</p>" : ""}
+            ${enlace ? `<p><a href="${escapeHtml(enlace)}" style="display: inline-block; padding: 12px 20px; background: #1f2937; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600;">${puedeResponder ? "Ver el presupuesto" : "Ver mi orden"}</a></p>` : ""}
+            ${puedeResponder ? "" : `<p>Para confirmar si querés seguir con la reparación, comunicate con ${orgName}.</p>`}
             <p>Gracias por confiar en ${orgName}.</p>
           </div>
         `,
       }
+    }
     case "GARANTIA_CREADA":
       return {
         subject: `Orden #${context.orden?.numeroOrden} - Garantía activa`,

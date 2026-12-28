@@ -41,6 +41,10 @@ import { useModal } from "@/contexts/modal-context"
 import { useCurrency } from "@/contexts/currency-context"
 import { cn } from "@/lib/utils"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
+import { ListaAnimada } from "@/components/ui/lista-animada"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface Tecnico {
   id: string
@@ -75,11 +79,11 @@ interface Summary {
 type EstadoFilter = "todos" | "activos" | "inactivos" | "con_alerta"
 type SortKey = "nombre" | "activas" | "completadas" | "ingresos" | "sla"
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 function formatPct(n: number) {
   return `${(n * 100).toFixed(0)}%`
 }
+
+const SIN_TECNICOS: Tecnico[] = []
 
 export function TecnicosList() {
   const { data: session } = useSession()
@@ -97,15 +101,15 @@ export function TecnicosList() {
   const [sortKey, setSortKey] = useState<SortKey>("nombre")
   const [dias, setDias] = useState<string>("30")
 
-  const { data: tecnicos = [], isLoading: loading, mutate } = useSWR<Tecnico[]>(
+  const { data: tecnicos = SIN_TECNICOS, error, isLoading: loading, mutate } = useSWR<Tecnico[]>(
     "/api/tecnicos",
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   )
 
-  const { data: summary } = useSWR<Summary>(
+  const { data: summary, error: errorSummary } = useSWR<Summary>(
     isAdmin ? `/api/tecnicos/summary?dias=${dias}` : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, dedupingInterval: 10000 }
   )
 
@@ -204,7 +208,7 @@ export function TecnicosList() {
     }
 
     const confirmed = await confirm({
-      title: "Eliminar Técnico",
+      title: "Eliminar técnico",
       description: "¿Estás seguro de eliminar este técnico? Esta acción no se puede deshacer.",
       confirmText: "Eliminar",
       cancelText: "Cancelar",
@@ -272,7 +276,7 @@ export function TecnicosList() {
             value={`${totales.activos}`}
             hint={
               totales.inactivos > 0
-                ? `${totales.inactivos} inactivo(s)`
+                ? cuantos(totales.inactivos, "inactivo", "inactivos")
                 : `de ${totales.totalTecnicos} total`
             }
           />
@@ -285,8 +289,8 @@ export function TecnicosList() {
           <SummaryKpi
             icon={<DollarSign className="h-4 w-4" />}
             label={`Ingresos ${dias}d`}
-            value={formatPrice(totales.ingresosPeriodo)}
-            hint="Cobrado en el período"
+            value={summary ? formatPrice(totales.ingresosPeriodo) : "—"}
+            hint={errorSummary && !summary ? "No pudimos cargarlo" : "Cobrado en el período"}
             accent="success"
           />
           <SummaryKpi
@@ -305,6 +309,7 @@ export function TecnicosList() {
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Buscar técnicos"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por nombre o email…"
@@ -329,7 +334,7 @@ export function TecnicosList() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Select value={estadoFilter} onValueChange={(v) => setEstadoFilter(v as EstadoFilter)}>
-            <SelectTrigger className="h-9 w-[150px] text-xs">
+            <SelectTrigger aria-label="Filtrar por estado" className="h-9 w-[150px] text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -342,7 +347,7 @@ export function TecnicosList() {
 
           {especialidadesDisponibles.length > 0 && (
             <Select value={especialidadFilter} onValueChange={setEspecialidadFilter}>
-              <SelectTrigger className="h-9 w-[170px] text-xs">
+              <SelectTrigger aria-label="Filtrar por especialidad" className="h-9 w-[170px] text-xs">
                 <SelectValue placeholder="Especialidad" />
               </SelectTrigger>
               <SelectContent>
@@ -357,7 +362,7 @@ export function TecnicosList() {
           )}
 
           <Select value={sortKey} onValueChange={(v) => setSortKey(v as SortKey)}>
-            <SelectTrigger className="h-9 w-[170px] text-xs">
+            <SelectTrigger aria-label="Ordenar por" className="h-9 w-[170px] text-xs">
               <TrendingUp className="h-3.5 w-3.5 mr-1" />
               <SelectValue />
             </SelectTrigger>
@@ -372,7 +377,7 @@ export function TecnicosList() {
 
           {isAdmin && (
             <Select value={dias} onValueChange={setDias}>
-              <SelectTrigger className="h-9 w-[130px] text-xs">
+              <SelectTrigger aria-label="Período" className="h-9 w-[130px] text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -397,7 +402,9 @@ export function TecnicosList() {
         </div>
       </div>
 
-      {tecnicos.length === 0 ? (
+      {error && tecnicos === SIN_TECNICOS ? (
+        <ErrorDeCarga que="los técnicos" error={error} onReintentar={() => mutate()} />
+      ) : tecnicos.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
             No hay técnicos registrados
@@ -424,7 +431,7 @@ export function TecnicosList() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+        <ListaAnimada ids={visibles.map((x) => x.id)} className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {visibles.map((tecnico) => {
             const k = kpiById.get(tecnico.id)
             const slaBajo = k?.tasaSla != null && k.tasaSla < 0.8
@@ -433,7 +440,7 @@ export function TecnicosList() {
             const alertas: string[] = []
             if (slaBajo) alertas.push("SLA bajo")
             if (muchosReingresos) alertas.push("Reingresos altos")
-            if (k && k.vencidas > 0) alertas.push(`${k.vencidas} vencida(s)`)
+            if (k && k.vencidas > 0) alertas.push(cuantos(k.vencidas, "vencida", "vencidas"))
 
             return (
               <Link key={tecnico.id} href={`/tecnicos/${tecnico.id}`}>
@@ -559,7 +566,7 @@ export function TecnicosList() {
                           <CheckCircle className="h-3 w-3" />
                           Hechas
                         </div>
-                        <span className="font-semibold text-green-700 dark:text-green-500">
+                        <span className="font-semibold text-success-text">
                           {tecnico.ordenesCompletadas}
                         </span>
                       </div>
@@ -583,7 +590,7 @@ export function TecnicosList() {
                           <span
                             className={cn(
                               "font-medium",
-                              slaBajo && "text-red-600 dark:text-red-400"
+                              slaBajo && "text-destructive-text"
                             )}
                           >
                             {k?.tasaSla == null ? "—" : formatPct(k.tasaSla)}
@@ -597,7 +604,7 @@ export function TecnicosList() {
                           <span
                             className={cn(
                               "font-medium",
-                              muchosReingresos && "text-amber-700 dark:text-amber-500"
+                              muchosReingresos && "text-warning-text"
                             )}
                           >
                             {k?.completadas ? formatPct(k.tasaReingresos) : "—"}
@@ -609,7 +616,7 @@ export function TecnicosList() {
                     {/* Alertas */}
                     {alertas.length > 0 && (
                       <div className="flex items-start gap-1.5 p-1.5 rounded bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900">
-                        <AlertTriangle className="h-3 w-3 text-amber-700 dark:text-amber-500 shrink-0 mt-0.5" />
+                        <AlertTriangle className="h-3 w-3 text-warning-text shrink-0 mt-0.5" />
                         <div className="text-xs text-amber-900 dark:text-amber-200 leading-tight">
                           {alertas.join(" · ")}
                         </div>
@@ -634,7 +641,7 @@ export function TecnicosList() {
               </Link>
             )
           })}
-        </div>
+        </ListaAnimada>
       )}
 
       <TecnicoForm
@@ -681,8 +688,8 @@ function SummaryKpi({
         <div
           className={cn(
             "text-lg sm:text-xl font-bold truncate",
-            accent === "success" && "text-green-600",
-            accent === "danger" && "text-red-600"
+            accent === "success" && "text-success-text",
+            accent === "danger" && "text-destructive-text"
           )}
         >
           {value}

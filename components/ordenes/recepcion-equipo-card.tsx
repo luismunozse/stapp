@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Trash2, Lock, X } from "lucide-react"
 import { useTipoDispositivoConfig } from "@/hooks/use-tipo-dispositivo-config"
+import { useCurrency, useTerminologia } from "@/contexts/currency-context"
+import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 import { TipoDispositivoPicker } from "./tipo-dispositivo-picker"
 import { CamposExtraFields } from "./campos-extra-fields"
 import { AccesoriosPicker } from "./accesorios-picker"
@@ -21,6 +23,7 @@ import {
   type EstadoFisicoValor,
 } from "./danos/estado-fisico-recepcion"
 import type { CampoExtra, TipoDispositivoCustom } from "@/types"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 /**
  * Schema y tipo de un equipo individual dentro de la recepcion multiple.
@@ -86,20 +89,24 @@ interface RecepcionEquipoCardProps {
  * cantidad de llamadas variaria entre renders.
  */
 export function RecepcionEquipoCard(props: RecepcionEquipoCardProps) {
+  const te = useTextosEquipo()
   const cfg = useTipoDispositivoConfig(props.tipos, props.tipoSeleccionado)
+  const { rubro } = useCurrency()
+  const term = useTerminologia()
+  const ejemplos = ejemplosEquipo(props.tipoSeleccionado, rubro)
   const [codigoAccesoModalOpen, setCodigoAccesoModalOpen] = useState(false)
 
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="text-base">Equipo {props.index + 1}</CardTitle>
+        <CardTitle className="text-base">{te.Equipo} {props.index + 1}</CardTitle>
         {props.puedeQuitar && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
             onClick={props.onQuitar}
-            aria-label={`Quitar equipo ${props.index + 1}`}
+            aria-label={`Quitar ${te.equipo} ${props.index + 1}`}
           >
             <Trash2 className="h-4 w-4" />
           </Button>
@@ -116,28 +123,29 @@ export function RecepcionEquipoCard(props: RecepcionEquipoCardProps) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <Label>Equipo *</Label>
-            <Input {...props.register(`equipos.${props.index}.dispositivo`)} placeholder="Ej: iPhone 13" />
+            <Label htmlFor={`equipo-${props.index}-dispositivo`}>Modelo o descripción *</Label>
+            <Input id={`equipo-${props.index}-dispositivo`} {...props.register(`equipos.${props.index}.dispositivo`)} placeholder={ejemplos.modelo} />
             {props.errors?.dispositivo && (
               <p className="text-sm text-destructive-text mt-1">{props.errors.dispositivo.message}</p>
             )}
           </div>
           {cfg.showMarca && (
             <div>
-              <Label>Marca</Label>
-              <Input {...props.register(`equipos.${props.index}.marca`)} placeholder="Ej: Apple" />
+              <Label htmlFor={`equipo-${props.index}-marca`}>Marca</Label>
+              <Input id={`equipo-${props.index}-marca`} {...props.register(`equipos.${props.index}.marca`)} placeholder={ejemplos.marca} />
             </div>
           )}
           {cfg.showColor && (
             <div>
-              <Label>Color</Label>
-              <Input {...props.register(`equipos.${props.index}.color`)} />
+              <Label htmlFor={`equipo-${props.index}-color`}>Color</Label>
+              <Input id={`equipo-${props.index}-color`} {...props.register(`equipos.${props.index}.color`)} />
             </div>
           )}
           {cfg.showImei && (
             <div>
-              <Label>{cfg.config.campos?.imei?.label || "IMEI / Serie"}</Label>
+              <Label htmlFor={`equipo-${props.index}-serie`}>{cfg.config.campos?.imei?.label || term("serie")}</Label>
               <Input
+                id={`equipo-${props.index}-serie`}
                 {...props.register(`equipos.${props.index}.imei`)}
                 placeholder={cfg.config.campos?.imei?.placeholder}
               />
@@ -199,8 +207,8 @@ export function RecepcionEquipoCard(props: RecepcionEquipoCardProps) {
         />
 
         <div>
-          <Label>Falla reportada *</Label>
-          <Textarea {...props.register(`equipos.${props.index}.problemaReportado`)} rows={2} />
+          <Label htmlFor={`equipo-${props.index}-falla`}>Falla reportada *</Label>
+          <Textarea id={`equipo-${props.index}-falla`} {...props.register(`equipos.${props.index}.problemaReportado`)} rows={2} />
           {props.errors?.problemaReportado && (
             <p className="text-sm text-destructive-text mt-1">{props.errors.problemaReportado.message}</p>
           )}

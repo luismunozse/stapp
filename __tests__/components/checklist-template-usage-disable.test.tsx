@@ -41,7 +41,7 @@ describe("TemplateEditor — template en uso", () => {
       expect(
         screen.getByText(
           (_, el) =>
-            el?.tagName === "P" && (el.textContent?.includes("Usado en 2 orden(es)") ?? false)
+            el?.tagName === "P" && (el.textContent?.includes("Usado en 2 órdenes") ?? false)
         )
       ).toBeInTheDocument()
     )

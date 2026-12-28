@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { InventarioStats } from "@/components/inventario/inventario-stats"
 import { InventarioProveedorStats } from "@/components/inventario/inventario-proveedor-stats"
 
@@ -41,7 +41,7 @@ describe("InventarioStats — cards de costo con valor nulo", () => {
     expect(screen.queryByText("Valor a costo")).not.toBeInTheDocument()
     expect(screen.queryByText("Valor en riesgo")).not.toBeInTheDocument()
     // Los conteos, que no son costo, siguen visibles.
-    expect(screen.getByText("SKUs activos")).toBeInTheDocument()
+    expect(screen.getByText("Ítems activos")).toBeInTheDocument()
     expect(screen.getByText("Sin stock")).toBeInTheDocument()
   })
 
@@ -54,6 +54,36 @@ describe("InventarioStats — cards de costo con valor nulo", () => {
 
     await waitFor(() => expect(screen.getByText("Valor a costo")).toBeInTheDocument())
     expect(screen.getByText("Valor en riesgo")).toBeInTheDocument()
+  })
+})
+
+describe("InventarioStats — error de carga", () => {
+  it("dice que no se pudo en vez de mostrar todo en cero, y deja reintentar", async () => {
+    let falla = true
+    vi.stubGlobal("fetch", vi.fn(async () => (
+      falla
+        ? { ok: false, status: 500, json: async () => ({ error: "Error interno" }) }
+        : { ok: true, status: 200, json: async () => ({ totalSkus: 12, valorVenta: 5000, sinStock: 2, bajoStock: 3, valorCosto: 1000, valorEnRiesgo: 200 }) }
+    ) as unknown as Response))
+    render(<InventarioStats refreshKey={77} />)
+
+    expect(await screen.findByText("No pudimos cargar los indicadores del inventario.")).toBeInTheDocument()
+    expect(screen.queryByText("Sin stock")).not.toBeInTheDocument()
+
+    falla = false
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }))
+    expect(await screen.findByText("$1000")).toBeInTheDocument()
+  })
+
+  it("los indicadores que llevan a un filtro son botones", async () => {
+    stubFetch({ totalSkus: 12, valorVenta: 5000, sinStock: 2, bajoStock: 3, valorCosto: 1000, valorEnRiesgo: 200, costoPorRevisar: 4 })
+    const alSinStock = vi.fn()
+    const alCosto = vi.fn()
+    render(<InventarioStats refreshKey={78} onFilterSinStock={alSinStock} onFilterCostoRevisar={alCosto} />)
+    fireEvent.click(await screen.findByRole("button", { name: /Sin stock/ }))
+    fireEvent.click(await screen.findByRole("button", { name: /4 costos por revisar/ }))
+    expect(alSinStock).toHaveBeenCalledTimes(1)
+    expect(alCosto).toHaveBeenCalledTimes(1)
   })
 })
 

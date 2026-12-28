@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import useSWR from "swr"
+import { leerApi } from "@/lib/pedir-api"
 import Link from "next/link"
 import { Wrench, Wallet, ClipboardList, User } from "lucide-react"
 import { MobileSectionTabs, mobileSectionClass } from "@/components/ui/mobile-section-tabs"
@@ -18,11 +19,10 @@ import { ClienteOrdenesPendientes } from "./cliente-ordenes-pendientes"
 import { ClienteOrdenesHistorial } from "./cliente-ordenes-historial"
 import { ClienteCotizaciones } from "./cliente-cotizaciones"
 import { ClienteSectores } from "./cliente-sectores"
+import { ClienteVehiculos } from "@/components/vehiculos/cliente-vehiculos"
 import { ClienteNotasCreditoLink } from "./cliente-notas-credito-link"
 import { resumenDeudaCliente } from "@/lib/cliente-deuda-resumen"
 import type { Cliente } from "@/types"
-
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
 // Throws with the HTTP status so the detail can tell "not found" from a failed load.
 class HttpError extends Error {
@@ -59,8 +59,8 @@ export function ClienteDetalle({ clienteId, canReparacionesExpress = false }: Cl
       shouldRetryOnError: (e) => !(e instanceof HttpError && e.status === 404),
     }
   )
-  const { data: ccData, mutate: mutateCC } = useSWR(
-    `/api/clientes/${clienteId}/cuenta-corriente?limit=50`, fetcher, { revalidateOnFocus: false }
+  const { data: ccData, error: ccError, mutate: mutateCC } = useSWR(
+    `/api/clientes/${clienteId}/cuenta-corriente?limit=50`, leerApi, { revalidateOnFocus: false }
   )
   // A TECNICO without `tecnicos_ven_deuda_clientes` gets no debt: the server says so in the
   // client record (`deudaOculta`), and the debt-only reads are not even attempted (they 403).
@@ -70,9 +70,9 @@ export function ClienteDetalle({ clienteId, canReparacionesExpress = false }: Cl
     cliente && !deudaOculta ? `/api/clientes/${clienteId}/deuda-sucursal` : null, clienteFetcher, { revalidateOnFocus: false }
   )
   const { data: ordenesData } = useSWR(
-    `/api/ordenes?clienteId=${clienteId}&limit=1`, fetcher, { revalidateOnFocus: false }
+    `/api/ordenes?clienteId=${clienteId}&limit=1`, leerApi, { revalidateOnFocus: false }
   )
-  const { data: configData } = useSWR("/api/configuracion", fetcher, {
+  const { data: configData } = useSWR("/api/configuracion", leerApi, {
     revalidateOnFocus: false, dedupingInterval: 60000,
   })
   const organizationName: string = configData?.nombreEmpresa || ""
@@ -106,13 +106,14 @@ export function ClienteDetalle({ clienteId, canReparacionesExpress = false }: Cl
     )
   }
 
-  const saldo = ccData?.saldo || 0
+  // Sin dato es null: un 0 diría que no tiene saldo ni órdenes.
+  const saldo: number | null = typeof ccData?.saldo === "number" ? ccData.saldo : null
   const resumen = resumenDeudaCliente({
     saldo: ccData?.saldo,
     deudaTotal: typeof deudaData?.deudaTotal === "number" ? deudaData.deudaTotal : undefined,
   })
   const refreshMoney = () => { mutateCC(); mutateDeuda() }
-  const totalOrdenes = ordenesData?.total || 0
+  const totalOrdenes: number | null = ordenesData ? ordenesData.total || 0 : null
   const seccion: SeccionCliente =
     seccionElegida && !(seccionElegida === "cuenta" && deudaOculta)
       ? seccionElegida
@@ -124,6 +125,8 @@ export function ClienteDetalle({ clienteId, canReparacionesExpress = false }: Cl
         cliente={cliente}
         resumen={resumen}
         deudaError={!!deudaError && !deudaData}
+        saldoConocido={saldo !== null}
+        saldoError={!!ccError && saldo === null}
         porSucursal={!!deudaData?.porSucursal}
         deudaOculta={deudaOculta}
         telefonoOculto={!!(cliente as (Cliente & { telefonoOculto?: boolean }) | undefined)?.telefonoOculto}
@@ -148,6 +151,9 @@ export function ClienteDetalle({ clienteId, canReparacionesExpress = false }: Cl
       <div className="flex flex-col gap-4 pt-3 lg:gap-6 lg:pt-6 [&>*:empty]:hidden">
         <div className={mobileSectionClass(seccion, "datos")}>
           <ClienteDetalleDatos cliente={cliente} />
+        </div>
+        <div className={mobileSectionClass(seccion, "datos")}>
+          <ClienteVehiculos clienteId={clienteId} />
         </div>
         {!deudaOculta && <Card className={mobileSectionClass(seccion, "cuenta")}>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 p-4 sm:p-6">

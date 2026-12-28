@@ -4,6 +4,7 @@ import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useVolverElFoco } from "@/components/ui/foco-previo"
 
 const Dialog = DialogPrimitive.Root
 
@@ -82,8 +83,9 @@ const DialogContent = React.forwardRef<
      */
     hideClose?: boolean
   }
->(({ className, children, onCloseAutoFocus, mobileSheet = true, hideClose = false, ...props }, ref) => {
+>(({ className, children, onOpenAutoFocus, onCloseAutoFocus, mobileSheet = true, hideClose = false, ...props }, ref) => {
   useUnstickBodyPointerEvents()
+  const foco = useVolverElFoco({ onOpenAutoFocus, onCloseAutoFocus })
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -94,8 +96,9 @@ const DialogContent = React.forwardRef<
             ? cn(BASE, ZOOM_ANIMATION_SM, className, PHONE_SHEET)
             : cn(BASE, ZOOM_ANIMATION, "sm:rounded-lg", className)
         }
+        onOpenAutoFocus={foco.onOpenAutoFocus}
         onCloseAutoFocus={(e) => {
-          onCloseAutoFocus?.(e)
+          foco.onCloseAutoFocus(e)
           if (typeof document !== "undefined" && document.body.style.pointerEvents === "none") {
             document.body.style.pointerEvents = ""
           }

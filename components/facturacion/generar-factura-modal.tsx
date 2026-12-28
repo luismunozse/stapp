@@ -10,8 +10,11 @@ import {
 } from "@/components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Input } from "@/components/ui/input"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { useCurrency } from "@/contexts/currency-context"
 import { Search, FileText } from "lucide-react"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface CandidatoOrden {
   id: string
@@ -36,6 +39,7 @@ interface GenerarFacturaModalProps {
 
 export function GenerarFacturaModal({ open, onOpenChange, onSuccess }: GenerarFacturaModalProps) {
   const { formatPrice } = useCurrency()
+  const te = useTextosEquipo()
   const [tab, setTab] = useState<"ordenes" | "ventas">("ordenes")
   const [search, setSearch] = useState("")
   const [ordenes, setOrdenes] = useState<CandidatoOrden[]>([])
@@ -43,21 +47,23 @@ export function GenerarFacturaModal({ open, onOpenChange, onSuccess }: GenerarFa
   const [loading, setLoading] = useState(false)
   const [generandoId, setGenerandoId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [fallo, setFallo] = useState<unknown>(null)
+  const [intento, setIntento] = useState(0)
 
   useEffect(() => {
     if (!open) return
     setSearch("")
     setError(null)
     setLoading(true)
-    fetch("/api/facturacion/candidatos")
-      .then((res) => res.json())
+    setFallo(null)
+    leerApi("/api/facturacion/candidatos")
       .then((data) => {
         setOrdenes(data.ordenes || [])
         setVentas(data.ventas || [])
       })
-      .catch(() => setError("Error al cargar las órdenes y ventas disponibles"))
+      .catch((err) => setFallo(err))
       .finally(() => setLoading(false))
-  }, [open])
+  }, [open, intento])
 
   const ordenesFiltradas = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -121,7 +127,8 @@ export function GenerarFacturaModal({ open, onOpenChange, onSuccess }: GenerarFa
           <div className="relative mt-3">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Buscar por cliente, dispositivo o número..."
+              aria-label="Buscar orden o venta"
+              placeholder={`Buscar por cliente, ${te.equipo} o número...`}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-8"
@@ -130,13 +137,17 @@ export function GenerarFacturaModal({ open, onOpenChange, onSuccess }: GenerarFa
 
           {error && <p className="mt-2 text-sm text-destructive-text">{error}</p>}
 
+          {!!fallo && !loading && (
+            <ErrorDeCarga que="las órdenes y ventas sin remito" error={fallo} onReintentar={() => setIntento((n) => n + 1)} />
+          )}
+
           <TabsContent value="ordenes">
             <div className="mt-3 max-h-80 space-y-1 overflow-y-auto">
               {loading ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">Cargando...</p>
-              ) : ordenesFiltradas.length === 0 ? (
+              ) : fallo ? null : ordenesFiltradas.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  No hay órdenes sin remito
+                  {ordenes.length > 0 ? `Ninguna orden coincide con "${search.trim()}"` : "No hay órdenes sin remito"}
                 </p>
               ) : (
                 ordenesFiltradas.map((o) => (
@@ -167,9 +178,9 @@ export function GenerarFacturaModal({ open, onOpenChange, onSuccess }: GenerarFa
             <div className="mt-3 max-h-80 space-y-1 overflow-y-auto">
               {loading ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">Cargando...</p>
-              ) : ventasFiltradas.length === 0 ? (
+              ) : fallo ? null : ventasFiltradas.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  No hay ventas sin remito
+                  {ventas.length > 0 ? `Ninguna venta coincide con "${search.trim()}"` : "No hay ventas sin remito"}
                 </p>
               ) : (
                 ventasFiltradas.map((v) => (

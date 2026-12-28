@@ -2,6 +2,8 @@
 
 import { useState } from "react"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -26,14 +28,13 @@ import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { EmptyState } from "@/components/ui/empty-state"
 import { useCurrency } from "@/contexts/currency-context"
 import { formatPhoneForWhatsApp } from "@/lib/notifications/whatsapp-templates"
-
-const fetcher = (url: string) => fetch(url).then(res => res.json())
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 const SEGMENT_CONFIG = {
   VIP: { label: "VIP", icon: Star, color: "bg-primary/10 text-primary border-primary/20" },
   FRECUENTE: { label: "Frecuente", icon: RefreshCw, color: "bg-info-50 text-info-700 dark:bg-info/15 border-info-200" },
   REGULAR: { label: "Regular", icon: UserCheck, color: "bg-success-50 text-success-700 dark:bg-success/15 border-success-200" },
-  NUEVO: { label: "Nuevo", icon: Sparkles, color: "bg-info-50 text-info-600 dark:bg-info/10 border-info-200" },
+  NUEVO: { label: "Nuevo", icon: Sparkles, color: "bg-info-50 text-info-text dark:bg-info/10 border-info-200" },
   INACTIVO: { label: "Inactivo", icon: UserX, color: "bg-muted text-muted-foreground border-border" },
 } as const
 
@@ -58,9 +59,9 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
   const [activeTab, setActiveTab] = useState<TabId>("top")
   const [selectedSegment, setSelectedSegment] = useState<SegmentKey | null>(null)
 
-  const { data, isLoading } = useSWR(
+  const { data, error, isLoading, mutate } = useSWR(
     open ? "/api/reportes/clientes-analytics" : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, dedupingInterval: 30000 }
   )
 
@@ -85,8 +86,8 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
             </div>
             <div className="h-48 bg-muted animate-pulse rounded" />
           </div>
-        ) : !data || data.error ? (
-          <EmptyState icon={AlertTriangle} title="Error al cargar datos" variant="error" />
+        ) : !data ? (
+          <ErrorDeCarga que="la segmentación" error={error} onReintentar={() => void mutate()} />
         ) : (
           <div className="space-y-4">
             {/* Segment Cards */}
@@ -201,7 +202,7 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
                             <td className="py-2 pr-2 text-right">{formatPrice(c.ticketPromedio)}</td>
                             <td className="py-2 text-right text-muted-foreground">
                               <div>{formatDate(c.ultimaCompra)}</div>
-                              <div className="text-xs">hace {c.diasDesdeUltimaCompra} días</div>
+                              <div className="text-xs">hace {cuantos(c.diasDesdeUltimaCompra, "día", "días")}</div>
                             </td>
                           </tr>
                         ))}
@@ -244,7 +245,7 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
                             <td className="py-2 pr-2 text-right">{formatPrice(c.totalGastado)}</td>
                             <td className="py-2 pr-2 text-right">
                               <Badge variant={c.diasInactivo > 120 ? "destructive" : "secondary"} className="text-xs">
-                                {c.diasInactivo} días
+                                {cuantos(c.diasInactivo, "día", "días")}
                               </Badge>
                             </td>
                             <td className="py-2 text-center">
@@ -253,7 +254,7 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
                                   href={formatWhatsAppLink(c.telefono)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-xs text-success-600 hover:text-success-700"
+                                  className="inline-flex items-center gap-1 text-xs text-success-text hover:underline"
                                 >
                                   <WhatsAppIcon className="h-3.5 w-3.5" />
                                 </a>
@@ -310,7 +311,7 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
                             className="h-full bg-info-200 dark:bg-info-600 rounded-full flex items-center px-2"
                             style={{ width: `${Math.max(pct, 8)}%` }}
                           >
-                            <span className="text-xs font-medium">{f.count} clientes</span>
+                            <span className="text-xs font-medium">{cuantos(f.count, "cliente", "clientes")}</span>
                           </div>
                         </div>
                       </div>

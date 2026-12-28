@@ -61,3 +61,24 @@ export function sugerirPresupuesto(input: {
   if (precioLista == null || !isFinite(precioLista)) return undefined
   return aplicarDescuento(precioLista, pct)
 }
+
+/** Motivo que queda en la venta cuando el descuento general lo puso el cliente. */
+export const MOTIVO_MAYORISTA = "Cliente mayorista"
+
+/**
+ * Qué hacer con el descuento general de una venta o un presupuesto al elegir,
+ * cambiar o quitar el cliente. Uno cargado a mano (o un cupón) no se toca; el
+ * que puso el cliente anterior se reemplaza o se quita con él.
+ */
+export function descuentoAlCambiarCliente(input: {
+  /** % del cliente nuevo (0 si no es mayorista o si se quitó el cliente). */
+  pct: number
+  hayDescuento: boolean
+  /** El descuento actual lo puso el cliente anterior y nadie lo cambió. */
+  esDelCliente: boolean
+}): "poner" | "quitar" | "dejar" {
+  const { pct, hayDescuento, esDelCliente } = input
+  if (hayDescuento && !esDelCliente) return "dejar"
+  if (pct > 0) return "poner"
+  return hayDescuento ? "quitar" : "dejar"
+}

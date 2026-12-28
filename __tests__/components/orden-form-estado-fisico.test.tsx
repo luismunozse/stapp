@@ -61,7 +61,7 @@ vi.mock("@/hooks/use-tipos-dispositivo", () => ({
 }))
 
 const DRAFT_KEY = "draft:v3:orden-form:org-1:user-1:new"
-const MSG_OBLIGATORIO = "Marcá el estado físico del equipo o indicá «Sin daños visibles»"
+const MSG_OBLIGATORIO = "Marcá el estado físico o indicá «Sin daños visibles»"
 
 function draftEnvelope(extra: Record<string, unknown> = {}) {
   return JSON.stringify({

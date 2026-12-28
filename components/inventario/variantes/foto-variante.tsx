@@ -116,7 +116,7 @@ export function FotoVariante({
             Subiendo foto…
           </p>
         )}
-        {quitar && !errorAlQuitar && <span className="text-xs text-amber-900 dark:text-amber-200">Se quitará</span>}
+        {quitar && !errorAlQuitar && <span className="text-xs text-warning-text">Se quitará</span>}
         {reintento && (
           <p role="alert" className="text-xs text-destructive-text">
             {reintento}

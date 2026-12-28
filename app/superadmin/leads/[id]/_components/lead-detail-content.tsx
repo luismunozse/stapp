@@ -31,6 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { cn } from "@/lib/utils"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { AroCarga } from "@/components/ui/spinner"
@@ -76,13 +77,13 @@ interface Lead {
 }
 
 const urgenciaColors: Record<string, string> = {
-  alta: "bg-red-500/10 text-red-700 dark:text-red-400 border-red-200",
-  media: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200",
+  alta: "bg-red-500/10 text-destructive-text border-red-200",
+  media: "bg-amber-500/10 text-warning-text border-amber-200",
   baja: "bg-muted text-muted-foreground border-border",
 }
 
 function scoreBadgeClass(score: number): string {
-  if (score >= 80) return "bg-red-500/10 text-red-700 dark:text-red-400 border-red-200"
+  if (score >= 80) return "bg-red-500/10 text-destructive-text border-red-200"
   if (score >= 60) return "bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-200"
   if (score >= 40) return "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-200"
   return "bg-muted text-muted-foreground border-border"
@@ -97,12 +98,12 @@ const estadoColors: Record<string, string> = {
   NUEVO: "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200",
   CONTACTADO: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-200",
   CALIFICADO: "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-200",
-  CONVERTIDO: "bg-green-500/10 text-green-700 dark:text-green-400 border-green-200",
+  CONVERTIDO: "bg-green-500/10 text-success-text border-green-200",
   DESCARTADO: "bg-muted text-muted-foreground border-border",
 }
 
 export function LeadDetailContent({ leadId }: { leadId: string }) {
-  const { data, loading, fetchData } = useSuperadminFetch<LeadDetailResponse>({ showErrorToast: true })
+  const { data, error, loading, fetchData } = useSuperadminFetch<LeadDetailResponse>({ showErrorToast: true })
   const { mutate, loading: saving } = useSuperadminMutation()
   const [estado, setEstado] = useState("")
   const [notas, setNotas] = useState("")
@@ -136,7 +137,7 @@ export function LeadDetailContent({ leadId }: { leadId: string }) {
     )
   }
 
-  if (!data) return null
+  if (!data) return error ? <ErrorDeCarga que="el lead" error={error} onReintentar={loadDetail} /> : null
 
   const { lead, conversaciones } = data
   const totalMensajes = conversaciones.reduce((acc, c) => acc + c.mensajes.length, 0)
@@ -202,7 +203,7 @@ export function LeadDetailContent({ leadId }: { leadId: string }) {
                 </a>
               )}
               {lead.telefono && (
-                <a href={`https://wa.me/${lead.telefono.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-sm hover:text-green-600 transition-colors">
+                <a href={`https://wa.me/${lead.telefono.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-sm hover:text-success-text transition-colors">
                   <Phone className="w-4 h-4 text-muted-foreground" />
                   {lead.telefono}
                   <ExternalLink className="w-3 h-3 text-muted-foreground" />

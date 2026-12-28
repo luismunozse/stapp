@@ -13,6 +13,7 @@ export type AuditEntity =
   | "cotizaciones"
   | "facturas"
   | "garantias"
+  | "reclamos_proveedor"
   | "users"
   | "checklist_templates"
   | "ventas"
@@ -50,6 +51,7 @@ const ENTITY_DISPLAY: Record<string, string> = {
   cotizaciones: "cotización",
   facturas: "remito",
   garantias: "garantía",
+  reclamos_proveedor: "reclamo al proveedor",
   users: "usuario",
   checklist_templates: "checklist",
   ventas: "venta",

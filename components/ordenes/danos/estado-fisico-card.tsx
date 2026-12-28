@@ -10,6 +10,7 @@ import { DiagramaDanos, type PinVista } from "@/components/ordenes/danos/diagram
 import { ListaDanos } from "@/components/ordenes/danos/lista-danos"
 import type { EstadoFisicoPDF } from "@/lib/ordenes/estado-fisico-lineas"
 import { VENTANA_BORRADO_DIAGNOSTICO_MS, type DanoInput, type DanoOrden } from "@/lib/ordenes/danos"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface Props {
   ordenId: string
@@ -25,6 +26,7 @@ interface RespuestaDanos {
   danos: DanoOrden[]
   sinDanos: boolean
   diagrama: string
+  firmado: boolean
   puedeAgregar: boolean
 }
 
@@ -38,6 +40,7 @@ async function mensajeDeError(res: Response, porDefecto: string) {
 }
 
 export function EstadoFisicoCard({ ordenId, estado, onCargado, soloLectura = false }: Props) {
+  const te = useTextosEquipo()
   const [datos, setDatos] = useState<RespuestaDanos | null>(null)
   const [error, setError] = useState(false)
   const [malformado, setMalformado] = useState(false)
@@ -61,6 +64,7 @@ export function EstadoFisicoCard({ ordenId, estado, onCargado, soloLectura = fal
         danos: json.danos,
         sinDanos,
         diagrama: json.diagrama,
+        firmado: json.firmado === true,
         puedeAgregar: json.puedeAgregar === true,
       })
       onCargado?.({ diagrama: json.diagrama, sinDanos, danos: json.danos })
@@ -139,7 +143,7 @@ export function EstadoFisicoCard({ ordenId, estado, onCargado, soloLectura = fal
 
         {datos.sinDanos && <p className="text-sm text-muted-foreground">Sin daños visibles al ingreso</p>}
         {sinRegistro && (
-          <p className="text-sm text-muted-foreground">No se registró el estado físico al recibir el equipo</p>
+          <p className="text-sm text-muted-foreground">No se registró el estado físico al recibir {te.el}</p>
         )}
 
         {(pins.length > 0 || agregando) && (
@@ -156,7 +160,7 @@ export function EstadoFisicoCard({ ordenId, estado, onCargado, soloLectura = fal
         {deRecepcion.length > 0 && (
           <section className="space-y-1.5">
             <h3 className="text-sm font-medium">Al recibir</h3>
-            <ListaDanos pins={deRecepcion} resaltado={resaltado} onSeleccionar={setResaltado} />
+            <ListaDanos pins={deRecepcion} firmado={datos.firmado} resaltado={resaltado} onSeleccionar={setResaltado} />
           </section>
         )}
         {deDiagnostico.length > 0 && (

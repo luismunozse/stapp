@@ -40,6 +40,9 @@ import { cn } from "@/lib/utils"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { useCambiosSinGuardar } from "@/hooks/use-cambios-sin-guardar"
+import { leerApi } from "@/lib/pedir-api"
 
 type PlantillasMap = Record<string, string>
 
@@ -57,9 +60,9 @@ const CATEGORY_ICONS: Record<PlantillaCategory, React.ComponentType<{ className?
 
 const CATEGORY_COLORS: Record<PlantillaCategory, string> = {
   ordenes: "text-blue-600 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900",
-  ventas: "text-green-600 bg-green-50 dark:bg-green-950/40 border-green-200 dark:border-green-900",
+  ventas: "text-success-text bg-green-50 dark:bg-green-950/40 border-green-200 dark:border-green-900",
   turnos: "text-purple-600 bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-900",
-  cobranza: "text-amber-600 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900",
+  cobranza: "text-warning-text bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900",
   operativo: "text-orange-600 bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-900",
   marketing: "text-pink-600 bg-pink-50 dark:bg-pink-950/40 border-pink-200 dark:border-pink-900",
 }
@@ -279,7 +282,7 @@ function PlantillaEditor({
               </Badge>
             )}
             {isDirty && (
-              <Badge className="text-xs font-normal h-5 bg-warning hover:bg-warning text-white">
+              <Badge className="text-xs font-normal h-5 bg-warning hover:bg-warning text-warning-foreground">
                 Sin guardar
               </Badge>
             )}
@@ -295,10 +298,10 @@ function PlantillaEditor({
         {/* Variables */}
         <div>
           <div className="flex items-center justify-between mb-2">
-            <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Variables disponibles
-            </label>
-            <span className="text-xs text-muted-foreground">Click para insertar en el cursor</span>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Datos disponibles
+            </p>
+            <span className="text-xs text-muted-foreground">Tocá uno para agregarlo al mensaje</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {plantilla.variables.map((v) => (
@@ -338,7 +341,7 @@ function PlantillaEditor({
         <div className="grid lg:grid-cols-2 gap-4">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <label htmlFor="wa-mensaje" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Mensaje
               </label>
               <span
@@ -353,6 +356,7 @@ function PlantillaEditor({
               </span>
             </div>
             <Textarea
+              id="wa-mensaje"
               ref={textareaRef}
               value={value}
               onChange={(e) => onChange(e.target.value)}
@@ -410,9 +414,9 @@ function PlantillaEditor({
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Vista previa
-            </label>
+            </p>
             <WhatsAppPreview text={previewText} timezone={timezone} />
             <p className="text-xs text-muted-foreground italic">
               Los valores son de ejemplo. En envíos reales se reemplazan con datos del cliente.
@@ -482,6 +486,8 @@ export function PlantillasWhatsappEditor() {
   const [originalPlantillas, setOriginalPlantillas] = useState<PlantillasMap>({})
   const [organizationName, setOrganizationName] = useState<string>("")
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
+  const [intento, setIntento] = useState(0)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null)
   const [activeKey, setActiveKey] = useState<string>(PLANTILLAS_CATALOG[0]?.key ?? "")
@@ -546,10 +552,10 @@ export function PlantillasWhatsappEditor() {
   // Initial fetch
   useEffect(() => {
     let cancelled = false
-    fetch("/api/notificaciones/config")
-      .then((r) => (r.ok ? r.json() : null))
+    leerApi("/api/notificaciones/config")
       .then((data) => {
         if (cancelled) return
+        setErrorCarga(null)
         const initial = (data?.plantillasWhatsapp ?? {}) as PlantillasMap
         setPlantillas(initial)
         setOriginalPlantillas(initial)
@@ -557,25 +563,18 @@ export function PlantillasWhatsappEditor() {
           setOrganizationName(data.organizationName)
         }
       })
-      .catch(() => {})
+      .catch((err) => {
+        if (!cancelled) setErrorCarga(err)
+      })
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [intento])
 
-  // Warn on navigation if unsaved changes
-  useEffect(() => {
-    if (!hasChanges) return
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = ""
-    }
-    window.addEventListener("beforeunload", handler)
-    return () => window.removeEventListener("beforeunload", handler)
-  }, [hasChanges])
+  useCambiosSinGuardar(hasChanges)
 
   // Auto-select first filtered if active not in filtered list
   useEffect(() => {
@@ -662,6 +661,22 @@ export function PlantillasWhatsappEditor() {
     )
   }
 
+  // Sin lo guardado no se edita: "Guardar" mandaría solo lo escrito ahora y borraría el resto.
+  if (errorCarga) {
+    return (
+      <div className="border rounded-lg">
+        <ErrorDeCarga
+          que="las plantillas"
+          error={errorCarga}
+          onReintentar={() => {
+            setLoading(true)
+            setIntento((n) => n + 1)
+          }}
+        />
+      </div>
+    )
+  }
+
   return (
     <TooltipProvider delayDuration={200}>
       <div className="space-y-4">
@@ -671,7 +686,7 @@ export function PlantillasWhatsappEditor() {
             className={cn(
               "px-4 py-3 rounded-lg text-sm flex items-center gap-2 ease-snappy animate-in slide-in-from-top-2",
               message.type === "success"
-                ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-600 dark:text-success-500"
+                ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-text"
                 : "bg-destructive/10 dark:bg-destructive/15 border border-destructive/30 text-destructive-text",
             )}
           >
@@ -688,7 +703,7 @@ export function PlantillasWhatsappEditor() {
         <div className="border rounded-lg p-3 sm:p-4 bg-muted/30 flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-3">
             <div className="bg-success-100 dark:bg-success/15 rounded-full p-2">
-              <WhatsAppIcon className="h-4 w-4 text-success-600" />
+              <WhatsAppIcon className="h-4 w-4 text-success-text" />
             </div>
             <div>
               <div className="text-sm font-semibold">
@@ -817,7 +832,7 @@ export function PlantillasWhatsappEditor() {
                           {CATEGORIES[cat].label}
                         </span>
                         {dirtyInCat > 0 && (
-                          <span className="text-xs bg-warning text-white px-1.5 py-0.5 rounded-full font-medium">
+                          <span className="text-xs bg-warning text-warning-foreground px-1.5 py-0.5 rounded-full font-medium">
                             {dirtyInCat}
                           </span>
                         )}
@@ -887,7 +902,7 @@ export function PlantillasWhatsappEditor() {
         </div>
 
         {/* Sticky save bar */}
-        <div className="sticky bottom-4 z-10">
+        <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:bottom-4 z-10">
           <div
             className={cn(
               "border rounded-lg p-3 shadow-lg flex items-center justify-between gap-3",

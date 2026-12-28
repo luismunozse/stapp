@@ -41,6 +41,8 @@ export async function generarCuotasCobros(
         fecha_pago: i === 1 ? new Date().toISOString() : null,
       })
     }
-    await supabaseAdmin.from("cuotas_cobro").insert(cuotasInsert)
+    // El cobro ya entró: no se corta, pero sin este registro las cuotas faltaban sin dejar rastro.
+    const { error } = await supabaseAdmin.from("cuotas_cobro").insert(cuotasInsert)
+    if (error) console.error("[cuotas] no se pudo agendar el calendario del cobro", cobro.id, error)
   }
 }

@@ -289,3 +289,34 @@ export function defaultMotivoSinCobro(estadoActual: string | null | undefined): 
   }
   return "OTRO"
 }
+
+/** Lo mínimo de un presupuesto para saber si un rechazo sigue vigente. */
+type PresupuestoResuelto = {
+  estado: string
+  createdAt: string
+  fechaRechazo?: string | null
+  fechaAprobacion?: string | null
+}
+
+/**
+ * El presupuesto rechazado que todavía hay que mostrarle al cliente. Si después
+ * del rechazo aceptó otro (o aprobó el presupuesto directo de la orden), ese
+ * rechazo ya no dice nada y confunde.
+ */
+export function getRechazoVigente<T extends PresupuestoResuelto>(
+  cotizaciones: T[] | null | undefined,
+  presupuestoFechaAprobacion?: string | null
+): T | undefined {
+  const lista = cotizaciones ?? []
+  if (lista.some((c) => c.estado === "ENVIADA")) return undefined
+  const rechazado = lista.find((c) => c.estado === "RECHAZADA")
+  if (!rechazado) return undefined
+
+  const ms = (fecha: string) => new Date(fecha).getTime()
+  const rechazo = ms(rechazado.fechaRechazo || rechazado.createdAt)
+  const aprobaciones = lista
+    .filter((c) => c.estado === "ACEPTADA")
+    .map((c) => ms(c.fechaAprobacion || c.createdAt))
+  if (presupuestoFechaAprobacion) aprobaciones.push(ms(presupuestoFechaAprobacion))
+  return aprobaciones.some((a) => a > rechazo) ? undefined : rechazado
+}

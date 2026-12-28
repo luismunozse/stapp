@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   // Verificar que tiene password (no es Google auth)
   if (!user.password) {
     return NextResponse.json(
-      { error: "Esta cuenta usa autenticacion con Google. La contraseña se gestiona desde tu cuenta de Google." },
+      { error: "Esta cuenta usa autenticación con Google. La contraseña se gestiona desde tu cuenta de Google." },
       { status: 400 }
     )
   }

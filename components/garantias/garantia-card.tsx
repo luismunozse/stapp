@@ -26,6 +26,9 @@ import {
   type AlcanceCubierto,
   type ExclusionGarantia,
 } from "@/lib/garantias/cobertura"
+import { cuantos } from "@/lib/ordenes/cuantos"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface Garantia {
   id: string
@@ -67,6 +70,9 @@ export function GarantiaCard({
   const [garantia, setGarantia] = useState<Garantia | null>(null)
   const [detalle, setDetalle] = useState<GarantiaConReclamos | null>(null)
   const [loading, setLoading] = useState(true)
+  // Sin poder leerla no se dice "no tiene garantía": se le negaría a quien la tiene.
+  const [errorGarantia, setErrorGarantia] = useState<unknown>(null)
+  const [errorReclamos, setErrorReclamos] = useState<unknown>(null)
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [creating, setCreating] = useState(false)
   const [diasValidez, setDiasValidez] = useState(String(garantiaDiasDefault))
@@ -83,26 +89,22 @@ export function GarantiaCard({
   const [decision, setDecision] = useState<DecidirReclamoDialogProps["pendiente"]>(null)
 
   const fetchGarantia = useCallback(async () => {
-    try {
-      const [res, resReclamos] = await Promise.all([
-        fetch(`/api/garantias?ordenId=${encodeURIComponent(ordenId)}`),
-        fetch(`/api/garantias/reclamos?ordenId=${encodeURIComponent(ordenId)}`),
-      ])
-      const data = await res.json()
+    const [lista, reclamos] = await Promise.allSettled([
+      leerApi(`/api/garantias?ordenId=${encodeURIComponent(ordenId)}`),
+      leerApi(`/api/garantias/reclamos?ordenId=${encodeURIComponent(ordenId)}`),
+    ])
+    // Lo que falla deja a la vista lo último que se leyó bien.
+    if (lista.status === "fulfilled") {
       // La API ya filtra por orden; el find es una red de seguridad.
-      const garantiaOrden = Array.isArray(data) ? data.find((g: Garantia) => g.ordenId === ordenId) : null
+      const garantiaOrden = Array.isArray(lista.value) ? lista.value.find((g: Garantia) => g.ordenId === ordenId) : null
       setGarantia(garantiaOrden || null)
-      if (resReclamos.ok) {
-        const r = (await resReclamos.json()) as { garantias?: GarantiaConReclamos[] }
-        setDetalle(r.garantias?.[0] ?? null)
-      } else {
-        setDetalle(null)
-      }
-    } catch (error) {
-      console.error("Error fetching garantia:", error)
-    } finally {
-      setLoading(false)
     }
+    if (reclamos.status === "fulfilled") {
+      setDetalle((reclamos.value as { garantias?: GarantiaConReclamos[] }).garantias?.[0] ?? null)
+    }
+    setErrorGarantia(lista.status === "rejected" ? lista.reason : null)
+    setErrorReclamos(reclamos.status === "rejected" ? reclamos.reason : null)
+    setLoading(false)
   }, [ordenId])
 
   useEffect(() => {
@@ -202,6 +204,16 @@ export function GarantiaCard({
     )
   }
 
+  if (errorGarantia && !garantia) {
+    return (
+      <Card>
+        <CardContent className="py-4">
+          <ErrorDeCarga que="la garantía" error={errorGarantia} onReintentar={() => void fetchGarantia()} />
+        </CardContent>
+      </Card>
+    )
+  }
+
   // Si no hay garantía, mostrar opción de crear
   if (!garantia) {
     return (
@@ -293,6 +305,14 @@ export function GarantiaCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
+        {(errorGarantia || errorReclamos) ? (
+          <ErrorDeCarga
+            que={errorGarantia ? "la garantía" : "los reclamos"}
+            error={errorGarantia || errorReclamos}
+            conDatos
+            onReintentar={() => void fetchGarantia()}
+          />
+        ) : null}
         {isAdmin && showEditForm ? (
           <form onSubmit={handleUpdateGarantia} className="space-y-4">
             <div>
@@ -348,27 +368,13 @@ export function GarantiaCard({
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">Duración</div>
-                <div className="font-medium">{garantia.diasValidez} días</div>
+                <div className="font-medium">{cuantos(garantia.diasValidez, "día", "días")}</div>
               </div>
               {detalle ? (
                 <div>
                   <div className="text-xs text-muted-foreground">Vigencia</div>
                   <div className="font-medium">{textoVencimiento(detalle.diasRestantes)}</div>
-                  <div>
-                <div className="text-xs text-muted-foreground">Qué cubre</div>
-                <div className="font-medium">
-                  {esAlcanceCubierto(garantia.alcance) ? ALCANCE_GARANTIA_LABELS[garantia.alcance] : "Sin especificar"}
                 </div>
-              </div>
-              <div>
-                <div className="text-xs text-muted-foreground">No cubre</div>
-                <div className="font-medium">
-                  {exclusionesConocidas(garantia.exclusiones).length > 0
-                    ? exclusionesConocidas(garantia.exclusiones).map((e) => EXCLUSION_LABELS[e]).join(", ")
-                    : "Sin exclusiones"}
-                </div>
-              </div>
-            </div>
               ) : null}
               <div>
                 <div className="text-xs text-muted-foreground">Qué cubre</div>

@@ -12,6 +12,10 @@ import { toast } from "sonner"
 import { subirImagenCatalogo } from "@/lib/catalogo/upload-imagen"
 import { FotoPicker } from "./foto-picker"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
+import { MoneyInput } from "@/components/ui/money-input"
+import { parseMonto } from "@/lib/parse-money"
 
 interface Variante {
   id: string
@@ -31,6 +35,7 @@ interface Props {
 export function CatalogoVariantesEditor({ itemId }: Props) {
   const [variantes, setVariantes] = useState<Variante[]>([])
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [editing, setEditing] = useState<Variante | null>(null)
   const [creating, setCreating] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -39,12 +44,11 @@ export function CatalogoVariantesEditor({ itemId }: Props) {
   const load = async () => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/catalogo/items/${itemId}/variantes`)
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
+      const data = await leerApi(`/api/catalogo/items/${itemId}/variantes`)
       setVariantes(data.variantes ?? [])
+      setErrorCarga(null)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error cargando variantes")
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -101,13 +105,19 @@ export function CatalogoVariantesEditor({ itemId }: Props) {
         </Button>
       </div>
 
+      {!loading && errorCarga != null && variantes.length > 0 && (
+        <ErrorDeCarga que="las variantes" error={errorCarga} conDatos onReintentar={load} />
+      )}
+
       {loading ? (
         <div className="flex items-center justify-center py-4 text-muted-foreground">
           <AroCarga className="h-4 w-4" />
         </div>
+      ) : errorCarga != null && variantes.length === 0 ? (
+        <ErrorDeCarga que="las variantes" error={errorCarga} onReintentar={load} />
       ) : variantes.length === 0 ? (
         <p className="text-xs text-muted-foreground p-3 border rounded-md bg-muted/30">
-          Sin variantes. Si el item tiene opciones (color, talla, capacidad), agregalas aquí. El cliente deberá elegir una.
+          Sin variantes. Si el producto viene en distintas opciones (color, talle, capacidad), agregalas acá: tu cliente elige una al pedir.
         </p>
       ) : (
         <ul className="space-y-1.5">
@@ -134,8 +144,8 @@ export function CatalogoVariantesEditor({ itemId }: Props) {
                   {v.stock != null && <span>Stock: {v.stock}</span>}
                 </div>
               </div>
-              <Switch checked={v.activo} onCheckedChange={() => toggleActivo(v)} />
-              <IconButton label="Editar variante" type="button" variant="ghost" className="h-7 w-7" onClick={() => setEditing(v)}>
+              <Switch checked={v.activo} onCheckedChange={() => toggleActivo(v)} aria-label={`Variante ${v.etiqueta} activa`} />
+              <IconButton label={`Editar variante ${v.etiqueta}`} type="button" variant="ghost" className="h-7 w-7" onClick={() => setEditing(v)}>
                 <Pencil className="h-3 w-3" />
               </IconButton>
               <Button
@@ -143,7 +153,7 @@ export function CatalogoVariantesEditor({ itemId }: Props) {
                 variant="ghost"
                 size="icon"
                 className="h-7 w-7"
-                aria-label="Eliminar variante"
+                aria-label={`Eliminar variante ${v.etiqueta}`}
                 onClick={() => setDeletingId(v.id)}
               >
                 <Trash2 className="h-3 w-3 text-destructive-text" />
@@ -209,7 +219,11 @@ function VarianteForm({
 
   const handleSave = async () => {
     if (!etiqueta.trim()) {
-      toast.error("La etiqueta es requerida")
+      toast.error("Escribí el nombre de la variante")
+      return
+    }
+    if (precio.trim() && parseMonto(precio) === null) {
+      toast.error("No se entiende el precio que escribiste. Revisalo.")
       return
     }
     setSaving(true)
@@ -217,7 +231,7 @@ function VarianteForm({
       const payload: Record<string, unknown> = {
         etiqueta: etiqueta.trim(),
         sku: sku.trim() || null,
-        precio: precio ? Number(precio) : null,
+        precio: parseMonto(precio),
         stock: stock ? Number(stock) : null,
         imagen_url: imagenUrl,
         activo,
@@ -281,15 +295,12 @@ function VarianteForm({
       </div>
 
       <div>
-        <Label htmlFor="vprecio" className="text-xs">Precio (opcional, sobreescribe el del item)</Label>
-        <Input
+        <Label htmlFor="vprecio" className="text-xs">Precio (solo si es distinto al del producto)</Label>
+        <MoneyInput
           id="vprecio"
-          type="number"
-          min="0"
-          step="0.01"
-          value={precio}
-          onChange={(e) => setPrecio(e.target.value)}
-          placeholder="Hereda del item"
+          value={parseMonto(precio)}
+          onValueChange={(_, { texto }) => setPrecio(texto)}
+          placeholder="El mismo del producto"
         />
       </div>
 
@@ -323,8 +334,8 @@ function VarianteForm({
       </div>
 
       <div className="flex items-center justify-between">
-        <Label className="text-xs">Activa</Label>
-        <Switch checked={activo} onCheckedChange={setActivo} />
+        <Label htmlFor="vactiva" className="text-xs">Activa</Label>
+        <Switch id="vactiva" checked={activo} onCheckedChange={setActivo} />
       </div>
 
       <div className="flex justify-end gap-2 pt-2 border-t">

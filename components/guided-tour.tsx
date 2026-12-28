@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useCallback, useRef, useState } from "react"
+import { usePathname } from "next/navigation"
 import { driver } from "driver.js"
 import "driver.js/dist/driver.css"
 import { tourSteps, TOUR_STORAGE_KEY } from "@/lib/tour-config"
@@ -8,6 +9,7 @@ import { useCapaPrioritaria } from "@/hooks/use-capa-prioritaria"
 
 export function GuidedTour() {
   const hasStarted = useRef(false)
+  const enAlta = usePathname()?.startsWith("/onboarding") ?? false
 
   const startTour = useCallback(() => {
     // Filtrar pasos cuyos elementos existen en el DOM (depende del rol del usuario)
@@ -41,6 +43,8 @@ export function GuidedTour() {
   const permitido = useCapaPrioritaria("tour", listo)
 
   useEffect(() => {
+    // El alta ocupa toda la pantalla: el tour espera a que termine.
+    if (enAlta) return
     let completed: string | null = null
     try {
       completed = localStorage.getItem(TOUR_STORAGE_KEY)
@@ -50,12 +54,19 @@ export function GuidedTour() {
     if (completed) return
 
     // Esperar a que el sidebar se renderice
-    const timeout = setTimeout(() => {
-      if (document.querySelector("#nav-dashboard")) setListo(true)
-    }, 800)
+    let timeout: ReturnType<typeof setTimeout>
+    const probar = () => {
+      // Del alta se puede caer directo en "Nueva orden": no se le pone encima.
+      if (document.querySelector('[role="dialog"][data-state="open"]')) {
+        timeout = setTimeout(probar, 800)
+      } else if (document.querySelector("#nav-dashboard")) {
+        setListo(true)
+      }
+    }
+    timeout = setTimeout(probar, 800)
 
     return () => clearTimeout(timeout)
-  }, [])
+  }, [enAlta])
 
   // Auto-iniciar el tour la primera vez, si el orquestador le dio el turno
   useEffect(() => {

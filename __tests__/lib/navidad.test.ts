@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { esNavidad } from "@/lib/navidad"
+import { esNavidad, finSaludoNavidad } from "@/lib/navidad"
 
 describe("esNavidad (8/12 al 6/1 inclusive, hora argentina)", () => {
   it.each([
@@ -12,5 +12,22 @@ describe("esNavidad (8/12 al 6/1 inclusive, hora argentina)", () => {
     ["julio", "2027-07-09T12:00:00-03:00", false],
   ])("%s", (_nombre, fecha, esperado) => {
     expect(esNavidad(new Date(fecha))).toBe(esperado)
+  })
+})
+
+describe("finSaludoNavidad (el 25/12 a las 23:59 en la hora de cada taller)", () => {
+  it.each([
+    ["America/Argentina/Buenos_Aires", "2026-12-26T03:00:00.000Z"],
+    ["America/Mexico_City", "2026-12-26T06:00:00.000Z"],
+    ["America/Asuncion", "2026-12-26T03:00:00.000Z"],
+    ["America/La_Paz", "2026-12-26T04:00:00.000Z"],
+    ["America/Lima", "2026-12-26T05:00:00.000Z"],
+    ["Europe/Madrid", "2026-12-25T23:00:00.000Z"],
+  ])("%s", (zona, esperado) => {
+    expect(new Date(finSaludoNavidad(zona)).toISOString()).toBe(esperado)
+  })
+
+  it.each([undefined, null, "", "Zona/Inventada"])("sin zona válida (%s) usa la argentina y no rompe", (zona) => {
+    expect(finSaludoNavidad(zona)).toBe(finSaludoNavidad("America/Argentina/Buenos_Aires"))
   })
 })

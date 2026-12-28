@@ -26,7 +26,7 @@ function mockTables(tope: number | undefined) {
     catalogo_items: createChainMock([
       { id: "i1", nombre: "Funda", precio: 100, stock: null, inventario_id: null, activo: true, inventario: null, variantes: [] },
     ]),
-    clientes: createChainMock({ id: "cli-1", nombre: "Ana", email: null }),
+    clientes: createChainMock([{ id: "cli-1", nombre: "Ana", email: null }]),
     cotizaciones: createChainMock(null, null, 0),
     users: createChainMock([]),
   })

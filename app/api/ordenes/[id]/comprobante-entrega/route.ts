@@ -48,7 +48,7 @@ export async function GET(
 
     // Datos de la organización, su configuración de garantías (términos, 402)
     // y la garantía de la orden. Un retiro sin reparación no lleva garantía.
-    const [{ data: org }, configGarantias, { data: garantia }] = await Promise.all([
+    const [{ data: org }, configGarantias, { data: garantia, error: garantiaError }] = await Promise.all([
       supabaseAdmin
         .from("organizations")
         .select("nombre, telefono, direccion, ciudad, provincia, codigo_postal, logo_url, moneda, zona_horaria")
@@ -56,18 +56,19 @@ export async function GET(
         .single(),
       leerConfigGarantias(organizationId!),
       esRetiroSinReparacion
-        ? Promise.resolve({ data: null })
+        ? Promise.resolve({ data: null, error: null })
         : supabaseAdmin
             .from("garantias")
             // "*": alcance y exclusiones (444) sin depender de que la migración haya corrido.
             .select("*")
             .eq("orden_id", orden.id)
             .eq("organization_id", organizationId!)
-            .neq("estado", "ANULADA")
             .order("created_at", { ascending: false })
             .limit(1)
             .maybeSingle(),
     ])
+    // Mejor no entregar el comprobante que entregarlo sin la garantía.
+    if (garantiaError) throw garantiaError
 
     const cliente = orden.clientes as any
     const entregadoPor = orden.users as any

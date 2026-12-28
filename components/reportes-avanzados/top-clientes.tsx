@@ -1,11 +1,13 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Users, DollarSign, ShoppingCart, Award, Phone, Mail, AlertCircle } from "lucide-react"
+import { Users, DollarSign, ShoppingCart, Award, Phone, Mail } from "lucide-react"
 import { EmptyState } from "@/components/ui/empty-state"
 import { StatCard } from "@/components/dashboard/stat-card"
 import { useCurrency } from "@/contexts/currency-context"
@@ -21,6 +23,7 @@ import {
 import { ChartTooltipContent } from "@/components/ui/chart-tooltip"
 import { chartSeriesColor } from "@/lib/chart-colors"
 import { formatCompactCurrency } from "@/lib/utils"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface ClienteTop {
   clienteId: string
@@ -49,7 +52,9 @@ export function TopClientes() {
   const { formatPrice, formatDate, currency } = useCurrency()
   const [data, setData] = useState<TopClientesData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  // Al cambiar de filtro, una respuesta vieja que llega tarde se descarta.
+  const pedidoRef = useRef(0)
   const [ordenarPor, setOrdenarPor] = useState<"ordenes" | "monto">("ordenes")
 
   useEffect(() => {
@@ -57,19 +62,17 @@ export function TopClientes() {
   }, [ordenarPor])
 
   const fetchData = async () => {
+    const pedido = ++pedidoRef.current
     try {
       setLoading(true)
-      const response = await fetch(`/api/reportes/top-clientes?tipo=${ordenarPor}`)
-      if (!response.ok) {
-        const errData = await response.json().catch(() => null)
-        throw new Error(errData?.error || "Error al cargar datos")
-      }
-      const result = await response.json()
+      setError(null)
+      const result = await leerApi(`/api/reportes/top-clientes?tipo=${ordenarPor}`)
+      if (pedido !== pedidoRef.current) return
       setData(result)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error desconocido")
+      if (pedido === pedidoRef.current) setError(err)
     } finally {
-      setLoading(false)
+      if (pedido === pedidoRef.current) setLoading(false)
     }
   }
 
@@ -96,12 +99,7 @@ export function TopClientes() {
     return (
       <Card>
         <CardContent className="py-4">
-          <EmptyState
-            icon={AlertCircle}
-            title={error ? "Error al cargar datos" : "Sin datos disponibles"}
-            description={error || "No hay datos de clientes para mostrar"}
-            variant={error ? "error" : "search"}
-          />
+          <ErrorDeCarga que="el reporte de clientes" error={error} onReintentar={() => void fetchData()} />
         </CardContent>
       </Card>
     )
@@ -182,7 +180,7 @@ export function TopClientes() {
                   <Tooltip
                     content={<ChartTooltipContent />}
                     formatter={(value: number) =>
-                      ordenarPor === "monto" ? formatPrice(value) : `${value} órdenes`
+                      ordenarPor === "monto" ? formatPrice(value) : cuantos(Number(value), "orden", "órdenes")
                     }
                   />
                   <Bar dataKey="valor" fill={chartSeriesColor(0)} radius={[0, 4, 4, 0]} />
@@ -252,7 +250,7 @@ export function TopClientes() {
                     <Badge variant="secondary" className="text-xs">
                       {cliente.totalOrdenes} {cliente.totalOrdenes === 1 ? "orden" : "órdenes"}
                     </Badge>
-                    <Badge variant="default" className="bg-success text-white text-xs">
+                    <Badge variant="success">
                       {formatPrice(cliente.totalGastado)}
                     </Badge>
                     {cliente.ultimaVisita && (

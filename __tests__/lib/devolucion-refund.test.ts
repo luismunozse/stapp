@@ -5,6 +5,7 @@ import {
   effectivePaidUnitPrice,
   saleNetTotal,
   aggregateReturnItems,
+  conIvaDeVenta,
 } from "@/lib/devolucion-refund"
 
 // Sale item shape as stored in items_venta (values may arrive as strings from PostgREST).
@@ -190,5 +191,30 @@ describe("effectivePaidUnitPrice / saleNetTotal — para items_devolucion consis
   it("saleNet 0 → precio 0 (sin división por cero)", () => {
     const it = item({ id: "i1", tipo_descuento: "PORCENTAJE", porcentaje_descuento: 100 })
     expect(effectivePaidUnitPrice(it, 0, 0)).toBe(0)
+  })
+})
+
+describe("IVA por línea (migración 460)", () => {
+  // $1.000 al 21 % + $1.000 al 10,5 % = $2.315
+  const lineas = [
+    item({ id: "a", cantidad: 1, precio_unitario: 1000 }),
+    { ...item({ id: "b", cantidad: 1, precio_unitario: 1000 }), iva_tasa: "10.5" },
+  ]
+  const devolver = (id: string, regimen: string | null, total: number, opts = {}) =>
+    computeDevolucionMonto(total, conIvaDeVenta(lineas, { regimen, tasa: 21 }), [{ itemVentaId: id, cantidad: 1 }], opts)
+
+  it("con IVA aditivo cada línea se reintegra con su tasa", () => {
+    expect(devolver("b", "ADITIVO", 2315)).toBe(1105)
+    expect(devolver("a", "ADITIVO", 2315)).toBe(1210)
+  })
+
+  it("el precio por unidad del renglón suma lo mismo", () => {
+    const items = conIvaDeVenta(lineas, { regimen: "ADITIVO", tasa: 21 })
+    expect(effectivePaidUnitPrice(items[1], 2315, saleNetTotal(items))).toBeCloseTo(1105, 2)
+  })
+
+  it("con IVA incluido o sin régimen el precio ya es lo que pagó", () => {
+    expect(devolver("b", "INCLUIDO", 2000)).toBe(1000)
+    expect(devolver("b", null, 2000)).toBe(1000)
   })
 })

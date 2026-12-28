@@ -63,6 +63,10 @@ export async function montoCalculadoDeOrden(
   return { monto: Number(data ?? 0), cotizaciones: vigentes.length }
 }
 
+/** El cambio en el presupuesto se guardó, pero la orden quedó con el monto anterior. */
+export const AVISO_MONTO_ORDEN =
+  "El cambio se guardó, pero no se pudo actualizar el monto de la orden. Revisalo antes de cobrar."
+
 /** Total presupuestado de una orden y cuántas cotizaciones lo componen. */
 export async function totalPresupuestoDeOrden(
   ordenId: string

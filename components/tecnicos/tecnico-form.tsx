@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from "react"
 import useSWR from "swr"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import {
   Dialog,
@@ -16,6 +19,7 @@ import { FormActionBar } from "@/components/ui/form-action-bar"
 import { MoverSucursal } from "@/components/usuarios/mover-sucursal"
 import { Eye, EyeOff, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface TecnicoFormProps {
   open: boolean
@@ -45,9 +49,8 @@ interface SucursalOpt {
   principal: boolean
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoFormProps) {
+  const te = useTextosEquipo()
   const [nombre, setNombre] = useState("")
   const [email, setEmail] = useState("")
   const [telefono, setTelefono] = useState("")
@@ -55,7 +58,8 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
   const [porcentajeComision, setPorcentajeComision] = useState<string>("0")
   // Blank means "use the shop default" and is sent as null, never as 0.
   const [porcentajeRecepcion, setPorcentajeRecepcion] = useState<string>("")
-  const [costoHora, setCostoHora] = useState<string>("0")
+  const [costoHora, setCostoHora] = useState<number | null>(0)
+  const [costoHoraInvalido, setCostoHoraInvalido] = useState(false)
   const [especialidades, setEspecialidades] = useState<string[]>([])
   const [fechaIngreso, setFechaIngreso] = useState<string>("")
   const [showPassword, setShowPassword] = useState(false)
@@ -63,15 +67,15 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
   const [error, setError] = useState("")
   const [sucursalId, setSucursalId] = useState("")
 
-  const { data: tipos = [] } = useSWR<TipoDispositivo[]>(
+  const { data: tipos = [], error: errorTipos, mutate: mutateTipos } = useSWR<TipoDispositivo[]>(
     open ? "/api/tipos-dispositivo" : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
-  const { data: sucursalesResp } = useSWR<{ data: SucursalOpt[] }>(
+  const { data: sucursalesResp, error: errorSucursales, mutate: mutateSucursales } = useSWR<{ data: SucursalOpt[] }>(
     open ? "/api/sucursales" : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
   const sucursales = sucursalesResp?.data ?? []
@@ -99,7 +103,8 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
         tecnico.porcentajeComisionRecepcion != null ? String(tecnico.porcentajeComisionRecepcion) : ""
       )
       // Not loaded stays blank, so saving never overwrites the stored hourly cost with 0.
-      setCostoHora(tecnico.costoHora != null ? String(tecnico.costoHora) : "")
+      setCostoHora(tecnico.costoHora ?? null)
+      setCostoHoraInvalido(false)
       setEspecialidades(tecnico.especialidades ?? [])
       setFechaIngreso(tecnico.fechaIngresoTecnico ?? "")
     } else {
@@ -116,7 +121,8 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
     setPassword("")
     setPorcentajeComision("0")
     setPorcentajeRecepcion("")
-    setCostoHora("0")
+    setCostoHora(0)
+    setCostoHoraInvalido(false)
     setEspecialidades([])
     setFechaIngreso("")
     setError("")
@@ -149,10 +155,10 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
       }
 
       // Blank on edit means "leave it as stored": the field is omitted from the body.
-      const costoHoraNum = costoHora.trim() === "" ? (isEditing ? undefined : 0) : parseFloat(costoHora) || 0
-      if (costoHoraNum !== undefined && costoHoraNum < 0) {
-        throw new Error("El costo por hora no puede ser negativo")
+      if (costoHoraInvalido) {
+        throw new Error("No entendemos el costo por hora. Escribilo así: 1.500 o 1.500,50.")
       }
+      const costoHoraNum = costoHora ?? (isEditing ? undefined : 0)
 
       const body: Record<string, unknown> = {
         nombre,
@@ -206,7 +212,7 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 px-4 py-3 rounded text-sm">
+            <div role="alert" className="bg-destructive/10 border border-destructive/25 text-destructive-text px-4 py-3 rounded text-sm">
               {error}
             </div>
           )}
@@ -351,18 +357,23 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
             </div>
           )}
 
+          {!!errorSucursales && !sucursalesResp && (
+            <AvisoNoCargo que="las sucursales" onReintentar={() => void mutateSucursales()}>
+              {isEditing ? null : "Reintentá antes de guardar para elegir en cuál trabaja."}
+            </AvisoNoCargo>
+          )}
+
           {isEditing && <MoverSucursal usuarioId={tecnico.id} sucursales={sucursales} />}
 
           <div className="space-y-2">
             <Label htmlFor="costoHora">Costo por hora</Label>
-            <Input
+            <MoneyInput
               id="costoHora"
-              type="number"
-              step="0.01"
-              min="0"
               value={costoHora}
-              onChange={(e) => setCostoHora(e.target.value)}
-              placeholder="0"
+              onValueChange={(monto, { invalido }) => {
+                setCostoHora(monto)
+                setCostoHoraInvalido(invalido)
+              }}
             />
             <p className="text-xs text-muted-foreground">
               Costo interno por hora. Se usa para la mano de obra en rentabilidad.
@@ -371,8 +382,10 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
 
           <div className="space-y-2">
             <Label>Especialidades</Label>
-            {tipos.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Sin tipos de dispositivo configurados.</p>
+            {errorTipos && tipos.length === 0 ? (
+              <AvisoNoCargo que={`los tipos de ${te.equipo}`} onReintentar={() => void mutateTipos()} />
+            ) : tipos.length === 0 ? (
+              <p className="text-xs text-muted-foreground">Sin tipos de {te.equipo} configurados.</p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {tipos.map((t) => {
@@ -397,7 +410,7 @@ export function TecnicoForm({ open, onOpenChange, tecnico, onSuccess }: TecnicoF
               </div>
             )}
             <p className="text-xs text-muted-foreground">
-              Se usan para priorizar asignaciones según el tipo de dispositivo.
+              Se usan para priorizar asignaciones según el tipo de {te.equipo}.
             </p>
           </div>
 

@@ -158,7 +158,7 @@ export function useThermalPrinter() {
 
   const connect = useCallback(async () => {
     if (!isSupported) {
-      setState((s) => ({ ...s, error: "WebUSB no soportado. Use Chrome o Edge." }))
+      setState((s) => ({ ...s, error: "Este navegador no puede imprimir por USB. Abrí STApp en Chrome o Edge." }))
       return
     }
 

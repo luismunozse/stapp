@@ -126,6 +126,14 @@ const config: Config = {
         },
         whatsapp: "#22c55e",
       },
+      // `text-destructive` y compañía usan el token de texto: el de relleno está
+      // pensado para llevar letra encima y, como letra, en oscuro no llega a AA.
+      textColor: {
+        destructive: { DEFAULT: "hsl(var(--destructive-text))" },
+        success: { DEFAULT: "hsl(var(--success-text))" },
+        warning: { DEFAULT: "hsl(var(--warning-text))" },
+        info: { DEFAULT: "hsl(var(--info-text))" },
+      },
       fontFamily: {
         display: ["var(--font-display)", "system-ui", "sans-serif"],
         body: ["var(--font-body)", "system-ui", "sans-serif"],

@@ -1,6 +1,7 @@
 "use client"
 
 import { Star } from "lucide-react"
+import { fondoDeMarca } from "@/lib/catalogo/brand"
 
 export interface Variante {
   id: string
@@ -37,14 +38,15 @@ export function VariantPicker({ variantes, varianteId, onSelect, topVarianteId, 
               type="button"
               onClick={() => !sinStock && onSelect(v.id)}
               disabled={sinStock}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg text-xs font-medium border transition-all active:scale-95 ${
+              aria-pressed={active}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-lg text-xs font-medium border transition-all active:scale-95 ${
                 active
-                  ? "text-white shadow-sm"
+                  ? "shadow-sm"
                   : sinStock
                     ? "bg-muted text-muted-foreground line-through"
                     : "bg-background hover:bg-muted hover:border-foreground/20"
               }`}
-              style={active ? { backgroundColor: brandColor, borderColor: brandColor } : undefined}
+              style={active ? { ...fondoDeMarca(brandColor), borderColor: brandColor } : undefined}
               title={sinStock ? "Sin stock" : esTop ? "La más elegida" : undefined}
             >
               <span>{v.etiqueta}</span>
@@ -52,8 +54,8 @@ export function VariantPicker({ variantes, varianteId, onSelect, topVarianteId, 
                 <span
                   className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-bold leading-none ${
                     active
-                      ? "bg-white/25 text-white"
-                      : "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300"
+                      ? "bg-white/25"
+                      : "bg-success-100 text-success-text"
                   }`}
                   aria-label="La más elegida"
                 >

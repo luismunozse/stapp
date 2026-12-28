@@ -42,6 +42,7 @@ export async function GET(
       .eq("inventario_id", id)
       .eq("organization_id", organizationId!)
       .order("created_at", { ascending: false })
+      .order("id")
       .range(offset, offset + limit - 1)
 
     if (dbError) throw dbError

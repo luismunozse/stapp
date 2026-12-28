@@ -6,11 +6,13 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { AnularFacturaDialog } from "@/components/ventas/anular-factura-dialog"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { ConfirmarEmisionDialog } from "@/components/ventas/confirmar-emision-dialog"
+import { esFalla } from "@/components/ventas/use-saldo-cuenta"
 import { CONTACT_EMAIL } from "@/lib/contact"
-import { formatCurrencyValue } from "@/lib/currency"
+import { leerApi } from "@/lib/pedir-api"
 import {
   etiquetaMotivoAnulacion,
   mensajeFacturaAnulada,
@@ -45,8 +47,6 @@ interface ComprobanteFiscalCardProps {
   clienteNombre: string | null
   total: number
 }
-
-const AVISO_EMISION_IRREVERSIBLE = "Una vez emitida, la factura solo se puede anular con una nota de crédito."
 
 /** Una venta tiene pocas facturas, pero cada anulada suma su nota: alcanza de sobra para ver todo el historial reciente. */
 const COMPROBANTES_POR_VENTA = 20
@@ -110,6 +110,7 @@ export function ComprobanteFiscalCard({
   const [puedeEmitir, setPuedeEmitir] = useState(false)
   const [tipoEmision, setTipoEmision] = useState<TipoComprobante | null>(null)
   const [cargado, setCargado] = useState(false)
+  const [fallo, setFallo] = useState(false)
   const [emitiendo, setEmitiendo] = useState(false)
   // Emitir saca un CAE: no se deshace (solo con nota de crédito), así que se confirma antes.
   const [confirmandoEmision, setConfirmandoEmision] = useState(false)
@@ -123,16 +124,17 @@ export function ComprobanteFiscalCard({
 
   const cargar = useCallback(async () => {
     try {
-      const res = await fetch(
+      const data: Partial<ListadoComprobantesResponse> = await leerApi(
         `/api/facturacion-electronica/comprobantes?ventaId=${encodeURIComponent(ventaId)}&limit=${COMPROBANTES_POR_VENTA}`
       )
-      if (!res.ok) return
-      const data = (await res.json()) as Partial<ListadoComprobantesResponse>
       setItems(Array.isArray(data.items) ? data.items : [])
       setPuedeEmitir(data.puedeEmitir === true)
       setTipoEmision(data.tipoEmision === "B" || data.tipoEmision === "C" ? data.tipoEmision : null)
-    } catch {
-      // Sin datos fiscales el bloque simplemente no aparece.
+      setFallo(false)
+    } catch (err) {
+      // Quien no puede ver los datos fiscales no ve el bloque. Si se cayó hay que decirlo: sin
+      // el bloque parece que la venta no tiene factura.
+      setFallo(esFalla(err))
     } finally {
       setCargado(true)
     }
@@ -198,9 +200,10 @@ export function ComprobanteFiscalCard({
   const ventaEmitible = estadoVenta === "COMPLETADA" && !tieneDevoluciones && puedeEmitir
   const rechazado = facturaVigente?.estado === "rechazado"
   const anuladaVigente = facturaVigente?.estado === "anulado"
-  const puedeOfrecerEmision = ventaEmitible && (facturaVigente === null || rechazado || anuladaVigente)
+  // Sin saber si ya hay factura no se ofrece emitir otra.
+  const puedeOfrecerEmision = !fallo && ventaEmitible && (facturaVigente === null || rechazado || anuladaVigente)
 
-  if (facturaVigente === null && !puedeOfrecerEmision) return null
+  if (facturaVigente === null && !puedeOfrecerEmision && !fallo) return null
 
   const avisoVisible = aviso && !(aviso.tono === "error" && aviso.texto === facturaVigente?.errorMsg) ? aviso : null
   const etiquetaEmitir = rechazado ? "Reintentar" : anuladaVigente ? "Emitir factura nueva" : "Emitir factura electrónica"
@@ -227,7 +230,13 @@ export function ComprobanteFiscalCard({
           />
         )}
 
-        {facturaVigente === null && (
+        {fallo && (
+          <AvisoFallo onReintentar={() => void cargar()}>
+            No pudimos consultar la factura electrónica de esta venta.
+          </AvisoFallo>
+        )}
+
+        {facturaVigente === null && !fallo && (
           <p className="text-sm text-muted-foreground">Esta venta todavía no tiene factura electrónica.</p>
         )}
 
@@ -266,18 +275,14 @@ export function ComprobanteFiscalCard({
         )}
       </CardContent>
 
-      <ConfirmDialog
+      <ConfirmarEmisionDialog
         open={confirmandoEmision}
         onOpenChange={setConfirmandoEmision}
-        title="¿Emitir la factura electrónica?"
-        description={AVISO_EMISION_IRREVERSIBLE}
-        confirmText="Emitir factura"
-        cancelText="Cancelar"
-        variant="warning"
+        tipo={tipoEmision}
+        clienteNombre={clienteNombre}
+        total={total}
         onConfirm={handleConfirmarEmision}
-      >
-        <ResumenEmision tipo={tipoEmision} clienteNombre={clienteNombre} total={total} />
-      </ConfirmDialog>
+      />
 
       {dialogo && (
         <AnularFacturaDialog
@@ -288,38 +293,6 @@ export function ComprobanteFiscalCard({
         />
       )}
     </Card>
-  )
-}
-
-/**
- * Lo que se va a facturar, tal como lo arma el servidor: el receptor siempre es
- * consumidor final (sin CUIT ni DNI) y la letra sale de la condición fiscal del
- * emisor (Monotributo emite C; Responsable Inscripto, B). El listado trae esa
- * letra (`tipoEmision`); si no vino, se explica la regla en vez de adivinarla.
- */
-function ResumenEmision({
-  tipo,
-  clienteNombre,
-  total,
-}: {
-  tipo: TipoComprobante | null
-  clienteNombre: string | null
-  total: number
-}) {
-  const nombre = clienteNombre?.trim()
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-md border bg-muted/30 p-3 text-sm">
-      <dt className="text-muted-foreground">Comprobante</dt>
-      <dd>
-        {tipo
-          ? `Factura ${tipo}`
-          : "Factura B o C: la elige el sistema según tu condición frente al IVA (Monotributo emite C)."}
-      </dd>
-      <dt className="text-muted-foreground">Receptor</dt>
-      <dd>{nombre ? `${nombre} (consumidor final, sin CUIT ni DNI)` : "Consumidor final"}</dd>
-      <dt className="text-muted-foreground">Total</dt>
-      <dd className="font-medium">{formatCurrencyValue(total, "ARS")}</dd>
-    </dl>
   )
 }
 

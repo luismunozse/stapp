@@ -5,6 +5,7 @@ import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefon
 import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
 import { notifyTurno } from "@/lib/turnos/notifications"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { sucursalParaLectura, sucursalParaEscritura } from "@/lib/sucursal"
 import { zonedTimeToUtc, DEFAULT_TIMEZONE } from "@/lib/timezone"
 
@@ -297,8 +298,9 @@ export async function POST(request: Request) {
 
     // ── Overlap pre-check (app-layer) ────────────────────────────────────────
     // Before inserting, verify the técnico has no active turnos overlapping
-    // any of the new rows. We check the widest window: min(inicio) to max(fin).
-    // This avoids N queries for recurrence series.
+    // any of the new rows. We read the widest window, min(inicio) to max(fin), to
+    // avoid N queries for recurrence series, and then compare date by date: a turno
+    // between two occurrences of the series is not a conflict.
     if (tecnicoAsignadoId) {
       const ESTADOS_TERMINALES = ["cancelado", "no_show"]
       const rangeInicio = rows[0].inicio
@@ -313,8 +315,11 @@ export async function POST(request: Request) {
         .lt("inicio", rangeFin)
         .gt("fin", rangeInicio)
 
-      if (conflictos && conflictos.length > 0) {
-        const c = conflictos[0]
+      const ms = (fecha: string) => new Date(fecha).getTime()
+      const c = (conflictos ?? []).find((x: { inicio: string; fin: string }) =>
+        rows.some((r) => ms(x.inicio) < ms(r.fin ?? r.inicio) && ms(x.fin) > ms(r.inicio)),
+      )
+      if (c) {
         const fechaConflicto = new Date(c.inicio).toLocaleString("es-AR", {
           day: "2-digit",
           month: "2-digit",
@@ -364,12 +369,14 @@ export async function POST(request: Request) {
       serie_total: insertados.length,
     })
 
-    // Notificación de confirmación al cliente (fire-and-forget)
+    // Notificación de confirmación al cliente, sin demorar la respuesta.
     // Para series sólo se notifica el primer turno; los recordatorios
     // 24h cubren los demás.
-    notifyTurno(turno.id, "confirmacion").catch((e) => {
-      console.error("Error notifying turno confirmacion:", e)
-    })
+    despuesDeResponder(
+      notifyTurno(turno.id, "confirmacion").catch((e) => {
+        console.error("Error notifying turno confirmacion:", e)
+      })
+    )
 
     return NextResponse.json(
       {

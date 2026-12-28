@@ -12,7 +12,16 @@ const itemSchema = z.object({
   requerido: z.boolean().optional().default(false),
 })
 
-const updateItemSchema = itemSchema.partial()
+// Sin valores por defecto: `.partial()` sobre itemSchema los completaría y
+// cambiar un solo dato pisaría el tipo y la categoría de la pregunta.
+const updateItemSchema = z.object({
+  label: itemSchema.shape.label.optional(),
+  tipo: itemSchema.shape.tipo.unwrap().optional(),
+  categoria: itemSchema.shape.categoria.unwrap().optional(),
+  opciones: z.string().optional(),
+  orden: z.number().int().optional(),
+  requerido: z.boolean().optional(),
+})
 
 const reorderSchema = z.object({
   items: z.array(z.object({
@@ -164,11 +173,12 @@ export async function PUT(
       // Cada ítem se filtra por la plantilla ya validada: un id de otra
       // plantilla (u otra organización) no matchea y no se toca.
       for (const { id, orden } of data.items) {
-        await supabaseAdmin
+        const { error: ordenError } = await supabaseAdmin
           .from("checklist_template_items")
           .update({ orden })
           .eq("id", id)
           .eq("template_id", templateId)
+        if (ordenError) throw ordenError
       }
 
       const { data: items } = await supabaseAdmin
@@ -259,7 +269,8 @@ export async function DELETE(
       return NextResponse.json({ error: "Item no encontrado" }, { status: 404 })
     }
 
-    await supabaseAdmin.from("checklist_template_items").delete().eq("id", itemId)
+    const { error: deleteError } = await supabaseAdmin.from("checklist_template_items").delete().eq("id", itemId)
+    if (deleteError) throw deleteError
 
     return NextResponse.json({ message: "Item eliminado" })
   } catch (error) {

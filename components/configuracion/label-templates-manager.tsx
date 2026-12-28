@@ -44,6 +44,8 @@ import {
 } from "@/lib/labels/zpl"
 import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 type Formato = "ZPL" | "EPL" | "PDF"
 
@@ -62,7 +64,6 @@ interface ApiTemplate {
 }
 
 const FORMATOS: Formato[] = ["ZPL", "EPL", "PDF"]
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
 const SAMPLE_ITEM: LabelItem = {
   codigo: "PROD-001",
@@ -73,9 +74,9 @@ const SAMPLE_ITEM: LabelItem = {
 
 export function LabelTemplatesManager() {
   const [activeFormato, setActiveFormato] = useState<Formato>("ZPL")
-  const { data, mutate, isLoading } = useSWR<ApiTemplate[]>(
+  const { data, error, mutate, isLoading } = useSWR<ApiTemplate[]>(
     "/api/label-templates",
-    fetcher,
+    leerApi,
   )
   const templates = Array.isArray(data) ? data : []
 
@@ -163,8 +164,13 @@ export function LabelTemplatesManager() {
     }
   }
 
+  if (error && !data) {
+    return <ErrorDeCarga que="las plantillas" error={error} onReintentar={() => mutate()} />
+  }
+
   return (
     <>
+      {error && <ErrorDeCarga que="las plantillas" error={error} conDatos onReintentar={() => mutate()} />}
       <Tabs value={activeFormato} onValueChange={(v) => setActiveFormato(v as Formato)}>
         <TabsList className="grid w-full max-w-md grid-cols-3">
           {FORMATOS.map((f) => (
@@ -206,8 +212,8 @@ export function LabelTemplatesManager() {
                         </p>
                       </div>
                       {t.es_default && (
-                        <Badge className="bg-warning hover:bg-warning text-white gap-1 shrink-0">
-                          <Star className="h-3 w-3" /> Default
+                        <Badge className="bg-warning hover:bg-warning text-warning-foreground gap-1 shrink-0">
+                          <Star className="h-3 w-3" /> Por defecto
                         </Badge>
                       )}
                     </CardHeader>
@@ -266,8 +272,8 @@ export function LabelTemplatesManager() {
           <DialogHeader>
             <DialogTitle>Eliminar plantilla</DialogTitle>
             <DialogDescription>
-              ¿Eliminar la plantilla &quot;{confirmDelete?.nombre}&quot;? Esta acción se puede
-              revertir contactando soporte (soft-delete).
+              ¿Eliminar la plantilla &quot;{confirmDelete?.nombre}&quot;? Si te arrepentís, escribinos a
+              Soporte y la recuperamos.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -348,8 +354,8 @@ function TemplateEditorDialog({ open, onOpenChange, template, onSave, busy }: Ed
         <div className="flex-1 overflow-y-auto space-y-4 pr-1">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Nombre</Label>
-              <Input
+              <Label htmlFor="etq-nombre">Nombre</Label>
+              <Input id="etq-nombre"
                 value={draft.nombre}
                 onChange={(e) => setDraft({ ...draft, nombre: e.target.value })}
                 placeholder="Ej: ZPL 50x30 con barcode"
@@ -357,14 +363,14 @@ function TemplateEditorDialog({ open, onOpenChange, template, onSave, busy }: Ed
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Formato</Label>
+              <Label htmlFor="etq-formato">Formato</Label>
               <Select
                 value={draft.formato}
                 onValueChange={(v) =>
                   setDraft({ ...draft, formato: v as Formato })
                 }
               >
-                <SelectTrigger>
+                <SelectTrigger id="etq-formato">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -375,8 +381,8 @@ function TemplateEditorDialog({ open, onOpenChange, template, onSave, busy }: Ed
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Ancho (mm)</Label>
-              <Input
+              <Label htmlFor="etq-ancho">Ancho (mm)</Label>
+              <Input id="etq-ancho"
                 type="number"
                 step="0.5"
                 min={1}
@@ -388,8 +394,8 @@ function TemplateEditorDialog({ open, onOpenChange, template, onSave, busy }: Ed
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Alto (mm)</Label>
-              <Input
+              <Label htmlFor="etq-alto">Alto (mm)</Label>
+              <Input id="etq-alto"
                 type="number"
                 step="0.5"
                 min={1}
@@ -401,14 +407,14 @@ function TemplateEditorDialog({ open, onOpenChange, template, onSave, busy }: Ed
               />
             </div>
             <div className="space-y-1.5">
-              <Label>DPI</Label>
+              <Label htmlFor="etq-dpi">DPI</Label>
               <Select
                 value={String(draft.dpi)}
                 onValueChange={(v) =>
                   setDraft({ ...draft, dpi: parseInt(v, 10) as 152 | 203 | 300 })
                 }
               >
-                <SelectTrigger>
+                <SelectTrigger id="etq-dpi">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -419,9 +425,10 @@ function TemplateEditorDialog({ open, onOpenChange, template, onSave, busy }: Ed
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Default del formato</Label>
+              <Label htmlFor="etq-por-defecto">Por defecto del formato</Label>
               <div className="flex items-center gap-2 h-10">
                 <input
+                  id="etq-por-defecto"
                   type="checkbox"
                   checked={draft.es_default}
                   onChange={(e) =>
@@ -438,21 +445,21 @@ function TemplateEditorDialog({ open, onOpenChange, template, onSave, busy }: Ed
 
           <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-3">
             <div className="space-y-1.5">
-              <Label>Template ({draft.formato})</Label>
-              <Textarea
+              <Label htmlFor="etq-plantilla">Plantilla ({draft.formato})</Label>
+              <Textarea id="etq-plantilla"
                 value={draft.template}
                 onChange={(e) => setDraft({ ...draft, template: e.target.value })}
                 className="font-mono text-xs min-h-[260px]"
                 spellCheck={false}
               />
               <p className="text-xs text-muted-foreground">
-                Tip: ZPL wrapea cada etiqueta entre <code>^XA</code> y <code>^XZ</code>.
-                EPL inicia con <code>N</code> y cierra con <code>P1</code>. Si tu
-                template los incluye, no los agregamos automáticamente.
+                En ZPL cada etiqueta va entre <code>^XA</code> y <code>^XZ</code>.
+                EPL empieza con <code>N</code> y cierra con <code>P1</code>. Si tu
+                plantilla ya los trae, no los agregamos.
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label>Placeholders</Label>
+              <p className="text-sm font-medium">Datos que se reemplazan</p>
               <div className="border rounded-md p-3 space-y-1.5 text-xs">
                 <PlaceholderRow code="{{codigo}}" desc="SKU / código interno" />
                 <PlaceholderRow code="{{nombre}}" desc="Nombre del producto" />
@@ -461,8 +468,7 @@ function TemplateEditorDialog({ open, onOpenChange, template, onSave, busy }: Ed
                 <PlaceholderRow code="{{org_nombre}}" desc="Nombre de tu organización" />
               </div>
               <StatusBanner tone="warning" icon={AlertTriangle} className="text-xs">
-                Los valores se escapan automáticamente para evitar romper el
-                spool (ZPL: <code>^</code>→<code>\5E</code>; EPL:{" "}
+                Cambiamos solos los caracteres que la impresora no acepta (ZPL: <code>^</code>→<code>\5E</code>; EPL:{" "}
                 <code>&quot;</code>→<code>\&quot;</code>).
               </StatusBanner>
             </div>
@@ -470,7 +476,7 @@ function TemplateEditorDialog({ open, onOpenChange, template, onSave, busy }: Ed
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <Label>Probar template</Label>
+              <Label htmlFor="etq-prueba">Probar la plantilla</Label>
               <Button
                 size="sm"
                 variant="outline"
@@ -478,20 +484,21 @@ function TemplateEditorDialog({ open, onOpenChange, template, onSave, busy }: Ed
                 disabled={!draft.template.trim()}
               >
                 <Play className="h-3.5 w-3.5 mr-1" />
-                Renderizar con item de prueba
+                Ver con un producto de prueba
               </Button>
             </div>
             <Textarea
+              id="etq-prueba"
               value={testOutput}
               readOnly
-              placeholder='Item de prueba: { codigo: "PROD-001", nombre: "Producto de prueba", barcode: "7790001000017", precio: 12500.50 }'
+              placeholder='Producto de prueba: { codigo: "PROD-001", nombre: "Producto de prueba", barcode: "7790001000017", precio: 12500.50 }'
               className="font-mono text-xs min-h-[100px] resize-none"
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label>Notas (opcional)</Label>
-            <Textarea
+            <Label htmlFor="etq-notas">Notas (opcional)</Label>
+            <Textarea id="etq-notas"
               value={draft.notas ?? ""}
               onChange={(e) => setDraft({ ...draft, notas: e.target.value })}
               maxLength={500}

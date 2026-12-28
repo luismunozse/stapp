@@ -11,7 +11,9 @@ import { supabaseAdmin } from "@/lib/supabase"
  *   2. A la suscripción se le descuenta el tiempo que ese pago había sumado
  *      (period_end - period_start del pago). Solo si sigue con el mismo
  *      proveedor del pago revertido: si la organización ya paga por otro medio,
- *      ese período no depende de este pago.
+ *      ese período no depende de este pago. La excepción es Creem, que al
+ *      activarse conserva un vencimiento más lejano ya pago por otro medio: ver
+ *      `recortarVencimientoHeredado` y el corte por DIAS_MARGEN_CREEM.
  *        - Si después del descuento todavía queda período por delante (había
  *          otro pago apilado), sigue ACTIVE con la fecha corregida.
  *        - Si no queda, pero OTRO pago vigente cubre el día de hoy (el caso
@@ -84,6 +86,12 @@ function duracionDelPago(payment: RegisteredSubscriptionPayment): number | null 
   return fin - inicio
 }
 
+/**
+ * Cuánto puede pasarse el vencimiento de la fecha del pago de Creem y seguir
+ * siendo de ese pago: el alta lo calcula con la hora del aviso, no la de Creem.
+ */
+export const DIAS_MARGEN_CREEM = 2
+
 type AjusteSuscripcion = "REVOCADA" | "PERIODO_RECORTADO" | "CUBIERTA_POR_OTRO_PAGO" | "SIN_CAMBIOS"
 
 /**
@@ -102,11 +110,31 @@ async function descontarPeriodoDelPago(
   if (subReadError) throw subReadError
 
   // Sin suscripción, con otro proveedor o ya sin acceso pago: nada que quitar.
-  if (!sub || sub.payment_provider !== provider) return "SIN_CAMBIOS"
+  if (!sub) return "SIN_CAMBIOS"
   if (sub.status !== "ACTIVE" && sub.status !== "TRIALING") return "SIN_CAMBIOS"
 
   const ahora = new Date()
   const finActual = sub.current_period_end ? new Date(sub.current_period_end) : null
+  const finDelPago = payment.period_end ? new Date(payment.period_end) : null
+
+  if (sub.payment_provider !== provider) {
+    return sub.payment_provider === "CREEM" &&
+      finActual && finDelPago && finActual > ahora &&
+      finActual.getTime() === finDelPago.getTime()
+      ? recortarVencimientoHeredado(sub.id, payment, ahora)
+      : "SIN_CAMBIOS"
+  }
+
+  // Creem no apila: si el vencimiento queda bien después del fin de este pago,
+  // lo puso otro (el anual de MercadoPago que se conservó, o un cobro
+  // posterior). Descontarle este mes le sacaría tiempo que sí está pago.
+  if (
+    provider === "CREEM" && finActual && finDelPago && finActual > ahora &&
+    finActual.getTime() - finDelPago.getTime() > DIAS_MARGEN_CREEM * 24 * 60 * 60 * 1000
+  ) {
+    return "CUBIERTA_POR_OTRO_PAGO"
+  }
+
   const duracion = duracionDelPago(payment)
 
   // Había otro pago apilado: el período se acorta y sigue vigente.
@@ -149,6 +177,46 @@ async function descontarPeriodoDelPago(
     .in("status", ["ACTIVE", "TRIALING"])
   if (error) throw error
   return "REVOCADA"
+}
+
+/**
+ * La suscripción pasó a Creem conservando el vencimiento del pago que ahora se
+ * devuelve: ese tiempo ya no está pago. Vuelve a la fecha del pago vigente más
+ * lejano; si no hay ninguno no se toca, y queda en el log para revisar.
+ */
+async function recortarVencimientoHeredado(
+  subscriptionId: string,
+  payment: RegisteredSubscriptionPayment,
+  ahora: Date
+): Promise<AjusteSuscripcion> {
+  const { data: otro, error: otroError } = await supabaseAdmin
+    .from("subscription_payments")
+    .select("period_end")
+    .eq("organization_id", payment.organization_id)
+    .eq("status", "SUCCEEDED")
+    .neq("id", payment.id)
+    .gt("period_end", ahora.toISOString())
+    .order("period_end", { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (otroError) throw otroError
+
+  if (!otro?.period_end) {
+    console.error(
+      `[subscription-reversal] REVISAR A MANO: se devolvió el pago ${payment.id} (org ${payment.organization_id}), ` +
+        `que daba el vencimiento actual, y no hay otro pago vigente`
+    )
+    return "SIN_CAMBIOS"
+  }
+
+  const { error } = await supabaseAdmin
+    .from("subscriptions")
+    .update({ current_period_end: otro.period_end, updated_at: ahora.toISOString() })
+    .eq("id", subscriptionId)
+    .eq("payment_provider", "CREEM")
+    .in("status", ["ACTIVE", "TRIALING"])
+  if (error) throw error
+  return "PERIODO_RECORTADO"
 }
 
 /** Revoca el acceso pago que dio `payment` y lo marca REFUNDED. Idempotente. */

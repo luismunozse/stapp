@@ -6,6 +6,7 @@ import { Package } from "lucide-react"
 import { PageShell } from "@/components/ui/page-shell"
 import { PlanForm } from "../_components/plan-form"
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import type { PlanWithUsage } from "@/types/superadmin"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
@@ -16,7 +17,7 @@ interface PageProps {
 export default function EditPlanPage({ params }: PageProps) {
   const { id: planId } = use(params)
   const router = useRouter()
-  const { data, loading, fetchData } = useSuperadminFetch<{ plan: PlanWithUsage }>()
+  const { data, error, loading, fetchData } = useSuperadminFetch<{ plan: PlanWithUsage }>()
 
   const loadPlan = useCallback(() => {
     fetchData(`/api/superadmin/plans/${planId}`)
@@ -36,7 +37,7 @@ export default function EditPlanPage({ params }: PageProps) {
 
   const plan = data?.plan
   if (!plan) {
-    return null
+    return error ? <ErrorDeCarga que="el plan" error={error} onReintentar={loadPlan} /> : null
   }
 
   return (

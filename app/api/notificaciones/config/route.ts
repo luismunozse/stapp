@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { PLANTILLAS_CATALOG } from "@/lib/whatsapp/plantillas-catalog"
+import { whatsappConectado } from "@/lib/whatsapp/conectado"
 import { z } from "zod"
 import { ESTADOS_AVISABLES, normalizarOmitidos } from "@/lib/notifications/avisos-estado"
 
@@ -33,16 +34,24 @@ export async function GET() {
     const { error, organizationId } = await requireAdmin()
     if (error) return error
 
-    const { data: org } = await supabaseAdmin
+    const { data: org, error: dbError } = await supabaseAdmin
       .from("organizations")
       .select("nombre, nombre_mostrar, notificaciones_email, notificaciones_whatsapp, dias_recordatorio, notif_stock_bajo, plantillas_whatsapp, avisos_estado_omitidos")
       .eq("id", organizationId!)
       .single()
 
+    // Sin la fila, las plantillas saldrían vacías y el siguiente "Guardar" borraría las del taller.
+    if (dbError || !org) throw dbError ?? new Error("Organización no encontrada")
+
+    // Prendido no alcanza: sin un WhatsApp conectado los avisos quedan sin enviar. Es un dato extra,
+    // así que si falla la lectura no tumba la pantalla.
+    const conectado = await whatsappConectado(organizationId!).catch(() => null)
+
     return NextResponse.json({
       organizationName: org?.nombre_mostrar || org?.nombre || "",
       notificacionesEmail: org?.notificaciones_email,
       notificacionesWhatsapp: org?.notificaciones_whatsapp,
+      whatsappConectado: conectado,
       diasRecordatorio: org?.dias_recordatorio,
       notifStockBajo: org?.notif_stock_bajo ?? true,
       plantillasWhatsapp: org?.plantillas_whatsapp ?? {},
@@ -51,7 +60,7 @@ export async function GET() {
   } catch (error) {
     console.error("Error fetching notification config:", error)
     return NextResponse.json(
-      { error: "Error al obtener configuracion" },
+      { error: "Error al obtener configuración" },
       { status: 500 }
     )
   }
@@ -109,7 +118,7 @@ export async function PUT(request: Request) {
     }
     console.error("Error updating notification config:", error)
     return NextResponse.json(
-      { error: "Error al actualizar configuracion" },
+      { error: "Error al actualizar configuración" },
       { status: 500 }
     )
   }

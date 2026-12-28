@@ -6,8 +6,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useCurrency } from "@/contexts/currency-context"
-import { EmptyState } from "@/components/ui/empty-state"
-import { TrendingUp } from "lucide-react"
 import { FINANZAS_CONCEPTS } from "@/lib/finanzas-theme"
 import {
   BarChart,
@@ -23,8 +21,8 @@ import {
 } from "recharts"
 import { ChartTooltipContent } from "@/components/ui/chart-tooltip"
 import { formatCompactCurrency } from "@/lib/utils"
-
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface TendenciaData {
   periodo: { desde: string; hasta: string; meses: number }
@@ -59,9 +57,9 @@ export function TendenciaFinanciera() {
   const { formatPrice, currency } = useCurrency()
   const [meses, setMeses] = useState(6)
 
-  const { data, isLoading, error } = useSWR<TendenciaData>(
+  const { data, isLoading, error, mutate } = useSWR<TendenciaData>(
     `/api/reportes/tendencia-financiera?meses=${meses}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
@@ -79,16 +77,11 @@ export function TendenciaFinanciera() {
     )
   }
 
-  if (error || !data) {
+  if (!data) {
     return (
       <Card>
         <CardContent>
-          <EmptyState
-            icon={TrendingUp}
-            title="Sin datos"
-            description="Error al cargar la tendencia"
-            variant="error"
-          />
+          <ErrorDeCarga que="la tendencia mensual" error={error} onReintentar={() => mutate()} />
         </CardContent>
       </Card>
     )
@@ -110,6 +103,8 @@ export function TendenciaFinanciera() {
                 key={n}
                 variant={meses === n ? "default" : "outline"}
                 size="sm"
+                aria-label={`Últimos ${n} meses`}
+                aria-pressed={meses === n}
                 onClick={() => setMeses(n)}
               >
                 {n}m
@@ -119,6 +114,9 @@ export function TendenciaFinanciera() {
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
+        {!!error && (
+          <ErrorDeCarga que="la tendencia mensual" error={error} conDatos onReintentar={() => mutate()} />
+        )}
         {/* Chart: Stacked bars + net profit line */}
         <div className="h-[280px] sm:h-[340px]">
           <ResponsiveContainer width="100%" height="100%">
@@ -197,13 +195,13 @@ export function TendenciaFinanciera() {
 
         {/* Period totals */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t">
-          <TotalItem label="Ingresos" value={formatPrice(data.totales.ingresos)} color="text-success-600" />
-          <TotalItem label="Costos" value={formatPrice(data.totales.costos)} color="text-warning-600" />
+          <TotalItem label="Ingresos" value={formatPrice(data.totales.ingresos)} color="text-success-text" />
+          <TotalItem label="Costos" value={formatPrice(data.totales.costos)} color="text-warning-text" />
           <TotalItem label="Gastos" value={formatPrice(data.totales.gastos)} color="text-destructive-text" />
           <TotalItem
             label="Ganancia neta"
             value={formatPrice(data.totales.gananciaNeta)}
-            color={data.totales.gananciaNeta >= 0 ? "text-info-600" : "text-destructive-text"}
+            color={data.totales.gananciaNeta >= 0 ? "text-info-text" : "text-destructive-text"}
             bold
           />
         </div>

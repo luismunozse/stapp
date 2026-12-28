@@ -25,7 +25,7 @@ export function UsageStats({ usage, limits, planType }: UsageStatsProps) {
       current: usage.tecnicos,
       limit: limits.tecnicos,
       icon: UserCog,
-      color: "text-green-500",
+      color: "text-success-text",
     },
     {
       name: "Clientes",
@@ -91,12 +91,12 @@ export function UsageStats({ usage, limits, planType }: UsageStatsProps) {
                   />
                 )}
                 {isAtLimit && (
-                  <p className="text-xs text-red-600">
+                  <p className="text-xs text-destructive-text">
                     Has alcanzado el límite
                   </p>
                 )}
                 {isNearLimit && !isAtLimit && (
-                  <p className="text-xs text-yellow-600">
+                  <p className="text-xs text-warning-text">
                     Cerca del límite
                   </p>
                 )}

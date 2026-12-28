@@ -115,12 +115,20 @@ export async function GET(request: Request) {
     ])
 
     // audit_logs covers logins/any action, so an org that logs in but creates
-    // nothing still counts active. It is the biggest table in the window (~38k rows
+    // nothing still counts active. It is the biggest table in the window (~54k rows
     // in 90 days), so only read it for orgs that are still candidates.
+    //
+    // The order matters: it matches audit_logs_org_created_idx. Sorted by id alone,
+    // Postgres walks the whole table through the primary key looking for a full page
+    // that dormant orgs never fill: 5.3 s for 118 rows on 2026-12-24, and over the 8 s
+    // statement_timeout (57014) on a cold cache. With this order it takes 5 ms.
     const sinActividad = orgIds.filter((id) => !activeRecently.has(id))
     if (sinActividad.length > 0) {
-      const audit = await fetchAllRows<{ organization_id: string }>("audit_logs", "organization_id", (q) =>
-        q.in("organization_id", sinActividad).gte("created_at", desde)
+      const audit = await fetchAllRows<{ organization_id: string }>(
+        "audit_logs",
+        "organization_id",
+        (q) => q.in("organization_id", sinActividad).gte("created_at", desde),
+        [{ column: "organization_id" }, { column: "created_at" }]
       )
       for (const id of orgIdsDe(audit)) activeRecently.add(id)
     }

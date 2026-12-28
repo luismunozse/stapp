@@ -19,7 +19,12 @@ import {
 } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { AroCarga } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
+import { esPreguntaDeFabrica } from "@/lib/ordenes/checklist-obligatorio"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface TemplateItem {
   id: string
@@ -70,18 +75,20 @@ export function TemplateEditor() {
   const [newTemplateName, setNewTemplateName] = useState("")
   const [newTemplateDeviceType, setNewTemplateDeviceType] = useState<string>("")
   const [creatingTemplate, setCreatingTemplate] = useState(false)
+  const [guardandoItemId, setGuardandoItemId] = useState<string | null>(null)
+
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
 
   const fetchTemplates = async () => {
     try {
-      const res = await fetch("/api/checklist-templates")
-      if (!res.ok) throw new Error("Error fetching templates")
-      const data = await res.json()
+      const data = await leerApi("/api/checklist-templates")
+      setErrorCarga(null)
       setTemplates(data)
       if (data.length > 0 && !selectedTemplate) {
         setSelectedTemplate(data[0])
       }
     } catch (error) {
-      console.error("Error:", error)
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -235,6 +242,41 @@ export function TemplateEditor() {
     }
   }
 
+  const aplicarRequerido = (templateId: string, itemId: string, requerido: boolean) => {
+    const conCambio = (t: Template): Template =>
+      t.id === templateId
+        ? { ...t, items: t.items.map((i) => (i.id === itemId ? { ...i, requerido } : i)) }
+        : t
+    setSelectedTemplate((prev) => (prev ? conCambio(prev) : null))
+    setTemplates((prev) => prev.map(conCambio))
+  }
+
+  const handleToggleRequerido = async (itemId: string, requerido: boolean) => {
+    if (!selectedTemplate) return
+    const templateId = selectedTemplate.id
+
+    setGuardandoItemId(itemId)
+    aplicarRequerido(templateId, itemId, requerido)
+    try {
+      const res = await fetch(`/api/checklist-templates/${templateId}/items`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemId, requerido }),
+      })
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}))
+        aplicarRequerido(templateId, itemId, !requerido)
+        await showError(error.error || "No se pudo guardar el cambio")
+      }
+    } catch (error) {
+      console.error("Error:", error)
+      aplicarRequerido(templateId, itemId, !requerido)
+      await showError("No se pudo guardar el cambio. Revisá la conexión.")
+    } finally {
+      setGuardandoItemId(null)
+    }
+  }
+
   const handleMoveItem = async (itemId: string, direction: "up" | "down") => {
     if (!selectedTemplate) return
 
@@ -266,13 +308,25 @@ export function TemplateEditor() {
     )
 
     try {
-      await fetch(`/api/checklist-templates/${selectedTemplate.id}/items`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: reorderedItems }),
-      })
+      await pedirApi(
+        `/api/checklist-templates/${selectedTemplate.id}/items`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items: reorderedItems }),
+        },
+        "No se pudo guardar el orden de los ítems."
+      )
     } catch (error) {
-      console.error("Error reordering items:", error)
+      // El orden ya se veía cambiado: se vuelve al guardado para no mostrar algo que no quedó.
+      const anteriores = selectedTemplate.items
+      setSelectedTemplate((prev) =>
+        prev?.id === selectedTemplate.id ? { ...prev, items: anteriores } : prev
+      )
+      setTemplates((prev) =>
+        prev.map((t) => (t.id === selectedTemplate.id ? { ...t, items: anteriores } : t))
+      )
+      await showError(mensajeDeError(error, "No se pudo guardar el orden de los ítems."))
     }
   }
 
@@ -314,6 +368,17 @@ export function TemplateEditor() {
       <Card>
         <CardContent className="py-8 flex items-center justify-center">
           <AroCarga className="h-6 w-6 text-muted-foreground" />
+        </CardContent>
+      </Card>
+    )
+  }
+
+  // Sin las plantillas reales no se ofrece crear otra: parecería que no hay ninguna.
+  if (errorCarga && templates.length === 0) {
+    return (
+      <Card>
+        <CardContent className="py-2">
+          <ErrorDeCarga que="las plantillas" error={errorCarga} onReintentar={fetchTemplates} />
         </CardContent>
       </Card>
     )
@@ -437,7 +502,7 @@ export function TemplateEditor() {
                 <CardDescription>
                   {selectedTemplate.items.length} ítems configurados
                   {selectedTemplate._count?.checklists
-                    ? ` - Usado en ${selectedTemplate._count.checklists} orden(es)`
+                    ? ` - Usado en ${cuantos(selectedTemplate._count.checklists, "orden", "órdenes")}`
                     : ""}
                 </CardDescription>
               </div>
@@ -493,18 +558,27 @@ export function TemplateEditor() {
                             {categoriaOptions.find((c) => c.value === item.categoria)
                               ?.label}
                           </Badge>
-                          {item.requerido && (
-                            <Badge className="bg-red-100 text-red-800 text-xs">
-                              Requerido
-                            </Badge>
-                          )}
                         </div>
+                        <label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-sm">
+                          <Switch
+                            checked={item.requerido}
+                            onCheckedChange={(v) => handleToggleRequerido(item.id, v)}
+                            disabled={guardandoItemId === item.id}
+                            aria-label={`${item.label}: obligatorio`}
+                          />
+                          {item.requerido ? "Obligatorio" : "Opcional"}
+                        </label>
+                        {item.requerido && !selectedTemplate.tipoDispositivoId && esPreguntaDeFabrica(item.label) && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Solo frena la orden en celulares, tablets y computadoras.
+                          </p>
+                        )}
                       </div>
                       <IconButton
                         label="Eliminar ítem"
                         variant="ghost"
                         onClick={() => handleDeleteItem(item.id)}
-                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        className="text-destructive-text hover:bg-destructive/10"
                       >
                         <Trash2 className="h-4 w-4" />
                       </IconButton>
@@ -592,7 +666,7 @@ export function TemplateEditor() {
                     className="h-4 w-4"
                   />
                   <Label htmlFor="requerido" className="cursor-pointer">
-                    Campo requerido
+                    Obligatorio
                   </Label>
                 </div>
               </div>

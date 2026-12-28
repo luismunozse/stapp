@@ -73,6 +73,7 @@ describe("NET income — ingresos-unificados: IVA-active org", () => {
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: notasCreditoChain,
+      devoluciones_venta: createChainMock([]),
     })
 
     const { GET } = await import("@/app/api/reportes/ingresos-unificados/route")
@@ -118,6 +119,7 @@ describe("NET income — ingresos-unificados: IVA-active org", () => {
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: notasCreditoChain,
+      devoluciones_venta: createChainMock([]),
     })
 
     const { GET } = await import("@/app/api/reportes/ingresos-unificados/route")
@@ -176,6 +178,7 @@ describe("NET income — ingresos-unificados: IVA-active org", () => {
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: notasCreditoChain,
+      devoluciones_venta: createChainMock([]),
     })
 
     const { GET } = await import("@/app/api/reportes/ingresos-unificados/route")
@@ -244,6 +247,7 @@ describe("NET income — ingresos-unificados: EXENTO no-op", () => {
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: notasCreditoChain,
+      devoluciones_venta: createChainMock([]),
     })
 
     const { GET } = await import("@/app/api/reportes/ingresos-unificados/route")
@@ -289,6 +293,7 @@ describe("NET income — ingresos-unificados: EXENTO no-op", () => {
       facturas: facturasChain,
       cobros_orden: cobrosChain,
       notas_credito: notasCreditoChain,
+      devoluciones_venta: createChainMock([]),
     })
 
     const { GET } = await import("@/app/api/reportes/ingresos-unificados/route")

@@ -9,6 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ClipboardCheck } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { AvisoNoCargo } from "@/components/inventario/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface TemplateItem {
   id: string
@@ -54,9 +57,12 @@ const categoriaLabels: Record<string, string> = {
  */
 export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }: Props) {
   const term = useTerminologia()
+  const te = useTextosEquipo()
   const [template, setTemplate] = useState<Template | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [fallo, setFallo] = useState(false)
+  const [intento, setIntento] = useState(0)
 
   // Load template when tipoDispositivoId changes
   useEffect(() => {
@@ -68,11 +74,10 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
     let cancelled = false
     setLoading(true)
     setError(null)
+    setFallo(false)
     ;(async () => {
       try {
-        const res = await fetch(`/api/checklist-templates/by-device-type?tipoDispositivoId=${tipoDispositivoId}`)
-        if (!res.ok) throw new Error("No se encontró checklist para este tipo")
-        const data = await res.json()
+        const data = await leerApi(`/api/checklist-templates/by-device-type?tipoDispositivoId=${tipoDispositivoId}`)
         const tpl: Template | undefined = data?.template
         if (cancelled) return
         if (!tpl) {
@@ -91,11 +96,12 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
             notas: value?.notas || null,
           })
         }
-      } catch (e) {
+      } catch {
         if (cancelled) return
-        setError(e instanceof Error ? e.message : "Error cargando checklist")
+        setFallo(true)
         setTemplate(null)
-        onChange(null)
+        // Lo ya respondido se conserva: que no cargue la plantilla no es motivo para borrarlo.
+        if (value?.tipoDispositivoId && value.tipoDispositivoId !== tipoDispositivoId) onChange(null)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -104,7 +110,7 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tipoDispositivoId])
+  }, [tipoDispositivoId, intento])
 
   const setItemValue = (itemId: string, v: boolean | string | null) => {
     if (!value || !template) return
@@ -128,6 +134,10 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
         Seleccioná primero un tipo de {term("equipo").toLowerCase()} para cargar su checklist.
       </div>
     )
+  }
+
+  if (fallo) {
+    return <AvisoNoCargo que="el checklist" onReintentar={() => setIntento((n) => n + 1)} />
   }
 
   if (error) {
@@ -169,7 +179,7 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
                   <div key={it.id} className="flex items-center justify-between py-1">
                     <Label className="text-sm">
                       {it.label}
-                      {it.requerido && <span className="text-red-500 ml-1">*</span>}
+                      {it.requerido && <span className="text-destructive-text ml-1">*</span>}
                     </Label>
                     <div className="flex gap-1">
                       <Button
@@ -199,7 +209,7 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
                   <div key={it.id} className="py-1">
                     <Label className="text-sm">
                       {it.label}
-                      {it.requerido && <span className="text-red-500 ml-1">*</span>}
+                      {it.requerido && <span className="text-destructive-text ml-1">*</span>}
                     </Label>
                     <Input
                       value={(v as string) || ""}
@@ -216,7 +226,7 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
                   <div key={it.id} className="py-1">
                     <Label className="text-sm">
                       {it.label}
-                      {it.requerido && <span className="text-red-500 ml-1">*</span>}
+                      {it.requerido && <span className="text-destructive-text ml-1">*</span>}
                     </Label>
                     <Select
                       value={(v as string) || "__none"}
@@ -251,7 +261,7 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
           }
           rows={2}
           disabled={disabled}
-          placeholder={`Notas adicionales sobre el estado del ${term("equipo").toLowerCase()}...`}
+          placeholder={`Notas adicionales sobre el estado ${te.del}...`}
           className="mt-1"
         />
       </div>

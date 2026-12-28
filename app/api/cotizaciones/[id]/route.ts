@@ -1,4 +1,6 @@
 import { idsConLineasNuevas, rechazarItemsEnDivisa } from "@/lib/currency/bloqueo-divisa.server"
+import { camposDivisa, columnasDivisa, type FilaGuardada } from "@/lib/currency/presupuesto-divisa"
+import { resolverDivisaPresupuesto } from "@/lib/currency/presupuesto-divisa.server"
 import { NextResponse } from "next/server"
 import { requireAuth, canViewCotizacionCosts } from "@/lib/auth-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
@@ -6,12 +8,13 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
 import { transicionarOrden } from "@/lib/orden-transicion"
 import { hasPlanFeature } from "@/lib/subscriptions"
-import { dateOnlyToNoonUtcISO } from "@/lib/timezone"
-import { montoCalculadoDeOrden, cotizacionesVigentesDeOrden } from "@/lib/cotizacion-presupuesto"
+import { dateNumberInTimeZone, dateOnlyToNoonUtcISO, DEFAULT_TIMEZONE } from "@/lib/timezone"
+import { AVISO_MONTO_ORDEN, montoCalculadoDeOrden, cotizacionesVigentesDeOrden } from "@/lib/cotizacion-presupuesto"
 import { marcarOriginalReemplazada, restaurarOriginalDeRevision } from "@/lib/cotizacion-revision"
 import { validarInforme, esInforme, veredictoSchema, causaDanoSchema } from "@/lib/cotizacion-informe"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
 import { z } from "zod"
+import { CLASES_RENGLON } from "@/lib/reportes/clasificacion-ingresos"
 import { motivoNoEditableAceptada } from "@/lib/cotizacion-puede-revisar"
 import { cotizacionEnAlcance, ordenEnAlcance, resolverAlcanceOrdenesPorId } from "@/lib/ordenes/alcance-lectura"
 import { adjuntosDeLinea } from "@/lib/cotizaciones/adjuntos-linea"
@@ -49,6 +52,11 @@ const itemSchema = z.object({
   inventarioId: z.string().nullable().optional(),
   servicioId: z.string().nullable().optional(),
   tipoRepuesto: z.enum(["ORIGINAL", "ALTERNATIVO", "RECICLADO", "NO_APLICA"]).optional(),
+  // Servicio o repuesto, según lo marcó quien arma el presupuesto (migración 457).
+  clase: z.enum(CLASES_RENGLON).nullable().optional(),
+  // Multimoneda S7: línea en divisa. precioUnitario (local) lo recalcula el servidor.
+  moneda: z.enum(["USD", "EUR"]).nullable().optional(),
+  precioOrigen: z.number().positive("Precio debe ser mayor a 0").nullable().optional(),
 })
 
 const condicionesSchema = z.object({
@@ -166,16 +174,24 @@ async function revertirOrdenSinPresupuestoActivo(
   })()
 }
 
-async function recalcPresupuestoOrden(ordenId: string, organizationId: string, userId?: string | null) {
+/** Escribe el monto en la orden. false = no se pudo guardar y la orden sigue con el anterior. */
+async function escribirMontoOrden(ordenId: string, monto: number | null): Promise<boolean> {
+  const { error } = await supabaseAdmin
+    .from("ordenes_servicio")
+    .update({ presupuesto: monto, costo_final: monto })
+    .eq("id", ordenId)
+  if (error) console.error(`Error actualizando el monto de la orden ${ordenId}:`, error)
+  return !error
+}
+
+/** false = el monto de la orden quedó desactualizado. */
+async function recalcPresupuestoOrden(ordenId: string, organizationId: string, userId?: string | null): Promise<boolean> {
   const { monto: total, cotizaciones: cantidad } = await montoCalculadoDeOrden(ordenId)
 
   // Sin cotizaciones pero con servicios o repuestos, el monto son esas líneas
   // (migración 421): no se borra un monto que todavía tiene de dónde salir.
   if (cantidad > 0 || total > 0) {
-    await supabaseAdmin
-      .from("ordenes_servicio")
-      .update({ presupuesto: total, costo_final: total })
-      .eq("id", ordenId)
+    return escribirMontoOrden(ordenId, total)
   } else {
     const { data: orden } = await supabaseAdmin
       .from("ordenes_servicio")
@@ -191,12 +207,10 @@ async function recalcPresupuestoOrden(ordenId: string, organizationId: string, u
         userId
       )
     } else {
-      await supabaseAdmin
-        .from("ordenes_servicio")
-        .update({ presupuesto: null, costo_final: null })
-        .eq("id", ordenId)
+      return escribirMontoOrden(ordenId, null)
     }
   }
+  return true
 }
 
 function calcItemNeto(item: { cantidad: number; precioUnitario: number; descuentoTipo?: string; descuentoValor?: number }) {
@@ -275,9 +289,11 @@ function formatCotizacion(c: any, includeCosts: boolean) {
       inventarioId: i.inventario_id ?? null,
       servicioId: i.servicio_id ?? null,
       tipoRepuesto: i.tipo_repuesto || "NO_APLICA",
+      clase: i.clase ?? null,
       // Lo que el cliente escribió y adjuntó a la línea desde el catálogo.
       comentarioCliente: i.comentario_cliente ?? null,
       adjuntos: adjuntosDeLinea(i.adjuntos),
+      ...camposDivisa(i),
     })),
   }
 }
@@ -349,13 +365,20 @@ async function vencimientoPorDefecto(organizationId: string): Promise<string> {
   return vencimiento.toISOString()
 }
 
+async function quitarItems(cotizacionId: string, ids: string[]) {
+  if (ids.length === 0) return { error: null }
+  return supabaseAdmin.from("items_cotizacion").delete().eq("cotizacion_id", cotizacionId).in("id", ids)
+}
+
 // Vuelve a dejar los items como estaban (mismos ids: items_factura los
-// referencia). Best effort: si falla, queda en el log para arreglarlo a mano.
-async function restaurarItems(cotizacionId: string, items: Record<string, unknown>[]) {
-  const { error: delErr } = await supabaseAdmin.from("items_cotizacion").delete().eq("cotizacion_id", cotizacionId)
-  const { error: insErr } = items.length
-    ? await supabaseAdmin.from("items_cotizacion").insert(items)
+// referencia) y saca los que habían entrado en su lugar. Repone antes de sacar:
+// si algo falla, sobran items, nunca faltan. Best effort: queda en el log para
+// arreglarlo a mano.
+async function restaurarItems(cotizacionId: string, anteriores: Record<string, unknown>[], idsNuevos: string[]) {
+  const { error: insErr } = anteriores.length
+    ? await supabaseAdmin.from("items_cotizacion").insert(anteriores)
     : { error: null }
+  const { error: delErr } = insErr ? { error: null } : await quitarItems(cotizacionId, idsNuevos)
   if (delErr || insErr) {
     console.error(`[cotizaciones] MANUAL ATTENTION: no se pudieron restaurar los items de ${cotizacionId}`, delErr ?? insErr)
   }
@@ -384,7 +407,7 @@ export async function PUT(
     // Verify cotizacion exists and belongs to org
     const { data: existing, error: fetchError } = await supabaseAdmin
       .from("cotizaciones")
-      .select("id, estado, tipo, origen, organization_id, created_by, iva_porcentaje, descuento_global_tipo, descuento_global_valor, orden_id, revision_de, veredicto, diagnostico_tecnico, causa_dano, presentado_ante, venta_id, convertida_a_orden_id, reemplazada_por, fecha_vencimiento, items_cotizacion(id), ordenes_servicio!cotizaciones_orden_id_fkey(id, sucursal_id, tecnico_id)")
+      .select("id, estado, tipo, origen, organization_id, created_by, iva_porcentaje, descuento_global_tipo, descuento_global_valor, orden_id, revision_de, veredicto, diagnostico_tecnico, causa_dano, presentado_ante, venta_id, convertida_a_orden_id, reemplazada_por, fecha_vencimiento, tipo_cambio, tipo_cambio_fuente, items_cotizacion(id), ordenes_servicio!cotizaciones_orden_id_fkey(id, sucursal_id, tecnico_id)")
       .eq("id", id)
       .eq("organization_id", organizationId!)
       .single()
@@ -495,13 +518,20 @@ export async function PUT(
     }
     let vencimientoVencido = false
 
-    // Validate fecha_vencimiento is not in the past
+    // Validate fecha_vencimiento is not in the past. Por día calendario de la
+    // organización, igual que en el alta: en UTC "hoy" ya venció a las 21:00.
     if (data.fechaVencimiento) {
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-      if (new Date(data.fechaVencimiento) < today && modoAceptada === "PEDIR_FIRMA") {
+      const { data: orgTz } = await supabaseAdmin
+        .from("organizations")
+        .select("zona_horaria")
+        .eq("id", organizationId!)
+        .single()
+      const tz = orgTz?.zona_horaria || DEFAULT_TIMEZONE
+      const vencido =
+        dateNumberInTimeZone(dateOnlyToNoonUtcISO(data.fechaVencimiento), tz) < dateNumberInTimeZone(new Date(), tz)
+      if (vencido && modoAceptada === "PEDIR_FIRMA") {
         vencimientoVencido = true
-      } else if (new Date(data.fechaVencimiento) < today) {
+      } else if (vencido) {
         return NextResponse.json(
           { error: "La fecha de vencimiento no puede ser anterior a hoy" },
           { status: 400 }
@@ -522,7 +552,9 @@ export async function PUT(
     if (data.descuentoGlobalTipo !== undefined) updateData.descuento_global_tipo = data.descuentoGlobalTipo
     if (data.descuentoGlobalValor !== undefined) updateData.descuento_global_valor = data.descuentoGlobalValor
     if (data.ivaPorcentaje !== undefined) updateData.iva_porcentaje = data.ivaPorcentaje
-    if (data.tipoCambio !== undefined) updateData.tipo_cambio = data.tipoCambio
+    // Multimoneda S7: con fuente, la cotización es la de las líneas en divisa y no se pisa con el
+    // campo libre (se cambia por /cotizacion-cambio, que recalcula las líneas).
+    if (data.tipoCambio !== undefined && !existing.tipo_cambio_fuente) updateData.tipo_cambio = data.tipoCambio
     if (data.sectorId !== undefined) updateData.sector_id = data.sectorId
 
     if (data.veredicto !== undefined) updateData.veredicto = data.veredicto
@@ -616,6 +648,9 @@ export async function PUT(
       )
     }
 
+    // Deshace el cambio de items si después no se puede guardar la cotización.
+    let deshacerItems: (() => Promise<void>) | null = null
+
     // If updating items, recalculate totals with discounts/IVA
     if (data.items) {
       const ivaPct = data.ivaPorcentaje ?? existing.iva_porcentaje ?? 0
@@ -697,6 +732,7 @@ export async function PUT(
         varianteEtiqueta: string | null
         comentarioCliente: string | null
         adjuntos: string[]
+        clase: "SERVICIO" | "REPUESTO" | null
       }
       const origenById = new Map<string, StoredItemOrigen>()
       const origenByNaturalKey = new Map<string, StoredItemOrigen | null>()
@@ -708,11 +744,31 @@ export async function PUT(
 
       const { data: existingItemRows, error: existingItemsError } = await supabaseAdmin
         .from("items_cotizacion")
-        .select(
-          "id, descripcion, costo_unitario, inventario_id, servicio_id, catalogo_item_id, variante_id, variante_etiqueta, comentario_cliente, adjuntos"
-        )
+        // "*": la columna `clase` (457) puede faltar y no tiene que romper la edición.
+        .select("*")
         .eq("cotizacion_id", id)
       if (existingItemsError) throw existingItemsError
+
+      // Which stored row each requested line continues (by id, then by natural key: ids change on
+      // every save). Only for the currency snapshot; costs and catalog origin keep their own maps.
+      const filasPorId = new Map<string, FilaGuardada>()
+      const filasPorClave = new Map<string, FilaGuardada | null>()
+      for (const r of (existingItemRows || []) as Array<FilaGuardada & { id: string; descripcion: string | null }>) {
+        filasPorId.set(r.id, r)
+        const clave = naturalKey(r.descripcion, r.inventario_id ?? null)
+        const previa = filasPorClave.get(clave)
+        const coincide =
+          previa &&
+          (previa.moneda_origen ?? null) === (r.moneda_origen ?? null) &&
+          Number(previa.precio_origen ?? 0) === Number(r.precio_origen ?? 0) &&
+          Number(previa.precio_unitario ?? 0) === Number(r.precio_unitario ?? 0) &&
+          Number(previa.costo_unitario ?? -1) === Number(r.costo_unitario ?? -1)
+        filasPorClave.set(clave, !filasPorClave.has(clave) || coincide ? r : null)
+      }
+      const filaGuardadaDe = (item: (typeof data.items)[number]): FilaGuardada | undefined =>
+        item.id
+          ? filasPorId.get(item.id) ?? filasPorClave.get(naturalKey(item.descripcion, item.inventarioId ?? null)) ?? undefined
+          : undefined
 
       // Only NEW catalog lines are checked: a stored line already carries a local price,
       // so editing a quote keeps working if its item later switched to a foreign currency. An id
@@ -728,7 +784,35 @@ export async function PUT(
           (existingItemRows || []).map((r: any) => r.servicio_id)
         ),
       })
-      if (enDivisa) return enDivisa
+
+      // Multimoneda S7: a quote that neither has nor receives a foreign-currency line keeps the
+      // path it always had. A quote that has one keeps its own rate; otherwise today's applies.
+      const teniaDivisa = (existingItemRows || []).some((r: any) => r.moneda_origen)
+      const tipoCambioGuardado = Number(existing.tipo_cambio) > 0 ? Number(existing.tipo_cambio) : null
+      const divisa = enDivisa || teniaDivisa || data.items.some((i) => i.moneda)
+        ? await resolverDivisaPresupuesto({
+            organizationId: organizationId!,
+            lineas: data.items,
+            guardadas: data.items.map(filaGuardadaDe),
+            documento: teniaDivisa && tipoCambioGuardado
+              ? { tipoCambio: tipoCambioGuardado, fuente: existing.tipo_cambio_fuente ?? null }
+              : null,
+            rechazo: enDivisa,
+          })
+        : null
+      if (divisa && !divisa.ok) return divisa.respuesta
+      const lineasDivisa = divisa?.lineas ?? []
+      const cotizacionDivisa = divisa?.cotizacion ?? null
+      if (cotizacionDivisa) {
+        updateData.tipo_cambio = cotizacionDivisa.tipoCambio
+        updateData.tipo_cambio_fuente = cotizacionDivisa.fuente
+        if (cotizacionDivisa.en) updateData.tipo_cambio_en = cotizacionDivisa.en
+      } else if (teniaDivisa) {
+        // Se quitaron todas las líneas en divisa: la cotización ya no describe nada.
+        updateData.tipo_cambio = null
+        updateData.tipo_cambio_fuente = null
+        updateData.tipo_cambio_en = null
+      }
 
       for (const row of existingItemRows || []) {
         const stored: StoredItemCost = {
@@ -741,6 +825,7 @@ export async function PUT(
           varianteEtiqueta: row.variante_etiqueta ?? null,
           comentarioCliente: row.comentario_cliente ?? null,
           adjuntos: adjuntosDeLinea(row.adjuntos),
+          clase: row.clase ?? null,
         }
         const key = naturalKey(row.descripcion, stored.inventarioId)
 
@@ -782,6 +867,7 @@ export async function PUT(
         varianteEtiqueta: null,
         comentarioCliente: null,
         adjuntos: [],
+        clase: null,
       }
       const findOrigen = (item: (typeof data.items)[number]): StoredItemOrigen => {
         if (!item.id) return SIN_ORIGEN
@@ -835,12 +921,17 @@ export async function PUT(
         return null
       }
 
-      const items = data.items.map((item) => ({
-        ...item,
-        subtotal: calcItemNeto(item),
-        costoUnitario: resolveCostoUnitario(item),
-        origen: findOrigen(item),
-      }))
+      const items = data.items.map((pedido, i) => {
+        const enOrigen = lineasDivisa[i]
+        const item = enOrigen ? { ...pedido, precioUnitario: enOrigen.precioLocal } : pedido
+        return {
+          ...item,
+          subtotal: calcItemNeto(item),
+          // Artículo en divisa: el costo lo resuelve la conversión (nunca el número crudo en divisa).
+          costoUnitario: enOrigen?.costoLocal !== undefined ? enOrigen.costoLocal : resolveCostoUnitario(item),
+          origen: findOrigen(item),
+        }
+      })
       const subtotalNeto = items.reduce((sum, item) => sum + item.subtotal, 0)
 
       let descGlobal = 0
@@ -856,17 +947,6 @@ export async function PUT(
       updateData.subtotal = subtotalNeto
       updateData.iva = iva
       updateData.total = total
-
-      // Items actuales, para restaurarlos si la reserva de los nuevos falla.
-      let itemsAnteriores: Record<string, unknown>[] = []
-      if (modoAceptada === "MANTENER") {
-        const { data: previos, error: previosErr } = await supabaseAdmin
-          .from("items_cotizacion")
-          .select("*")
-          .eq("cotizacion_id", id)
-        if (previosErr) throw previosErr
-        itemsAnteriores = previos || []
-      }
 
       if (modoAceptada === "PEDIR_FIRMA") {
         // Primero se reclama la transición, condicionada a que siga ACEPTADA:
@@ -915,18 +995,35 @@ export async function PUT(
         }
       }
 
-      // Delete existing items
-      const { error: deleteItemsErr } = await supabaseAdmin
+      // Los items que se reemplazan. Se leen de nuevo, justo antes: los de arriba
+      // pueden ser de antes de otro guardado (doble click), y quedarían los dos.
+      const { data: previos, error: previosErr } = await supabaseAdmin
         .from("items_cotizacion")
-        .delete()
+        .select("*")
         .eq("cotizacion_id", id)
-      if (deleteItemsErr && editaAceptada) throw deleteItemsErr
+      if (previosErr) throw previosErr
+      const itemsAnteriores = (previos || []) as Array<Record<string, unknown> & { id: string }>
 
-      // Create new items
-      const { error: insertItemsErr } = await supabaseAdmin
+      const respuestaItemsNoGuardados = (err: unknown) => {
+        console.error("Error guardando los items de la cotización:", err)
+        return NextResponse.json(
+          {
+            error: modoAceptada === "PEDIR_FIRMA"
+              ? "No se pudieron guardar los ítems. Quedaron los anteriores, pero el cliente tiene que firmar de nuevo."
+              : "No se pudieron guardar los ítems. El presupuesto quedó como estaba.",
+          },
+          { status: 500 }
+        )
+      }
+
+      // Primero entran los nuevos y después salen los anteriores: si falla
+      // cualquiera de los dos pasos, el presupuesto no se queda sin items.
+      const { data: insertados, error: insertItemsErr } = items.length === 0
+        ? { data: [], error: null }
+        : await supabaseAdmin
         .from("items_cotizacion")
         .insert(
-          items.map((item: any) => ({
+          items.map((item: any, i: number) => ({
             cotizacion_id: id,
             descripcion: item.descripcion,
             cantidad: item.cantidad,
@@ -939,6 +1036,10 @@ export async function PUT(
             inventario_id: item.inventarioId || null,
             servicio_id: item.servicioId || null,
             tipo_repuesto: item.tipoRepuesto || "NO_APLICA",
+            // Sin la clave en el pedido (una pestaña vieja), se conserva la marca guardada.
+            ...(item.clase === undefined
+              ? item.origen.clase ? { clase: item.origen.clase } : {}
+              : item.clase ? { clase: item.clase } : {}),
             // Procedencia del catálogo: se repone tal cual estaba. Sin esto,
             // editar una solicitud del catálogo la desvincula de su ítem y de
             // su variante, y su stock ya no se puede devolver.
@@ -949,12 +1050,22 @@ export async function PUT(
             // cada edición.
             comentario_cliente: item.origen.comentarioCliente,
             adjuntos: item.origen.adjuntos,
+            ...columnasDivisa(lineasDivisa[i], cotizacionDivisa?.tipoCambio ?? null),
           }))
         )
-      if (insertItemsErr && editaAceptada) {
-        if (modoAceptada === "MANTENER") await restaurarItems(id, itemsAnteriores)
-        throw insertItemsErr
+        .select("id")
+      if (insertItemsErr) return respuestaItemsNoGuardados(insertItemsErr)
+      const idsNuevos = (insertados || []).map((r) => r.id as string)
+
+      const { error: deleteItemsErr } = await quitarItems(id, itemsAnteriores.map((r) => r.id))
+      if (deleteItemsErr) {
+        const { error: limpiezaErr } = await quitarItems(id, idsNuevos)
+        if (limpiezaErr) {
+          console.error(`[cotizaciones] MANUAL ATTENTION: quedaron items duplicados en ${id}`, limpiezaErr)
+        }
+        return respuestaItemsNoGuardados(deleteItemsErr)
       }
+      deshacerItems = () => restaurarItems(id, itemsAnteriores, idsNuevos)
 
       // Sigue ACEPTADA: la reserva tiene que describir los items nuevos.
       if (modoAceptada === "MANTENER" && existing.tipo !== "PRESUPUESTO") {
@@ -963,7 +1074,7 @@ export async function PUT(
           p_user_id: userId || "system",
         })
         if (reserveErr) {
-          await restaurarItems(id, itemsAnteriores)
+          await deshacerItems()
           const sinStock =
             reserveErr.code === "P0003" || (reserveErr.message ?? "").toLowerCase().includes("stock insuficiente")
           return NextResponse.json(
@@ -974,6 +1085,17 @@ export async function PUT(
             },
             { status: sinStock ? 409 : 500 }
           )
+        }
+        deshacerItems = async () => {
+          await restaurarItems(id, itemsAnteriores, idsNuevos)
+          // La reserva vuelve a describir los items de antes.
+          const { error: volverErr } = await supabaseAdmin.rpc("reservar_items_cotizacion", {
+            p_cotizacion_id: id,
+            p_user_id: userId || "system",
+          })
+          if (volverErr) {
+            console.error(`[cotizaciones] MANUAL ATTENTION: la reserva de ${id} no coincide con sus items`, volverErr)
+          }
         }
       }
     }
@@ -990,9 +1112,11 @@ export async function PUT(
       : await updateQuery
 
     if (updateError) {
+      await deshacerItems?.()
       throw updateError
     }
     if (cambiaEstado && Array.isArray(filasActualizadas) && filasActualizadas.length === 0) {
+      await deshacerItems?.()
       return NextResponse.json(
         { error: "La cotización cambió de estado mientras se guardaba. Recargá para ver su estado actual." },
         { status: 409 }
@@ -1044,8 +1168,9 @@ export async function PUT(
       const efectiva = ordenIdChanged ? newOrdenId : oldOrdenId
       if (efectiva) ordenesARecalcular.add(efectiva)
     }
+    let aviso: string | null = null
     for (const oid of ordenesARecalcular) {
-      await recalcPresupuestoOrden(oid, organizationId!, userId)
+      if (!(await recalcPresupuestoOrden(oid, organizationId!, userId))) aviso = AVISO_MONTO_ORDEN
     }
 
     // Liberar reservas al rechazar una cotización ACEPTADA.
@@ -1191,9 +1316,10 @@ export async function PUT(
       ...(modoAceptada ? { editada_aceptada: modoAceptada } : {}),
     })
 
-    return NextResponse.json(
-      conTelefonoSegunPermiso(formatCotizacion(cotizacion, canViewCotizacionCosts(role)), await puedeVerTelefonoClientes(role, organizationId!))
-    )
+    return NextResponse.json({
+      ...conTelefonoSegunPermiso(formatCotizacion(cotizacion, canViewCotizacionCosts(role)), await puedeVerTelefonoClientes(role, organizationId!)),
+      ...(aviso ? { aviso } : {}),
+    })
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -1295,6 +1421,7 @@ export async function DELETE(
     )
 
     // Si la cotización estaba vinculada a una orden, recalcular presupuesto con cotizaciones restantes
+    let montoGuardado = true
     if (cotizacion.orden_id) {
       const { data: orden } = await supabaseAdmin
         .from("ordenes_servicio")
@@ -1307,10 +1434,7 @@ export async function DELETE(
 
         // Con servicios o repuestos sueltos el monto sigue siendo esas líneas (421).
         if (cantidad > 0 || totalPresupuesto > 0) {
-          await supabaseAdmin
-            .from("ordenes_servicio")
-            .update({ presupuesto: totalPresupuesto, costo_final: totalPresupuesto })
-            .eq("id", cotizacion.orden_id)
+          montoGuardado = await escribirMontoOrden(cotizacion.orden_id, totalPresupuesto)
         } else if (orden.estado === "PRESUPUESTADO") {
           // No quedan cotizaciones activas: revertir a EN_DIAGNOSTICO solo desde
           // PRESUPUESTADO (APROBADO ya fue bloqueado antes del borrado — bug #6a)
@@ -1323,10 +1447,7 @@ export async function DELETE(
           )
         } else {
           // Otros estados: solo limpiar montos
-          await supabaseAdmin
-            .from("ordenes_servicio")
-            .update({ presupuesto: null, costo_final: null })
-            .eq("id", cotizacion.orden_id)
+          montoGuardado = await escribirMontoOrden(cotizacion.orden_id, null)
         }
       }
     }
@@ -1338,7 +1459,10 @@ export async function DELETE(
       estado: cotizacion.estado,
     })
 
-    return NextResponse.json({ message: "Cotización eliminada" })
+    return NextResponse.json({
+      message: "Cotización eliminada",
+      ...(montoGuardado ? {} : { aviso: AVISO_MONTO_ORDEN }),
+    })
   } catch (error) {
     console.error("Error deleting cotizacion:", error)
     return NextResponse.json(

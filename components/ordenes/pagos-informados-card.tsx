@@ -14,6 +14,8 @@ import {
   type MetodoPagoInformado,
 } from "@/lib/ordenes/pagos-informados"
 import { AroCarga } from "@/components/ui/spinner"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
 
 interface PagoInformado {
   id: string
@@ -44,18 +46,19 @@ const fecha = (iso: string) =>
 export function PagosInformadosCard({ ordenId, onResuelto }: PagosInformadosCardProps) {
   const { formatPrice } = useCurrency()
   const [pagos, setPagos] = useState<PagoInformado[]>([])
+  const [noCargo, setNoCargo] = useState(false)
   const [accionEnCurso, setAccionEnCurso] = useState<string | null>(null)
   const [rechazando, setRechazando] = useState<string | null>(null)
   const [motivo, setMotivo] = useState("")
 
   const cargar = useCallback(async () => {
     try {
-      const res = await fetch(`/api/ordenes/${ordenId}/pagos-informados`)
-      if (!res.ok) return
-      const data = await res.json()
+      const data = await leerApi(`/api/ordenes/${ordenId}/pagos-informados`)
       setPagos(Array.isArray(data.pagos) ? data.pagos : [])
-    } catch {
-      // Sin avisos visibles: la orden sigue funcionando igual.
+      setNoCargo(false)
+    } catch (error) {
+      // Sin permiso no hay nada que avisar; si falló, puede haber un pago esperando.
+      setNoCargo(!(error instanceof ErrorDeApi && (error.status === 403 || error.status === 404)))
     }
   }, [ordenId])
 
@@ -89,7 +92,9 @@ export function PagosInformadosCard({ ordenId, onResuelto }: PagosInformadosCard
     }
   }
 
-  if (pagos.length === 0) return null
+  if (pagos.length === 0) {
+    return noCargo ? <AvisoNoCargo que="los pagos que informó el cliente" onReintentar={() => void cargar()} /> : null
+  }
 
   const pendientes = pagos.filter((p) => p.estado === "PENDIENTE")
   const resueltos = pagos.filter((p) => p.estado !== "PENDIENTE")
@@ -153,7 +158,7 @@ export function PagosInformadosCard({ ordenId, onResuelto }: PagosInformadosCard
                     Rechazar
                   </Button>
                   <Button variant="ghost" size="sm" onClick={() => setRechazando(null)}>
-                    Cancelar
+                    Volver
                   </Button>
                 </div>
               </div>

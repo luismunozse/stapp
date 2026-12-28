@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAuth } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { z } from "zod"
-import { DEFAULT_TIPO_CONFIG } from "@/lib/tipos-dispositivo-defaults"
+import { configTipoNuevo } from "@/lib/rubros/config-tipo"
 import { seedOrganizationFromRubro } from "@/lib/rubros/seed"
 
 const tipoDispositivoSchema = z.object({
@@ -23,8 +23,6 @@ const tipoDispositivoSchema = z.object({
   icono: z.string().optional(),
   config: z.any().optional(),
 })
-
-const DEFAULT_CONFIG = DEFAULT_TIPO_CONFIG
 
 function formatTipoDispositivo(tipo: any) {
   return {
@@ -140,6 +138,16 @@ export async function POST(request: Request) {
 
     const nuevoOrden = (maxOrdenResult?.orden || 0) + 1
 
+    let config = data.config
+    if (!config) {
+      const { data: org } = await supabaseAdmin
+        .from("organizations")
+        .select("rubro")
+        .eq("id", organizationId!)
+        .single()
+      config = configTipoNuevo(org?.rubro)
+    }
+
     const { data: tipo, error: dbError } = await supabaseAdmin
       .from("tipos_dispositivo")
       .insert({
@@ -150,7 +158,7 @@ export async function POST(request: Request) {
         icono: data.icono || null,
         es_base: false,
         orden: nuevoOrden,
-        config: data.config || DEFAULT_CONFIG,
+        config,
       })
       .select()
       .single()

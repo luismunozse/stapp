@@ -1,6 +1,7 @@
 import { pendienteOrden, aplicadoNotasCreditoDeOrden, NOTAS_CREDITO_APLICADO_EMBED } from "@/lib/ordenes/pendiente"
 import { ESTADO_LABELS } from "@/lib/orden-state-machine"
 import { ESTADOS_ACTIVOS } from "@/lib/ordenes/filtros-url"
+import { ordenVencida } from "@/lib/ordenes/vencimiento"
 import type { EstadoOrden } from "@/types"
 
 /** Órdenes todavía en el taller: las activas más las reparadas que esperan entrega. */
@@ -28,7 +29,7 @@ export function saldoDeOrden(o: any): number | null {
 }
 
 /** Una orden resumida para el modelo: lo justo para listar, con el link a su detalle. */
-export function ordenResumida(o: any, ahora: Date = new Date()) {
+export function ordenResumida(o: any, zonaHoraria: string, ahora: Date = new Date()) {
   const abierta = ESTADOS_ABIERTOS.includes(o.estado)
   return {
     numero: o.numero_orden,
@@ -40,7 +41,7 @@ export function ordenResumida(o: any, ahora: Date = new Date()) {
     tecnico: o.users?.nombre ?? "Sin asignar",
     fechaIngreso: o.fecha_ingreso ?? null,
     fechaPrometida: o.fecha_prometida ?? null,
-    atrasada: abierta && !!o.fecha_prometida && new Date(o.fecha_prometida) < ahora,
+    atrasada: abierta && ordenVencida(o.fecha_prometida, o.estado, zonaHoraria, ahora),
     saldoPendiente: saldoDeOrden(o),
   }
 }

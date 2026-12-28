@@ -1,5 +1,6 @@
 import Papa from 'papaparse'
 import ExcelJS from 'exceljs'
+import { ejemplosTextos } from '@/lib/rubros/ejemplos-textos'
 
 export interface ParsedRow {
   [key: string]: string | number | null
@@ -256,19 +257,33 @@ export async function parseExcel(base64Data: string): Promise<ParseResult> {
 /**
  * Generate CSV template for entity type
  */
-export function generateCSVTemplate(entityType: 'CLIENTES' | 'INVENTARIO' | 'SERVICIOS'): string {
+/** Con qué se arma la fila de ejemplo de la plantilla. */
+export interface EjemploPlantilla {
+  rubro?: string | null
+  /** Tipo con el que trabaja el negocio y la categoría que más usa. */
+  tipo?: string | null
+  categoria?: string | null
+}
+
+export function generateCSVTemplate(
+  entityType: 'CLIENTES' | 'INVENTARIO' | 'SERVICIOS',
+  ejemplo: EjemploPlantilla = {}
+): string {
+  const esElectronica = ejemplo.rubro === 'electronica'
+  const textos = ejemplosTextos(ejemplo.rubro)
   if (entityType === 'SERVICIOS') {
     const headers = ['codigo', 'nombre', 'descripcion', 'categoria', 'precio', 'duracionMin']
-    const example = ['SRV-001', 'Cambio de pantalla', 'Incluye mano de obra y prueba', 'Pantallas', '35000', '60']
+    const example = ['SRV-001', textos.trabajo, 'Incluye mano de obra y prueba', esElectronica ? 'Pantallas' : 'Mano de obra', '35000', '60']
     return Papa.unparse([headers, example])
   }
   if (entityType === 'CLIENTES') {
     const headers = ['nombre', 'telefono', 'email', 'direccion', 'dni']
     const example = ['Juan Pérez', '1123456789', 'juan@email.com', 'Calle Falsa 123', '12345678']
     return Papa.unparse([headers, example])
-  } else {
-    const headers = ['codigo', 'nombre', 'descripcion', 'categoria', 'tipoDispositivo', 'stock', 'precioCompra', 'precioVenta', 'proveedor']
-    const example = ['PANT001', 'Pantalla iPhone 12', 'Pantalla OLED original', 'Pantallas', 'CELULAR', '10', '25000', '35000', 'Proveedor SA']
-    return Papa.unparse([headers, example])
   }
+  const headers = ['codigo', 'nombre', 'descripcion', 'categoria', 'tipoDispositivo', 'stock', 'precioCompra', 'precioVenta', 'proveedor']
+  const example = esElectronica
+    ? ['PANT001', 'Pantalla iPhone 12', 'Pantalla OLED original', 'Pantallas', 'CELULAR', '10', '25000', '35000', 'Proveedor SA']
+    : ['PROD001', textos.producto.replace(/^Ej: /, ''), 'Descripción opcional', ejemplo.categoria || 'Repuestos', ejemplo.tipo || 'TODOS', '10', '25000', '35000', 'Proveedor SA']
+  return Papa.unparse([headers, example])
 }

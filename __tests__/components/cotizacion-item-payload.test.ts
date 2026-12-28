@@ -76,4 +76,10 @@ describe("toItemPayload — ítem de cotización", () => {
     expect(payload.costoUnitario).toBe(22000)
     expect(payload.servicioId).toBeNull()
   })
+
+  it("manda de qué repuesto de la orden salió la línea, y nada si no salió de uno", () => {
+    const linea = { descripcion: "Pantalla", cantidad: 1, precioUnitario: 4500 }
+    expect(toItemPayload({ ...linea, repuestoOrdenId: "r1" }).repuestoOrdenId).toBe("r1")
+    expect(toItemPayload(linea)).not.toHaveProperty("repuestoOrdenId")
+  })
 })

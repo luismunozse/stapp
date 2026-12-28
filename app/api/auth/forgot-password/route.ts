@@ -50,13 +50,15 @@ export async function POST(request: Request) {
     const resetTokenExpiry = new Date(Date.now() + 3600000) // 1 hora
 
     // Guardar token en BD
-    await supabaseAdmin
+    const { error: tokenError } = await supabaseAdmin
       .from("users")
       .update({
         reset_token: resetToken,
         reset_token_expiry: resetTokenExpiry.toISOString(),
       })
       .eq("id", user.id)
+    // Sin el token guardado, el correo llevaría un enlace que no abre.
+    if (tokenError) throw tokenError
 
     // Obtener slug de la organización
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

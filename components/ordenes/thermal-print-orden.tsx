@@ -48,6 +48,9 @@ interface ThermalPrintOrdenProps {
     servicios?: Array<{ nombre?: string | null; cantidad?: number | null }> | null
     repuestos?: Array<{ nombre?: string | null; cantidad?: number | null; inventario?: { nombre?: string | null } | null }> | null
   }
+  /** Con `open`, la ventana la abre quien lo usa y el botón propio no se dibuja. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 interface PreviewData {
@@ -81,10 +84,12 @@ function formatMoney(amount: number): string {
   return "$" + amount.toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 }
 
-export function ThermalPrintOrden({ orden }: ThermalPrintOrdenProps) {
+export function ThermalPrintOrden({ orden, open: openExterno, onOpenChange }: ThermalPrintOrdenProps) {
   const { connected, connecting, isSupported, connect, print } = useThermalPrinter()
   const { timezone, terminologia } = useCurrency()
-  const [open, setOpen] = useState(false)
+  const [openPropio, setOpenPropio] = useState(false)
+  const open = openExterno ?? openPropio
+  const setOpen = onOpenChange ?? setOpenPropio
   const [printingThermal, setPrintingThermal] = useState(false)
   const [ancho, setAncho] = useState<AnchoTermico>(DEFAULT_ANCHO)
 
@@ -289,15 +294,17 @@ ${styles}
 
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => setOpen(true)}
-        title={`Comprobante térmico ${ancho}mm`}
-      >
-        <Receipt className="h-4 w-4 mr-2" />
-        Térmica
-      </Button>
+      {openExterno === undefined && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setOpen(true)}
+          title={`Comprobante térmico ${ancho}mm`}
+        >
+          <Receipt className="h-4 w-4 mr-2" />
+          Térmica
+        </Button>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">

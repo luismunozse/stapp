@@ -7,8 +7,10 @@ import { Label } from "@/components/ui/label"
 import { CheckCircle2, Send } from "lucide-react"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
-type Status = "loading" | "disconnected" | "pairing" | "connected"
+type Status = "loading" | "unknown" | "disconnected" | "pairing" | "connected"
 
 /** Cada cuánto consultamos el estado de vinculación. */
 const POLL_MS = 3_000
@@ -22,6 +24,7 @@ export function WhatsAppSetup() {
   const [qr, setQr] = useState<string | null>(null)
   const [pairingCode, setPairingCode] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [errorEstado, setErrorEstado] = useState<unknown>(null)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const [testPhone, setTestPhone] = useState("")
   const [testSending, setTestSending] = useState(false)
@@ -36,15 +39,16 @@ export function WhatsAppSetup() {
 
   const refreshStatus = useCallback(async () => {
     try {
-      const res = await fetch("/api/whatsapp/config")
-      const data = await res.json().catch(() => ({}))
+      const data = await leerApi("/api/whatsapp/config")
       if (data?.isVerified || data?.connectionState === "open") {
         setStatus("connected")
       } else {
         setStatus("disconnected")
       }
-    } catch {
-      setStatus("disconnected")
+    } catch (err) {
+      // No se sabe: ofrecer "Conectar" podría desvincular un WhatsApp que anda.
+      setErrorEstado(err)
+      setStatus("unknown")
     }
   }, [])
 
@@ -142,18 +146,20 @@ export function WhatsAppSetup() {
   const handleDisconnect = async () => {
     setError(null)
     try {
-      await fetch("/api/whatsapp/evolution/logout", { method: "POST" })
-    } finally {
+      await pedirApi("/api/whatsapp/evolution/logout", { method: "POST" }, "No se pudo desconectar WhatsApp.")
       setQr(null)
       setPairingCode(null)
       setStatus("disconnected")
+    } catch (err) {
+      // Sigue vinculado: mostrarlo desconectado haría creer que los avisos ya no salen.
+      setError(mensajeDeError(err, "No se pudo desconectar WhatsApp."))
     }
   }
 
   return (
     <div className="rounded-lg border bg-card p-6 max-w-lg">
       <div className="flex items-center gap-2 mb-1">
-        <WhatsAppIcon className="h-5 w-5 text-green-600" />
+        <WhatsAppIcon className="h-5 w-5 text-success-text" />
         <h2 className="text-base font-semibold">WhatsApp</h2>
       </div>
       <p className="text-sm text-muted-foreground mb-4">
@@ -167,9 +173,20 @@ export function WhatsAppSetup() {
         </div>
       )}
 
+      {status === "unknown" && (
+        <ErrorDeCarga
+          que="el estado de WhatsApp"
+          error={errorEstado}
+          onReintentar={() => {
+            setStatus("loading")
+            void refreshStatus()
+          }}
+        />
+      )}
+
       {status === "connected" && (
         <div className="space-y-3">
-          <div className="flex items-center gap-2 text-sm text-success-600">
+          <div className="flex items-center gap-2 text-sm text-success-text">
             <CheckCircle2 className="h-4 w-4" /> WhatsApp conectado — los mensajes salen del número vinculado.
           </div>
           <div className="space-y-2 rounded-md border bg-muted/40 p-3">
@@ -195,7 +212,7 @@ export function WhatsAppSetup() {
               </Button>
             </div>
             {testResult && (
-              <p className={testResult.ok ? "text-sm text-success-600" : "text-sm text-destructive-text"}>
+              <p className={testResult.ok ? "text-sm text-success-text" : "text-sm text-destructive-text"}>
                 {testResult.text}
               </p>
             )}

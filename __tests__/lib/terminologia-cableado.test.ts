@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
-import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { readFileSync, readdirSync } from "node:fs"
+import { join, resolve } from "node:path"
 
 /**
  * Guarda de regresión del cableado de vocabulario.
@@ -24,6 +24,16 @@ const ARCHIVOS_CABLEADOS = [
   "components/dashboard/onboarding-panel.tsx",
   "app/(dashboard)/ordenes/recepcion/page.tsx",
   "components/ordenes/practica-orden-detail.tsx",
+  "components/ordenes/orden-form.tsx",
+  "components/ordenes/recepcion-form.tsx",
+  "components/ordenes/recepcion-equipo-card.tsx",
+  "components/ordenes/recepcion-detail.tsx",
+  "components/ordenes/recepcion-creada-modal.tsx",
+  "components/ordenes/ordenes-list.tsx",
+  "components/ordenes/editar-equipo-dialog.tsx",
+  "components/ordenes/entrega-dialog.tsx",
+  "components/ordenes/entrega-lote-dialog.tsx",
+  "components/clientes/detalle/reparaciones-express-dialog.tsx",
 ]
 
 /**
@@ -57,7 +67,7 @@ function leer(rel: string): string {
 describe("cableado de terminología", () => {
   it.each(ARCHIVOS_CABLEADOS)("%s consume el vocabulario de la org", (archivo) => {
     const src = leer(archivo)
-    const usaHook = src.includes("useTerminologia")
+    const usaHook = src.includes("useTerminologia") || src.includes("useTextosEquipo")
     const usaServer = src.includes("getTerminologia")
     expect(usaHook || usaServer, `${archivo} no importa la terminología`).toBe(true)
   })
@@ -68,6 +78,44 @@ describe("cableado de terminología", () => {
       const match = src.match(patron)
       expect(match?.[0] ?? null, `${archivo}: literal fijo "${match?.[0]}"`).toBeNull()
     }
+  })
+})
+
+/**
+ * "Dispositivo" era la palabra de los talleres de celulares y estaba escrita a
+ * mano por todo el panel. Acá se barre todo: en ninguna pantalla del negocio
+ * puede volver a aparecer como nombre de lo que se repara.
+ */
+describe("ninguna pantalla dice 'dispositivo' a mano", () => {
+  const CARPETAS = ["components", "app/(dashboard)"]
+  /** Sitio público y pruebas de logos: no son pantallas del negocio. */
+  const FUERA = /(^|\/)(landing|blog|manual|marketing|__tests__)(\/|$)|logo-alternatives/
+  /** Acá "dispositivo" es el teléfono de quien usa STApp. */
+  const DEL_USUARIO = new Set(["components/configuracion/whatsapp-setup.tsx"])
+  const FIJO = [
+    /\btipos? de dispositivos?\b/i,
+    /\b(?:del|el|un|los|cada|varios|su) dispositivos?\b/i,
+    /["'`>]\s*Dispositivos?\b/,
+    /\bIMEI ?[/]|[/] ?IMEI\b/,
+  ]
+
+  function pantallas(dir: string): string[] {
+    return readdirSync(resolve(process.cwd(), dir), { withFileTypes: true }).flatMap((e) => {
+      const rel = join(dir, e.name)
+      if (FUERA.test(rel)) return []
+      if (e.isDirectory()) return pantallas(rel)
+      return rel.endsWith(".tsx") && !DEL_USUARIO.has(rel) ? [rel] : []
+    })
+  }
+
+  it("barrido completo", () => {
+    const archivos = CARPETAS.flatMap(pantallas)
+    expect(archivos.length).toBeGreaterThan(300)
+    const encontrados = archivos.flatMap((archivo) => {
+      const src = sinComentarios(leer(archivo))
+      return FIJO.flatMap((patron) => (src.match(patron) ? [`${archivo}: ${src.match(patron)![0].trim()}`] : []))
+    })
+    expect(encontrados).toEqual([])
   })
 })
 

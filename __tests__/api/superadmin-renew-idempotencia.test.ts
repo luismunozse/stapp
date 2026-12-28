@@ -45,6 +45,8 @@ const SUB = {
   current_period_end: FUTURO,
   payment_provider: "MANUAL",
   mercadopago_preapproval_id: null,
+  rebill_subscription_id: null,
+  creem_subscription_id: null,
 }
 
 /**

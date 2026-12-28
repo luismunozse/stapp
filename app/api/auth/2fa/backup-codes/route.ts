@@ -6,7 +6,7 @@ import { cuentaBloqueada, registrarIntento, respuestaCuentaBloqueada } from "@/l
 import { z } from "zod"
 
 const regenerateSchema = z.object({
-  code: z.string().length(6, "El codigo debe tener 6 digitos"),
+  code: z.string().length(6, "El código debe tener 6 dígitos"),
 })
 
 // POST /api/auth/2fa/backup-codes - Regenera backup codes (requiere TOTP)
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!user.totp_enabled || !user.totp_secret) {
-    return NextResponse.json({ error: "2FA no esta activado" }, { status: 400 })
+    return NextResponse.json({ error: "2FA no está activado" }, { status: 400 })
   }
 
   // Mismo bloqueo que el login: con la sesión abierta no se pueden probar los
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
 
   if (!isValid) {
     return NextResponse.json(
-      { error: "Codigo incorrecto" },
+      { error: "Código incorrecto" },
       { status: 400 }
     )
   }
@@ -58,10 +58,15 @@ export async function POST(request: NextRequest) {
   const newBackupCodes = generateBackupCodes()
   const hashedCodes = await hashBackupCodes(newBackupCodes)
 
-  await supabaseAdmin
+  const { error: updateError } = await supabaseAdmin
     .from("users")
     .update({ totp_backup_codes: hashedCodes })
     .eq("id", userId)
+
+  if (updateError) {
+    console.error("[2fa] no se pudo guardar:", updateError)
+    return NextResponse.json({ error: "No se pudieron guardar los códigos nuevos: siguen valiendo los anteriores. Probá de nuevo con el próximo código." }, { status: 500 })
+  }
 
   return NextResponse.json({
     backupCodes: newBackupCodes,

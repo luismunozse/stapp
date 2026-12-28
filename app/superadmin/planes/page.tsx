@@ -21,7 +21,7 @@ export default function PlanesPage() {
     currentStatus: boolean
   } | null>(null)
 
-  const { loading, fetchData } = useSuperadminFetch<{ plans: PlanWithUsage[] }>()
+  const { data: leido, error, loading, fetchData } = useSuperadminFetch<{ plans: PlanWithUsage[] }>()
   const { mutate, loading: toggling } = useSuperadminMutation()
 
   const fetchPlans = useCallback(async () => {
@@ -62,6 +62,7 @@ export default function PlanesPage() {
   return (
     <PageShell
       title="Gestión de planes"
+      carga={{ que: "los planes", error, conDatos: !!leido, onReintentar: fetchPlans }}
       description="Administrá los planes de suscripción del sistema"
       icon={Package}
       actions={
@@ -275,7 +276,7 @@ export default function PlanesPage() {
                   <div className="space-y-1">
                     {plan.features.slice(0, 3).map((feature) => (
                       <div key={feature} className="flex items-center gap-2 text-sm">
-                        <Check className="h-3.5 w-3.5 text-green-600" />
+                        <Check className="h-3.5 w-3.5 text-success-text" />
                         <span className="text-muted-foreground">{feature}</span>
                       </div>
                     ))}

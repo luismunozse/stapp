@@ -16,6 +16,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
+import { DataTablePagination } from "@/components/ui/data-table"
 import { IconButton } from "@/components/ui/icon-button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -63,23 +64,26 @@ interface ConversacionDetalle {
   }[]
 }
 
+const PAGE_SIZE = 50
+
 interface ConversacionesResponse {
   conversaciones: ConversacionResumen[]
   total: number
 }
 
 export function ConversacionesContent() {
-  const { data, loading, fetchData } = useSuperadminFetch<ConversacionesResponse>({ showErrorToast: true })
+  const { data, error, loading, fetchData } = useSuperadminFetch<ConversacionesResponse>({ showErrorToast: true })
   const { data: detalle, loading: loadingDetalle, fetchData: fetchDetalle } = useSuperadminFetch<ConversacionDetalle>({ showErrorToast: true })
   const [filtro, setFiltro] = useState("TODOS")
+  const [page, setPage] = useState(1)
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const loadConversaciones = useCallback(async () => {
-    const params = new URLSearchParams()
+    const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) })
     if (filtro === "CON_LEAD") params.set("solo_con_lead", "true")
     if (filtro === "SIN_LEAD") params.set("solo_sin_lead", "true")
     await fetchData(`/api/superadmin/conversaciones?${params.toString()}`)
-  }, [fetchData, filtro])
+  }, [fetchData, filtro, page])
 
   useEffect(() => {
     loadConversaciones()
@@ -192,6 +196,7 @@ export function ConversacionesContent() {
   return (
     <PageShell
       title="Conversaciones del chatbot"
+      carga={{ que: "las conversaciones", error, conDatos: !!data, onReintentar: loadConversaciones }}
       description="Todas las conversaciones con Santi, incluyendo visitantes anónimos"
       actions={
         <Button variant="outline" size="sm" onClick={loadConversaciones} disabled={loading}>
@@ -203,7 +208,7 @@ export function ConversacionesContent() {
 
       {/* Filter */}
       <div className="flex gap-3">
-        <Select value={filtro} onValueChange={setFiltro}>
+        <Select value={filtro} onValueChange={(valor) => { setFiltro(valor); setPage(1) }}>
           <SelectTrigger className="w-[200px]">
             <Filter className="w-4 h-4 mr-2" />
             <SelectValue />
@@ -259,7 +264,7 @@ export function ConversacionesContent() {
                   <div className={cn(
                     "w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0",
                     conv.lead_capturado
-                      ? "bg-green-500/10 text-green-600"
+                      ? "bg-green-500/10 text-success-text"
                       : "bg-muted text-muted-foreground"
                   )}>
                     {conv.lead_capturado ? <UserCheck className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
@@ -306,6 +311,7 @@ export function ConversacionesContent() {
                   </div>
                 </div>
               ))}
+              <DataTablePagination page={page} pageSize={PAGE_SIZE} total={total} dataLength={conversaciones.length} onPageChange={setPage} />
             </div>
           )}
         </CardContent>

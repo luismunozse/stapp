@@ -7,6 +7,7 @@ import { sucursalParaLectura } from "@/lib/sucursal"
 import { aggregateReturnItems } from "@/lib/devolucion-refund"
 import { registrarEgresoCajaEfectivo } from "@/lib/caja-utils"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { z } from "zod"
 
 const itemDevolucionSchema = z.object({
@@ -237,7 +238,7 @@ export async function POST(
       items_count: data.items.length,
     })
 
-    emitWebhookEvent(organizationId!, "venta.devolucion", {
+    despuesDeResponder(emitWebhookEvent(organizationId!, "venta.devolucion", {
       id: devolucionId,
       ventaId: id,
       numeroDevolucion: resultado.numero,
@@ -245,7 +246,7 @@ export async function POST(
       montoDevolucion: resultado.montoDevolucion,
       montoAplicadoDeuda: resultado.montoAplicadoDeuda ?? 0,
       metodoReembolso: data.metodoReembolso ?? null,
-    }).catch(() => {})
+    }).catch(() => {}))
 
     // Reembolso en efectivo → egreso de caja (para que el arqueo cuadre). Solo
     // lo que se devuelve: la parte que descontó el saldo pendiente nunca entró.

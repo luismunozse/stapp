@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { createAuditLogger } from "@/lib/audit"
+import { fetchAllRowsIn, IN_CHUNK_SIZE } from "@/lib/fetch-all-rows"
 import { validarTasaIvaProducto } from "@/lib/inventario-iva"
 import { z } from "zod"
 import { MAX_IDS_ACCION_MASIVA } from "@/lib/inventario-bulk"
@@ -34,6 +35,33 @@ const bulkSchema = z.object({
     .optional(),
 })
 
+type Articulo = { id: string; codigo: string | null; nombre: string | null }
+type Referencia = { inventario_id: string }
+
+/**
+ * Aplica `cambios` a los artículos activos indicados y devuelve cuántos tocó. De a tramos:
+ * con más de unos 400 ids la dirección de la consulta es demasiado larga y se rechaza entera.
+ */
+async function actualizarPorTramos(
+  organizationId: string,
+  ids: string[],
+  cambios: Record<string, unknown>
+): Promise<number> {
+  let tocados = 0
+  for (let i = 0; i < ids.length; i += IN_CHUNK_SIZE) {
+    const { data, error } = await supabaseAdmin
+      .from("inventario")
+      .update(cambios)
+      .in("id", ids.slice(i, i + IN_CHUNK_SIZE))
+      .eq("organization_id", organizationId)
+      .is("deleted_at", null)
+      .select("id")
+    if (error) throw error
+    tocados += data?.length ?? 0
+  }
+  return tocados
+}
+
 export async function PATCH(request: Request) {
   try {
     const { error, organizationId, userId, role } = await requireInventarioAccess()
@@ -53,14 +81,10 @@ export async function PATCH(request: Request) {
 
     // Asegurar que TODOS los ids pertenecen a la organización del usuario.
     // Sin esto, un admin podría afectar items de otra org pasando ids ajenos.
-    const { data: owned, error: checkError } = await supabaseAdmin
-      .from("inventario")
-      .select("id")
-      .eq("organization_id", organizationId!)
-      .in("id", ids)
-
-    if (checkError) throw checkError
-    if (!owned || owned.length !== ids.length) {
+    const owned = await fetchAllRowsIn("inventario", "id", "id", ids, (q) =>
+      q.eq("organization_id", organizationId!)
+    )
+    if (owned.length !== ids.length) {
       return NextResponse.json(
         { error: "Algunos items no existen o no pertenecen a tu organización" },
         { status: 403 }
@@ -68,22 +92,13 @@ export async function PATCH(request: Request) {
     }
 
     let updatedCount = 0
-    let blocked: Array<{ id: string; codigo: string | null; nombre: string | null }> = []
+    let blocked: Articulo[] = []
 
     if (action === "archive") {
-      const { data, error: dbError } = await supabaseAdmin
-        .from("inventario")
-        .update({
-          deleted_at: new Date().toISOString(),
-          deleted_by: userId,
-        })
-        .in("id", ids)
-        .eq("organization_id", organizationId!)
-        .is("deleted_at", null)
-        .select("id")
-
-      if (dbError) throw dbError
-      updatedCount = data?.length || 0
+      updatedCount = await actualizarPorTramos(organizationId!, ids, {
+        deleted_at: new Date().toISOString(),
+        deleted_by: userId,
+      })
     } else if (action === "set_category") {
       const categoria = payload?.categoria
       if (!categoria || !categoria.trim()) {
@@ -92,16 +107,10 @@ export async function PATCH(request: Request) {
           { status: 400 }
         )
       }
-      const { data, error: dbError } = await supabaseAdmin
-        .from("inventario")
-        .update({ categoria, updated_at: new Date().toISOString() })
-        .in("id", ids)
-        .eq("organization_id", organizationId!)
-        .is("deleted_at", null)
-        .select("id")
-
-      if (dbError) throw dbError
-      updatedCount = data?.length || 0
+      updatedCount = await actualizarPorTramos(organizationId!, ids, {
+        categoria,
+        updated_at: new Date().toISOString(),
+      })
     } else if (action === "price_adjust") {
       const percent = payload?.percent
       const target = payload?.target ?? "precioVenta"
@@ -149,95 +158,90 @@ export async function PATCH(request: Request) {
         }
       }
 
-      const { data, error: dbError } = await supabaseAdmin
-        .from("inventario")
-        .update({ proveedor_id: proveedorId, updated_at: new Date().toISOString() })
-        .in("id", ids)
-        .eq("organization_id", organizationId!)
-        .is("deleted_at", null)
-        .select("id")
-
-      if (dbError) throw dbError
-      updatedCount = data?.length || 0
+      updatedCount = await actualizarPorTramos(organizationId!, ids, {
+        proveedor_id: proveedorId,
+        updated_at: new Date().toISOString(),
+      })
     } else if (action === "set_stock_minimo") {
       if (payload?.stockMinimo === undefined) {
         return NextResponse.json({ error: "Stock mínimo requerido" }, { status: 400 })
       }
-      const { data, error: dbError } = await supabaseAdmin
-        .from("inventario")
-        .update({ stock_minimo: payload.stockMinimo, updated_at: new Date().toISOString() })
-        .in("id", ids)
-        .eq("organization_id", organizationId!)
-        .is("deleted_at", null)
-        .select("id")
-
-      if (dbError) throw dbError
-      updatedCount = data?.length || 0
+      updatedCount = await actualizarPorTramos(organizationId!, ids, {
+        stock_minimo: payload.stockMinimo,
+        updated_at: new Date().toISOString(),
+      })
     } else if (action === "set_iva") {
       if (payload?.ivaTasa === undefined) {
         return NextResponse.json({ error: "Tasa de IVA requerida" }, { status: 400 })
       }
       const errorIva = await validarTasaIvaProducto(organizationId!, payload.ivaTasa)
       if (errorIva) return NextResponse.json({ error: errorIva }, { status: 400 })
-      const { data, error: dbError } = await supabaseAdmin
-        .from("inventario")
-        .update({ iva_tasa: payload.ivaTasa, updated_at: new Date().toISOString() })
-        .in("id", ids)
-        .eq("organization_id", organizationId!)
-        .is("deleted_at", null)
-        .select("id")
-
-      if (dbError) throw dbError
-      updatedCount = data?.length || 0
+      updatedCount = await actualizarPorTramos(organizationId!, ids, {
+        iva_tasa: payload.ivaTasa,
+        updated_at: new Date().toISOString(),
+      })
     } else if (action === "delete") {
       // Hard-delete bulk: bloquear ids con FK RESTRICT (mismo set que single delete).
       // items_venta / items_cotizacion son SET NULL, movimientos / historial son CASCADE.
       const [repuestos, devoluciones, ordenesCompra] = await Promise.all([
-        supabaseAdmin.from("repuestos_orden").select("inventario_id").in("inventario_id", ids),
-        supabaseAdmin.from("items_devolucion").select("inventario_id").in("inventario_id", ids),
-        supabaseAdmin.from("items_orden_compra").select("inventario_id").in("inventario_id", ids),
+        fetchAllRowsIn<Referencia>("repuestos_orden", "inventario_id", "inventario_id", ids),
+        fetchAllRowsIn<Referencia>("items_devolucion", "inventario_id", "inventario_id", ids),
+        fetchAllRowsIn<Referencia>("items_orden_compra", "inventario_id", "inventario_id", ids),
       ])
-      if (repuestos.error) throw repuestos.error
-      if (devoluciones.error) throw devoluciones.error
-      if (ordenesCompra.error) throw ordenesCompra.error
 
-      const blockedSet = new Set<string>()
-      for (const r of repuestos.data ?? []) blockedSet.add(r.inventario_id as string)
-      for (const r of devoluciones.data ?? []) blockedSet.add(r.inventario_id as string)
-      for (const r of ordenesCompra.data ?? []) blockedSet.add(r.inventario_id as string)
+      const blockedSet = new Set(
+        [...repuestos, ...devoluciones, ...ordenesCompra].map((r) => r.inventario_id)
+      )
 
       const safeIds = ids.filter((id) => !blockedSet.has(id))
       const blockedIds = ids.filter((id) => blockedSet.has(id))
 
       if (blockedIds.length > 0) {
-        const { data: blkRows, error: blkErr } = await supabaseAdmin
-          .from("inventario")
-          .select("id, codigo, nombre")
-          .in("id", blockedIds)
-          .eq("organization_id", organizationId!)
-        if (blkErr) throw blkErr
-        blocked = (blkRows ?? []) as typeof blocked
+        blocked = await fetchAllRowsIn<Articulo>("inventario", "id, codigo, nombre", "id", blockedIds, (q) =>
+          q.eq("organization_id", organizationId!)
+        )
       }
 
       if (safeIds.length > 0) {
         // Snapshot para audit antes de borrar
         const snapshots: Record<string, { codigo: string | null; nombre: string | null }> = {}
         if (userId) {
-          const { data: snapRows } = await supabaseAdmin
-            .from("inventario")
-            .select("id, codigo, nombre")
-            .in("id", safeIds)
-            .eq("organization_id", organizationId!)
-          for (const row of snapRows ?? []) {
-            snapshots[row.id as string] = { codigo: row.codigo, nombre: row.nombre }
+          const snapRows = await fetchAllRowsIn<Articulo>("inventario", "id, codigo, nombre", "id", safeIds, (q) =>
+            q.eq("organization_id", organizationId!)
+          )
+          for (const row of snapRows) {
+            snapshots[row.id] = { codigo: row.codigo, nombre: row.nombre }
           }
         }
 
-        const { error: delError } = await supabaseAdmin
-          .from("inventario")
-          .delete()
-          .in("id", safeIds)
-          .eq("organization_id", organizationId!)
+        // Si un tramo falla se corta ahí: lo ya borrado queda auditado y se informa el error.
+        const borrados: string[] = []
+        let delError: unknown = null
+        for (let i = 0; i < safeIds.length && !delError; i += IN_CHUNK_SIZE) {
+          const tramo = safeIds.slice(i, i + IN_CHUNK_SIZE)
+          const { error: tramoError } = await supabaseAdmin
+            .from("inventario")
+            .delete()
+            .in("id", tramo)
+            .eq("organization_id", organizationId!)
+          if (tramoError) delError = tramoError
+          else borrados.push(...tramo)
+        }
+
+        if (userId) {
+          const logger = createAuditLogger(organizationId!, userId, request)
+          for (const id of borrados) {
+            const snap = snapshots[id]
+            logger
+              .delete("inventario", id, {
+                codigo: snap?.codigo ?? null,
+                nombre: snap?.nombre ?? null,
+                accion: "ELIMINADO_MASIVO",
+              })
+              .catch(() => {})
+          }
+        }
+
         if (delError) {
           // Fallback defensivo: FK nueva apareció entre chequeo y delete.
           if ((delError as any).code === "23503") {
@@ -252,21 +256,7 @@ export async function PATCH(request: Request) {
           }
           throw delError
         }
-        updatedCount = safeIds.length
-
-        if (userId) {
-          const logger = createAuditLogger(organizationId!, userId, request)
-          for (const id of safeIds) {
-            const snap = snapshots[id]
-            logger
-              .delete("inventario", id, {
-                codigo: snap?.codigo ?? null,
-                nombre: snap?.nombre ?? null,
-                accion: "ELIMINADO_MASIVO",
-              })
-              .catch(() => {})
-          }
-        }
+        updatedCount = borrados.length
       }
     }
 

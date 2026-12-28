@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { requireSuperadmin } from "@/lib/superadmin-auth"
 import { supabaseAdmin } from "@/lib/supabase"
 import { parsePagination } from "@/lib/api-utils"
-import { escapeOrIlikeTerm } from "@/lib/pg-search"
+import { filtrarAuditoria } from "@/lib/superadmin/filtros-auditoria"
 import type { AuditLogsResponse } from "@/types/superadmin"
 
 export async function GET(request: Request) {
@@ -11,13 +11,6 @@ export async function GET(request: Request) {
     if (error) return error
 
     const { searchParams } = new URL(request.url)
-    const organizationId = searchParams.get("organizationId") || ""
-    const entity = searchParams.get("entity") || ""
-    const action = searchParams.get("action") || ""
-    const dateFrom = searchParams.get("dateFrom") || ""
-    const dateTo = searchParams.get("dateTo") || ""
-    const tab = searchParams.get("tab") || "all" // all, security, superadmin
-    const search = searchParams.get("search") || ""
     const { page, limit, offset } = parsePagination(searchParams, { limit: 50 })
 
     // Query base para logs
@@ -41,48 +34,7 @@ export async function GET(request: Request) {
       )
       .order("created_at", { ascending: false })
 
-    // Filtros por tab
-    if (tab === "security") {
-      query = query.in("action", ["LOGIN", "LOGOUT", "LOGIN_FAILED"])
-    } else if (tab === "superadmin") {
-      // Toda acción registrada por el helper de superadmin lleva la marca, sea
-      // cual sea su `action` (CREATE/UPDATE/ARCHIVE/...); antes se filtraba por
-      // una lista fija de acciones y quedaban afuera cambios de rol, archivados,
-      // planes, etc. Los logins también llevan la marca: van en "security".
-      query = query
-        .eq("changes->>is_superadmin_action", "true")
-        .not("action", "in", "(LOGIN,LOGOUT,LOGIN_FAILED)")
-    }
-
-    // Filtros
-    if (organizationId) {
-      query = query.eq("organization_id", organizationId)
-    }
-
-    if (entity) {
-      query = query.eq("entity", entity)
-    }
-
-    if (action) {
-      query = query.eq("action", action.toUpperCase())
-    }
-
-    if (dateFrom) {
-      query = query.gte("created_at", dateFrom)
-    }
-
-    if (dateTo) {
-      query = query.lte("created_at", dateTo + "T23:59:59.999Z")
-    }
-
-    if (search) {
-      const s = escapeOrIlikeTerm(search)
-      if (s) {
-        query = query.or(
-          `action.ilike.%${s}%,entity.ilike.%${s}%,ip_address.ilike.%${s}%,changes->>'performer_email'.ilike.%${s}%,changes->>'description'.ilike.%${s}%`
-        )
-      }
-    }
+    query = filtrarAuditoria(query, searchParams)
 
     // Paginación
     query = query.range(offset, offset + limit - 1)

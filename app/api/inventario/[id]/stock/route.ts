@@ -4,6 +4,7 @@ import { requireInventarioAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { depositoPermitido, depositoPorDefecto, DEPOSITO_INVALIDO } from "@/lib/depositos"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { z } from "zod"
 
 // Endpoint dedicado de ajuste rápido de stock.
@@ -137,14 +138,14 @@ export async function POST(
         // bajó más, igual disparamos (consumer puede deduplicar por id+stock).
         const threshold = item.punto_reorden ?? item.stock_minimo
         if (threshold !== null && threshold !== undefined && item.stock <= threshold) {
-          emitWebhookEvent(organizationId!, "inventario.stock_bajo", {
+          despuesDeResponder(emitWebhookEvent(organizationId!, "inventario.stock_bajo", {
             id: item.id,
             codigo: item.codigo,
             nombre: item.nombre,
             stock: item.stock,
             puntoReorden: item.punto_reorden,
             stockMinimo: item.stock_minimo,
-          }).catch(() => {})
+          }).catch(() => {}))
         }
       }
     }

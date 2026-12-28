@@ -4,6 +4,8 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import { useSession } from "next-auth/react"
 import { useForm, type FieldErrors } from "react-hook-form"
 import { toast } from "sonner"
+import { avisoParaLeer } from "@/components/shared/aviso-para-leer"
+import { avisoFotosNoGuardadas } from "@/lib/fotos/aviso-fotos"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { Button } from "@/components/ui/button"
@@ -29,21 +31,30 @@ import { compressImage } from "@/lib/image-compression"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
 import { useTipoDispositivoConfig } from "@/hooks/use-tipo-dispositivo-config"
 import { useFormDraft } from "@/hooks/use-form-draft"
+import { HojaAlta } from "@/components/ordenes/hoja-alta"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { leerApi, pedirApi } from "@/lib/pedir-api"
 import { TrabajosARealizarInput } from "@/components/ordenes/trabajos-a-realizar-input"
 import {
   stripSensitiveClienteFields,
   type WithoutSensitiveClienteFields,
 } from "@/lib/cliente-draft-projection"
 import { useTerminologia, useCurrency } from "@/contexts/currency-context"
+import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 import { getTaxIdLabel } from "@/lib/countries"
+import { todayInTimeZone } from "@/lib/timezone"
 import { SignaturePad } from "@/components/firma/signature-pad"
 import { useOffline } from "@/contexts/offline-context"
 import { useModal } from "@/contexts/modal-context"
 import { STORES } from "@/lib/offline/constants"
 import type { Cliente, CampoExtra } from "@/types"
 import { isValidImei, sanitizeImei } from "@/lib/imei"
+import { VehiculoSelector } from "@/components/vehiculos/vehiculo-selector"
+import type { Vehiculo } from "@/lib/vehiculos/vehiculo"
 import { tecnicoOfrecido } from "@/lib/sucursal-ordenes"
 import { parseMoneyInput } from "@/lib/parse-money"
+import { descuentoClientePct } from "@/lib/precios"
+import { SugerenciaMayorista, type PresupuestoConDescuento } from "./precio-mayorista"
 import { FotosIngreso, type FotoPreview } from "./fotos-ingreso"
 import { AccesoriosPicker } from "./accesorios-picker"
 import { TipoDispositivoPicker } from "./tipo-dispositivo-picker"
@@ -57,11 +68,13 @@ import {
 } from "./danos/estado-fisico-recepcion"
 import type { EstadoFisicoPDF } from "@/lib/ordenes/estado-fisico-lineas"
 import { esPcDeEscritorio } from "@/lib/ordenes/checklist-obligatorio"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { tipoUnico } from "@/lib/tipo-unico"
 
 const ordenSchema = z.object({
   clienteId: z.string().min(1, "El cliente es requerido"),
-  dispositivo: z.string().min(1, "El dispositivo es requerido"),
-  tipoDispositivo: z.string().min(1, "El tipo de dispositivo es requerido"),
+  dispositivo: z.string().min(1, "Ingresá el modelo o una descripción"),
+  tipoDispositivo: z.string().min(1, "Elegí el tipo"),
   marca: z.string().optional(),
   color: z.string().optional(),
   imei: z.string().optional().or(z.literal("")),
@@ -91,7 +104,7 @@ function checklistItemFaltante(tipo: string, value: boolean | string | null | un
 
 const CHECKLIST_ITEM_REQUERIDO_MSG = "Completá este ítem obligatorio"
 
-const ESTADO_FISICO_REQUERIDO_MSG = "Marcá el estado físico del equipo o indicá «Sin daños visibles»"
+const ESTADO_FISICO_REQUERIDO_MSG = "Marcá el estado físico o indicá «Sin daños visibles»"
 
 /** Valores base del formulario. Vive afuera del componente (sin dependencias
  *  de hooks) para que useForm(defaultValues) y el discard del borrador usen
@@ -125,7 +138,7 @@ function ordenFormDefaults(): OrdenFormData {
  *  para que ningun campo de la ficha llegue al formulario sin que se note. */
 type ClienteResumen = Pick<
   Cliente,
-  "id" | "nombre" | "telefono" | "tipoCliente" | "razonSocial" | "cuit"
+  "id" | "nombre" | "telefono" | "tipoCliente" | "razonSocial" | "cuit" | "tipoPrecio" | "descuentoPct"
 >
 
 /** Proyeccion que ademas se persiste. Los datos personales (aca, el cuit: es
@@ -145,6 +158,8 @@ interface ClienteProyectable {
   tipoCliente?: string | null
   razonSocial?: string | null
   cuit?: string | null
+  tipoPrecio?: string | null
+  descuentoPct?: number | null
 }
 
 function toClienteResumen(cliente: ClienteProyectable | null | undefined): ClienteResumen | null {
@@ -156,6 +171,8 @@ function toClienteResumen(cliente: ClienteProyectable | null | undefined): Clien
     tipoCliente: (cliente.tipoCliente ?? undefined) as ClienteResumen["tipoCliente"],
     razonSocial: cliente.razonSocial ?? null,
     cuit: cliente.cuit ?? null,
+    tipoPrecio: (cliente.tipoPrecio ?? undefined) as ClienteResumen["tipoPrecio"],
+    descuentoPct: cliente.descuentoPct ?? null,
   }
 }
 
@@ -198,6 +215,9 @@ interface OrdenDraftValue {
    *  Opcional para los borradores escritos antes de que existiera; se sanea
    *  al restaurar (ver sanearEstadoFisicoBorrador). */
   estadoFisico?: EstadoFisicoValor
+  /** Presupuesto con el descuento mayorista ya aplicado: sin esto, al restaurar
+   *  se volvía a ofrecer sobre el monto rebajado. */
+  presupuestoConDescuento?: PresupuestoConDescuento | null
 }
 
 interface OrdenFormProps {
@@ -245,9 +265,10 @@ interface OrdenCreadaData {
 
 export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, inSheet = false }: OrdenFormProps) {
   const term = useTerminologia()
-  const { pais, danosRecepcionObligatorio } = useCurrency()
+  const te = useTextosEquipo()
+  const { pais, danosRecepcionObligatorio, rubro, timezone } = useCurrency()
   const { offlineFetch } = useOffline()
-  const { showError, showInfo, confirm } = useModal()
+  const { showError, showInfo, confirm, alert } = useModal()
   const { data: session } = useSession()
   const isTecnicoRole = session?.user?.role === "TECNICO"
   const [loading, setLoading] = useState(false)
@@ -261,6 +282,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
   const planLimitError = usePlanLimitError()
   const [presupuestoAceptado, setPresupuestoAceptado] = useState(false)
+  const [presupuestoConDescuento, setPresupuestoConDescuento] = useState<PresupuestoConDescuento | null>(null)
   // Draft en string para permitir escribir decimales (coma es-AR). Se parsea con senaNum.
   const [sena, setSena] = useState("")
   const senaNum = parseMoneyInput(sena)
@@ -277,6 +299,10 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
   // What the picker shows and the order carries: a technician restored from a draft or taken from
   // the appointment, whom the picker does not offer, is nobody.
   const tecnicoElegido = tecnicoOfrecido(selectedTecnicoId, tecnicosDisponibles, tecnicosCargados)
+  // Una lista que no cargó no es una lista vacía: se avisa y se puede volver a pedir.
+  const [noCargo, setNoCargo] = useState({ tecnicos: false, operadores: false, sectores: false })
+  const [intento, setIntento] = useState({ tecnicos: 0, operadores: 0, sectores: 0 })
+  const reintentar = (lista: keyof typeof intento) => setIntento((i) => ({ ...i, [lista]: i[lista] + 1 }))
   const [operadoresDisponibles, setOperadoresDisponibles] = useState<Array<{ id: string; nombre: string }>>([])
   const [selectedRecibidoPorId, setSelectedRecibidoPorId] = useState<string>("")
   const [nuevoSectorNombre, setNuevoSectorNombre] = useState("")
@@ -341,7 +367,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     requiereCrearCliente: boolean
     clienteSnapshot: { nombre: string; telefono: string; email?: string | null } | null
   }>(null)
-  const { tipos: tiposDispositivo, loading: tiposLoading } = useTiposDispositivo()
+  const { tipos: tiposDispositivo, loading: tiposLoading, error: errorTipos, refetch: recargarTipos } = useTiposDispositivo()
 
   const {
     register,
@@ -460,6 +486,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         otroAccesorio,
         camposExtraValues,
         metodoPagoSena,
+        presupuestoConDescuento,
         selectedSectorId,
         selectedTecnicoId,
         selectedRecibidoPorId,
@@ -537,6 +564,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     setPresupuestoAceptado(false)
     setSena("")
     setMetodoPagoSena("EFECTIVO")
+    setPresupuestoConDescuento(null)
     setSelectedSectorId("")
     setSelectedTecnicoId("")
     setSelectedRecibidoPorId(recibidoPorPorDefecto)
@@ -623,6 +651,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       setPresupuestoAceptado(false)
       setSena("")
       setMetodoPagoSena(draft.metodoPagoSena)
+      setPresupuestoConDescuento(draft.presupuestoConDescuento ?? null)
       setSelectedSectorId(draft.selectedSectorId)
       setSelectedTecnicoId(draft.selectedTecnicoId)
       setSelectedRecibidoPorId(draft.selectedRecibidoPorId)
@@ -795,8 +824,8 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     showColor,
     showMarca,
   } = useTipoDispositivoConfig(tiposDispositivo, tipoDispositivo)
-  const imeiLabel = config.campos?.imei?.label || "Número de serie"
-  const imeiPlaceholder = config.campos?.imei?.placeholder || "S/N del equipo"
+  const imeiLabel = config.campos?.imei?.label || term("serie")
+  const imeiPlaceholder = config.campos?.imei?.placeholder || ""
   const imeiMaxLength = config.campos?.imei?.maxLength
   const imeiEsImei = config.campos?.imei?.validacion === "imei"
 
@@ -821,6 +850,15 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     }
   }
 
+  // Con un solo tipo en el negocio no hay nada que elegir. Se mira el valor
+  // vigente y no el del render: un borrador o un turno pueden haberlo puesto
+  // en este mismo commit.
+  useEffect(() => {
+    const unico = tiposLoading ? null : tipoUnico(tiposDispositivo)
+    if (!draftReady || !unico || getValues("tipoDispositivo")) return
+    setValue("tipoDispositivo", unico.codigo)
+  }, [draftReady, tiposLoading, tiposDispositivo, tipoDispositivo, appliedDraft, getValues, setValue])
+
   // Clear fields when device type changes
   const handleTipoChange = async (nuevoTipo: string) => {
     // Los pins estan marcados sobre el dibujo del tipo actual: con otro tipo
@@ -828,8 +866,8 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     // operador se arrepiente, el tipo (y todo lo que se limpia abajo) queda.
     if (estadoFisico.danos.length > 0 && nuevoTipo !== getValues("tipoDispositivo")) {
       const ok = await confirm({
-        title: "¿Cambiar el tipo de equipo?",
-        description: "Cambiar el tipo de equipo borra los daños marcados",
+        title: `¿Cambiar el tipo de ${te.equipo}?`,
+        description: `Cambiar el tipo de ${te.equipo} borra los daños marcados`,
         confirmText: "Cambiar tipo",
         variant: "warning",
       })
@@ -860,6 +898,35 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     const hasUsarComoDispositivo = nuevoConfig?.camposExtra?.some((c) => c.usarComoDispositivo)
     if (hasUsarComoDispositivo) {
       setValue("dispositivo", "")
+    }
+  }
+
+  /** Completa el equipo (y el cliente, si falta) con un vehículo ya cargado. */
+  const handleVehiculo = async (v: Vehiculo) => {
+    const tipo = tiposDispositivo.find((t) => t.codigo === v.tipo)
+    if (tipo && tipo.codigo !== getValues("tipoDispositivo")) {
+      await handleTipoChange(tipo.codigo)
+      // Se arrepintió de cambiar el tipo: no se toca nada más.
+      if (getValues("tipoDispositivo") !== tipo.codigo) return
+    }
+    setValue("imei", v.patente)
+    setValue("marca", v.marca || "")
+    setValue("dispositivo", v.modelo || "", { shouldValidate: !!v.modelo })
+    // El kilometraje no se copia: hay que anotar el de este ingreso.
+    const claves = new Set(tipo?.config?.camposExtra?.map((c) => c.key) ?? [])
+    const extras = Object.fromEntries(
+      Object.entries({ anio: v.anio, combustible: v.combustible, chasis: v.chasis }).filter(([k, val]) => val && claves.has(k))
+    )
+    setCamposExtraValues(({ anio: _a, combustible: _c, chasis: _ch, kilometraje: _k, ...prev }) => ({ ...prev, ...extras }))
+
+    if (!v.clienteId || getValues("clienteId")) return
+    const duenio = v.clienteId
+    setValue("clienteId", duenio, { shouldValidate: true })
+    try {
+      const res = await fetch(`/api/clientes/${duenio}`, { cache: "no-store" })
+      if (res.ok && getValues("clienteId") === duenio) setSelectedClienteObj(toClienteResumen(await res.json()))
+    } catch {
+      // El cliente ya quedó elegido; solo falta su resumen.
     }
   }
 
@@ -997,8 +1064,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     const fetchTecnicos = async () => {
       try {
         // The branch this order will be created in: what the server validates the assignment against.
-        const res = await fetch("/api/tecnicos?alcance=escritura", { cache: "no-store" })
-        if (!res.ok) return
+        const res = await pedirApi("/api/tecnicos?alcance=escritura", { cache: "no-store" }, "No pudimos cargar los técnicos.")
         const data = await res.json()
         setTecnicosDisponibles(
           (data || [])
@@ -1006,20 +1072,21 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
             .map((t: any) => ({ id: t.id, nombre: t.nombre, activo: t.activo !== false }))
         )
         setTecnicosCargados(true)
-      } catch (error) {
-        console.error("Error fetching tecnicos:", error)
+        setNoCargo((n) => ({ ...n, tecnicos: false }))
+      } catch {
+        setNoCargo((n) => ({ ...n, tecnicos: true }))
       }
     }
     fetchTecnicos()
-  }, [isTecnicoRole])
+  }, [isTecnicoRole, intento.tecnicos])
 
   // Fetch operadores disponibles para "Recibido por".
   // Excluimos a los ADMIN: si no se elige a nadie, se asume que la orden la
   // recibió el administrador que la carga (resuelto server-side por fallback).
   useEffect(() => {
-    fetch("/api/operadores")
-      .then((r) => r.json())
+    leerApi("/api/operadores")
       .then((data) => {
+        setNoCargo((n) => ({ ...n, operadores: false }))
         if (Array.isArray(data)) {
           setOperadoresDisponibles(
             data
@@ -1028,8 +1095,8 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
           )
         }
       })
-      .catch(() => {})
-  }, [])
+      .catch(() => setNoCargo((n) => ({ ...n, operadores: true })))
+  }, [intento.operadores])
 
   // Pre-seleccionar al usuario actual solo si NO es admin. Para un admin se deja
   // "Sin asignar" a propósito: el fallback server-side ya lo registra como receptor.
@@ -1052,21 +1119,21 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       setSelectedSectorId("")
     }
     setSectoresCliente([])
+    setNoCargo((n) => ({ ...n, sectores: false }))
     if (!clienteId || !esClienteEmpresa) return
 
+    let vigente = true
     const fetchSectores = async () => {
       try {
-        const res = await fetch(`/api/clientes/${clienteId}/sectores`)
-        if (res.ok) {
-          const data = await res.json()
-          setSectoresCliente(data)
-        }
-      } catch (error) {
-        console.error("Error fetching sectores:", error)
+        const data = await leerApi(`/api/clientes/${clienteId}/sectores`)
+        if (vigente) setSectoresCliente(data)
+      } catch {
+        if (vigente) setNoCargo((n) => ({ ...n, sectores: true }))
       }
     }
     fetchSectores()
-  }, [clienteId, esClienteEmpresa])
+    return () => { vigente = false }
+  }, [clienteId, esClienteEmpresa, intento.sectores])
 
   // Manejar seleccion de fotos
   // Recibe los archivos ya sea del selector, arrastrados o pegados: el
@@ -1168,6 +1235,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       }
     } catch (e) {
       console.error("Error creating sector:", e)
+      await showError("No pudimos crear el sector. Probá de nuevo.")
     } finally {
       setCrearSectorLoading(false)
     }
@@ -1315,7 +1383,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         if (checklistSinResolver) {
           // Mismo aviso que con conexión (más abajo): el borrador ya no está.
           await showInfo(
-            `El checklist de ingreso no se guardó: el checklist del tipo de ${term("equipo")} todavía no había terminado de cargar. Completalo desde la ficha de la ${term("orden")} cuando se sincronice.`,
+            `El checklist de ingreso no se guardó: el checklist del tipo de ${te.equipo} todavía no había terminado de cargar. Completalo desde la ficha de la ${term("orden")} cuando se sincronice.`,
           )
         }
         onSuccess?.()
@@ -1324,11 +1392,31 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       }
 
       if (!res.ok) {
-        // Detectar errores de límite de plan y abrir el upgrade modal en vez
-        // de un alert genérico. Si no es plan-limit, fallback al alert.
+        // Tope del plan: la orden no se creó y no hay nada que corregir en el
+        // formulario. Se dice eso primero; contratar es una de las salidas.
         const handled = await planLimitError.handle(res)
         if (handled.shouldUpgrade) {
-          setShowUpgradeModal(true)
+          const tope = handled.payload?.limit
+          const motivo = `${
+            tope ? `Tu plan llega hasta ${tope} órdenes por mes y ya las usaste.` : "Llegaste al tope de órdenes de tu plan."
+          } Lo que cargaste sigue acá.`
+          if (session?.user?.role === "ADMIN") {
+            const verPlan = await confirm({
+              title: "La orden no se creó",
+              description: `${motivo} Podés pasar al plan Profesional, que no tiene tope, o crearla cuando empiece el mes.`,
+              confirmText: "Ver el plan Profesional",
+              cancelText: "Volver a la orden",
+              variant: "warning",
+            })
+            if (verPlan) setShowUpgradeModal(true)
+          } else {
+            await alert({
+              title: "La orden no se creó",
+              description: `${motivo} Avisale al administrador del taller: puede pasar al plan Profesional, que no tiene tope.`,
+              buttonText: "Volver a la orden",
+              variant: "warning",
+            })
+          }
           return
         }
         const error = await res.json().catch(() => ({}))
@@ -1342,9 +1430,13 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       if (estadoFisicoEnviado && nuevaOrden.estadoFisicoGuardado === false) {
         toast.warning("La orden se creó, pero el estado físico no se pudo guardar")
       }
+      // Lo que no se guardó, en un solo aviso que queda hasta cerrarlo.
+      const paraRevisar: string[] = []
       if (nuevaOrden.senaNoRegistrada) {
-        toast.warning("La orden se creó, pero la seña no se pudo registrar. Cobrala desde la orden.", { duration: 10000 })
+        paraRevisar.push("La orden se creó, pero la seña no se pudo registrar. Cobrala desde la orden.")
       }
+      const fotosSinGuardar = avisoFotosNoGuardadas(nuevaOrden.fotosNoGuardadas)
+      if (fotosSinGuardar) paraRevisar.push(fotosSinGuardar)
       // El borrador se da de baja siempre, incluso cuando el checklist se queda
       // afuera (ver mas abajo): la orden YA existe, asi que conservarlo dejaria
       // la apertura siguiente restaurando una carga que ya se convirtio en
@@ -1355,12 +1447,14 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       // en ese caso (falló, o respondió una versión que no lo recibe) se manda
       // por la ruta del checklist, como antes.
       if (checklistBody && nuevaOrden.checklistGuardado !== true) {
+        let guardado = false
         try {
           const checklistRes = await offlineFetch(`/api/ordenes/${nuevaOrden.id}/checklist`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(checklistBody),
           }, { store: STORES.ORDERS, description: `Checklist - ${data.dispositivo}` })
+          guardado = checklistRes.ok
           if (!checklistRes.ok) {
             const checklistErr = await checklistRes.json().catch(() => ({}))
             console.error("[CHECKLIST SAVE] Error:", checklistRes.status, JSON.stringify(checklistErr))
@@ -1368,7 +1462,15 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         } catch (checklistError) {
           console.error("[CHECKLIST SAVE] Exception:", checklistError)
         }
+        if (!guardado) {
+          paraRevisar.push(
+            checklistFirma
+              ? "El checklist de ingreso y la firma no se guardaron. Volvé a cargarlos desde la ficha."
+              : "El checklist de ingreso no se guardó. Completalo desde la ficha.",
+          )
+        }
       }
+      avisoParaLeer(...paraRevisar)
 
       if (checklistSinResolver) {
         // Se dice antes del modal de exito. Callarlo dejaba al operador con una
@@ -1376,7 +1478,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         // guardo: lo iba a descubrir el que abriera la ficha, sin saber que
         // habia estado completo alguna vez.
         await showInfo(
-          `Se creó la ${term("orden")}, pero el checklist de ingreso no se guardó: el checklist del tipo de ${term("equipo")} todavía no había terminado de cargar. Completalo desde la ficha.`
+          `Se creó la ${term("orden")}, pero el checklist de ingreso no se guardó: el checklist del tipo de ${te.equipo} todavía no había terminado de cargar. Completalo desde la ficha.`
         )
       }
 
@@ -1543,6 +1645,22 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     direccionPaso === "adelante" ? "max-sm:motion-safe:slide-in-from-right-8" : "max-sm:motion-safe:slide-in-from-left-8"
   )
 
+  /** Cerrar por decisión de la persona. El borrador guarda lo escrito, pero no las fotos ni
+   *  la firma: si hay, se pregunta. */
+  const pedirCierre = async () => {
+    if (fotos.length > 0 || checklistFirma) {
+      const cerrar = await confirm({
+        title: "¿Cerrar sin crear la orden?",
+        description: "Lo que escribiste queda guardado como borrador, pero las fotos y la firma se pierden.",
+        confirmText: "Sí, cerrar",
+        cancelText: "Seguir cargando",
+        variant: "warning",
+      })
+      if (!cerrar) return
+    }
+    onClose()
+  }
+
   // Android hardware back (native app) while the form is open: step back, or
   // close on step 1 — never leave the page behind the form. The draft keeps
   // what was typed. See CapacitorBackButtonHandler ("app:back").
@@ -1551,7 +1669,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     const onBack = (e: Event) => {
       e.preventDefault()
       if (currentStep > 1) handlePrevStep()
-      else onClose()
+      else void pedirCierre()
     }
     window.addEventListener("app:back", onBack)
     return () => window.removeEventListener("app:back", onBack)
@@ -1588,7 +1706,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     { step: 3, label: "Fotos y checklist (opcional)" },
   ]
 
-  return (
+  const alta = (
     <Card
       className={cn(
         // Phones: a full-screen app screen, not a card floating in the page
@@ -1611,7 +1729,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
             label={currentStep > 1 ? "Paso anterior" : "Volver"}
             variant="ghost"
             className="shrink-0 sm:hidden"
-            onClick={() => (currentStep > 1 ? handlePrevStep() : onClose())}
+            onClick={() => (currentStep > 1 ? handlePrevStep() : void pedirCierre())}
             tooltip={false}
           >
             <ArrowLeft className="h-5 w-5" />
@@ -1629,7 +1747,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
               )
             })()}
           </div>
-          <IconButton label="Cerrar" variant="ghost" onClick={onClose} className="max-sm:hidden">
+          <IconButton label="Cerrar" variant="ghost" onClick={() => void pedirCierre()} className="max-sm:hidden">
             <X className="h-4 w-4" />
           </IconButton>
         </div>
@@ -1767,6 +1885,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
           })()}
 
           {currentStep === 1 && (<div key="paso-1" className={animacionPaso}>
+          <VehiculoSelector clienteId={watch("clienteId") || null} onSelect={handleVehiculo} />
           <div>
             <ClienteSelector
               value={watch("clienteId") || null}
@@ -1794,7 +1913,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   value={selectedSectorId}
                   onValueChange={setSelectedSectorId}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Sector / área">
                     <SelectValue placeholder="Seleccionar sector..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -1803,11 +1922,14 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                     ))}
                   </SelectContent>
                 </Select>
+              ) : noCargo.sectores ? (
+                <AvisoNoCargo que="los sectores" onReintentar={() => reintentar("sectores")} />
               ) : (
                 <p className="text-sm text-muted-foreground py-1">No hay sectores creados</p>
               )}
               <div className="flex gap-2 mt-2">
                 <Input
+                  aria-label="Nuevo sector"
                   value={nuevoSectorNombre}
                   onChange={(e) => setNuevoSectorNombre(e.target.value)}
                   placeholder="Nuevo sector (ej: Contaduría, Tránsito)"
@@ -1849,6 +1971,9 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
             loading={tiposLoading}
             error={errors.tipoDispositivo?.message}
           />
+          {errorTipos && tiposDispositivo.length === 0 && (
+            <AvisoNoCargo que={`los tipos de ${te.equipo}`} onReintentar={() => void recargarTipos()} />
+          )}
 
           {/* Marca y Dispositivo */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -1860,7 +1985,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   <Input
                     id="marca"
                     {...register("marca")}
-                    placeholder="Ej: Apple, Samsung"
+                    placeholder={ejemplosEquipo(tipoDispositivo, rubro).marca}
                   />
                   {marcasDisponibles.length > 0 && (
                     <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
@@ -1887,14 +2012,14 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
 
             <div>
               <Label htmlFor="dispositivo">
-                {campoDispositivo ? campoDispositivo.label + " *" : "Modelo / dispositivo *"}
+                {campoDispositivo ? campoDispositivo.label + " *" : "Modelo o descripción *"}
               </Label>
               {campoDispositivo ? (
                 <Select
                   value={watch("dispositivo") || ""}
                   onValueChange={(value) => handleCampoExtraChange(campoDispositivo, value)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="dispositivo">
                     <SelectValue placeholder="Seleccionar..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -1911,7 +2036,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                       if (e.target.value.trim()) clearErrors("dispositivo")
                     },
                   })}
-                  placeholder="Modelo o descripción del equipo"
+                  placeholder={ejemplosEquipo(tipoDispositivo, rubro).modelo}
                 />
               )}
               {errors.dispositivo && (
@@ -2005,7 +2130,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   if (e.target.value.trim()) clearErrors("problemaReportado")
                 },
               })}
-              placeholder="Describí el problema del equipo..."
+              placeholder={`Describí el problema ${te.del}...`}
               rows={3}
             />
             {errors.problemaReportado && (
@@ -2087,7 +2212,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   />
                 )}
                 <p className="text-xs text-muted-foreground mt-2">
-                  Solo si hace falta para probar el {term("equipo")}.
+                  Solo si hace falta para probar {te.el}.
                 </p>
               </div>
             )}
@@ -2131,15 +2256,33 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   {errors.presupuesto.message}
                 </p>
               )}
+              <SugerenciaMayorista
+                pct={descuentoClientePct(clienteSeleccionadoObj)}
+                monto={watch("presupuesto")}
+                aplicado={presupuestoConDescuento}
+                onUsar={(nuevo) => {
+                  setValue("presupuesto", nuevo.monto, { shouldDirty: true, shouldValidate: true })
+                  setPresupuestoConDescuento(nuevo)
+                }}
+              />
             </div>
             <DatePicker
               id="fechaPrometida"
               label="Fecha prometida (opcional)"
               value={watch("fechaPrometida")}
               onChange={(value) => setValue("fechaPrometida", value || "")}
-              min={new Date().toISOString().split("T")[0]}
+              min={todayInTimeZone(timezone)}
             />
           </div>
+
+          {!isTecnicoRole && noCargo.tecnicos && tecnicosDisponibles.length === 0 && (
+            <AvisoNoCargo que="los técnicos" onReintentar={() => reintentar("tecnicos")}>
+              Podés crear la orden igual y asignarla después.
+            </AvisoNoCargo>
+          )}
+          {noCargo.operadores && operadoresDisponibles.length === 0 && (
+            <AvisoNoCargo que="quién puede recibir el equipo" onReintentar={() => reintentar("operadores")} />
+          )}
 
           {((!isTecnicoRole && tecnicosDisponibles.length > 0) || operadoresDisponibles.length > 0) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 items-start">
@@ -2206,7 +2349,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                     Presupuesto aceptado al momento
                   </span>
                   <p className="text-xs text-muted-foreground">
-                    El cliente acepta el precio y deja el equipo para reparación
+                    El cliente acepta el precio y deja {te.el} para reparación
                   </p>
                 </div>
               </label>
@@ -2295,7 +2438,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
               rows={2}
             />
             <p className="text-xs text-muted-foreground mt-1">
-              Uso interno del equipo. No aparece en comprobantes, PDFs ni portal del cliente.
+              Uso interno. No aparece en comprobantes, PDFs ni portal del cliente.
             </p>
           </div>
           </div>)}
@@ -2312,7 +2455,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
 
           {/* Fotos de ingreso */}
           <FotosIngreso
-            label={`Fotos del ${term("equipo")} (Ingreso)`}
+            label={`Fotos ${te.del} (Ingreso)`}
             fotos={fotos}
             comprimiendo={comprimiendo}
             onFiles={handleFiles}
@@ -2363,7 +2506,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                       return acc
                     }, {})
                     const categoriaLabels: Record<string, string> = {
-                      CONDICION_FISICA: "Condición Física",
+                      CONDICION_FISICA: "Condición física",
                       ACCESORIOS: "Accesorios entregados",
                       FUNCIONAL: "Estado funcional",
                       OTRO: "Otros",
@@ -2424,11 +2567,12 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                             if (item.tipo === "TEXT") {
                               return (
                                 <div key={item.id} id={`checklist-item-${item.id}`} className="py-1.5">
-                                  <Label className="text-sm">
+                                  <Label htmlFor={`checklist-campo-${item.id}`} className="text-sm">
                                     {item.label}
                                     {item.requerido && !checklistSinObligatorios && <span className="text-destructive-text ml-1">*</span>}
                                   </Label>
                                   <Input
+                                    id={`checklist-campo-${item.id}`}
                                     value={(value as string) || ""}
                                     onChange={(e) => setChecklistValores(prev => ({ ...prev, [item.id]: e.target.value }))}
                                     className="h-8 mt-1"
@@ -2442,7 +2586,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                               const opciones = item.opciones ? JSON.parse(item.opciones) : []
                               return (
                                 <div key={item.id} id={`checklist-item-${item.id}`} className="py-1.5">
-                                  <Label className="text-sm">
+                                  <Label htmlFor={`checklist-campo-${item.id}`} className="text-sm">
                                     {item.label}
                                     {item.requerido && !checklistSinObligatorios && <span className="text-destructive-text ml-1">*</span>}
                                   </Label>
@@ -2450,7 +2594,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                                     value={(value as string) || "none"}
                                     onValueChange={(val) => setChecklistValores(prev => ({ ...prev, [item.id]: val === "none" ? "" : val }))}
                                   >
-                                    <SelectTrigger className="h-8 mt-1">
+                                    <SelectTrigger id={`checklist-campo-${item.id}`} className="h-8 mt-1">
                                       <SelectValue placeholder="Seleccionar..." />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -2471,11 +2615,12 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                     ))
                   })()}
                   <div>
-                    <Label className="text-sm">Observaciones del checklist</Label>
+                    <Label htmlFor="checklist-observaciones" className="text-sm">Observaciones del checklist</Label>
                     <Textarea
+                      id="checklist-observaciones"
                       value={checklistNotas}
                       onChange={(e) => setChecklistNotas(e.target.value)}
-                      placeholder="Notas adicionales sobre el estado del equipo..."
+                      placeholder={`Notas adicionales sobre el estado ${te.del}...`}
                       rows={2}
                       className="mt-1"
                     />
@@ -2544,7 +2689,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   Anterior
                 </Button>
               ) : (
-                <Button type="button" variant="ghost" onClick={onClose}>
+                <Button type="button" variant="ghost" onClick={() => void pedirCierre()}>
                   Cancelar
                 </Button>
               )}
@@ -2589,5 +2734,12 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         onClose={() => setShowUpgradeModal(false)}
       />
     </Card>
+  )
+
+  if (!inSheet) return alta
+  return (
+    <HojaAlta titulo={`Nueva ${term("orden")}`} onPedirCierre={() => void pedirCierre()}>
+      {alta}
+    </HojaAlta>
   )
 }

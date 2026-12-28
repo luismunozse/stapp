@@ -133,7 +133,7 @@ export function instalarBaseReactiva(inicial: Record<string, Row[]>, opciones: O
           return { data: devolver ? afectadas.map(proyectar) : null, error: null }
         }
         tablas[tabla] = t.filter((r) => !afectadas.includes(r))
-        return { data: null, error: null }
+        return { data: devolver ? afectadas.map(proyectar) : null, error: null }
       }
 
       let rs = filas().filter((r) => filtros.every((f) => f(r)))

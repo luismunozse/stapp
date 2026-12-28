@@ -2,6 +2,7 @@
 
 import { useMemo } from "react"
 import { FALLBACK_CONFIG } from "@/lib/tipos-dispositivo-defaults"
+import { configDeTipo } from "@/lib/rubros/config-tipo"
 import type { TipoDispositivoConfig, CampoExtra } from "@/types"
 
 interface TipoOption {
@@ -11,17 +12,32 @@ interface TipoOption {
 }
 
 /**
+ * Lo que se pide mientras no se eligió el tipo: solo lo que sirve para
+ * cualquier equipo. El identificador (IMEI, patente, serie), el código de
+ * acceso, las fallas sugeridas y los accesorios dependen del tipo, así que
+ * aparecen recién al elegirlo.
+ */
+const SIN_TIPO: TipoDispositivoConfig = {
+  campos: {
+    imei: { visible: false },
+    password: { visible: false },
+    color: { visible: true },
+    marca: { visible: true },
+  },
+  camposExtra: [],
+  accesorios: [],
+  problemasComunes: [],
+  marcas: [],
+}
+
+/**
  * Resuelve el config efectivo de un tipo de dispositivo y sus derivados.
  * Compartido por el alta de una orden y por la recepción múltiple, donde se
  * usa una vez por equipo.
  */
 export function useTipoDispositivoConfig(tipos: TipoOption[], codigoSeleccionado: string) {
   return useMemo(() => {
-    const tipoSeleccionado = tipos.find((t) => t.codigo === codigoSeleccionado)
-    const config: TipoDispositivoConfig =
-      tipoSeleccionado?.config && Object.keys(tipoSeleccionado.config).length > 0
-        ? tipoSeleccionado.config
-        : FALLBACK_CONFIG
+    const config = codigoSeleccionado ? configDeTipo(codigoSeleccionado, tipos) : SIN_TIPO
 
     return {
       config,

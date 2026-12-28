@@ -25,6 +25,8 @@ import { commissionKindLabel, type CommissionBaseKind, type CommissionKind, type
 import { orderBaseBreakdown, type BreakdownLine } from "@/lib/commissions/breakdown"
 import { round2 } from "@/lib/precios"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface Item {
   clave: string
@@ -113,6 +115,7 @@ interface ComisionesViewProps {
 export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesViewProps = {}) {
   const esRecepcion = rol === "RECEPCION"
   const { formatPrice, formatDate } = useCurrency()
+  const te = useTextosEquipo()
   const { confirm } = useModal()
 
   const [tecnicoId, setTecnicoId] = useState<string>(tecnicoIdFijo || "all")
@@ -211,7 +214,7 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
       description:
         totalSeleccionado < 0
           ? `El total es negativo (${formatPrice(totalSeleccionado)}): se registra como descuento a favor del taller. ¿Confirmás?`
-          : `¿Marcar ${selectedItems.length} comisión(es) como pagadas? Total: ${formatPrice(totalSeleccionado)}`,
+          : `¿Marcar como ${selectedItems.length === 1 ? "pagada" : "pagadas"} ${cuantos(selectedItems.length, "comisión", "comisiones")}? Total: ${formatPrice(totalSeleccionado)}`,
       confirmText: "Confirmar pago",
       variant: "info",
     })
@@ -280,9 +283,9 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
           <div className={`grid gap-3 sm:grid-cols-2 ${tecnicoIdFijo ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
             {!tecnicoIdFijo && (
               <div className="space-y-1">
-                <Label className="text-xs">{esRecepcion ? "Persona" : "Técnico"}</Label>
+                <Label htmlFor="com-persona" className="text-xs">{esRecepcion ? "Persona" : "Técnico"}</Label>
                 <Select value={tecnicoId} onValueChange={setTecnicoId}>
-                  <SelectTrigger>
+                  <SelectTrigger id="com-persona">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -297,12 +300,12 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
               </div>
             )}
             <div className="space-y-1">
-              <Label className="text-xs">Desde</Label>
-              <Input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
+              <Label htmlFor="com-desde" className="text-xs">Desde</Label>
+              <Input id="com-desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Hasta</Label>
-              <Input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} />
+              <Label htmlFor="com-hasta" className="text-xs">Hasta</Label>
+              <Input id="com-hasta" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} />
             </div>
             <div className="flex items-end">
               <Button variant="outline" className="w-full" onClick={setSemanaActual}>
@@ -364,8 +367,8 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
       {/* Acciones bulk */}
       {selectedItems.length > 0 && (
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 p-3 rounded-md bg-info-50 border border-info/30">
-          <div className="text-sm text-info-700">
-            <strong>{selectedItems.length}</strong> seleccionada(s) ·{" "}
+          <div className="text-sm text-info-text">
+            <strong>{selectedItems.length}</strong> {selectedItems.length === 1 ? "seleccionada" : "seleccionadas"} ·{" "}
             Total: <strong>{formatPrice(totalSeleccionado)}</strong>
             {mixedPeople && (
               <div className="text-xs mt-0.5">
@@ -423,7 +426,7 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
                   </th>
                   <th className="p-2 text-left">Orden</th>
                   <th className="p-2 text-left">{esRecepcion ? "Persona" : "Técnico"}</th>
-                  <th className="p-2 text-left">Dispositivo</th>
+                  <th className="p-2 text-left">{te.Equipo}</th>
                   <th className="p-2 text-right">Costo final</th>
                   <th className="p-2 text-right">Desc./NC</th>
                   <th className="p-2 text-right">Repuestos</th>
@@ -481,7 +484,7 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
                       {i.comisionPagada ? (
                         <button
                           onClick={() => setAnular({ pagoId: i.pagoId, fecha: i.fechaPagoComision })}
-                          className="inline-flex items-center gap-1 text-xs text-success-700 dark:text-success-500 hover:underline"
+                          className="inline-flex items-center gap-1 text-xs text-success-text hover:underline"
                         >
                           <CheckCircle2 className="h-3 w-3" />
                           Pagada
@@ -519,7 +522,7 @@ export function ComisionesView({ tecnicoIdFijo, rol = "TECNICO" }: ComisionesVie
                     {i.comisionPagada ? (
                       <button
                         onClick={() => setAnular({ pagoId: i.pagoId, fecha: i.fechaPagoComision })}
-                        className="inline-flex items-center gap-1 text-xs text-success-700 dark:text-success-500 hover:underline shrink-0"
+                        className="inline-flex items-center gap-1 text-xs text-success-text hover:underline shrink-0"
                       >
                         <CheckCircle2 className="h-3 w-3" />
                         Pagada

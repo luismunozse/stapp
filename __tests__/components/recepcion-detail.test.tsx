@@ -14,6 +14,7 @@ const sessionMock = vi.hoisted(() => ({ role: "ADMIN" }))
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: { user: { role: sessionMock.role } } }),
 }))
+vi.mock("@/contexts/modal-context", () => ({ useModal: () => ({ confirm: vi.fn() }) }))
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 function orden(overrides: Record<string, any> = {}) {
@@ -121,7 +122,7 @@ describe("RecepcionDetail", () => {
 
     const btn = await screen.findByRole("button", { name: /entregar lote/i })
     expect(btn).toBeDisabled()
-    expect(screen.getByText(/deben estar.*reparado/i)).toBeInTheDocument()
+    expect(screen.getByText(/tienen que estar.*reparado/i)).toBeInTheDocument()
   })
 
   it('habilita "Entregar lote" cuando todos los pendientes estan Reparado', async () => {

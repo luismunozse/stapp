@@ -23,6 +23,8 @@ export interface SendResult {
    * salud de la sesión y el health check no los cuenta (lib/whatsapp/health.ts).
    */
   llegoAlProveedor?: boolean
+  /** El número no tiene WhatsApp: llegó al proveedor, pero tampoco prueba nada de la sesión. */
+  numeroSinWhatsapp?: boolean
 }
 
 interface ConfigRow {

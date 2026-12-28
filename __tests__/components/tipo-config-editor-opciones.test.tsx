@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest"
 import { render, screen, fireEvent } from "@testing-library/react"
 import { TipoConfigEditor } from "@/components/configuracion/tipo-config-editor"
+import { hayCambiosSinGuardar } from "@/lib/cambios-sin-guardar"
 import type { TipoDispositivoConfig } from "@/types"
 
 function setup() {
@@ -53,5 +54,16 @@ describe("TipoConfigEditor — opciones de lista desplegable", () => {
         ],
       }),
     )
+  })
+})
+
+describe("TipoConfigEditor — cambios sin guardar", () => {
+  it("avisa que hay cambios recién cuando se toca algo", () => {
+    setup()
+    expect(hayCambiosSinGuardar()).toBe(false)
+    const input = screen.getByPlaceholderText(/agregar opción/i)
+    fireEvent.change(input, { target: { value: "Usado" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+    expect(hayCambiosSinGuardar()).toBe(true)
   })
 })

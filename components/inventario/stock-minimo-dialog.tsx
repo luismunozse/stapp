@@ -143,7 +143,7 @@ function Contenido({ onCerrar, onAplicado }: { onCerrar: () => void; onAplicado:
         </div>
 
         {error ? (
-          <p className="text-sm text-destructive">{error.message}</p>
+          <p role="alert" className="text-sm text-destructive-text">{error.message}</p>
         ) : isLoading && !data ? (
           <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
             <AroCarga className="h-4 w-4" /> Calculando…

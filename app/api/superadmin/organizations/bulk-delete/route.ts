@@ -4,6 +4,7 @@ import { requireSuperadmin } from "@/lib/superadmin-auth"
 import { supabaseAdmin } from "@/lib/supabase"
 import { safeParseBody } from "@/lib/api-utils"
 import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
+import { cortarDebitoAntesDeArchivar } from "@/lib/superadmin/cortar-debito"
 
 // Archivado masivo (soft delete). El borrado definitivo NO se hace en masa:
 // es de a una organización desde DELETE /organizations/[id]?hard=true, que pide
@@ -12,6 +13,8 @@ import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
 // y hacía un DELETE crudo: sin cancelar la suscripción (el taller se seguía
 // cobrando) y dejando el storage huérfano. La UI nunca lo usó.
 const MAX_ORGS_POR_LOTE = 100
+/** Bajas simultáneas contra MercadoPago o Creem. */
+const BAJAS_EN_PARALELO = 5
 
 const bulkDeleteSchema = z.object({
   ids: z
@@ -43,27 +46,26 @@ export async function POST(request: Request) {
     }
 
     // Obtener nombres + slug para guard + log
-    const { data: orgs } = await supabaseAdmin
+    const { data: orgs, error: orgsError } = await supabaseAdmin
       .from("organizations")
-      .select("id, nombre, slug")
+      .select("id, nombre, slug, deleted_at")
       .in("id", ids)
+    if (orgsError) throw orgsError
 
-    // Guard: filtrar la org del panel admin del set a procesar
-    const protectedIds = (orgs || [])
-      .filter((o) => o.slug === "superadmin")
-      .map((o) => o.id)
-    const targetIds = ids.filter((id) => !protectedIds.includes(id))
+    // Quedan afuera la org del panel admin y las que ya estaban archivadas: a estas
+    // no hay que tocarles la suscripción de nuevo.
+    const targetOrgs = (orgs || [])
+      .filter((o) => o.slug !== "superadmin" && !o.deleted_at)
+      .map((o) => ({ id: o.id, nombre: o.nombre }))
+    const targetIds = targetOrgs.map((o) => o.id)
 
     if (targetIds.length === 0) {
       return NextResponse.json(
-        { error: "Ninguna organización válida para eliminar (la del panel admin está protegida)" },
+        { error: "Ninguna organización para archivar (ya lo estaban, o es la del panel admin)" },
         { status: 400 }
       )
     }
 
-    const targetOrgs = (orgs || [])
-      .filter((o) => targetIds.includes(o.id))
-      .map((o) => ({ id: o.id, nombre: o.nombre }))
     const audit = createSuperadminAuditLogger(email, request)
 
     // Archivado (soft delete). Auditoría fail-closed ANTES de archivar.
@@ -75,15 +77,33 @@ export async function POST(request: Request) {
     })
     if (!intento.ok) return intento.respuesta
 
-    const { count: archivedCount, error: archiveError } = await supabaseAdmin
+    // El débito primero, taller por taller: el que no se pudo cortar no se archiva.
+    const fallidas: { id: string; nombre: string; motivo: string }[] = []
+    const cortadas: string[] = []
+    for (let i = 0; i < targetOrgs.length; i += BAJAS_EN_PARALELO) {
+      const tanda = targetOrgs.slice(i, i + BAJAS_EN_PARALELO)
+      const debitos = await Promise.all(tanda.map((org) => cortarDebitoAntesDeArchivar(org.id, email)))
+      debitos.forEach((debito, j) => {
+        if (debito.ok) cortadas.push(tanda[j].id)
+        else fallidas.push({ ...tanda[j], motivo: debito.motivo })
+      })
+    }
+    const noArchivadas = fallidas.map((f) => `${f.nombre} (${f.motivo})`).join(", ")
+    if (cortadas.length === 0) {
+      await intento.completar({ error: "baja_en_proveedor", fallidas }, "fallido")
+      return NextResponse.json({ error: `No se archivó ninguna: ${noArchivadas}`, fallidas }, { status: 502 })
+    }
+
+    const { data: archivadas, error: archiveError } = await supabaseAdmin
       .from("organizations")
-      .update({ deleted_at: new Date().toISOString(), deleted_by: email }, { count: "exact" })
-      .in("id", targetIds)
+      .update({ deleted_at: new Date().toISOString(), deleted_by: email })
+      .in("id", cortadas)
       .neq("slug", "superadmin")
       .is("deleted_at", null)
+      .select("id")
 
     if (archiveError) {
-      await intento.completar({ error: archiveError.message }, "fallido")
+      await intento.completar({ error: archiveError.message, fallidas }, "fallido")
       console.error("Bulk archive error:", archiveError)
       return NextResponse.json(
         { error: "Error al archivar organizaciones" },
@@ -91,15 +111,18 @@ export async function POST(request: Request) {
       )
     }
 
-    const archived = archivedCount ?? 0
+    const archived = archivadas?.length ?? 0
 
-    await intento.completar({ archived_count: archived })
+    await intento.completar({ archived_count: archived, fallidas })
 
     return NextResponse.json({
       success: true,
       archived,
       deleted: archived,
-      message: `${archived} organización(es) archivada(s)`,
+      fallidas,
+      message:
+        (archived === 1 ? "1 organización archivada." : `${archived} organizaciones archivadas.`) +
+        (noArchivadas ? ` No se archivó: ${noArchivadas}` : ""),
     })
   } catch (error) {
     console.error("Error in bulk delete:", error)

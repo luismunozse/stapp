@@ -20,6 +20,7 @@ import { ChartTooltipContent } from "@/components/ui/chart-tooltip"
 import { useCurrency } from "@/contexts/currency-context"
 import { CHART_CONCEPT_COLORS } from "@/lib/chart-colors"
 import { formatCompactCurrency } from "@/lib/utils"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface RentabilidadData {
   tipoDispositivo: string
@@ -37,6 +38,7 @@ interface RentabilidadData {
 
 export function RentabilidadChart() {
   const { formatPrice, currency } = useCurrency()
+  const te = useTextosEquipo()
   const { resultado, reintentar } = useReporte<{ data?: RentabilidadData[] }>("/api/reportes/rentabilidad")
 
   if (resultado.estado === "cargando") return <ReporteCargando />
@@ -84,12 +86,12 @@ export function RentabilidadChart() {
             no tiene. El título sigue a lo que se muestra. */}
         <CardTitle>
           {costosOcultos
-            ? "Ingresos por tipo de dispositivo"
-            : "Rentabilidad por tipo de dispositivo"}
+            ? `Ingresos por tipo de ${te.equipo}`
+            : `Rentabilidad por tipo de ${te.equipo}`}
         </CardTitle>
         <CardDescription>
           {costosOcultos
-            ? "Ingresos facturados por tipo de dispositivo"
+            ? `Ingresos facturados por tipo de ${te.equipo}`
             : "Ingresos vs costos de repuestos y mano de obra, con margen resultante"}
         </CardDescription>
       </CardHeader>

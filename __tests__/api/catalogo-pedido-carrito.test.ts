@@ -68,6 +68,44 @@ describe("cargarPedidoParaVenta", () => {
   })
 })
 
+describe("descuentos del pedido", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const conItems = (over: Record<string, unknown>, items: Record<string, unknown>[]) =>
+    cot({ ...over, items_cotizacion: items.map((d, i) => ({ id: `i${i}`, descripcion: "Funda", cantidad: 1, precio_unitario: "1000", inventario_id: null, ...d })) })
+
+  it("trae el cupón como descuento global y los descuentos de línea", async () => {
+    const cotizaciones = createChainMock(
+      conItems({ descuento_global_tipo: "fijo", descuento_global_valor: "1000", cupon_codigo: "VERANO10" }, [
+        { descuento_tipo: "porcentaje", descuento_valor: "15" },
+        { descuento_tipo: "fijo", descuento_valor: 200 },
+      ]),
+    )
+    vi.mocked(supabaseAdmin.from).mockReturnValue(cotizaciones as any)
+    const r = await cargarPedidoParaVenta("org-1", "cot-1")
+    expect(r).toMatchObject({
+      ok: true,
+      pedido: {
+        descuentoGlobal: { tipo: "MONTO", valor: 1000 },
+        cuponCodigo: "VERANO10",
+        items: [{ descuento: { tipo: "PORCENTAJE", valor: 15 } }, { descuento: { tipo: "MONTO", valor: 200 } }],
+      },
+    })
+    const columnas = String(cotizaciones.select.mock.calls[0][0])
+    for (const c of ["descuento_global_tipo", "descuento_global_valor", "cupon_codigo", "descuento_tipo", "descuento_valor"]) {
+      expect(columnas).toContain(c)
+    }
+  })
+
+  it("'porcentaje' con valor 0 (el valor por defecto) no es un descuento", async () => {
+    tablas(conItems({ descuento_global_tipo: "porcentaje", descuento_global_valor: "0" }, [{ descuento_tipo: "porcentaje", descuento_valor: 0 }]))
+    expect(await cargarPedidoParaVenta("org-1", "cot-1")).toMatchObject({
+      ok: true,
+      pedido: { descuentoGlobal: null, cuponCodigo: null, items: [{ descuento: null }] },
+    })
+  })
+})
+
 describe("GET /api/catalogo/pedidos/[id]/carrito", () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -104,6 +142,29 @@ describe("GET /api/catalogo/pedidos/[id]/carrito", () => {
       moneda: null,
     })
     expect(body.lineas[1]).toMatchObject({ inventarioId: null, nombre: "Envío", precioUnitario: 500 })
+  })
+
+  it("devuelve el descuento global, el cupón y el descuento de cada línea", async () => {
+    tablas(
+      cot({
+        descuento_global_tipo: "fijo",
+        descuento_global_valor: "200",
+        cupon_codigo: "VERANO10",
+        items_cotizacion: [
+          { id: "i1", descripcion: "Funda roja", cantidad: 2, precio_unitario: "750", inventario_id: "inv1", descuento_tipo: "porcentaje", descuento_valor: "10" },
+          { id: "i2", descripcion: "Envío", cantidad: 1, precio_unitario: "500", inventario_id: null, descuento_tipo: "fijo", descuento_valor: "50" },
+        ],
+      }),
+      {
+        inventario: [invFunda],
+        inventario_depositos: [{ inventario_id: "inv1", deposito_id: "dep-principal", stock: 5, stock_reservado: 0, depositos: { nombre: "Principal" } }],
+      },
+    )
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: [], error: null } as any)
+    const { body } = await parseResponse(await GET(createGetRequest(), params("cot-1")))
+    expect(body.descuentoGlobal).toEqual({ tipo: "MONTO", valor: 200 })
+    expect(body.cuponCodigo).toBe("VERANO10")
+    expect(body.lineas.map((l: any) => l.descuento)).toEqual([{ tipo: "PORCENTAJE", valor: 10 }, { tipo: "MONTO", valor: 50 }])
   })
 
   it("lleva la tasa de IVA del producto (null si no tiene)", async () => {

@@ -31,6 +31,18 @@ describe("resendProvider", () => {
     })
   })
 
+  it("manda reply_to solo si se pide", async () => {
+    const { resendProvider } = await import("../providers/resend")
+    const msg = { to: "cliente@example.com", subject: "s", html: "h" }
+
+    await resendProvider.send({ ...msg, replyTo: "taller@example.com" })
+    await resendProvider.send(msg)
+
+    const bodies = vi.mocked(global.fetch).mock.calls.map(([, init]) => JSON.parse(init!.body as string))
+    expect(bodies[0].reply_to).toBe("taller@example.com")
+    expect(bodies[1]).not.toHaveProperty("reply_to")
+  })
+
   it("usa el nombre del taller sobre la direccion del subdominio de avisos", async () => {
     const { resendProvider } = await import("../providers/resend")
 

@@ -33,6 +33,8 @@ import {
   type OpcionAgrupar,
 } from "@/lib/variantes-agrupar"
 import type { Inventario } from "@/types"
+import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 
 /*
  * "Agrupar productos existentes como variantes". The user names the options (Color, Talle...), lists their
@@ -148,6 +150,7 @@ function Miniatura({ item }: { item: ItemAgrupable }) {
 }
 
 function Contenido({ items: itemsIniciales, onClose, onAgrupado }: Omit<Props, "open">) {
+  const { rubro } = useCurrency()
   const [grupoId] = useState(generarIdCliente)
   const [quitados, setQuitados] = useState<ReadonlySet<string>>(new Set())
   const [opciones, setOpciones] = useState<OpcionAgrupar[]>(() => [nuevaOpcion("Color")])
@@ -279,7 +282,7 @@ function Contenido({ items: itemsIniciales, onClose, onAgrupado }: Omit<Props, "
         <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
           <section className="space-y-2">
             <Label htmlFor="agrupar-base">Nombre del producto</Label>
-            <Input id="agrupar-base" value={base} onChange={(e) => setBase(e.target.value)} placeholder="Por ejemplo, Funda X" />
+            <Input id="agrupar-base" value={base} onChange={(e) => setBase(e.target.value)} placeholder={ejemplosTextos(rubro).productoBase} />
           </section>
 
           <section className="space-y-3" aria-label="Opciones">
@@ -470,7 +473,7 @@ function Contenido({ items: itemsIniciales, onClose, onAgrupado }: Omit<Props, "
                 ))}
               </div>
               {/* A live region that exists before its content, so what appears in it is announced. */}
-              <div data-testid="aviso-seguimiento" role="status" aria-live="polite" className={riesgos.length > 0 ? "space-y-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm" : undefined}>
+              <div data-testid="aviso-seguimiento" role="status" aria-live="polite" className={riesgos.length > 0 ? "space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm" : undefined}>
                 {riesgos.map((riesgo) =>
                   !riesgo.requiere ? (
                     <p key={riesgo.clave}>{riesgo.texto}</p>

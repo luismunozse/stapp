@@ -24,7 +24,7 @@ export function NavbarLanding() {
   useEffect(() => {
     const controller = new AbortController()
     fetch("/api/auth/session", { signal: controller.signal })
-      .then(res => res.json())
+      .then(res => (res.ok ? res.json() : null))
       .then(data => { setIsLoggedIn(!!data?.user); setIsChecking(false) })
       .catch(() => { if (!controller.signal.aborted) { setIsLoggedIn(false); setIsChecking(false) } })
     return () => controller.abort()

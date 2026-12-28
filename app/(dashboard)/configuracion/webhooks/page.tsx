@@ -1,6 +1,9 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { toast } from "sonner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 import { PageShell } from "@/components/ui/page-shell"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -106,14 +109,19 @@ export default function WebhooksPage() {
   const [deliveriesFor, setDeliveriesFor] = useState<Webhook | null>(null)
   const [deliveries, setDeliveries] = useState<Delivery[]>([])
   const [deliveriesLoading, setDeliveriesLoading] = useState(false)
+  const [errorEntregas, setErrorEntregas] = useState<unknown>(null)
   const [retryingId, setRetryingId] = useState<string | null>(null)
+
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
 
   const fetchWebhooks = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch("/api/webhooks")
-      const json = await res.json()
+      const json = await leerApi("/api/webhooks")
       setWebhooks(json.data || [])
+      setErrorCarga(null)
+    } catch (err) {
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -216,20 +224,30 @@ export default function WebhooksPage() {
     if (!deleteId) return
     setSaving(true)
     try {
-      await fetch(`/api/webhooks/${deleteId}`, { method: "DELETE" })
+      await pedirApi(`/api/webhooks/${deleteId}`, { method: "DELETE" }, "No se pudo eliminar el webhook.")
       setDeleteId(null)
       fetchWebhooks()
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo eliminar el webhook."))
     } finally {
       setSaving(false)
     }
   }
 
   const handleToggleActivo = async (w: Webhook) => {
-    await fetch(`/api/webhooks/${w.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ activo: !w.activo }),
-    })
+    try {
+      await pedirApi(
+        `/api/webhooks/${w.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ activo: !w.activo }),
+        },
+        "No se pudo cambiar el webhook."
+      )
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo cambiar el webhook."))
+    }
     fetchWebhooks()
   }
 
@@ -260,10 +278,12 @@ export default function WebhooksPage() {
     setDeliveriesFor(w)
     setDeliveriesLoading(true)
     setDeliveries([])
+    setErrorEntregas(null)
     try {
-      const res = await fetch(`/api/webhooks/${w.id}/deliveries?limit=50`)
-      const json = await res.json()
+      const json = await leerApi(`/api/webhooks/${w.id}/deliveries?limit=50`)
       setDeliveries(json.data || [])
+    } catch (err) {
+      setErrorEntregas(err)
     } finally {
       setDeliveriesLoading(false)
     }
@@ -272,16 +292,19 @@ export default function WebhooksPage() {
   const handleRetry = async (deliveryId: string) => {
     setRetryingId(deliveryId)
     try {
-      await fetch(`/api/webhooks/deliveries/${deliveryId}/retry`, {
-        method: "POST",
-      })
+      await pedirApi(
+        `/api/webhooks/deliveries/${deliveryId}/retry`,
+        { method: "POST" },
+        "No se pudo reintentar el envío."
+      )
       // Re-fetch lista para reflejar nuevo estado
       if (deliveriesFor) {
-        const res = await fetch(`/api/webhooks/${deliveriesFor.id}/deliveries?limit=50`)
-        const json = await res.json()
+        const json = await leerApi(`/api/webhooks/${deliveriesFor.id}/deliveries?limit=50`)
         setDeliveries(json.data || [])
       }
       fetchWebhooks()
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo reintentar el envío."))
     } finally {
       setRetryingId(null)
     }
@@ -308,10 +331,16 @@ export default function WebhooksPage() {
       }
     >
 
+      {!!errorCarga && webhooks.length > 0 && (
+        <ErrorDeCarga que="los webhooks" error={errorCarga} conDatos onReintentar={fetchWebhooks} />
+      )}
+
       {loading ? (
         <div className="flex items-center justify-center py-12">
           <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
+      ) : errorCarga && webhooks.length === 0 ? (
+        <ErrorDeCarga que="los webhooks" error={errorCarga} onReintentar={fetchWebhooks} />
       ) : webhooks.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-muted-foreground">
@@ -361,12 +390,14 @@ export default function WebhooksPage() {
                     <Switch
                       checked={w.activo}
                       onCheckedChange={() => handleToggleActivo(w)}
+                      aria-label={`${w.activo ? "Pausar" : "Activar"} ${w.name}`}
                     />
                     <div className="flex items-center gap-1">
                       <Button
                         variant="ghost"
                         size="icon"
                         title="Probar"
+                        aria-label="Probar"
                         onClick={() => handleTest(w.id)}
                       >
                         <Send className="h-3.5 w-3.5" />
@@ -375,6 +406,7 @@ export default function WebhooksPage() {
                         variant="ghost"
                         size="icon"
                         title="Entregas"
+                        aria-label="Entregas"
                         onClick={() => openDeliveries(w)}
                       >
                         <History className="h-3.5 w-3.5" />
@@ -383,6 +415,7 @@ export default function WebhooksPage() {
                         variant="ghost"
                         size="icon"
                         title="Editar"
+                        aria-label="Editar"
                         onClick={() => openEdit(w)}
                       >
                         <Pencil className="h-3.5 w-3.5" />
@@ -391,6 +424,7 @@ export default function WebhooksPage() {
                         variant="ghost"
                         size="icon"
                         title="Archivar"
+                        aria-label="Archivar"
                         onClick={() => setDeleteId(w.id)}
                         className="text-destructive-text hover:text-destructive-text"
                       >
@@ -417,8 +451,8 @@ export default function WebhooksPage() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div>
-              <label className="text-sm font-medium">Nombre</label>
-              <Input
+              <label htmlFor="wh-nombre" className="text-sm font-medium">Nombre</label>
+              <Input id="wh-nombre"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ej: Slack notificaciones"
@@ -427,8 +461,8 @@ export default function WebhooksPage() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium">URL (HTTPS)</label>
-              <Input
+              <label htmlFor="wh-url" className="text-sm font-medium">URL (HTTPS)</label>
+              <Input id="wh-url"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder="https://tuapp.com/webhooks/stapp"
@@ -437,7 +471,7 @@ export default function WebhooksPage() {
             </div>
 
             <div>
-              <label className="text-sm font-medium">Eventos</label>
+              <span className="text-sm font-medium">Eventos</span>
               <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {EVENT_TYPES.map((ev) => (
                   <label
@@ -467,14 +501,14 @@ export default function WebhooksPage() {
 
             <div>
               <div className="flex items-center justify-between">
-                <label className="text-sm font-medium">Headers custom (opcional)</label>
+                <span className="text-sm font-medium">Encabezados propios (opcional)</span>
                 <Button variant="ghost" size="sm" onClick={addHeaderRow}>
                   <Plus className="h-3 w-3 mr-1" /> Agregar
                 </Button>
               </div>
               {headerRows.length === 0 ? (
                 <p className="text-xs text-muted-foreground mt-1">
-                  Sin headers custom. Útil para Authorization, X-Tenant-Id, etc.
+                  Sin encabezados propios. Útil para Authorization, X-Tenant-Id, etc.
                 </p>
               ) : (
                 <div className="space-y-2 mt-2">
@@ -482,12 +516,14 @@ export default function WebhooksPage() {
                     <div key={i} className="flex gap-2">
                       <Input
                         placeholder="Header"
+                        aria-label={`Nombre del encabezado ${i + 1}`}
                         value={r.k}
                         onChange={(e) => updateHeaderRow(i, "k", e.target.value)}
                         className="flex-1 font-mono text-xs"
                       />
                       <Input
-                        placeholder="Value"
+                        placeholder="Valor"
+                        aria-label={`Valor del encabezado ${i + 1}`}
                         value={r.v}
                         onChange={(e) => updateHeaderRow(i, "v", e.target.value)}
                         className="flex-1 font-mono text-xs"
@@ -513,11 +549,11 @@ export default function WebhooksPage() {
                     Desactivado no recibe eventos nuevos.
                   </div>
                 </div>
-                <Switch checked={activo} onCheckedChange={setActivo} />
+                <Switch aria-label="Activo" checked={activo} onCheckedChange={setActivo} />
               </div>
             )}
 
-            {formError && <p className="text-sm text-red-600">{formError}</p>}
+            {formError && <p role="alert" className="text-sm text-destructive-text">{formError}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>
@@ -536,7 +572,7 @@ export default function WebhooksPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-amber-500" />
+              <AlertTriangle className="h-5 w-5 text-warning-text" />
               Guardá el secret ahora
             </DialogTitle>
             <DialogDescription>
@@ -638,6 +674,8 @@ export default function WebhooksPage() {
             <div className="flex items-center justify-center py-6">
               <AroCarga className="h-6 w-6 text-muted-foreground" />
             </div>
+          ) : errorEntregas && deliveriesFor ? (
+            <ErrorDeCarga que="las entregas" error={errorEntregas} onReintentar={() => openDeliveries(deliveriesFor)} />
           ) : deliveries.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-6">
               Sin entregas todavía.

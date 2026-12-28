@@ -17,6 +17,8 @@ import type { EstadoOrden } from "@/types"
 interface OrdenEstadoCardProps {
   estado: EstadoOrden
   fechaIngreso: string | Date
+  /** Cuándo entró en el estado actual. Sin el dato se muestra cuánto hace que está en el taller. */
+  estadoDesde?: string | Date | null
   fechaPrometida?: string | Date | null
   fechaCompletado?: string | Date | null
   updating: boolean
@@ -55,6 +57,7 @@ function ElapsedTime({ since }: { since: string | Date }) {
 export function OrdenEstadoCard({
   estado,
   fechaIngreso,
+  estadoDesde,
   fechaPrometida,
   fechaCompletado,
   updating,
@@ -166,9 +169,9 @@ export function OrdenEstadoCard({
         {showElapsed && (
           <div className="flex items-center gap-2 p-2 rounded-md bg-muted text-xs">
             <Timer className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-            <span className="text-muted-foreground">En este estado hace</span>
+            <span className="text-muted-foreground">{estadoDesde ? "En este estado hace" : "En el taller hace"}</span>
             <span className="font-medium ml-auto">
-              <ElapsedTime since={fechaIngreso} />
+              <ElapsedTime since={estadoDesde ?? fechaIngreso} />
             </span>
           </div>
         )}
@@ -206,9 +209,9 @@ export function OrdenEstadoCard({
             </div>
           ) : fechaPrometida ? (
             <div className="flex justify-between items-center">
-              <span className={`text-muted-foreground ${fechaPrometidaVencida ? "text-red-600 dark:text-red-400" : ""}`}>Prometida</span>
+              <span className={`text-muted-foreground ${fechaPrometidaVencida ? "text-destructive-text" : ""}`}>Prometida</span>
               <span className="flex items-center gap-1.5">
-                <span className={fechaPrometidaVencida ? "text-red-600 dark:text-red-400 font-medium" : ""}>
+                <span className={fechaPrometidaVencida ? "text-destructive-text font-medium" : ""}>
                   {formatDate(fechaPrometida)}
                 </span>
                 {puedeEditarFecha && (

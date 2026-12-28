@@ -26,12 +26,12 @@ const changeTypeConfig: Record<
   improvement: {
     icon: Zap,
     label: "Mejora",
-    color: "text-amber-600 dark:text-amber-400",
+    color: "text-warning-text",
   },
   fix: {
     icon: Wrench,
     label: "Corrección",
-    color: "text-green-600 dark:text-green-400",
+    color: "text-success-text",
   },
 }
 

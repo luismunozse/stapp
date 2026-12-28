@@ -4,7 +4,10 @@ import { requireSuperadmin } from "@/lib/superadmin-auth"
 import { supabaseAdmin, STORAGE_BUCKETS } from "@/lib/supabase"
 import { safeParseBody } from "@/lib/api-utils"
 import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
+import { cortarDebitoAntesDeArchivar } from "@/lib/superadmin/cortar-debito"
 import { purgeOrganization } from "@/lib/account-deletion/purge-organization"
+import { DEFAULT_TIMEZONE, getZonedParts, monthRangeUtc } from "@/lib/timezone"
+import { usoDelMes } from "@/lib/uso-del-mes"
 import type { OrganizationDetailResponse, PaymentWithOrg } from "@/types/superadmin"
 
 /**
@@ -130,10 +133,25 @@ export async function GET(
 
     // Obtener pagos, storage real y órdenes históricas en paralelo
     let payments: PaymentWithOrg[] = []
-    const sixMonthsAgo = new Date()
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
 
-    const [paymentsResult, realStorageMb, ordersResult] = await Promise.all([
+    // Se cuenta cada mes en la base: leer las órdenes se corta en 1000 filas, y
+    // en un taller con mucho uso los meses recientes salían en 0.
+    const hoy = getZonedParts(new Date(), DEFAULT_TIMEZONE)
+    const contarMes = async (haceMeses: number) => {
+      const { desde, hasta } = monthRangeUtc(hoy.year, hoy.month - haceMeses)
+      const { count, error } = await supabaseAdmin
+        .from("ordenes_servicio")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", id)
+        .eq("es_practica", false)
+        .gte("fecha_ingreso", desde.toISOString())
+        .lte("fecha_ingreso", hasta.toISOString())
+      if (error) throw error
+      const { year, month } = getZonedParts(desde, DEFAULT_TIMEZONE)
+      return { month: `${year}-${String(month).padStart(2, "0")}`, count: count ?? 0 }
+    }
+
+    const [paymentsResult, realStorageMb, ordersHistory] = await Promise.all([
       subscriptionResult.data?.id
         ? supabaseAdmin
             .from("subscription_payments")
@@ -143,39 +161,14 @@ export async function GET(
             .limit(10)
         : Promise.resolve({ data: [] }),
       calculateRealStorageMb(id),
-      supabaseAdmin
-        .from("ordenes_servicio")
-        .select("fecha_ingreso")
-        .eq("organization_id", id)
-        .eq("es_practica", false)
-        .gte("fecha_ingreso", sixMonthsAgo.toISOString())
-        .order("fecha_ingreso", { ascending: true }),
+      Promise.all([5, 4, 3, 2, 1, 0].map(contarMes)),
     ])
 
     payments = paymentsResult.data || []
 
-    // Agrupar órdenes por mes
-    const monthCounts: Record<string, number> = {}
-    // Inicializar los 6 meses para que no haya gaps
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date()
-      d.setMonth(d.getMonth() - i)
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
-      monthCounts[key] = 0
-    }
-    for (const order of ordersResult.data || []) {
-      const d = new Date(order.fecha_ingreso)
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
-      if (key in monthCounts) monthCounts[key]++
-    }
-    const ordersHistory = Object.entries(monthCounts).map(([month, count]) => ({
-      month,
-      count,
-    }))
-
     // Sobreescribir storage_used_mb con el cálculo real desde los buckets
     const usageData = usageResult.data
-      ? { ...usageResult.data, storage_used_mb: realStorageMb }
+      ? { ...usoDelMes(usageResult.data), storage_used_mb: realStorageMb }
       : { organization_id: id, ordenes_count: 0, ordenes_mes_actual: 0, tecnicos_count: 0, vendedores_count: 0, clientes_count: 0, storage_used_mb: realStorageMb, periodo_inicio: new Date().toISOString() }
 
     const response: OrganizationDetailResponse = {
@@ -201,7 +194,8 @@ export async function GET(
 /**
  * DELETE /api/superadmin/organizations/[id]
  * Por defecto ARCHIVA (soft-delete: setea deleted_at). El tenant queda inaccesible
- * pero los datos se preservan y se pueden restaurar.
+ * pero los datos se preservan y se pueden restaurar. Antes corta el débito
+ * automático: si el proveedor falla, no se archiva.
  * Borrado permanente (CASCADE + limpieza de storage): solo con ?hard=true y
  * confirmSlug === slug de la org en el body.
  */
@@ -256,6 +250,15 @@ export async function DELETE(
       })
       if (!intento.ok) return intento.respuesta
 
+      const debito = await cortarDebitoAntesDeArchivar(id, email)
+      if (!debito.ok) {
+        await intento.completar({ error: "baja_en_proveedor", motivo: debito.motivo }, "fallido")
+        return NextResponse.json(
+          { error: `${debito.motivo} La organización no se archivó; reintentá.` },
+          { status: 502 }
+        )
+      }
+
       const { data: archivedRows, error: archiveError } = await supabaseAdmin
         .from("organizations")
         .update({
@@ -268,9 +271,13 @@ export async function DELETE(
         .select("id")
 
       if (archiveError) {
-        await intento.completar({ error: archiveError.message }, "fallido")
+        await intento.completar({ error: archiveError.message, debito_cortado: debito.canceled }, "fallido")
         console.error("Error archiving organization:", archiveError)
-        return NextResponse.json({ error: "Error al archivar la organización" }, { status: 500 })
+        const error =
+          debito.canceled.length > 0
+            ? "El débito automático ya se canceló, pero la organización no se archivó; reintentá."
+            : "Error al archivar la organización"
+        return NextResponse.json({ error }, { status: 500 })
       }
       if (!archivedRows || archivedRows.length === 0) {
         await intento.completar({ error: "ya archivada" }, "fallido")
@@ -278,7 +285,7 @@ export async function DELETE(
         return NextResponse.json({ error: "La organización ya está archivada" }, { status: 409 })
       }
 
-      await intento.completar()
+      await intento.completar({ debito_cortado: debito.canceled })
 
       return NextResponse.json({
         success: true,

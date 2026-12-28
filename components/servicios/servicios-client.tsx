@@ -28,6 +28,9 @@ import { formatearDuracion, siguienteCodigo } from "@/lib/servicios/codigo-y-dur
 import { VariantesEditor, type VarianteDraft } from "@/components/servicios/variantes-editor"
 import { variantesSchema, type VarianteServicio } from "@/lib/servicios/variantes"
 import { parseMonto } from "@/lib/parse-money"
+import { pedirApi } from "@/lib/pedir-api"
+import { MoneyInput } from "@/components/ui/money-input"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
 interface Servicio {
@@ -83,7 +86,10 @@ export function ServiciosClient() {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [form, setForm] = useState<ServicioFormState>(emptyForm)
-  const [precioDraft, setPrecioDraft] = useState("")
+  /** null = campo vacío: se guarda como 0, pero no se muestra un 0 que nadie escribió. */
+  const [precioCampo, setPrecioCampo] = useState<number | null>(null)
+  const [precioInvalido, setPrecioInvalido] = useState(false)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [duracionDraft, setDuracionDraft] = useState("")
   /** Currency filter: "" all, "local" or "divisa". Applied here, not in the API, so the list
    *  always holds the whole catalog (the suggested code must see every existing one). */
@@ -104,12 +110,17 @@ export function ServiciosClient() {
     try {
       // incluirInactivos: esta pantalla administra el catalogo completo, a
       // diferencia del selector de la orden que solo debe ofrecer activos.
-      const res = await fetch("/api/servicios?incluirInactivos=true&incluirUso=true", { cache: "no-store" })
+      const res = await pedirApi(
+        "/api/servicios?incluirInactivos=true&incluirUso=true",
+        { cache: "no-store" },
+        "No pudimos cargar los servicios."
+      )
       const data = await res.json()
       setServicios(data.servicios ?? [])
       setUsoDisponible(data.usoDisponible === true)
+      setErrorCarga(null)
     } catch (error) {
-      console.error("Error fetching servicios:", error)
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -121,7 +132,8 @@ export function ServiciosClient() {
 
   const resetForm = () => {
     setForm(emptyForm)
-    setPrecioDraft("")
+    setPrecioCampo(null)
+    setPrecioInvalido(false)
     setDuracionDraft("")
     setEditingId(null)
     setMonedaPedida(null)
@@ -147,7 +159,8 @@ export function ServiciosClient() {
       variantes: (servicio.variantes ?? []).map((v) => ({ nombre: v.nombre, precio: String(v.precio) })),
     })
     monedaGuardada.current = servicio.moneda ?? null
-    setPrecioDraft(String(servicio.precio))
+    setPrecioCampo(servicio.precio)
+    setPrecioInvalido(false)
     setDuracionDraft(servicio.duracionEstimadaMin != null ? String(servicio.duracionEstimadaMin) : "")
     setEditingId(servicio.id)
     setShowForm(true)
@@ -165,6 +178,11 @@ export function ServiciosClient() {
         description: "Completá código, nombre y precio",
         variant: "warning",
       })
+      return
+    }
+
+    if (precioInvalido) {
+      await alert({ title: "Revisá el precio", description: "No se entiende el precio que escribiste.", variant: "warning" })
       return
     }
 
@@ -307,7 +325,7 @@ export function ServiciosClient() {
       return { ...v, precio: String(convertirPrecioCatalogo(monto, form.moneda, monedaPedida.a, cotizacionCambio, unidad)) }
     })
     setForm({ ...form, precio, moneda: monedaPedida.a, variantes })
-    setPrecioDraft(String(precio))
+    setPrecioCampo(precio)
     setMonedaPedida(null)
   }
   const mantenerMoneda = () => {
@@ -573,16 +591,13 @@ export function ServiciosClient() {
               </div>
               <div>
                 <Label htmlFor="servicio-precio" className="text-xs">{form.variantes.length > 0 ? "Precio general" : "Precio"}</Label>
-                <Input
+                <MoneyInput
                   id="servicio-precio"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={precioDraft}
-                  onChange={(e) => {
-                    setPrecioDraft(e.target.value)
-                    setForm({ ...form, precio: parseFloat(e.target.value) || 0 })
+                  value={precioCampo}
+                  onValueChange={(monto, { invalido }) => {
+                    setPrecioCampo(monto)
+                    setPrecioInvalido(invalido)
+                    setForm({ ...form, precio: monto ?? 0 })
                   }}
                 />
                 {form.moneda !== null && <EquivalenteLocal monto={form.precio} moneda={form.moneda} />}
@@ -648,7 +663,13 @@ export function ServiciosClient() {
         </DialogContent>
       </Dialog>
 
-      {servicios.length === 0 ? (
+      {errorCarga != null && servicios.length > 0 && (
+        <ErrorDeCarga que="los servicios" error={errorCarga} conDatos onReintentar={fetchServicios} />
+      )}
+
+      {errorCarga != null && servicios.length === 0 ? (
+        <ErrorDeCarga que="los servicios" error={errorCarga} onReintentar={fetchServicios} />
+      ) : servicios.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground space-y-3">
             <p>Todavía no cargaste ningún servicio.</p>
@@ -725,7 +746,7 @@ export function ServiciosClient() {
                   title={servicio.activo ? "Activo: se ofrece en las órdenes" : "Inactivo: no se ofrece en las órdenes"}
                 />
                 <IconButton
-                  label="Editar servicio"
+                  label={`Editar ${servicio.nombre}`}
                   variant="ghost"
                   className="h-8 w-8"
                   onClick={() => handleOpenEdit(servicio)}
@@ -733,7 +754,7 @@ export function ServiciosClient() {
                   <Edit className="h-4 w-4" />
                 </IconButton>
                 <IconButton
-                  label="Eliminar servicio"
+                  label={`Eliminar ${servicio.nombre}`}
                   variant="ghost"
                   className="h-8 w-8"
                   disabled={deletingId === servicio.id}

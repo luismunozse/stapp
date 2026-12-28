@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -8,11 +8,13 @@ import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Send, Search, User, X } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
 
 interface Destinatario {
   id: string
   nombre: string
-  email: string
+  /** null: cliente sin correo cargado. Se lista igual, para no darlo por inexistente. */
+  email: string | null
   tipo: "CLIENTE" | "TECNICO" | "VENDEDOR"
 }
 
@@ -22,6 +24,9 @@ export function EmailCompose() {
   const [resultados, setResultados] = useState<Destinatario[]>([])
   const [buscando, setBuscando] = useState(false)
   const [showResults, setShowResults] = useState(false)
+  /** Alguna de las búsquedas falló: puede faltar gente en la lista. */
+  const [busquedaIncompleta, setBusquedaIncompleta] = useState(false)
+  const pedidoRef = useRef(0)
 
   const [destinatarioEmail, setDestinatarioEmail] = useState("")
   const [destinatarioNombre, setDestinatarioNombre] = useState("")
@@ -39,32 +44,32 @@ export function EmailCompose() {
       return
     }
 
+    const pedido = ++pedidoRef.current
     setBuscando(true)
     try {
-      const [clientesRes, tecnicosRes, vendedoresRes] = await Promise.all([
-        fetch(`/api/clientes?search=${encodeURIComponent(query)}`),
-        fetch(`/api/tecnicos`),
-        fetch(`/api/vendedores`),
+      const [clientes, tecnicos, vendedores] = await Promise.allSettled([
+        leerApi(`/api/clientes?search=${encodeURIComponent(query)}`),
+        leerApi(`/api/tecnicos`),
+        leerApi(`/api/vendedores`),
       ])
+      if (pedido !== pedidoRef.current) return
 
       const results: Destinatario[] = []
 
-      if (clientesRes.ok) {
-        const clientes = await clientesRes.json()
-        const lista = Array.isArray(clientes) ? clientes : clientes.clientes || []
+      if (clientes.status === "fulfilled") {
+        const lista = Array.isArray(clientes.value) ? clientes.value : clientes.value.clientes || []
         lista
-          .filter((c: any) => c.email && (
+          .filter((c: any) =>
             c.nombre?.toLowerCase().includes(query.toLowerCase()) ||
             c.email?.toLowerCase().includes(query.toLowerCase())
-          ))
+          )
           .forEach((c: any) => {
-            results.push({ id: c.id, nombre: c.nombre, email: c.email, tipo: "CLIENTE" })
+            results.push({ id: c.id, nombre: c.nombre, email: c.email || null, tipo: "CLIENTE" })
           })
       }
 
-      if (tecnicosRes.ok) {
-        const tecnicos = await tecnicosRes.json()
-        ;(Array.isArray(tecnicos) ? tecnicos : [])
+      if (tecnicos.status === "fulfilled") {
+        ;(Array.isArray(tecnicos.value) ? tecnicos.value : [])
           .filter((t: any) =>
             t.nombre?.toLowerCase().includes(query.toLowerCase()) ||
             t.email?.toLowerCase().includes(query.toLowerCase())
@@ -74,11 +79,10 @@ export function EmailCompose() {
           })
       }
 
-      if (vendedoresRes.ok) {
-        const vendedores = await vendedoresRes.json()
-        const lista = Array.isArray(vendedores)
-          ? vendedores
-          : vendedores.data || []
+      if (vendedores.status === "fulfilled") {
+        const lista = Array.isArray(vendedores.value)
+          ? vendedores.value
+          : vendedores.value.data || []
         lista
           .filter((v: any) =>
             v.nombre?.toLowerCase().includes(query.toLowerCase()) ||
@@ -90,11 +94,15 @@ export function EmailCompose() {
       }
 
       setResultados(results)
+      // Un 403 es falta de permiso para ver a esa gente, no una falla.
+      setBusquedaIncompleta(
+        [clientes, tecnicos, vendedores].some(
+          (r) => r.status === "rejected" && !(r.reason instanceof ErrorDeApi && r.reason.status === 403)
+        )
+      )
       setShowResults(true)
-    } catch {
-      setResultados([])
     } finally {
-      setBuscando(false)
+      if (pedido === pedidoRef.current) setBuscando(false)
     }
   }, [])
 
@@ -111,6 +119,7 @@ export function EmailCompose() {
   }, [busqueda, buscarDestinatarios])
 
   const seleccionarDestinatario = (d: Destinatario) => {
+    if (!d.email) return
     setDestinatarioEmail(d.email)
     setDestinatarioNombre(d.nombre)
     setDestinatarioTipo(d.tipo)
@@ -188,7 +197,7 @@ export function EmailCompose() {
       <CardContent className="space-y-4">
         {/* Destinatario */}
         <div className="space-y-2">
-          <Label>Para</Label>
+          <Label htmlFor={destinatarioEmail || modoManual ? undefined : "email-buscar"}>Para</Label>
           {destinatarioEmail && !modoManual ? (
             <div className="flex items-center gap-2 p-2 border rounded-md bg-muted/50">
               <User className="h-4 w-4 text-muted-foreground" />
@@ -208,6 +217,7 @@ export function EmailCompose() {
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
+                  id="email-buscar"
                   placeholder="Buscar cliente, técnico o vendedor..."
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
@@ -222,8 +232,10 @@ export function EmailCompose() {
                 <div className="absolute z-10 w-full mt-1 bg-popover border rounded-md shadow-md max-h-60 overflow-y-auto">
                   {resultados.map((d) => (
                     <button
+                      type="button"
                       key={`${d.tipo}-${d.id}`}
-                      className="w-full text-left px-3 py-2 hover:bg-accent flex items-center gap-2 text-sm"
+                      disabled={!d.email}
+                      className="w-full text-left px-3 py-2 hover:bg-accent disabled:hover:bg-transparent flex items-center gap-2 text-sm"
                       onClick={() => seleccionarDestinatario(d)}
                     >
                       <User className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -231,15 +243,29 @@ export function EmailCompose() {
                       <span className={`text-xs px-1.5 py-0.5 rounded-full shrink-0 ${tipoBadgeColor[d.tipo]}`}>
                         {tipoLabel[d.tipo]}
                       </span>
-                      <span className="text-muted-foreground text-xs truncate ml-auto">{d.email}</span>
+                      <span className="text-muted-foreground text-xs truncate ml-auto">{d.email ?? "Sin correo"}</span>
                     </button>
                   ))}
+                  {busquedaIncompleta && (
+                    <p role="status" className="border-t px-3 py-2 text-xs text-muted-foreground">
+                      No pudimos buscar en todos lados. Puede faltar alguien.
+                    </p>
+                  )}
                 </div>
               )}
 
               {showResults && busqueda.length >= 2 && resultados.length === 0 && !buscando && (
                 <div className="absolute z-10 w-full mt-1 bg-popover border rounded-md shadow-md p-3">
-                  <p className="text-sm text-muted-foreground text-center">No se encontraron resultados</p>
+                  {busquedaIncompleta ? (
+                    <div role="alert" className="flex flex-wrap items-center justify-center gap-2 text-sm text-muted-foreground">
+                      No pudimos buscar.
+                      <Button variant="outline" size="sm" onClick={() => void buscarDestinatarios(busqueda)}>
+                        Reintentar
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground text-center">No se encontraron resultados</p>
+                  )}
                   <Button
                     variant="link"
                     size="sm"
@@ -260,8 +286,9 @@ export function EmailCompose() {
           {modoManual && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label className="text-xs">Email</Label>
+                <Label htmlFor="email-manual" className="text-xs">Email</Label>
                 <Input
+                  id="email-manual"
                   type="email"
                   placeholder="email@ejemplo.com"
                   value={destinatarioEmail}
@@ -269,8 +296,9 @@ export function EmailCompose() {
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Nombre (opcional)</Label>
+                <Label htmlFor="email-manual-nombre" className="text-xs">Nombre (opcional)</Label>
                 <Input
+                  id="email-manual-nombre"
                   placeholder="Nombre del destinatario"
                   value={destinatarioNombre}
                   onChange={(e) => setDestinatarioNombre(e.target.value)}

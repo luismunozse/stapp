@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import { EstadoOrdenAnimado } from "@/components/ordenes/estado-orden-animado"
 import { CobrarOrdenDialog } from "@/components/ordenes/cobrar-orden-dialog"
@@ -40,6 +40,8 @@ describe("EstadoOrdenAnimado", () => {
 })
 
 describe("Aviso al cobrar una orden", () => {
+  const vibrate = vi.fn()
+  afterEach(() => { delete (navigator as { vibrate?: unknown }).vibrate })
   const orden = { id: "o1", numeroOrden: 1, costoFinal: 1000, totalCobrado: 0, estadoCobro: "PENDIENTE", descuentoCobro: 0, clienteId: null }
   const cobrar = async () => {
     const onSuccess = vi.fn()
@@ -51,6 +53,7 @@ describe("Aviso al cobrar una orden", () => {
   }
   beforeEach(() => {
     vi.clearAllMocks()
+    Object.defineProperty(navigator, "vibrate", { value: vibrate, configurable: true })
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }))
   })
 
@@ -59,6 +62,7 @@ describe("Aviso al cobrar una orden", () => {
     const onSuccess = await cobrar()
     await waitFor(() => expect(onSuccess).toHaveBeenCalled())
     expect(success).toHaveBeenCalledWith("Cobro registrado")
+    expect(vibrate).toHaveBeenCalledTimes(1)
   })
 
   it.each([
@@ -69,5 +73,6 @@ describe("Aviso al cobrar una orden", () => {
     await cobrar()
     await waitFor(() => expect(aviso).toHaveBeenCalled())
     expect(success).not.toHaveBeenCalled()
+    expect(vibrate).not.toHaveBeenCalled()
   })
 })

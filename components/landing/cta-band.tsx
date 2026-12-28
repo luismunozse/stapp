@@ -19,7 +19,7 @@ export function CtaBand() {
           <h2 className="text-3xl font-bold tracking-tight text-balance text-primary-foreground sm:text-4xl">
             Mañana tu taller puede trabajar ordenado
           </h2>
-          <p className="mx-auto mt-4 max-w-xl text-base text-primary-foreground/85 sm:text-lg">
+          <p className="mx-auto mt-4 max-w-xl text-base text-primary-foreground sm:text-lg">
             Empezás hoy, cargás tu primera orden en minutos y probás todo 30
             días gratis. Sin tarjeta.
           </p>

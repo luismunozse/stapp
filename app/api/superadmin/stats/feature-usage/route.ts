@@ -7,7 +7,7 @@ export const revalidate = 3600
 
 const FEATURE_LABELS: Record<string, string> = {
   usa_ordenes: "Órdenes de servicio",
-  usa_cotizaciones: "Cotizaciones",
+  usa_cotizaciones: "Presupuestos",
   usa_garantias: "Garantías",
   usa_fotos: "Fotos de órdenes",
   usa_ventas: "Ventas",

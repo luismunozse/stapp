@@ -41,11 +41,16 @@ const grupos = [
   },
 ]
 
+Element.prototype.hasPointerCapture = () => false
+Element.prototype.scrollIntoView = () => {}
+
 describe("InventarioList — revisión de costos y categorías agrupadas", () => {
   let fetchMock: ReturnType<typeof vi.fn>
+  let gruposActuales: typeof grupos
 
   beforeEach(() => {
     vi.restoreAllMocks()
+    gruposActuales = grupos
     localStorage.clear()
     localStorage.setItem("inventario-view-mode", "list")
     fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -64,7 +69,7 @@ describe("InventarioList — revisión de costos y categorías agrupadas", () =>
         return Promise.resolve({ ok: true, json: async () => ({ costoPorRevisar: 7 }) } as Response)
       }
       if (href.startsWith("/api/inventario/categorias")) {
-        return Promise.resolve({ ok: true, json: async () => ({ grupos }) } as Response)
+        return Promise.resolve({ ok: true, json: async () => ({ grupos: gruposActuales }) } as Response)
       }
       if (href.startsWith("/api/proveedores")) return Promise.resolve({ ok: true, json: async () => [] } as Response)
       return Promise.resolve({ ok: true, json: async () => ({}) } as Response)
@@ -112,6 +117,44 @@ describe("InventarioList — revisión de costos y categorías agrupadas", () =>
       expect(put?.[0]).toBe("/api/inventario/b")
       expect(JSON.parse(put![1].body)).toEqual({ precioCompra: 45000 })
     })
+  })
+
+  it.each([
+    ["12.000", 12000],
+    ["1.500,50", 1500.5],
+  ])("lee el costo %s como lo escribe la gente, no mil veces más chico", async (texto, esperado) => {
+    renderList()
+    fireEvent.click(await screen.findByRole("button", { name: /Costo por revisar \(7\)/ }))
+    fireEvent.click((await screen.findAllByRole("button", { name: "Corregir el costo" }))[0])
+    const input = screen.getByRole("textbox", { name: "Costo" })
+    fireEvent.change(input, { target: { value: texto } })
+    fireEvent.submit(input.closest("form")!)
+
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find((c) => c[1]?.method === "PUT")
+      expect(put && JSON.parse(put[1].body)).toEqual({ precioCompra: esperado })
+    })
+  })
+
+  it("suelta el filtro de categoría cuando esa categoría deja de existir", async () => {
+    renderList()
+    const selector = (await screen.findAllByRole("combobox")).find((c) => c.textContent === "Todas las categorías")!
+    fireEvent.keyDown(selector, { key: "ArrowDown" })
+    fireEvent.click(await screen.findByRole("option", { name: "Pantallas" }))
+    await waitFor(() => expect(urlsLista().at(-1)).toContain("categoria=Pantallas"))
+    expect(selector).toHaveTextContent("Pantallas")
+
+    // Se unifica con un nombre nuevo: la clave "pantalla" ya no existe.
+    fireEvent.click(screen.getByRole("button", { name: /Unificar categorías \(1\)/ }))
+    fireEvent.change(await screen.findByLabelText("Nombre final para Pantallas"), { target: { value: "Módulos" } })
+    gruposActuales = [
+      { clave: "modulo", etiqueta: "Módulos", total: 3, variantes: [{ nombre: "Módulos", cantidad: 3 }] },
+    ]
+    fireEvent.click(screen.getByRole("button", { name: "Unificar 3 ítems" }))
+
+    // Sin esto el selector quedaba en blanco y la lista (y "Ajustar precios") tomaba todo el inventario.
+    await waitFor(() => expect(selector).toHaveTextContent("Todas las categorías"))
+    expect(urlsLista().at(-1)).not.toContain("categoria=")
   })
 
   it("ofrece unificar las categorías repetidas", async () => {

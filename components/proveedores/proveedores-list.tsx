@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react"
 import Link from "next/link"
 import useSWR from "swr"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -35,6 +36,9 @@ import { ContactRow } from "./contact-row"
 import { ProveedorForm } from "./proveedor-form"
 import { useCurrency } from "@/contexts/currency-context"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ListaAnimada } from "@/components/ui/lista-animada"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface Proveedor {
   id: string
@@ -74,12 +78,12 @@ type StatsMap = Record<string, ProveedorStats>
 type SortKey = "nombre" | "totalComprado" | "productos" | "ultimaCompra" | "rating"
 type EstadoFilter = "todos" | "activos" | "inactivos"
 
-const fetcher = (url: string) => fetch(url).then(res => res.json())
-
 function formatDate(iso: string | null | undefined, timezone: string) {
   if (!iso) return "—"
   return new Date(iso).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: timezone })
 }
+
+const SIN_PROVEEDORES: Proveedor[] = []
 
 export function ProveedoresList() {
   const { formatPrice, timezone } = useCurrency()
@@ -90,13 +94,13 @@ export function ProveedoresList() {
   const [sortBy, setSortBy] = useState<SortKey>("nombre")
   const [tagFilter, setTagFilter] = useState<string>("__all__")
 
-  const { data: proveedores = [], isLoading: loading, mutate } = useSWR<Proveedor[]>(
-    "/api/proveedores", fetcher,
+  const { data: proveedores = SIN_PROVEEDORES, error, isLoading: loading, mutate } = useSWR<Proveedor[]>(
+    "/api/proveedores", leerApi,
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   )
 
   const { data: statsMap = {} } = useSWR<StatsMap>(
-    "/api/proveedores/stats", fetcher,
+    "/api/proveedores/stats", leerApi,
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   )
 
@@ -159,11 +163,19 @@ export function ProveedoresList() {
   }, [proveedores, statsMap, search, estadoFilter, sortBy, tagFilter])
 
   const handleToggleActivo = async (id: string, activo: boolean) => {
-    await fetch(`/api/proveedores/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ activo: !activo }),
-    })
+    try {
+      await pedirApi(
+        `/api/proveedores/${id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ activo: !activo }),
+        },
+        "No se pudo cambiar el estado del proveedor."
+      )
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo cambiar el estado del proveedor."))
+    }
     mutate()
   }
 
@@ -175,6 +187,7 @@ export function ProveedoresList() {
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Buscar proveedor"
               placeholder="Buscar por nombre, email, teléfono..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -182,7 +195,7 @@ export function ProveedoresList() {
             />
           </div>
           <Select value={estadoFilter} onValueChange={(v) => setEstadoFilter(v as EstadoFilter)}>
-            <SelectTrigger className="w-full sm:w-[140px]">
+            <SelectTrigger aria-label="Filtrar por estado" className="w-full sm:w-[140px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -192,7 +205,7 @@ export function ProveedoresList() {
             </SelectContent>
           </Select>
           <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortKey)}>
-            <SelectTrigger className="w-full sm:w-[180px]">
+            <SelectTrigger aria-label="Ordenar por" className="w-full sm:w-[180px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -200,16 +213,16 @@ export function ProveedoresList() {
               {canViewCompra && <SelectItem value="totalComprado">Más comprado</SelectItem>}
               <SelectItem value="productos">Más productos</SelectItem>
               <SelectItem value="ultimaCompra">Compra reciente</SelectItem>
-              <SelectItem value="rating">Mejor rating</SelectItem>
+              <SelectItem value="rating">Mejor calificación</SelectItem>
             </SelectContent>
           </Select>
           {allTags.length > 0 && (
             <Select value={tagFilter} onValueChange={setTagFilter}>
-              <SelectTrigger className="w-full sm:w-[160px]">
-                <SelectValue placeholder="Tag" />
+              <SelectTrigger aria-label="Filtrar por etiqueta" className="w-full sm:w-[160px]">
+                <SelectValue placeholder="Etiqueta" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="__all__">Todos los tags</SelectItem>
+                <SelectItem value="__all__">Todas las etiquetas</SelectItem>
                 {allTags.map((t) => (
                   <SelectItem key={t} value={t}>{t}</SelectItem>
                 ))}
@@ -240,6 +253,8 @@ export function ProveedoresList() {
 
       {loading ? (
         <div className="text-center py-8 text-muted-foreground">Cargando...</div>
+      ) : error && proveedores === SIN_PROVEEDORES ? (
+        <ErrorDeCarga que="los proveedores" error={error} onReintentar={() => mutate()} />
       ) : filtered.length === 0 ? (
         proveedores.length === 0 ? (
           <EmptyState
@@ -269,7 +284,7 @@ export function ProveedoresList() {
           />
         )
       ) : (
-        <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+        <ListaAnimada ids={filtered.map((x) => x.id)} className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((proveedor) => {
             const s = statsMap[proveedor.id]
             return (
@@ -366,7 +381,7 @@ export function ProveedoresList() {
                         {proveedor.activo ? (
                           <Archive className="h-4 w-4" />
                         ) : (
-                          <ArchiveRestore className="h-4 w-4 text-success-600" />
+                          <ArchiveRestore className="h-4 w-4 text-success-text" />
                         )}
                       </Button>
                     </div>
@@ -380,7 +395,7 @@ export function ProveedoresList() {
                   >
                     <Kpi
                       icon={<Package className="h-3 w-3" />}
-                      label="Items"
+                      label="Productos"
                       value={s ? s.productosCount.toLocaleString("es-AR") : "—"}
                     />
                     {canViewCompra && (
@@ -415,8 +430,8 @@ export function ProveedoresList() {
                         href={`https://wa.me/${proveedor.whatsapp}`}
                         external
                         iconSize="xs"
-                        iconClassName="text-green-600"
-                        className="gap-1 text-green-600 hover:text-green-700"
+                        iconClassName="text-success-text"
+                        className="gap-1 text-success-text hover:underline"
                       >
                         WhatsApp
                       </ContactRow>
@@ -452,7 +467,7 @@ export function ProveedoresList() {
               </Card>
             )
           })}
-        </div>
+        </ListaAnimada>
       )}
     </div>
   )

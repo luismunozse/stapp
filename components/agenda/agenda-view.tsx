@@ -44,6 +44,7 @@ import { es } from "date-fns/locale"
 import { TurnoFormDialog } from "./turno-form-dialog"
 import { TurnoDetailSheet } from "./turno-detail-sheet"
 import { TurnoBlock } from "./turno-block"
+import { repartirEnColumnas, type Tramo } from "@/lib/turnos/columnas"
 import { etiquetaTurno, rubroAgendaPorVehiculo } from "@/lib/turnos/etiqueta"
 import { useCurrency } from "@/contexts/currency-context"
 import { EmptyState } from "@/components/ui/empty-state"
@@ -51,8 +52,9 @@ import type { TurnoConRelaciones } from "@/types"
 import { TURNO_ESTADO_STYLES } from "@/lib/turno-colors"
 import { cn } from "@/lib/utils"
 import { useIsMobileViewport } from "@/hooks/use-is-mobile-viewport"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
-const fetcher = (u: string) => fetch(u).then(r => r.json())
 
 const WEEKDAYS_SHORT = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 const HOUR_START = 7
@@ -64,18 +66,31 @@ type Vista = "dia" | "semana" | "mes" | "lista"
 
 interface TurnosResp { turnos: TurnoConRelaciones[] }
 
-function turnoStylePx(t: TurnoConRelaciones): React.CSSProperties {
+/** El rato que ocupa el recuadro en la grilla: al menos 25 minutos, para que se pueda tocar. */
+function tramoDibujado(t: TurnoConRelaciones): Tramo {
   const ini = parseISO(t.inicio)
   const finDate = t.fin ? parseISO(t.fin) : new Date(ini.getTime() + 60 * 60 * 1000)
-  const inicioMin = ini.getHours() * 60 + ini.getMinutes()
-  const finMin = Math.max(
-    inicioMin + 25,
-    finDate.getHours() * 60 + finDate.getMinutes(),
-  )
-  const startOffsetMin = HOUR_START * 60
-  const top = ((inicioMin - startOffsetMin) / 60) * HOUR_HEIGHT
-  const height = Math.max(24, ((finMin - inicioMin) / 60) * HOUR_HEIGHT - 2)
-  return { top: `${top}px`, height: `${height}px` }
+  const inicio = ini.getHours() * 60 + ini.getMinutes()
+  return { inicio, fin: Math.max(inicio + 25, finDate.getHours() * 60 + finDate.getMinutes()) }
+}
+
+/** Turnos del día con su lugar en la grilla; los que se pisan van lado a lado. */
+function ubicarTurnos(turnos: TurnoConRelaciones[]) {
+  const tramos = turnos.map(tramoDibujado)
+  const lugares = repartirEnColumnas(tramos)
+  return turnos.map((turno, i) => {
+    const { inicio, fin } = tramos[i]
+    const { columna, columnas } = lugares[i]
+    const top = ((inicio - HOUR_START * 60) / 60) * HOUR_HEIGHT
+    const height = Math.max(24, ((fin - inicio) / 60) * HOUR_HEIGHT - 2)
+    const style: React.CSSProperties = { top: `${top}px`, height: `${height}px` }
+    if (columnas > 1) {
+      style.left = `calc(${(columna / columnas) * 100}% + 2px)`
+      style.right = "auto"
+      style.width = `calc(${100 / columnas}% - 4px)`
+    }
+    return { turno, style, compartido: columnas > 1 }
+  })
 }
 
 export function AgendaView() {
@@ -134,22 +149,22 @@ export function AgendaView() {
   if (filterTecnico !== "_todos_") queryParts.push(`tecnicoId=${filterTecnico}`)
   if (filterEstado !== "_todos_") queryParts.push(`estado=${filterEstado}`)
 
-  const { data, isLoading, mutate } = useSWR<TurnosResp>(
+  const { data, error, isLoading, mutate } = useSWR<TurnosResp>(
     `/api/turnos?${queryParts.join("&")}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: true, refreshInterval: 60000 },
   )
 
   // Stats globales (semana actual visible)
   const { data: statsData } = useSWR<TurnosResp>(
     `/api/turnos?desde=${format(startOfWeek(new Date(), { weekStartsOn: 1 }), "yyyy-MM-dd")}&hasta=${format(endOfWeek(new Date(), { weekStartsOn: 1 }), "yyyy-MM-dd")}`,
-    fetcher,
+    leerApi,
     { refreshInterval: 120000 },
   )
 
   const { data: tecnicosData } = useSWR<any>(
     isAdmin ? "/api/tecnicos" : null,
-    fetcher,
+    leerApi,
   )
   const tecnicos: { id: string; nombre: string }[] = useMemo(() => {
     return Array.isArray(tecnicosData) ? tecnicosData : (tecnicosData?.tecnicos || [])
@@ -307,7 +322,7 @@ export function AgendaView() {
           >
           {isAdmin && (
             <Select value={filterTecnico} onValueChange={setFilterTecnico}>
-              <SelectTrigger className="w-[160px] h-9 max-sm:col-span-2 max-sm:w-full">
+              <SelectTrigger aria-label="Filtrar por técnico" className="w-[160px] h-9 max-sm:col-span-2 max-sm:w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -320,7 +335,7 @@ export function AgendaView() {
           )}
 
           <Select value={filterTipo} onValueChange={setFilterTipo}>
-            <SelectTrigger className="w-[140px] h-9 max-sm:w-full">
+            <SelectTrigger aria-label="Filtrar por tipo de turno" className="w-[140px] h-9 max-sm:w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -334,7 +349,7 @@ export function AgendaView() {
           </Select>
 
           <Select value={filterEstado} onValueChange={setFilterEstado}>
-            <SelectTrigger className="w-[140px] h-9 max-sm:w-full">
+            <SelectTrigger aria-label="Filtrar por estado" className="w-[140px] h-9 max-sm:w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -359,7 +374,11 @@ export function AgendaView() {
       </div>
 
       {/* Vista */}
-      {vista === "lista" ? (
+      {error && !isLoading && (
+        <ErrorDeCarga que="los turnos" error={error} conDatos={!!data} onReintentar={() => mutate()} />
+      )}
+      {/* Sin datos no se dibuja: la grilla vacía parece una agenda libre. */}
+      {error && !data && !isLoading ? null : vista === "lista" ? (
         <ListaView
           days={days}
           turnosPorDia={turnosPorDia}
@@ -557,14 +576,15 @@ function TimelineView({
                   </div>
                 )}
                 {/* Turnos */}
-                {turnos.map((t) => (
+                {ubicarTurnos(turnos).map(({ turno: t, style, compartido }) => (
                   <TurnoBlock
                     key={t.id}
                     turno={t}
                     onClick={() => onTurnoClick(t)}
-                    style={turnoStylePx(t)}
+                    style={style}
                     variant="calendar"
                     compact={vista === "semana"}
+                    angosto={compartido}
                   />
                 ))}
               </div>
@@ -687,7 +707,7 @@ function MesView({
                 {turnos.length === 0 && isCurMonth && (
                   <button
                     onClick={() => onNuevoEnDia(day)}
-                    className="w-full opacity-0 hover:opacity-100 transition-opacity text-xs text-muted-foreground hover:text-primary text-left px-1"
+                    className="w-full opacity-0 hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity text-xs text-muted-foreground hover:text-primary text-left px-1"
                   >
                     + agregar
                   </button>

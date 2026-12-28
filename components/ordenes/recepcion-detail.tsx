@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import { OrderStatusBadge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -16,6 +17,9 @@ import { useCurrency } from "@/contexts/currency-context"
 import { EntregaLoteDialog } from "@/components/ordenes/entrega-lote-dialog"
 import { esEstadoExcluidoDeLote, liquidarEntregadosPrevios } from "@/lib/lote-estados"
 import { round2 } from "@/lib/lote-utils"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
 
 type DescuentoTipo = "porcentaje" | "monto"
 
@@ -69,28 +73,30 @@ interface RecepcionDetailProps {
 export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetailProps) {
   const { data: session } = useSession()
   const { formatPrice, formatDate } = useCurrency()
+  const te = useTextosEquipo()
   const isAdmin = session?.user?.role === "ADMIN"
 
   const [data, setData] = useState<RecepcionDetalleResponse | null>(null)
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [descuentoTipo, setDescuentoTipo] = useState<DescuentoTipo>("porcentaje")
-  const [descuentoValor, setDescuentoValor] = useState("")
+  const [descuentoPct, setDescuentoPct] = useState("")
+  const [descuentoMonto, setDescuentoMonto] = useState<number | null>(null)
+  const [descuentoInvalido, setDescuentoInvalido] = useState(false)
   const [savingDescuento, setSavingDescuento] = useState(false)
   const [entregaLoteOpen, setEntregaLoteOpen] = useState(false)
 
   const fetchRecepcion = useCallback(async () => {
     try {
-      const res = await fetch(`/api/recepciones/${recepcionId}`)
-      if (!res.ok) {
-        toast.error("No se pudo cargar la recepción")
-        return
-      }
-      const json: RecepcionDetalleResponse = await res.json()
+      const json: RecepcionDetalleResponse = await leerApi(`/api/recepciones/${recepcionId}`)
       setData(json)
+      setErrorCarga(null)
       setDescuentoTipo(json.recepcion.descuentoTipo ?? "porcentaje")
-      setDescuentoValor(json.recepcion.descuentoValor != null ? String(json.recepcion.descuentoValor) : "")
-    } catch {
-      toast.error("No se pudo cargar la recepción")
+      const { descuentoTipo: tipo, descuentoValor: valor } = json.recepcion
+      setDescuentoPct(tipo !== "monto" && valor != null ? String(valor) : "")
+      setDescuentoMonto(tipo === "monto" ? valor : null)
+    } catch (error) {
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -101,7 +107,11 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
   }, [fetchRecepcion])
 
   const handleSaveDescuento = async () => {
-    const valorNum = descuentoValor.trim() ? Number(descuentoValor) : null
+    if (descuentoTipo === "monto" && descuentoInvalido) {
+      toast.error("No entendemos el descuento. Escribilo así: 15.000 o 15.000,50.")
+      return
+    }
+    const valorNum = descuentoTipo === "monto" ? descuentoMonto : descuentoPct.trim() ? Number(descuentoPct) : null
     setSavingDescuento(true)
     try {
       const res = await fetch(`/api/recepciones/${recepcionId}`, {
@@ -135,6 +145,11 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
     )
   }
 
+  const noExiste = errorCarga instanceof ErrorDeApi && errorCarga.status === 404
+  if (!data && errorCarga && !noExiste) {
+    return <ErrorDeCarga que="la recepción" error={errorCarga} onReintentar={() => void fetchRecepcion()} />
+  }
+
   if (!data) {
     return <div className="text-center py-8 text-muted-foreground">Recepción no encontrada</div>
   }
@@ -150,8 +165,8 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
   const puedeEntregar = ordenesPendientes.length > 0 && pendientesSinReparar.length === 0
   const motivoDeshabilitado =
     ordenesPendientes.length === 0
-      ? "No quedan equipos pendientes de entrega en este lote."
-      : "Todos los equipos pendientes deben estar en estado Reparado para poder entregar el lote."
+      ? `No quedan ${te.equipos} pendientes de entrega en este lote.`
+      : `Para entregar el lote, ${te.los} pendientes tienen que estar en estado Reparado.`
 
   const montosParciales = data.montosParciales === true || totales.subtotal === null || totales.totalLote === null
   const descuentoAplicado =
@@ -176,6 +191,9 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
 
   return (
     <div className="space-y-6">
+      {!!errorCarga && (
+        <ErrorDeCarga que="la recepción" error={errorCarga} conDatos onReintentar={() => void fetchRecepcion()} />
+      )}
       <div className="flex items-center gap-4">
         <Link href="/ordenes">
           <IconButton label="Volver a órdenes" variant="outline">
@@ -200,7 +218,7 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Equipos del lote</CardTitle>
+          <CardTitle className="text-base">{te.Equipos} del lote</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
           {ordenes.map((orden) => (
@@ -232,7 +250,7 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
         <CardContent className="space-y-3">
           {montosParciales ? (
             <p className="text-sm text-muted-foreground">
-              Los montos del lote no están disponibles: incluye equipos de otras sucursales.
+              Los montos del lote no están disponibles: incluye {te.equipos} de otras sucursales.
             </p>
           ) : (
             <>
@@ -261,7 +279,10 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
                 <select
                   id="descuento-tipo"
                   value={descuentoTipo}
-                  onChange={(e) => setDescuentoTipo(e.target.value as DescuentoTipo)}
+                  onChange={(e) => {
+                    setDescuentoTipo(e.target.value as DescuentoTipo)
+                    setDescuentoInvalido(false)
+                  }}
                   className="h-9 rounded-md border bg-background px-2 text-sm"
                 >
                   <option value="porcentaje">Porcentaje</option>
@@ -272,16 +293,28 @@ export function RecepcionDetail({ recepcionId, onEntregarLote }: RecepcionDetail
                 <Label htmlFor="descuento-valor" className="text-xs text-muted-foreground">
                   Descuento
                 </Label>
-                <Input
-                  id="descuento-valor"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={descuentoValor}
-                  onChange={(e) => setDescuentoValor(e.target.value)}
-                  className="h-9 w-28"
-                  placeholder="0"
-                />
+                {descuentoTipo === "monto" ? (
+                  <MoneyInput
+                    id="descuento-valor"
+                    value={descuentoMonto}
+                    onValueChange={(monto, { invalido }) => {
+                      setDescuentoMonto(monto)
+                      setDescuentoInvalido(invalido)
+                    }}
+                    className="h-9 w-28"
+                  />
+                ) : (
+                  <Input
+                    id="descuento-valor"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={descuentoPct}
+                    onChange={(e) => setDescuentoPct(e.target.value)}
+                    className="h-9 w-28"
+                    placeholder="0"
+                  />
+                )}
               </div>
               <Button size="sm" onClick={handleSaveDescuento} disabled={savingDescuento}>
                 Guardar

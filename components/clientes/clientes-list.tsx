@@ -33,8 +33,9 @@ import { getPersonalIdLabel } from "@/lib/countries"
 import { useHasFeature } from "@/hooks/use-subscription"
 import { telHref } from "@/lib/tel-href"
 import { hasActiveFilters } from "@/lib/clientes-list-state"
-
-const fetcher = (url: string) => fetch(url).then(res => res.json())
+import { ListaAnimada } from "@/components/ui/lista-animada"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface ClientesListProps {
   allowImport?: boolean
@@ -125,14 +126,14 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
   }, [debouncedSearch, page, pageSize, sortKey, sortDirection, tipoCliente, conDeuda, aceptaWhatsapp, fechaDesde, fechaHasta])
 
   // SWR for fetching with cache
-  const { data, isLoading, mutate } = useSWR(apiUrl, fetcher, {
+  const { data, error, isLoading, mutate } = useSWR(apiUrl, leerApi, {
     revalidateOnFocus: false,
     dedupingInterval: 5000,
     keepPreviousData: true,
   })
 
   // Fetch org name for WhatsApp dialog
-  const { data: configData } = useSWR("/api/configuracion", fetcher, {
+  const { data: configData } = useSWR("/api/configuracion", leerApi, {
     revalidateOnFocus: false,
     dedupingInterval: 60000,
   })
@@ -217,7 +218,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
             cliente.tipoCliente === "EMPRESA" ? "bg-warning/10" : "bg-primary/10"
           }`}>
             {cliente.tipoCliente === "EMPRESA" ? (
-              <Building2 className="h-4 w-4 text-warning-600" />
+              <Building2 className="h-4 w-4 text-warning-text" />
             ) : (
               <User className="h-4 w-4 text-primary" />
             )}
@@ -311,7 +312,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
         return (
           <button
             type="button"
-            className="flex items-center gap-1 text-info-600 hover:text-info-700 font-medium text-sm"
+            className="flex items-center gap-1 text-info-text hover:underline font-medium text-sm"
             onClick={(e) => { e.stopPropagation(); setCuentaCorrienteCliente(cliente) }}
           >
             <PiggyBank className="h-3.5 w-3.5" />
@@ -399,7 +400,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
                   className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors"
                   onClick={(e) => { e.stopPropagation(); setWhatsappCliente(cliente) }}
                 >
-                  <WhatsAppIcon className="h-4 w-4 text-success-600" />
+                  <WhatsAppIcon className="h-4 w-4 text-success-text" />
                   Enviar WhatsApp
                 </button>
               )}
@@ -411,7 +412,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
                       className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors"
                       onClick={(e) => { e.stopPropagation(); setCobrarCliente(cliente) }}
                     >
-                      <DollarSign className="h-4 w-4 text-success-600" />
+                      <DollarSign className="h-4 w-4 text-success-text" />
                       Cobrar órdenes
                     </button>
                   )}
@@ -421,7 +422,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
                       className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors"
                       onClick={(e) => { e.stopPropagation(); setCuentaCorrienteCliente(cliente) }}
                     >
-                      <PiggyBank className="h-4 w-4 text-info-600" />
+                      <PiggyBank className="h-4 w-4 text-info-text" />
                       Cuenta corriente
                     </button>
                   )}
@@ -460,6 +461,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
           <div className="relative sm:max-w-sm">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Buscar clientes"
               placeholder={
                 telefonoOculto
                   ? `Buscar por nombre, ${getPersonalIdLabel(pais)} o sector...`
@@ -553,7 +555,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
       {/* Filter bar */}
       <div className={cn("flex flex-wrap items-end gap-2", !filtrosMovilAbiertos && "max-sm:hidden")}>
         <Select value={tipoCliente || "TODOS"} onValueChange={(v) => onFilterChange(() => setTipoCliente(v === "TODOS" ? "" : v))}>
-          <SelectTrigger className="w-[calc(50%-0.25rem)] sm:w-[150px]"><SelectValue placeholder="Tipo" /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por tipo de cliente" className="w-[calc(50%-0.25rem)] sm:w-[150px]"><SelectValue placeholder="Tipo" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="TODOS">Todos los tipos</SelectItem>
             <SelectItem value="INDIVIDUAL">Individual</SelectItem>
@@ -562,7 +564,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
         </Select>
 
         <Select value={aceptaWhatsapp || "TODOS"} onValueChange={(v) => onFilterChange(() => setAceptaWhatsapp(v === "TODOS" ? "" : v))}>
-          <SelectTrigger className="w-[calc(50%-0.25rem)] sm:w-[170px]"><SelectValue placeholder="WhatsApp" /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por WhatsApp" className="w-[calc(50%-0.25rem)] sm:w-[170px]"><SelectValue placeholder="WhatsApp" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="TODOS">WhatsApp: todos</SelectItem>
             <SelectItem value="true">Acepta WhatsApp</SelectItem>
@@ -667,96 +669,104 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
         </div>
       )}
 
-      {/* Desktop: Data Table */}
-      <div className="hidden sm:block">
-        <DataTable
-          data={clientes}
-          columns={columns}
-          keyExtractor={(cliente) => cliente.id}
-          loading={isLoading}
-          emptyMessage={filtrosActivos ? "Sin resultados" : "No hay clientes registrados"}
-          sortKey={sortKey}
-          sortDirection={sortDirection}
-          onSort={handleSort}
-          onRowClick={(cliente) => router.push(`/clientes/${cliente.id}`)}
-          pagination={{
-            page,
-            pageSize,
-            total,
-            onPageChange: setPage,
-            onPageSizeChange: (size) => {
-              setPageSize(size)
-              setPage(1)
-            },
-          }}
-        />
-      </div>
+      {error && !isLoading && (
+        <ErrorDeCarga que="los clientes" error={error} conDatos={!!data} onReintentar={() => mutate()} />
+      )}
 
-      {/* Mobile: Cards */}
-      <div className="sm:hidden">
-        {isLoading ? (
-          <div className="space-y-3">
-            {[...Array(3)].map((_, i) => (
-              <Card key={`skeleton-${i}`}>
-                <CardContent className="p-4">
-                  <div className="h-4 bg-muted animate-pulse rounded w-1/3 mb-3" />
-                  <div className="h-3 bg-muted animate-pulse rounded w-2/3 mb-2" />
-                  <div className="h-3 bg-muted animate-pulse rounded w-1/2" />
-                </CardContent>
-              </Card>
-            ))}
+      {!(error && !data && !isLoading) && (
+        <>
+          {/* Desktop: Data Table */}
+          <div className="hidden sm:block">
+            <DataTable
+              data={clientes}
+              columns={columns}
+              keyExtractor={(cliente) => cliente.id}
+              loading={isLoading}
+              emptyMessage={filtrosActivos ? "Sin resultados" : "No hay clientes registrados"}
+              sortKey={sortKey}
+              sortDirection={sortDirection}
+              onSort={handleSort}
+              onRowClick={(cliente) => router.push(`/clientes/${cliente.id}`)}
+              pagination={{
+                page,
+                pageSize,
+                total,
+                onPageChange: setPage,
+                onPageSizeChange: (size) => {
+                  setPageSize(size)
+                  setPage(1)
+                },
+              }}
+            />
           </div>
-        ) : clientes.length === 0 ? (
-          filtrosActivos ? (
-            <EmptyState
-              icon={Search}
-              title="Sin resultados"
-              description="Ningún cliente coincide con la búsqueda o los filtros."
-              variant="search"
-              action={{ label: "Limpiar filtros", onClick: clearAllFilters }}
-            />
-          ) : (
-            <EmptyState
-              icon={Users}
-              title="No hay clientes registrados"
-              variant="search"
-              action={{ label: "Nuevo cliente", onClick: () => setShowForm(true) }}
-            />
-          )
-        ) : (
-          <>
-            <div className="space-y-2">
-              {clientes.map((cliente) => (
-                <ClienteMobileCard
-                  key={cliente.id}
-                  cliente={cliente}
-                  onEdit={handleEdit}
-                  onDelete={esAdmin ? handleDelete : undefined}
-                  onWhatsApp={telefonoOculto ? undefined : (e, c) => { e.stopPropagation(); setWhatsappCliente(c) }}
-                  onCuentaCorriente={deudaOculta ? undefined : (e, c) => { e.stopPropagation(); setCuentaCorrienteCliente(c) }}
-                  onCobrar={puedeCobrar ? (e, c) => { e.stopPropagation(); setCobrarCliente(c) } : undefined}
-                  deleting={deleting === cliente.id}
-                />
-              ))}
-            </div>
-            {total > pageSize && (
-              <div className="mt-4">
-                <DataTablePagination
-                  page={page}
-                  pageSize={pageSize}
-                  total={total}
-                  dataLength={clientes.length}
-                  onPageChange={setPage}
-                  onPageSizeChange={(size) => {
-                    setPageSize(size)
-                    setPage(1)
-                  }}
-                />
+
+          {/* Mobile: Cards */}
+          <div className="sm:hidden">
+            {isLoading ? (
+              <div className="space-y-3">
+                {[...Array(3)].map((_, i) => (
+                  <Card key={`skeleton-${i}`}>
+                    <CardContent className="p-4">
+                      <div className="h-4 bg-muted animate-pulse rounded w-1/3 mb-3" />
+                      <div className="h-3 bg-muted animate-pulse rounded w-2/3 mb-2" />
+                      <div className="h-3 bg-muted animate-pulse rounded w-1/2" />
+                    </CardContent>
+                  </Card>
+                ))}
               </div>
+            ) : clientes.length === 0 ? (
+              filtrosActivos ? (
+                <EmptyState
+                  icon={Search}
+                  title="Sin resultados"
+                  description="Ningún cliente coincide con la búsqueda o los filtros."
+                  variant="search"
+                  action={{ label: "Limpiar filtros", onClick: clearAllFilters }}
+                />
+              ) : (
+                <EmptyState
+                  icon={Users}
+                  title="No hay clientes registrados"
+                  variant="search"
+                  action={{ label: "Nuevo cliente", onClick: () => setShowForm(true) }}
+                />
+              )
+            ) : (
+              <>
+                <ListaAnimada ids={clientes.map((x) => x.id)} className="space-y-2">
+                  {clientes.map((cliente) => (
+                    <ClienteMobileCard
+                      key={cliente.id}
+                      cliente={cliente}
+                      onEdit={handleEdit}
+                      onDelete={esAdmin ? handleDelete : undefined}
+                      onWhatsApp={telefonoOculto ? undefined : (e, c) => { e.stopPropagation(); setWhatsappCliente(c) }}
+                      onCuentaCorriente={deudaOculta ? undefined : (e, c) => { e.stopPropagation(); setCuentaCorrienteCliente(c) }}
+                      onCobrar={puedeCobrar ? (e, c) => { e.stopPropagation(); setCobrarCliente(c) } : undefined}
+                      deleting={deleting === cliente.id}
+                    />
+                  ))}
+                </ListaAnimada>
+                {total > pageSize && (
+                  <div className="mt-4">
+                    <DataTablePagination
+                      page={page}
+                      pageSize={pageSize}
+                      total={total}
+                      dataLength={clientes.length}
+                      onPageChange={setPage}
+                      onPageSizeChange={(size) => {
+                        setPageSize(size)
+                        setPage(1)
+                      }}
+                    />
+                  </div>
+                )}
+              </>
             )}
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
     </div>
     </PullToRefresh>
   )

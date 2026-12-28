@@ -36,9 +36,9 @@ function mockCookie(value: string | null) {
   } as any)
 }
 
-function exportRequest(entity: string) {
+function exportRequest(entity: string, query = "") {
   return {
-    req: new NextRequest(`http://localhost:3000/api/export/${entity}`),
+    req: new NextRequest(`http://localhost:3000/api/export/${entity}${query}`),
     ctx: { params: Promise.resolve({ entity }) },
   }
 }
@@ -92,6 +92,18 @@ describe("GET /api/export/ordenes — same scope as the order list", () => {
     expect(chain.eq).not.toHaveBeenCalledWith("sucursal_id", expect.anything())
     expect(chain.or).not.toHaveBeenCalled()
   })
+})
+
+it("GET /api/export/ordenes: 'Vencidas' filters the file like the list", async () => {
+  vi.clearAllMocks()
+  mockAuthSuccess({ role: "ADMIN" })
+  mockCookie(null)
+  const chain = cadena()
+  mockSupabaseFrom({ ordenes_servicio: chain })
+  const { req, ctx } = exportRequest("ordenes", "?vencimiento=vencidas")
+  expect((await GET(req, ctx)).status).toBe(200)
+  expect(chain.lt).toHaveBeenCalledWith("fecha_prometida", expect.any(String))
+  expect(chain.not).toHaveBeenCalledWith("estado", "in", expect.stringContaining("ENTREGADO"))
 })
 
 describe("GET /api/export/garantias — scope through the embedded order", () => {

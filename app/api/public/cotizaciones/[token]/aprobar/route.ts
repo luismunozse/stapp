@@ -3,11 +3,11 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { aplicarAprobacionCotizacionAOrden } from "@/lib/cotizacion-aprobar-orden"
 import { isFunctionMissingError } from "@/lib/rpc-errors"
 import { esInforme } from "@/lib/cotizacion-informe"
+import { autorDeReserva } from "@/lib/cotizaciones/autor-reserva"
+import { errorDeAprobacion } from "@/lib/cotizaciones/error-aprobacion"
+import { avisarRespuestaPresupuesto } from "@/lib/cotizaciones/avisar-respuesta"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { z } from "zod"
-
-// El cliente aprueba desde el portal como "system-public": no hay usuario
-// autenticado detrás, pero el movimiento de stock necesita un autor.
-const PUBLIC_ACTOR = "system-public"
 
 const aprobarSchema = z.object({
   firmaAprobacion: z.string().max(1_400_000, "La firma es demasiado grande").optional().nullable(),
@@ -24,7 +24,7 @@ export async function POST(
 
     if (!token || token.length !== 32) {
       return NextResponse.json(
-        { error: "Token invalido" },
+        { error: "Token inválido" },
         { status: 400 }
       )
     }
@@ -38,7 +38,7 @@ export async function POST(
     // motivo el query recibiera un valor falsy que pasara el length check.
     const { data: cotizacion, error: fetchError } = await supabaseAdmin
       .from("cotizaciones")
-      .select("id, estado, orden_id, total, tipo, organization_id, revision_de, veredicto")
+      .select("id, estado, orden_id, total, tipo, organization_id, revision_de, veredicto, created_by")
       .eq("public_token", token)
       .not("public_token", "is", null)
       .is("deleted_at", null)
@@ -46,7 +46,7 @@ export async function POST(
 
     if (fetchError || !cotizacion) {
       return NextResponse.json(
-        { error: "Cotizacion no encontrada" },
+        { error: "Cotización no encontrada" },
         { status: 404 }
       )
     }
@@ -67,7 +67,7 @@ export async function POST(
       // Sin el conteo real, `itemsCount || 0` disfrazaria un error de DB de
       // "cero items" y el guard de abajo rechazaria una cotizacion normal.
       console.error("[public aprobar] Error counting items_cotizacion:", itemsCountError)
-      return NextResponse.json({ error: "Error al aprobar cotizacion" }, { status: 500 })
+      return NextResponse.json({ error: "Error al aprobar cotización" }, { status: 500 })
     }
 
     // Un informe tecnico se emite, no se aprueba. Hay tres caminos de
@@ -102,41 +102,22 @@ export async function POST(
     //    cada pieza presente en las dos versiones quedaba contada dos veces.
     //    Este es el camino por el que el cliente firma la revisión, así que era
     //    el camino donde más importaba.
+    const autor = await autorDeReserva(cotizacion.organization_id, cotizacion.created_by)
     const { error: rpcError } = await supabaseAdmin.rpc("aprobar_cotizacion_atomica", {
       p_org_id: cotizacion.organization_id,
       p_cotizacion_id: cotizacion.id,
-      p_user_id: PUBLIC_ACTOR,
+      p_user_id: autor,
       p_firma: data.firmaAprobacion || null,
       p_firma_mime: data.firmaMime || null,
     })
 
     if (rpcError) {
-      const rpcMsg = (rpcError.message ?? "").toLowerCase()
-
       if (!isFunctionMissingError(rpcError)) {
         // Errores de negocio del plpgsql: la fila cambió bajo los pies del
         // cliente, o no hay stock. Ninguno es un 500.
-        if (rpcMsg.includes("no encontrada")) {
-          return NextResponse.json({ error: "Cotizacion no encontrada" }, { status: 404 })
-        }
-        if (rpcMsg.includes("enviadas")) {
-          return NextResponse.json(
-            { error: "Solo se pueden aprobar cotizaciones enviadas" },
-            { status: 400 }
-          )
-        }
-        if (rpcMsg.includes("stock insuficiente")) {
-          console.error("[public aprobar] Stock insuficiente:", rpcError)
-          return NextResponse.json(
-            {
-              error:
-                "No hay stock disponible para todos los items de esta cotización. Comunicate con el local.",
-            },
-            { status: 409 }
-          )
-        }
-        console.error("[public aprobar] Unexpected RPC error:", rpcError)
-        return NextResponse.json({ error: "Error al aprobar cotizacion" }, { status: 500 })
+        const { error: mensaje, status } = errorDeAprobacion(rpcError)
+        if (status === 409 || status === 500) console.error("[public aprobar] aprobar_cotizacion_atomica:", rpcError)
+        return NextResponse.json({ error: mensaje }, { status })
       }
 
       // --- Fallback pre-migración 246: el RPC todavía no existe ---
@@ -177,7 +158,7 @@ export async function POST(
         try {
           await supabaseAdmin.rpc("reservar_items_cotizacion", {
             p_cotizacion_id: cotizacion.id,
-            p_user_id: PUBLIC_ACTOR,
+            p_user_id: autor,
           })
         } catch (reserveErr) {
           console.error("Error reserving stock for cotizacion:", reserveErr)
@@ -186,6 +167,7 @@ export async function POST(
     }
 
     // If cotizacion is linked to an order in PRESUPUESTADO, transition it to APROBADO
+    let avisoDeLaOrden = false
     if (cotizacion.orden_id) {
       const { data: orden } = await supabaseAdmin
         .from("ordenes_servicio")
@@ -194,18 +176,21 @@ export async function POST(
         .single()
 
       if (orden) {
-        await aplicarAprobacionCotizacionAOrden({
+        avisoDeLaOrden = await aplicarAprobacionCotizacionAOrden({
           orden: orden as any,
           cotizacionId: cotizacion.id,
           cotizacionTotal: cotizacion.total,
-          descripcionEvento: "Cotizacion aprobada por el cliente desde el enlace de cotizacion",
+          descripcionEvento: "Cotización aprobada por el cliente desde el enlace de cotización",
           metadataEvento: { aprobadoDesdePortal: true, cotizacionId: cotizacion.id },
         })
       }
     }
 
+    // Si la orden pasó a Aprobado, el equipo ya recibe ese aviso.
+    if (!avisoDeLaOrden) despuesDeResponder(avisarRespuestaPresupuesto(cotizacion.id, "aprobado"))
+
     return NextResponse.json({
-      message: "Cotizacion aprobada exitosamente",
+      message: "Cotización aprobada exitosamente",
     })
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -216,7 +201,7 @@ export async function POST(
     }
     console.error("Error approving public cotizacion:", error)
     return NextResponse.json(
-      { error: "Error al aprobar cotizacion" },
+      { error: "Error al aprobar cotización" },
       { status: 500 }
     )
   }

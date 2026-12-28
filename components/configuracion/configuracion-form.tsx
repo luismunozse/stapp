@@ -19,16 +19,22 @@ import { ComisionesConfig } from "@/components/configuracion/comisiones-config"
 import { NotificationSettings } from "@/components/configuracion/notification-settings"
 import { DanosConfig } from "@/components/configuracion/danos-config"
 import { CajaConfig } from "@/components/configuracion/caja-config"
+import { IngresosConfig } from "@/components/configuracion/ingresos-config"
 import { GarantiasConfig, type GarantiasConfigValor } from "@/components/configuracion/garantias-config"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CONFIG_TABS, CONFIG_TAB_SHORT, FORM_TABS, parseConfigTab, type ConfigTab } from "@/components/configuracion/config-tabs"
+import { MOSTRAR_AJUSTE_EVENT, ancla, anclaDeAjuste, resaltarAncla, type Ajuste } from "@/components/configuracion/ajustes"
 import { CURRENCY_OPTIONS } from "@/lib/currency"
 import { TIMEZONE_OPTIONS } from "@/lib/timezone"
 import { COUNTRY_OPTIONS, getCountryConfig, getIvaGeneral } from "@/lib/countries"
 import { ignoreSelectEcho } from "@/lib/radix-select-echo"
 import { ORDEN_PAPEL_OPCIONES, normalizeOrdenPapel, type OrdenPapel } from "@/lib/orden-papel"
 import { useCurrency } from "@/contexts/currency-context"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { useCambiosSinGuardar } from "@/hooks/use-cambios-sin-guardar"
 
 // Condición frente al IVA del emisor: texto libre (organizations.condicion_iva
 // es TEXT, sin enum en DB) impreso tal cual en el remito — a diferencia de
@@ -63,6 +69,9 @@ interface ConfiguracionFormProps {
   seguridad?: React.ReactNode
 }
 
+/** Tarjetas del formulario que se leen y se guardan por su propia ruta. */
+type TarjetaAparte = "garantias" | "danos" | "caja" | "ingresos"
+
 // Todos los paneles quedan montados (ocultos si están inactivos) para que lo
 // editado en una pestaña no se pierda al cambiar a otra antes de guardar.
 const PANEL_CLASS = "space-y-4 sm:space-y-6 max-w-2xl"
@@ -76,12 +85,23 @@ export function ConfiguracionForm({
   const { confirm } = useModal()
   // El proveedor lee /api/configuracion/operativa una sola vez: sin esto, lo guardado acá (la hoja
   // de las órdenes) no llega a las pantallas que ya están montadas hasta recargar.
-  const { refreshConfig, ivaTasasNegocio, ivaPorProductoVisible } = useCurrency()
+  const { refreshConfig, ivaTasasNegocio, ivaPorProductoVisible, rubro } = useCurrency()
+  const te = useTextosEquipo()
+  // Un celular guarda datos; un auto, cosas en la guantera.
+  const sinResponsabilidad =
+    rubro === "electronica"
+      ? "No nos hacemos responsables por datos perdidos: hacé una copia de seguridad antes."
+      : "No nos hacemos responsables por objetos no declarados al ingresar."
   const [tab, setTab] = useState<ConfigTab>(() => parseConfigTab(initialTab))
   const [config, setConfig] = useState<Config | null>(null)
   const [loading, setLoading] = useState(true)
+  // Sin datos reales no hay formulario ni guardado: los valores de abajo son de relleno y
+  // guardarlos borraría los del negocio.
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
+  const [erroresAparte, setErroresAparte] = useState<Partial<Record<TarjetaAparte, unknown>>>({})
   const [saving, setSaving] = useState(false)
   const [preview, setPreview] = useState<string | null>(null)
+  const [logoGuardado, setLogoGuardado] = useState<string | null>(null)
   const [nombreEmpresa, setNombreEmpresa] = useState("Servicio Técnico")
   const [telefono, setTelefono] = useState("")
   const [direccion, setDireccion] = useState("")
@@ -95,7 +115,7 @@ export function ConfiguracionForm({
   const [cotizacionValidezDias, setCotizacionValidezDias] = useState("30")
   const [cotizacionTerminos, setCotizacionTerminos] = useState("")
   const [recepcionTerminos, setRecepcionTerminos] = useState("")
-  // Hoja en la que se imprimen las órdenes. A4 es lo de siempre; A5 y A6 son opt-in.
+  // Hoja en la que se imprimen las órdenes. A4 es lo de siempre; A4 en 2 hojas, A5 y A6 son opt-in.
   const [ordenFormatoPapel, setOrdenFormatoPapel] = useState<OrdenPapel>("A4")
   const [comprobanteTerminos, setComprobanteTerminos] = useState("")
   const [garantiaDiasDefault, setGarantiaDiasDefault] = useState("30")
@@ -115,6 +135,9 @@ export function ConfiguracionForm({
   const danosObligatorioGuardado = useRef<boolean | null>(null)
   const [exigeCajaAbierta, setExigeCajaAbierta] = useState(false)
   const exigeCajaAbiertaGuardado = useRef<boolean | null>(null)
+  // Contar como ingreso solo los servicios (migración 457): mismo manejo que la caja.
+  const [ingresosSoloServicios, setIngresosSoloServicios] = useState(false)
+  const ingresosSoloServiciosGuardado = useRef<boolean | null>(null)
   const [politicaAbandonoDiasDefault, setPoliticaAbandonoDiasDefault] = useState("60")
   const [anticipoPorcentajeDefault, setAnticipoPorcentajeDefault] = useState("50")
   const [moduloAgenda, setModuloAgenda] = useState(false)
@@ -179,6 +202,8 @@ export function ConfiguracionForm({
     estado: null,
     condicionFiscal: null,
   })
+  // Sin esto, una lectura fallida se veía como "sin conectar" e invitaba a cargar todo de nuevo.
+  const [errorCredenciales, setErrorCredenciales] = useState<unknown>(null)
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   // Horizontal tab strip: keeps the active tab visible when it starts off-screen on a phone.
@@ -211,13 +236,59 @@ export function ConfiguracionForm({
     setTab(parseConfigTab(initialTab))
   }, [initialTab])
 
-  const showSaveBar = !loading && FORM_TABS.includes(tab)
+  // El buscador y la paleta piden una tarjeta estando ya en esta pantalla.
+  useEffect(() => {
+    const alPedir = (e: Event) => {
+      const ajuste = (e as CustomEvent<Ajuste>).detail
+      if (!ajuste.tab) return
+      handleTabChange(ajuste.tab)
+      requestAnimationFrame(() => resaltarAncla(anclaDeAjuste(ajuste)))
+    }
+    window.addEventListener(MOSTRAR_AJUSTE_EVENT, alPedir)
+    return () => window.removeEventListener(MOSTRAR_AJUSTE_EVENT, alPedir)
+  }, [])
 
-  const fetchGarantiasConfig = async () => {
+  // Al llegar con #ajuste-… hay que esperar a que la tarjeta exista.
+  useEffect(() => {
+    if (!loading) resaltarAncla(window.location.hash.slice(1))
+  }, [loading])
+
+  // Lo que se manda al guardar (menos el logo). También es la referencia para saber si hay cambios.
+  const camposDelForm = { nombreEmpresa, telefono, direccion, ciudad, provincia, codigoPostal, moneda, zonaHoraria, ivaPorcentaje, cotizacionValidezDias, cotizacionTerminos, recepcionTerminos, comprobanteTerminos, garantiaDiasDefault, politicaAbandonoDiasDefault, anticipoPorcentajeDefault, pais, moduloAgenda, posAgrupaVariantes, ordenFormatoPapel, ivaRegimen, ivaTasa, ...(ivaTasasElegidas !== null ? { ivaTasas: ivaTasasMarcadas } : {}), redondeoEfectivo, cuit, condicionIva, domicilioFiscal, ingresosBrutos, inicioActividades, cbuAlias, mediosPagoTexto, plazoPagoDias }
+  const huella = JSON.stringify(camposDelForm)
+  const [huellaGuardada, setHuellaGuardada] = useState<string | null>(null)
+  // `config` cambia en el mismo render que los campos leídos: acá la huella es la del servidor.
+  useEffect(() => {
+    if (config) setHuellaGuardada(huella)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config])
+  const logoSinGuardar = !!preview && preview.startsWith("data:") && preview !== logoGuardado
+  useCambiosSinGuardar(
+    allowEdit &&
+      ((huellaGuardada !== null && huella !== huellaGuardada) ||
+        logoSinGuardar ||
+        (garantiasConfigGuardada.current !== null && garantiasConfigGuardada.current !== JSON.stringify(garantiasConfig)) ||
+        (danosObligatorioGuardado.current !== null && danosObligatorioGuardado.current !== danosObligatorio) ||
+        (exigeCajaAbiertaGuardado.current !== null && exigeCajaAbiertaGuardado.current !== exigeCajaAbierta) ||
+        (ingresosSoloServiciosGuardado.current !== null &&
+          ingresosSoloServiciosGuardado.current !== ingresosSoloServicios))
+  )
+
+  const showSaveBar = !loading && config !== null && FORM_TABS.includes(tab)
+
+  const leerAparte = async (tarjeta: TarjetaAparte, aplicar: (data: any) => void) => {
     try {
-      const res = await fetch("/api/configuracion/garantias")
-      if (!res.ok) return
-      const data = await res.json()
+      aplicar(await leerApi(`/api/configuracion/${tarjeta}`))
+      setErroresAparte((prev) => ({ ...prev, [tarjeta]: null }))
+    } catch (error) {
+      console.error(`Error al leer la configuración de ${tarjeta}:`, error)
+      // null = ya se leyó una vez: lo que está a la vista es lo último guardado y se deja.
+      setErroresAparte((prev) => (prev[tarjeta] === null ? prev : { ...prev, [tarjeta]: error }))
+    }
+  }
+
+  const fetchGarantiasConfig = () =>
+    leerAparte("garantias", (data) => {
       const valor: GarantiasConfigValor = {
         terminos: data.terminos ?? "",
         ventanaPorVencer: String(data.ventanaPorVencer ?? 7),
@@ -226,10 +297,7 @@ export function ConfiguracionForm({
       }
       setGarantiasConfig(valor)
       garantiasConfigGuardada.current = JSON.stringify(valor)
-    } catch (error) {
-      console.error("Error fetching garantías config:", error)
-    }
-  }
+    })
 
   /** Guarda la configuración de garantías. Devuelve el error para mostrar, o null. */
   const saveGarantiasConfig = async (): Promise<string | null> => {
@@ -256,18 +324,12 @@ export function ConfiguracionForm({
     }
   }
 
-  const fetchDanosConfig = async () => {
-    try {
-      const res = await fetch("/api/configuracion/danos")
-      if (!res.ok) return
-      const data = await res.json()
+  const fetchDanosConfig = () =>
+    leerAparte("danos", (data) => {
       const valor = data.obligatorio === true
       setDanosObligatorio(valor)
       danosObligatorioGuardado.current = valor
-    } catch (error) {
-      console.error("Error fetching daños config:", error)
-    }
-  }
+    })
 
   /** Guarda "exigir estado físico". Devuelve el error para mostrar, o null. */
   const saveDanosConfig = async (): Promise<string | null> => {
@@ -289,18 +351,12 @@ export function ConfiguracionForm({
     }
   }
 
-  const fetchCajaConfig = async () => {
-    try {
-      const res = await fetch("/api/configuracion/caja")
-      if (!res.ok) return
-      const data = await res.json()
+  const fetchCajaConfig = () =>
+    leerAparte("caja", (data) => {
       const valor = data.exigeCajaAbierta === true
       setExigeCajaAbierta(valor)
       exigeCajaAbiertaGuardado.current = valor
-    } catch (error) {
-      console.error("Error fetching caja config:", error)
-    }
-  }
+    })
 
   /** Guarda "exigir caja abierta para vender". Devuelve el error para mostrar, o null. */
   const saveCajaConfig = async (): Promise<string | null> => {
@@ -322,6 +378,33 @@ export function ConfiguracionForm({
     }
   }
 
+  const fetchIngresosConfig = () =>
+    leerAparte("ingresos", (data) => {
+      const valor = data.soloServicios === true
+      setIngresosSoloServicios(valor)
+      ingresosSoloServiciosGuardado.current = valor
+    })
+
+  /** Guarda "contar como ingreso solo los servicios". Devuelve el error para mostrar, o null. */
+  const saveIngresosConfig = async (): Promise<string | null> => {
+    if (ingresosSoloServiciosGuardado.current === null) return null
+    if (ingresosSoloServiciosGuardado.current === ingresosSoloServicios) return null
+    try {
+      const res = await fetch("/api/configuracion/ingresos", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ soloServicios: ingresosSoloServicios }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        return data?.error || "No se pudo guardar la configuración de ingresos"
+      }
+      return null
+    } catch {
+      return "No se pudo guardar la configuración de ingresos"
+    }
+  }
+
   useEffect(() => {
     fetchConfig()
   }, [])
@@ -332,59 +415,59 @@ export function ConfiguracionForm({
     void fetchGarantiasConfig()
     void fetchDanosConfig()
     void fetchCajaConfig()
+    void fetchIngresosConfig()
     try {
-      const res = await fetch("/api/configuracion")
-      if (res.ok) {
-        const data = await res.json()
-        setConfig(data)
-        setNombreEmpresa(data.nombreEmpresa || "Servicio Técnico")
-        setTelefono(data.telefono || "")
-        setDireccion(data.direccion || "")
-        setCiudad(data.ciudad || "")
-        setProvincia(data.provincia || "")
-        setCodigoPostal(data.codigoPostal || "")
-        setPais(data.pais || "AR")
-        setMoneda(data.moneda || "ARS")
-        setZonaHoraria(data.zonaHoraria || "America/Argentina/Buenos_Aires")
-        setIvaPorcentaje(String(data.ivaPorcentaje ?? 0))
-        setCotizacionValidezDias(String(data.cotizacionValidezDias ?? 30))
-        setCotizacionTerminos(data.cotizacionTerminos || "")
-        setRecepcionTerminos(data.recepcionTerminos || "")
-        setOrdenFormatoPapel(normalizeOrdenPapel(data.ordenFormatoPapel))
-        setComprobanteTerminos(data.comprobanteTerminos || "")
-        setGarantiaDiasDefault(String(data.garantiaDiasDefault ?? 30))
-        setPoliticaAbandonoDiasDefault(String(data.politicaAbandonoDiasDefault ?? 60))
-        setAnticipoPorcentajeDefault(String(data.anticipoPorcentajeDefault ?? 50))
-        setModuloAgenda(!!data.moduloAgenda)
-        setPosAgrupaVariantes(data.posAgrupaVariantes !== false)
-        setIvaRegimen(data.ivaRegimen ?? "EXENTO")
-        setIvaTasa(String(data.ivaTasa ?? getIvaGeneral(data.pais)))
-        setRedondeoEfectivo(String(data.redondeoEfectivo ?? 0))
-        setCuit(data.cuit || "")
-        setCondicionIva(data.condicionIva || "")
-        setDomicilioFiscal(data.domicilioFiscal || "")
-        setIngresosBrutos(data.ingresosBrutos || "")
-        setInicioActividades(data.inicioActividades || "")
-        setCbuAlias(data.cbuAlias || "")
-        setMediosPagoTexto(data.mediosPagoTexto || "")
-        setPlazoPagoDias(data.plazoPagoDias != null ? String(data.plazoPagoDias) : "")
-        setFacturacionDisponible(!!data.facturacionElectronicaDisponible)
-        if (facturacionEpoch.current === epochAlIniciar && epochAlIniciar % 2 === 0) {
-          facturacionPersistida.current = !!data.facturacionElectronicaHabilitada
-          setFacturacionHabilitada(!!data.facturacionElectronicaHabilitada)
-        }
-        if (data.facturacionElectronicaDisponible) {
-          fetchCredencialesFE()
-        }
-        // Usar logoUrl si existe, o logoData para compatibilidad
-        if (data.logoUrl) {
-          setPreview(data.logoUrl)
-        } else if (data.logoData && data.logoMime) {
-          setPreview(`data:${data.logoMime};base64,${data.logoData}`)
-        }
+      const data = await leerApi("/api/configuracion")
+      setConfig(data)
+      setErrorCarga(null)
+      setNombreEmpresa(data.nombreEmpresa || "Servicio Técnico")
+      setTelefono(data.telefono || "")
+      setDireccion(data.direccion || "")
+      setCiudad(data.ciudad || "")
+      setProvincia(data.provincia || "")
+      setCodigoPostal(data.codigoPostal || "")
+      setPais(data.pais || "AR")
+      setMoneda(data.moneda || "ARS")
+      setZonaHoraria(data.zonaHoraria || "America/Argentina/Buenos_Aires")
+      setIvaPorcentaje(String(data.ivaPorcentaje ?? 0))
+      setCotizacionValidezDias(String(data.cotizacionValidezDias ?? 30))
+      setCotizacionTerminos(data.cotizacionTerminos || "")
+      setRecepcionTerminos(data.recepcionTerminos || "")
+      setOrdenFormatoPapel(normalizeOrdenPapel(data.ordenFormatoPapel))
+      setComprobanteTerminos(data.comprobanteTerminos || "")
+      setGarantiaDiasDefault(String(data.garantiaDiasDefault ?? 30))
+      setPoliticaAbandonoDiasDefault(String(data.politicaAbandonoDiasDefault ?? 60))
+      setAnticipoPorcentajeDefault(String(data.anticipoPorcentajeDefault ?? 50))
+      setModuloAgenda(!!data.moduloAgenda)
+      setPosAgrupaVariantes(data.posAgrupaVariantes !== false)
+      setIvaRegimen(data.ivaRegimen ?? "EXENTO")
+      setIvaTasa(String(data.ivaTasa ?? getIvaGeneral(data.pais)))
+      setRedondeoEfectivo(String(data.redondeoEfectivo ?? 0))
+      setCuit(data.cuit || "")
+      setCondicionIva(data.condicionIva || "")
+      setDomicilioFiscal(data.domicilioFiscal || "")
+      setIngresosBrutos(data.ingresosBrutos || "")
+      setInicioActividades(data.inicioActividades || "")
+      setCbuAlias(data.cbuAlias || "")
+      setMediosPagoTexto(data.mediosPagoTexto || "")
+      setPlazoPagoDias(data.plazoPagoDias != null ? String(data.plazoPagoDias) : "")
+      setFacturacionDisponible(!!data.facturacionElectronicaDisponible)
+      if (facturacionEpoch.current === epochAlIniciar && epochAlIniciar % 2 === 0) {
+        facturacionPersistida.current = !!data.facturacionElectronicaHabilitada
+        setFacturacionHabilitada(!!data.facturacionElectronicaHabilitada)
+      }
+      if (data.facturacionElectronicaDisponible) {
+        fetchCredencialesFE()
+      }
+      // Usar logoUrl si existe, o logoData para compatibilidad
+      const logo = data.logoUrl || (data.logoData && data.logoMime ? `data:${data.logoMime};base64,${data.logoData}` : null)
+      if (logo) {
+        setPreview(logo)
+        setLogoGuardado(logo)
       }
     } catch (error) {
       console.error("Error fetching config:", error)
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -392,31 +475,30 @@ export function ConfiguracionForm({
 
   const fetchCredencialesFE = async () => {
     try {
-      const res = await fetch("/api/facturacion-electronica/credenciales")
-      if (res.ok) {
-        const data = await res.json()
-        // Un proveedor que no sea ARCA (fila vieja) se trata como sin configurar.
-        setFeProvider(data.provider === "arca" || data.provider === "arca_delegado" ? data.provider : null)
-        setFeCuitPlataforma(data.cuitPlataforma ?? null)
-        setFeEstadoDelegacion({
-          conectado: data.provider === "arca_delegado" && !!data.conectado,
-          cuit: data.cuit ?? null,
-          puntoVenta: data.puntoVenta ?? null,
-          condicionFiscal: data.condicionFiscal ?? null,
-          pendienteVerificacion: data.estado === "pendiente_verificacion",
-        })
-        setFeEstadoArca({
-          conectado: !!data.conectado,
-          cuit: data.cuit ?? null,
-          puntoVenta: data.puntoVenta ?? null,
-          certSubject: data.certSubject ?? null,
-          certNotAfter: data.certNotAfter ?? null,
-          estado: data.estado ?? null,
-          condicionFiscal: data.condicionFiscal ?? null,
-        })
-      }
+      const data = await leerApi("/api/facturacion-electronica/credenciales")
+      setErrorCredenciales(null)
+      // Un proveedor que no sea ARCA (fila vieja) se trata como sin configurar.
+      setFeProvider(data.provider === "arca" || data.provider === "arca_delegado" ? data.provider : null)
+      setFeCuitPlataforma(data.cuitPlataforma ?? null)
+      setFeEstadoDelegacion({
+        conectado: data.provider === "arca_delegado" && !!data.conectado,
+        cuit: data.cuit ?? null,
+        puntoVenta: data.puntoVenta ?? null,
+        condicionFiscal: data.condicionFiscal ?? null,
+        pendienteVerificacion: data.estado === "pendiente_verificacion",
+      })
+      setFeEstadoArca({
+        conectado: !!data.conectado,
+        cuit: data.cuit ?? null,
+        puntoVenta: data.puntoVenta ?? null,
+        certSubject: data.certSubject ?? null,
+        certNotAfter: data.certNotAfter ?? null,
+        estado: data.estado ?? null,
+        condicionFiscal: data.condicionFiscal ?? null,
+      })
     } catch (error) {
       console.error("Error fetching credenciales de facturación electrónica:", error)
+      setErrorCredenciales(error)
     }
   }
 
@@ -425,7 +507,7 @@ export function ConfiguracionForm({
     if (!file) return
 
     if (!file.type.startsWith("image/")) {
-      setMessage({ type: "error", text: "Por favor selecciona una imagen válida" })
+      setMessage({ type: "error", text: "Elegí una imagen válida" })
       return
     }
 
@@ -474,6 +556,7 @@ export function ConfiguracionForm({
   }
 
   const handleSave = async () => {
+    if (!config) return
     setSaving(true)
     setMessage(null)
     try {
@@ -489,15 +572,19 @@ export function ConfiguracionForm({
       const res = await fetch("/api/configuracion", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ logoData, logoMime, nombreEmpresa, telefono, direccion, ciudad, provincia, codigoPostal, moneda, zonaHoraria, ivaPorcentaje, cotizacionValidezDias, cotizacionTerminos, recepcionTerminos, comprobanteTerminos, garantiaDiasDefault, politicaAbandonoDiasDefault, anticipoPorcentajeDefault, pais, moduloAgenda, posAgrupaVariantes, ordenFormatoPapel, ivaRegimen, ivaTasa, ...(ivaTasasElegidas !== null ? { ivaTasas: ivaTasasMarcadas } : {}), redondeoEfectivo, cuit, condicionIva, domicilioFiscal, ingresosBrutos, inicioActividades, cbuAlias, mediosPagoTexto, plazoPagoDias }),
+        body: JSON.stringify({ logoData, logoMime, ...camposDelForm }),
       })
 
       if (res.ok) {
+        setHuellaGuardada(huella)
+        setLogoGuardado(preview)
         const errorGarantias = await saveGarantiasConfig()
         const errorDanos = await saveDanosConfig()
         const errorCaja = await saveCajaConfig()
-        if (errorGarantias || errorDanos || errorCaja) {
-          setMessage({ type: "error", text: (errorGarantias || errorDanos || errorCaja)! })
+        const errorIngresos = await saveIngresosConfig()
+        const errorAparte = errorGarantias || errorDanos || errorCaja || errorIngresos
+        if (errorAparte) {
+          setMessage({ type: "error", text: errorAparte })
         } else {
           setMessage({ type: "success", text: "Configuración guardada exitosamente" })
         }
@@ -536,9 +623,12 @@ export function ConfiguracionForm({
     try {
       const res = await fetch("/api/configuracion", { method: "DELETE" })
       if (res.ok) {
+        // Sin releer la configuración: pisaría lo que se haya escrito en los otros campos.
         setPreview(null)
+        setLogoGuardado(null)
         setMessage({ type: "success", text: "Logo eliminado" })
-        fetchConfig()
+      } else {
+        setMessage({ type: "error", text: "Error al eliminar logo" })
       }
     } catch (error) {
       console.error("Error deleting logo:", error)
@@ -551,6 +641,35 @@ export function ConfiguracionForm({
   const spinner = (
     <div className="flex items-center justify-center p-8">
       <STAppSpinner />
+    </div>
+  )
+
+  // Lo que va en lugar del formulario mientras no están los datos reales (null = ya están).
+  const sinDatos = loading ? (
+    spinner
+  ) : config === null ? (
+    <ErrorDeCarga
+      que="la configuración"
+      error={errorCarga}
+      onReintentar={() => {
+        setLoading(true)
+        void fetchConfig()
+      }}
+    />
+  ) : null
+
+  /** La tarjeta, o el error si no se pudo leer: con los valores de relleno parecería apagada. */
+  const tarjetaAparte = (tarjeta: TarjetaAparte, que: string, leer: () => Promise<void>, nodo: React.ReactNode) => (
+    <div {...ancla(tarjeta)}>
+      {erroresAparte[tarjeta] ? (
+        <Card>
+          <CardContent className="p-2">
+            <ErrorDeCarga que={que} error={erroresAparte[tarjeta]} onReintentar={() => void leer()} />
+          </CardContent>
+        </Card>
+      ) : (
+        nodo
+      )}
     </div>
   )
 
@@ -586,11 +705,9 @@ export function ConfiguracionForm({
       </TabsContent>
 
       <TabsContent value="empresa" forceMount className={PANEL_CLASS}>
-        {loading ? (
-          spinner
-        ) : (
+        {sinDatos ?? (
           <>
-          <Card>
+          <Card {...ancla("logo")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Logo de la Empresa</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -610,7 +727,7 @@ export function ConfiguracionForm({
                     <ImageIcon className="h-6 w-6 sm:h-8 sm:w-8 text-muted-foreground" />
                   )}
                 </div>
-                <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">
                   <input
                     type="file"
                     ref={fileInputRef}
@@ -648,7 +765,7 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card {...ancla("datos")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Datos de la Empresa</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -727,7 +844,7 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card {...ancla("pais")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">País</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -763,7 +880,7 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card {...ancla("moneda-local")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Moneda</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -792,7 +909,7 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card {...ancla("zona-horaria")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Zona horaria</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -815,13 +932,13 @@ export function ConfiguracionForm({
                   </SelectContent>
                 </Select>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-                  Se utilizara en toda la app, PDFs y notificaciones
+                  Se utilizará en toda la app, PDFs y notificaciones
                 </p>
               </div>
             </CardContent>
           </Card>
 
-          <Card>
+          <Card {...ancla("modulos")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Módulos opcionales</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -867,24 +984,34 @@ export function ConfiguracionForm({
                 <div className="flex-1">
                   <div className="text-sm font-medium">Agrupar variantes en el punto de venta</div>
                   <div className="text-xs text-muted-foreground mt-0.5">
-                    Viene activado. En el punto de venta, los productos con variantes (por ejemplo, una funda en varios colores) aparecen en una sola tarjeta y al tocarla elegís cuál vender. Si lo desactivás, cada variante aparece como un producto aparte en la lista.
+                    Viene activado. En el punto de venta, los productos con variantes (por ejemplo, el mismo artículo en varios colores o medidas) aparecen en una sola tarjeta y al tocarla elegís cuál vender. Si lo desactivás, cada variante aparece como un producto aparte en la lista.
                   </div>
                 </div>
               </label>
             </CardContent>
           </Card>
 
-          <CajaConfig exigeCajaAbierta={exigeCajaAbierta} onChange={setExigeCajaAbierta} allowEdit={allowEdit} />
+          {tarjetaAparte(
+            "caja",
+            "la configuración de caja",
+            fetchCajaConfig,
+            <CajaConfig exigeCajaAbierta={exigeCajaAbierta} onChange={setExigeCajaAbierta} allowEdit={allowEdit} />
+          )}
+
+          {tarjetaAparte(
+            "ingresos",
+            "la configuración de ingresos",
+            fetchIngresosConfig,
+            <IngresosConfig soloServicios={ingresosSoloServicios} onChange={setIngresosSoloServicios} allowEdit={allowEdit} />
+          )}
           </>
         )}
       </TabsContent>
 
       <TabsContent value="facturacion" forceMount className={PANEL_CLASS}>
-        {loading ? (
-          spinner
-        ) : (
+        {sinDatos ?? (
           <>
-          <Card>
+          <Card {...ancla("iva")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">IVA</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -987,7 +1114,7 @@ export function ConfiguracionForm({
           </Card>
 
           {facturacionDisponible && (
-            <Card>
+            <Card {...ancla("arca")}>
               <CardHeader className="p-4 sm:p-6">
                 <CardTitle className="text-base sm:text-lg">Facturación electrónica (AFIP/ARCA)</CardTitle>
                 <CardDescription className="text-xs sm:text-sm">
@@ -1014,7 +1141,13 @@ export function ConfiguracionForm({
 
                 {facturacionHabilitada && (
                   <div className="space-y-4 pt-2 border-t">
-                    {feProvider === "arca" ? (
+                    {errorCredenciales ? (
+                      <ErrorDeCarga
+                        que="tus datos de ARCA"
+                        error={errorCredenciales}
+                        onReintentar={() => void fetchCredencialesFE()}
+                      />
+                    ) : feProvider === "arca" ? (
                       // BYO: solo para la org que YA tiene su propio certificado
                       // cargado. Una org nueva no puede elegir este camino — son
                       // seis pasos tecnicos y la adopcion real tiende a cero.
@@ -1043,7 +1176,7 @@ export function ConfiguracionForm({
             </Card>
           )}
 
-          <Card>
+          <Card {...ancla("fiscales")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Datos fiscales y de cobro</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -1154,11 +1287,9 @@ export function ConfiguracionForm({
       </TabsContent>
 
       <TabsContent value="comprobantes" forceMount className={PANEL_CLASS}>
-        {loading ? (
-          spinner
-        ) : (
+        {sinDatos ?? (
           <>
-          <Card>
+          <Card {...ancla("presupuestos")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Presupuestos</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -1258,15 +1389,25 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <GarantiasConfig valor={garantiasConfig} onChange={setGarantiasConfig} allowEdit={allowEdit} />
+          {tarjetaAparte(
+            "garantias",
+            "la configuración de garantías",
+            fetchGarantiasConfig,
+            <GarantiasConfig valor={garantiasConfig} onChange={setGarantiasConfig} allowEdit={allowEdit} />
+          )}
 
-          <DanosConfig obligatorio={danosObligatorio} onChange={setDanosObligatorio} allowEdit={allowEdit} />
+          {tarjetaAparte(
+            "danos",
+            "la configuración del estado físico",
+            fetchDanosConfig,
+            <DanosConfig obligatorio={danosObligatorio} onChange={setDanosObligatorio} allowEdit={allowEdit} />
+          )}
 
-          <Card>
+          <Card {...ancla("recepcion")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Comprobante de recepción</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
-                Términos y condiciones que aparecen en el comprobante PDF al recibir un equipo.
+                Términos y condiciones que aparecen en el comprobante PDF al recibir {te.un}.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-4 sm:p-6 pt-0 space-y-4">
@@ -1288,6 +1429,9 @@ export function ConfiguracionForm({
                   ))}
                 </select>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+                  Con A4 en 2 hojas, la orden de ingreso sale en una hoja para el cliente, con los términos completos en letra grande, y otra para el taller, con el código de acceso. Imprimila en una sola cara. En A4 de una hoja entran 6 renglones de términos.
+                </p>
+                <p className="text-xs sm:text-sm text-muted-foreground mt-1">
                   A6 es un cuarto de una hoja A4. Con A5 y A6 la orden sale en una sola columna y con letra más grande, y la orden de ingreso suma una segunda página, la copia para el local, con el código de acceso del equipo. Igual podés elegir otro tamaño cada vez que imprimís.
                 </p>
               </div>
@@ -1297,7 +1441,7 @@ export function ConfiguracionForm({
                   id="recepcionTerminos"
                   value={recepcionTerminos}
                   onChange={(e) => setRecepcionTerminos(e.target.value)}
-                  placeholder={"1. Conservá este comprobante para retirar tu equipo. El plazo de retiro es de 30 días.\n2. No nos hacemos responsables por datos perdidos. Hacé una copia de seguridad antes de entregar el equipo.\n3. Al firmar, el cliente declara haber revisado el estado del equipo al momento de la entrega.\n4. El presupuesto puede variar según el diagnóstico final del equipo."}
+                  placeholder={`1. Conservá este comprobante para retirar tu ${te.equipo}. El plazo de retiro es de 30 días.\n2. ${sinResponsabilidad}\n3. Al firmar, el cliente declara haber revisado el estado ${te.del} al momento de la entrega.\n4. El presupuesto puede variar según el diagnóstico final.`}
                   rows={5}
                   disabled={!allowEdit}
                 />
@@ -1308,7 +1452,7 @@ export function ConfiguracionForm({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card {...ancla("termico")}>
             <CardHeader className="p-4 sm:p-6">
               <CardTitle className="text-base sm:text-lg">Comprobante térmico (impresora)</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -1322,7 +1466,7 @@ export function ConfiguracionForm({
                   id="comprobanteTerminos"
                   value={comprobanteTerminos}
                   onChange={(e) => setComprobanteTerminos(e.target.value)}
-                  placeholder={"1. Conservá este comprobante para retirar tu equipo.\n2. No nos responsabilizamos por datos perdidos.\n3. El presupuesto puede variar según el diagnóstico.\n4. Los equipos sin retirar a los 60 días serán considerados abandonados."}
+                  placeholder={`1. Conservá este comprobante para retirar tu ${te.equipo}.\n2. ${sinResponsabilidad}\n3. El presupuesto puede variar según el diagnóstico.\n4. Pasados 60 días sin retirar, se considera abandono.`}
                   rows={5}
                   disabled={!allowEdit}
                 />
@@ -1338,21 +1482,27 @@ export function ConfiguracionForm({
 
       <TabsContent value="comisiones" forceMount className={PANEL_CLASS}>
         {/* Se guarda por separado (botón propio), por eso esta pestaña no tiene la barra de guardado */}
-        <ComisionesConfig allowEdit={allowEdit} />
+        <div {...ancla("comisiones")}>
+          <ComisionesConfig allowEdit={allowEdit} />
+        </div>
       </TabsContent>
 
       <TabsContent value="moneda" forceMount className={PANEL_CLASS}>
         {/* Se guarda por separado (botón propio), por eso esta pestaña no tiene la barra de guardado */}
-        <MonedaConfig allowEdit={allowEdit} />
+        <div {...ancla("moneda")}>
+          <MonedaConfig allowEdit={allowEdit} />
+        </div>
       </TabsContent>
 
       <TabsContent value="avisos" forceMount className={PANEL_CLASS}>
         {/* Se guarda por separado (botón propio), por eso esta pestaña no tiene la barra de guardado */}
-        {loading ? spinner : <NotificationSettings allowEdit={allowEdit} />}
+        <div {...ancla("avisos")}>
+          <NotificationSettings allowEdit={allowEdit} />
+        </div>
       </TabsContent>
 
       <TabsContent value="seguridad" forceMount className="space-y-4 sm:space-y-6">
-        {seguridad}
+        <div {...ancla("seguridad")}>{seguridad}</div>
       </TabsContent>
 
       {/* Barra de guardado: queda pegada abajo para no tener que scrollear hasta el final.
@@ -1372,7 +1522,7 @@ export function ConfiguracionForm({
                 role={message.type === "error" ? "alert" : "status"}
                 className={`min-w-0 flex-1 px-3 sm:px-4 py-2 rounded text-sm ${
                   message.type === "success"
-                    ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-600 dark:text-success-500"
+                    ? "bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-text"
                     : "bg-destructive/10 border border-destructive/30 text-destructive-text"
                 }`}
               >

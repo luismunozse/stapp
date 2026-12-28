@@ -33,7 +33,10 @@ const body = {
   cotizacionId: "cot-1",
 }
 
-function preparar() {
+function preparar(ventaPrevia: unknown = null) {
+  const ventas = createChainMock({ id: "v1", numero_venta: 35, total: 1500 })
+  // maybeSingle solo lo usa la búsqueda por idempotencyKey.
+  ventas.maybeSingle.mockResolvedValue({ data: ventaPrevia, error: null })
   const depositosChain: any = {}
   for (const m of ["select", "eq", "is"]) depositosChain[m] = vi.fn().mockReturnValue(depositosChain)
   depositosChain.maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null })
@@ -43,11 +46,11 @@ function preparar() {
     organizations: createChainMock({ iva_regimen: "EXENTO" }),
     sucursales: createChainMock({ id: "suc-principal" }),
     depositos: depositosChain,
-    ventas: createChainMock({ id: "v1", numero_venta: 35, total: 1500 }),
+    ventas,
     clientes: createChainMock({ id: "c1" }),
     cotizaciones,
   })
-  return { cotizaciones }
+  return { cotizaciones, ventas }
 }
 
 describe("POST /api/ventas con un pedido del catálogo", () => {
@@ -107,6 +110,23 @@ describe("POST /api/ventas con un pedido del catálogo", () => {
     expect(status).toBe(409)
     expect(res.error).toMatch(/venta #12/)
     expect(supabaseAdmin.rpc).not.toHaveBeenCalled()
+  })
+
+  it("el reintento de una venta ya registrada devuelve esa venta, no el error de pedido cobrado", async () => {
+    pedidoMock.mockResolvedValue({ ok: false, status: 409, error: "Este pedido ya se cobró en la venta #35" })
+    const { ventas } = preparar({ id: "v1", numero_venta: 35, total: 1500 })
+    const { status, body: res } = await parseResponse(await POST(createPostRequest({ ...body, idempotencyKey: "k-1" })))
+    expect(status).toBe(201)
+    expect(res).toMatchObject({ id: "v1", numeroVenta: 35 })
+    expect(ventas.eq).toHaveBeenCalledWith("idempotency_key", "k-1")
+    expect(supabaseAdmin.rpc).not.toHaveBeenCalledWith("convertir_cotizacion_venta_atomica", expect.anything())
+  })
+
+  it("con una clave que no tiene venta, el pedido ya cobrado se sigue rechazando", async () => {
+    pedidoMock.mockResolvedValue({ ok: false, status: 409, error: "Este pedido ya se cobró en la venta #12" })
+    preparar()
+    const { status } = await parseResponse(await POST(createPostRequest({ ...body, idempotencyKey: "k-2" })))
+    expect(status).toBe(409)
   })
 
   it("si el RPC dice que ya se convirtió (P0020), responde 409", async () => {

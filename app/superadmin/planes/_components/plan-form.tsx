@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
@@ -61,10 +62,10 @@ export function PlanForm({ mode, planId, initialData }: PlanFormProps) {
     nombre: initialData?.nombre || "",
     tipo: initialData?.tipo || ("FREE" as PlanType),
     descripcion: initialData?.descripcion || "",
-    precio_mensual: initialData?.precio_mensual ?? 0,
-    precio_anual: initialData?.precio_anual ?? 0,
-    precio_mensual_usd: initialData?.precio_mensual_usd ?? 0,
-    precio_anual_usd: initialData?.precio_anual_usd ?? 0,
+    precio_mensual: (initialData?.precio_mensual ?? 0) as number | null,
+    precio_anual: (initialData?.precio_anual ?? 0) as number | null,
+    precio_mensual_usd: (initialData?.precio_mensual_usd ?? 0) as number | null,
+    precio_anual_usd: (initialData?.precio_anual_usd ?? 0) as number | null,
     limite_ordenes: initialData?.limite_ordenes ?? null,
     limite_tecnicos: initialData?.limite_tecnicos ?? null,
     limite_clientes: initialData?.limite_clientes ?? null,
@@ -73,8 +74,21 @@ export function PlanForm({ mode, planId, initialData }: PlanFormProps) {
     feature_flags: initialData?.feature_flags || {},
   })
 
+  // Precios escritos que no son un monto ("1.2.3"): sin frenarlos, el plan se guardaba en $0.
+  const [preciosInvalidos, setPreciosInvalidos] = useState<string[]>([])
+  const cambiarPrecio =
+    (campo: "precio_mensual" | "precio_anual" | "precio_mensual_usd" | "precio_anual_usd") =>
+    (monto: number | null, { invalido }: { invalido: boolean }) => {
+      setFormData((f) => ({ ...f, [campo]: monto }))
+      setPreciosInvalidos((lista) => [...lista.filter((c) => c !== campo), ...(invalido ? [campo] : [])])
+    }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (preciosInvalidos.length > 0) {
+      toast.error("Hay un precio que no se entiende. Revisalo antes de guardar.")
+      return
+    }
     setLoading(true)
 
     try {
@@ -89,8 +103,8 @@ export function PlanForm({ mode, planId, initialData }: PlanFormProps) {
             nombre: formData.nombre,
             tipo: formData.tipo,
             descripcion: formData.descripcion || null,
-            precio_mensual: formData.precio_mensual,
-            precio_anual: formData.precio_anual,
+            precio_mensual: formData.precio_mensual ?? 0,
+            precio_anual: formData.precio_anual ?? 0,
             moneda: "ARS",
             limite_ordenes: formData.limite_ordenes,
             limite_tecnicos: formData.limite_tecnicos,
@@ -101,10 +115,10 @@ export function PlanForm({ mode, planId, initialData }: PlanFormProps) {
         : {
             nombre: formData.nombre,
             descripcion: formData.descripcion || null,
-            precio_mensual: formData.precio_mensual,
-            precio_anual: formData.precio_anual,
-            precio_mensual_usd: formData.precio_mensual_usd,
-            precio_anual_usd: formData.precio_anual_usd,
+            precio_mensual: formData.precio_mensual ?? 0,
+            precio_anual: formData.precio_anual ?? 0,
+            precio_mensual_usd: formData.precio_mensual_usd ?? 0,
+            precio_anual_usd: formData.precio_anual_usd ?? 0,
             limite_ordenes: formData.limite_ordenes,
             limite_tecnicos: formData.limite_tecnicos,
             limite_clientes: formData.limite_clientes,
@@ -170,14 +184,15 @@ export function PlanForm({ mode, planId, initialData }: PlanFormProps) {
               <Label htmlFor="tipo">Tipo de plan *</Label>
               <Select
                 value={formData.tipo}
-                onValueChange={(value: PlanType) =>
+                onValueChange={(value: PlanType) => {
+                  if (value === "FREE") setPreciosInvalidos([])
                   setFormData({
                     ...formData,
                     tipo: value,
                     precio_mensual: value === "FREE" ? 0 : formData.precio_mensual,
                     precio_anual: value === "FREE" ? 0 : formData.precio_anual,
                   })
-                }
+                }}
                 disabled={mode === "edit"}
               >
                 <SelectTrigger id="tipo">
@@ -226,85 +241,53 @@ export function PlanForm({ mode, planId, initialData }: PlanFormProps) {
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="precio_mensual">Precio mensual (ARS) *</Label>
-              <Input
+              <MoneyInput
                 id="precio_mensual"
-                type="number"
-                min={0}
-                step="0.01"
                 required
                 value={formData.precio_mensual}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    precio_mensual: parseFloat(e.target.value) || 0,
-                  })
-                }
+                onValueChange={cambiarPrecio("precio_mensual")}
                 disabled={isFree}
               />
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="precio_anual">Precio anual (ARS) *</Label>
-              <Input
+              <MoneyInput
                 id="precio_anual"
-                type="number"
-                min={0}
-                step="0.01"
                 required
                 value={formData.precio_anual}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    precio_anual: parseFloat(e.target.value) || 0,
-                  })
-                }
+                onValueChange={cambiarPrecio("precio_anual")}
                 disabled={isFree}
               />
             </div>
           </div>
 
-          {!isFree && formData.precio_anual > 0 && formData.precio_mensual > 0 && (
+          {!isFree && formData.precio_anual && formData.precio_mensual ? (
             <div className="p-3 bg-muted rounded-lg text-sm">
               <span className="text-muted-foreground">Ahorro anual: </span>
               <span className="font-semibold">
                 {((1 - formData.precio_anual / (formData.precio_mensual * 12)) * 100).toFixed(1)}%
               </span>
             </div>
-          )}
+          ) : null}
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="precio_mensual_usd">Precio mensual (USD)</Label>
-              <Input
+              <MoneyInput
                 id="precio_mensual_usd"
-                type="number"
-                min={0}
-                step="0.01"
                 value={formData.precio_mensual_usd}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    precio_mensual_usd: parseFloat(e.target.value) || 0,
-                  })
-                }
+                onValueChange={cambiarPrecio("precio_mensual_usd")}
                 disabled={isFree}
               />
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="precio_anual_usd">Precio anual (USD)</Label>
-              <Input
+              <MoneyInput
                 id="precio_anual_usd"
-                type="number"
-                min={0}
-                step="0.01"
                 value={formData.precio_anual_usd}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    precio_anual_usd: parseFloat(e.target.value) || 0,
-                  })
-                }
+                onValueChange={cambiarPrecio("precio_anual_usd")}
                 disabled={isFree}
               />
             </div>

@@ -17,6 +17,8 @@ vi.mock("next/navigation", () => ({
 }))
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { role: "ADMIN" } } }) }))
 vi.mock("@/contexts/currency-context", () => ({
+  useTerminologia: () => (k: string) =>
+    ({ equipo: "Equipo", equipoPlural: "Equipos", serie: "Número de serie" } as Record<string, string>)[k] ?? k,
   useCurrency: () => ({ formatPrice: (n: number) => `$${n}`, formatDate: (d: string) => d }),
 }))
 vi.mock("@/contexts/modal-context", () => ({

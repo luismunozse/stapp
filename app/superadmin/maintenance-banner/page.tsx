@@ -32,7 +32,7 @@ interface MaintenanceBannerData {
 }
 
 export default function MaintenanceBannerPage() {
-  const { data, loading, fetchData } = useSuperadminFetch<MaintenanceBannerData>()
+  const { data, error, loading, fetchData } = useSuperadminFetch<MaintenanceBannerData>()
   const { mutate, loading: saving } = useSuperadminMutation<MaintenanceBannerData>()
 
   const [active, setActive] = useState(false)
@@ -98,6 +98,7 @@ export default function MaintenanceBannerPage() {
   return (
     <PageShell
       title="Banner de mantenimiento"
+      carga={{ que: "el banner", error, conDatos: initialized, onReintentar: loadBanner }}
       description="Mostrá un aviso global a todas las organizaciones sobre mantenimiento, actualizaciones o incidentes en curso."
       icon={Wrench}
       className="max-w-3xl"

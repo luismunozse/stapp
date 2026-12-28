@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { CheckCheck, Bell, X, ChevronDown, ChevronUp } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { confirmarSalida } from "@/lib/cambios-sin-guardar"
 import type { UserNotification } from "@/types/database"
 import {
   ClipboardList,
@@ -21,34 +22,38 @@ import {
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 
 function getNotificationIcon(type: string) {
   switch (type) {
     case "CAMBIO_ESTADO":
       return <ClipboardList className="h-4 w-4 text-blue-500" />
     case "PRESUPUESTO_DEFINIDO":
-      return <Receipt className="h-4 w-4 text-green-500" />
+    case "PRESUPUESTO_APROBADO":
+      return <Receipt className="h-4 w-4 text-success-text" />
     case "GARANTIA_CREADA":
       return <Shield className="h-4 w-4 text-purple-500" />
     case "RECORDATORIO_RETIRO":
       return <Clock className="h-4 w-4 text-orange-500" />
     case "ORDEN_ASIGNADA":
       return <ClipboardList className="h-4 w-4 text-cyan-500" />
+    case "PRESUPUESTO_RECHAZADO":
+      return <Receipt className="h-4 w-4 text-destructive-text" />
     case "INVENTARIO_BAJO":
-      return <Package className="h-4 w-4 text-red-500" />
+      return <Package className="h-4 w-4 text-destructive-text" />
     case "NUEVO_RECLAMO":
       return <AlertTriangle className="h-4 w-4 text-yellow-500" />
     case "BROADCAST":
       return <Megaphone className="h-4 w-4 text-primary" />
     case "ALERTA_DIARIA":
     case "FECHA_VENCIDA":
-      return <CalendarClock className="h-4 w-4 text-red-500" />
+      return <CalendarClock className="h-4 w-4 text-destructive-text" />
     case "PAGO_INFORMADO":
-      return <Wallet className="h-4 w-4 text-green-500" />
+      return <Wallet className="h-4 w-4 text-success-text" />
     case "DEUDA_PENDIENTE":
       return <DollarSign className="h-4 w-4 text-orange-500" />
     case "WHATSAPP_DESCONECTADO":
-      return <MessageCircleOff className="h-4 w-4 text-red-500" />
+      return <MessageCircleOff className="h-4 w-4 text-destructive-text" />
     default:
       return <Bell className="h-4 w-4 text-muted-foreground" />
   }
@@ -95,17 +100,15 @@ function NotificationItem({
         isUnread && "bg-accent/30"
       )}
     >
-      <button
-        onClick={() => onRead(notification.id, notification.action_url)}
-        className={cn(
-          "flex items-start gap-3 flex-1 min-w-0",
-          notification.action_url && "cursor-pointer"
-        )}
-      >
-        <div className="mt-0.5 shrink-0">
-          {getNotificationIcon(notification.type)}
-        </div>
-        <div className="flex-1 min-w-0">
+      <div className="mt-0.5 shrink-0">
+        {getNotificationIcon(notification.type)}
+      </div>
+      <div className="flex-1 min-w-0">
+        <button
+          type="button"
+          onClick={() => onRead(notification.id, notification.action_url)}
+          className={cn("block w-full text-left", notification.action_url && "cursor-pointer")}
+        >
           <div className="flex items-start justify-between gap-2">
             <p className={cn(
               "text-sm",
@@ -124,16 +127,16 @@ function NotificationItem({
           )}>
             {notification.body}
           </p>
+        </button>
           <div className="flex items-center gap-2 mt-1">
             <p className="text-xs text-muted-foreground/70">
               {timeAgo(notification.created_at, timezone)}
             </p>
             {(bodyIsLong || titleIsLong) && (
               <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setExpanded(!expanded)
-                }}
+                type="button"
+                aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}
                 className="text-xs text-primary hover:underline flex items-center gap-0.5"
               >
                 {expanded ? (
@@ -148,18 +151,15 @@ function NotificationItem({
               </button>
             )}
           </div>
-        </div>
-      </button>
-      {/* Boton dismiss */}
+      </div>
+      {/* Sin mouse no hay hover: en el celular está siempre a la vista. */}
       <button
-        onClick={(e) => {
-          e.stopPropagation()
-          onDismiss(notification.id)
-        }}
-        className="absolute top-2 right-2 h-5 w-5 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-accent text-muted-foreground hover:text-foreground"
-        aria-label="Descartar notificación"
+        type="button"
+        onClick={() => onDismiss(notification.id)}
+        className="-mr-2 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:w-11"
+        aria-label={`Descartar: ${notification.title}`}
       >
-        <X className="h-3 w-3" />
+        <X className="h-3.5 w-3.5" />
       </button>
     </div>
   )
@@ -169,6 +169,9 @@ interface NotificationPanelProps {
   notifications: UserNotification[]
   unreadCount: number
   isLoading: boolean
+  error?: unknown
+  conDatos?: boolean
+  refresh?: () => void
   markAsRead: (id: string) => void
   markAllAsRead: () => void
   dismiss: (id: string) => void
@@ -179,6 +182,9 @@ export function NotificationPanel({
   notifications,
   unreadCount,
   isLoading,
+  error,
+  conDatos = false,
+  refresh,
   markAsRead,
   markAllAsRead,
   dismiss,
@@ -192,7 +198,9 @@ export function NotificationPanel({
     if (actionUrl) {
       onNavigate?.()
       // Pequeño delay para que el popover se cierre antes de navegar
-      setTimeout(() => router.push(actionUrl), 50)
+      setTimeout(async () => {
+        if (await confirmarSalida()) router.push(actionUrl)
+      }, 50)
     }
   }
 
@@ -223,10 +231,17 @@ export function NotificationPanel({
 
       {/* List */}
       <div className="overflow-y-auto flex-1">
+        {!!error && conDatos && (
+          <div className="p-2">
+            <ErrorDeCarga que="los avisos" error={error} conDatos onReintentar={() => refresh?.()} />
+          </div>
+        )}
         {isLoading ? (
           <div className="flex items-center justify-center py-8">
             <AroCarga className="h-5 w-5 text-muted-foreground" />
           </div>
+        ) : error && !conDatos ? (
+          <ErrorDeCarga que="los avisos" error={error} onReintentar={() => refresh?.()} />
         ) : notifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
             <Bell className="h-8 w-8 mb-2 opacity-50" />

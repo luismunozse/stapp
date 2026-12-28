@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { CircleDot, CircleOff, Droplets, MoreHorizontal, PenLine, Zap, type LucideIcon } from "lucide-react"
-import { diagramaPorRef, refDiagrama, resolverDiagrama, type VistaId } from "@/components/ordenes/danos/diagramas"
+import { diagramaPorRef, refDiagrama, resolverDiagrama, VISTAS_DANO, type VistaId } from "@/components/ordenes/danos/diagramas"
 
 export const TIPOS_DANO = ["rayon", "golpe", "rotura", "faltante", "humedad", "otro"] as const
 export type TipoDano = (typeof TIPOS_DANO)[number]
@@ -32,7 +32,7 @@ export type DanoInput = {
 
 export const danoInputSchema: z.ZodType<DanoInput> = z.object({
   diagrama: z.string().min(1).max(64),
-  vista: z.enum(["frente", "dorso", "lateral"]),
+  vista: z.enum(VISTAS_DANO),
   x: z.number().min(0).max(1),
   y: z.number().min(0).max(1),
   tipo: z.enum(TIPOS_DANO),

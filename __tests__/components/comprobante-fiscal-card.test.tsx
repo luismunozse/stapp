@@ -175,8 +175,20 @@ describe("ComprobanteFiscalCard", () => {
       await waitFor(() => expect(container).toBeEmptyDOMElement())
     })
 
-    it("si el listado falla no muestra nada ni rompe", async () => {
-      mockFetch.mockRejectedValue(new Error("offline"))
+    it("si el listado falla lo dice y deja reintentar, sin ofrecer emitir", async () => {
+      mockFetch.mockRejectedValueOnce(new Error("offline"))
+      renderCard()
+      expect(await screen.findByRole("alert")).toHaveTextContent(/no pudimos consultar la factura/i)
+      expect(screen.queryByText(/todavía no tiene factura/i)).not.toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: /emitir/i })).not.toBeInTheDocument()
+
+      montarFetch([listado([], true)])
+      fireEvent.click(screen.getByRole("button", { name: "Reintentar" }))
+      expect(await screen.findByRole("button", { name: /emitir factura electrónica/i })).toBeInTheDocument()
+    })
+
+    it("sin permiso para ver los datos fiscales el bloque no aparece", async () => {
+      mockFetch.mockResolvedValue({ status: 403, ok: false, json: async () => ({ error: "Sin permiso" }) })
       const { container } = renderCard()
       await waitFor(() => expect(mockFetch).toHaveBeenCalled())
       await waitFor(() => expect(container).toBeEmptyDOMElement())

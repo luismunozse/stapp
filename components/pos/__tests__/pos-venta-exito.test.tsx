@@ -29,7 +29,7 @@ function setup(over: Record<string, any> = {}) {
     cobro: null,
     onClose: vi.fn(),
     onPrint: vi.fn(),
-    printer: { connected: false, printing: false },
+    printer: { connected: false, printing: false, impreso: null },
     facturacion: { disponible: false, emitiendo: false, comprobante: null, error: null, onEmitir: vi.fn() },
     plantillaCorta: undefined,
     countryCode: "AR",
@@ -95,9 +95,22 @@ describe("PosVentaExito — estados", () => {
     expect(screen.getByText("1 certificado de garantía generado")).toBeInTheDocument()
   })
 
-  it("avisa 'Ticket impreso automáticamente' con tilde cuando hay impresora", () => {
-    setup({ printer: { connected: true, printing: false } })
-    expect(screen.getByText("Ticket impreso automáticamente")).toBeInTheDocument()
+  it("dice 'Ticket impreso' solo si se imprimió", () => {
+    setup({ printer: { connected: true, printing: false, impreso: true } })
+    expect(screen.getByText("Ticket impreso")).toBeInTheDocument()
+  })
+
+  it("con la impresora conectada pero sin haber impreso no afirma nada", () => {
+    setup({ printer: { connected: true, printing: false, impreso: null } })
+    expect(screen.queryByText(/ticket impreso/i)).not.toBeInTheDocument()
+  })
+
+  it("si falló la impresora lo dice, aunque ya figure desconectada, y deja reintentar", () => {
+    const { onPrint } = setup({ printer: { connected: false, printing: false, impreso: false } })
+    expect(screen.getByText(/no se pudo imprimir el ticket/i)).toBeInTheDocument()
+    expect(screen.queryByText("Ticket impreso")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }))
+    expect(onPrint).toHaveBeenCalledTimes(1)
   })
 
   it("muestra la factura emitida con el enlace 'Ver factura'", () => {
@@ -130,11 +143,23 @@ describe("PosVentaExito — acciones", () => {
     expect(screen.queryByRole("button", { name: /factura/i })).not.toBeInTheDocument()
   })
 
-  it("Factura dispara onEmitir", () => {
+  it("Factura no emite con un toque: pide confirmar y recién ahí emite", () => {
     const onEmitir = vi.fn()
     setup({ facturacion: { disponible: true, emitiendo: false, comprobante: null, error: null, onEmitir } })
     fireEvent.click(screen.getByRole("button", { name: /factura/i }))
-    expect(onEmitir).toHaveBeenCalled()
+    const dialogo = within(screen.getByRole("dialog", { name: /emitir la factura electrónica/i }))
+    expect(dialogo.getByText(/solo se puede anular con una nota de crédito/i)).toBeInTheDocument()
+    expect(onEmitir).not.toHaveBeenCalled()
+    fireEvent.click(dialogo.getByRole("button", { name: "Emitir factura" }))
+    expect(onEmitir).toHaveBeenCalledTimes(1)
+  })
+
+  it("cancelar la confirmación no emite", () => {
+    const onEmitir = vi.fn()
+    setup({ facturacion: { disponible: true, emitiendo: false, comprobante: null, error: null, onEmitir } })
+    fireEvent.click(screen.getByRole("button", { name: /factura/i }))
+    fireEvent.click(within(screen.getByRole("dialog", { name: /emitir la factura electrónica/i })).getByRole("button", { name: "Cancelar" }))
+    expect(onEmitir).not.toHaveBeenCalled()
   })
 
   it("Imprimir llama a onPrint", () => {
@@ -154,6 +179,15 @@ describe("PosVentaExito — acciones", () => {
     act(() => { vi.advanceTimersByTime(600) })
     fireEvent.keyDown(document.body, { key: "Enter" })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it("el foco entra al diálogo y Tab no se va a la pantalla de atrás", () => {
+    setup()
+    const dialogo = screen.getByRole("dialog", { name: "Venta registrada" })
+    expect(dialogo).toHaveFocus()
+    screen.getByRole("button", { name: /nueva venta/i }).focus()
+    fireEvent.keyDown(document.activeElement!, { key: "Tab" })
+    expect(screen.getByRole("button", { name: /imprimir/i })).toHaveFocus()
   })
 
   it("Enter dentro de un input no cierra el overlay", () => {

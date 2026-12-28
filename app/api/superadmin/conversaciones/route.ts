@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireSuperadmin } from "@/lib/superadmin-auth"
 import { supabaseAdmin } from "@/lib/supabase"
+import { parsePagination } from "@/lib/api-utils"
+import { fetchAllRows } from "@/lib/fetch-all-rows"
 
 export async function GET(request: NextRequest) {
   const { error } = await requireSuperadmin()
@@ -12,8 +14,7 @@ export async function GET(request: NextRequest) {
     const soloSinLead = searchParams.get("solo_sin_lead") === "true"
     const dateFrom = searchParams.get("dateFrom") || ""
     const dateTo = searchParams.get("dateTo") || ""
-    const limit = parseInt(searchParams.get("limit") || "50")
-    const offset = parseInt(searchParams.get("offset") || "0")
+    const { limit, offset } = parsePagination(searchParams, { limit: 50 })
 
     let query = supabaseAdmin
       .from("chatbot_conversaciones")
@@ -22,6 +23,7 @@ export async function GET(request: NextRequest) {
         { count: "exact" }
       )
       .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
       .range(offset, offset + limit - 1)
 
     if (dateFrom) {
@@ -45,17 +47,18 @@ export async function GET(request: NextRequest) {
     // Obtener IDs de conversaciones de esta página
     const convIds = (data || []).map((c) => c.id)
 
-    // Batch: obtener todos los mensajes de estas conversaciones en UN solo query
+    // Todos los mensajes de estas conversaciones, por páginas de 1000
     let mensajesMap: Record<string, { count: number; lastUserMsg: string | null; lastUserDate: string | null }> = {}
     if (convIds.length > 0) {
-      const { data: allMensajes } = await supabaseAdmin
-        .from("chatbot_mensajes")
-        .select("id, conversacion_id, contenido, tipo, created_at")
-        .in("conversacion_id", convIds)
-        .order("created_at", { ascending: false })
+      const allMensajes = await fetchAllRows<{ conversacion_id: string; contenido: string; tipo: string; created_at: string }>(
+        "chatbot_mensajes",
+        "id, conversacion_id, contenido, tipo, created_at",
+        (q) => q.in("conversacion_id", convIds),
+        [{ column: "created_at", ascending: false }]
+      )
 
       // Agrupar por conversación
-      for (const msg of allMensajes || []) {
+      for (const msg of allMensajes) {
         if (!mensajesMap[msg.conversacion_id]) {
           mensajesMap[msg.conversacion_id] = { count: 0, lastUserMsg: null, lastUserDate: null }
         }

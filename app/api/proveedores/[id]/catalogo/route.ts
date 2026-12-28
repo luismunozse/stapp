@@ -7,6 +7,7 @@ import {
 } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { formatProveedorCatalogoItem } from "@/lib/db-utils"
+import { escapeOrIlikeTerm } from "@/lib/pg-search"
 
 const itemSchema = z.object({
   nombre: z.string().min(1, "Nombre requerido"),
@@ -39,7 +40,7 @@ export async function GET(
     const { error, organizationId, role } = await requireAdminOrVendedor()
     if (error) return error
     const { id } = await params
-    const search = new URL(request.url).searchParams.get("q")?.trim().toLowerCase() || ""
+    const search = escapeOrIlikeTerm(new URL(request.url).searchParams.get("q") || "")
 
     // precioReferencia es el precio de compra al proveedor y el item linkea un
     // inventario_id, así que es costo por item. Mismo permiso que las otras dos

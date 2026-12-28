@@ -183,6 +183,7 @@ export function OrdenComisionCard({
               </div>
             ) : (
               <Input
+                aria-label="Horas trabajadas"
                 key={`horas-${ordenId}-${horasTrabajadas}`}
                 type="number"
                 step="0.25"

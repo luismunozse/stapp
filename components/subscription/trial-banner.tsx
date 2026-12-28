@@ -41,15 +41,17 @@ export function TrialBanner({ daysRemaining, planNombre = "Profesional" }: Trial
   if (isDismissed) return null
 
   return (
-    <div className="lg:ml-64 fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:top-2 left-0 right-0 z-40 flex justify-center px-2 sm:px-4">
+    // En el celular, fijo bajo el encabezado; en computadora, en su lugar de
+    // AvisosBajoLaBarra: flotando arriba tapaba la barra y no dejaba tocarla.
+    <div className="fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] left-0 right-0 z-40 flex justify-center px-2 sm:px-4 lg:static">
       <div
         className={cn(
           "px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-medium rounded-full shadow-lg flex items-center gap-1.5 sm:gap-2 max-w-full",
           isCritical
-            ? "bg-red-500 text-white"
+            ? "bg-red-700 text-white"
             : isUrgent
             ? "bg-yellow-500 text-yellow-950"
-            : "bg-gradient-to-r from-blue-500 to-purple-500 text-white"
+            : "bg-gradient-to-r from-blue-700 to-purple-700 text-white"
         )}
       >
         <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
@@ -70,25 +72,27 @@ export function TrialBanner({ daysRemaining, planNombre = "Profesional" }: Trial
               : `Estás probando el plan ${planNombre} — te quedan ${daysRemaining} días`}
           </span>
         </span>
-        <Link href="/configuracion/billing" className="shrink-0">
-          <Button
-            size="sm"
-            variant={isCritical ? "secondary" : "outline"}
-            className={cn(
-              "h-7 text-xs px-2 sm:px-3",
-              !isCritical && "bg-white/20 border-white/30 text-white hover:bg-white/30"
-            )}
-          >
-            <Sparkles className="h-3 w-3 sm:mr-1" />
-            <span className="hidden sm:inline">Suscribirse ahora</span>
-          </Button>
-        </Link>
+        <Button
+          asChild
+          size="sm"
+          className={cn(
+            "touch-target-sm h-7 shrink-0 px-3 text-xs",
+            isUrgent && !isCritical
+              ? "bg-yellow-950 text-yellow-50 hover:bg-yellow-900"
+              : "bg-white text-gray-900 hover:bg-gray-100"
+          )}
+        >
+          <Link href="/configuracion/billing">
+            <Sparkles className="mr-1 h-3 w-3" aria-hidden="true" />
+            Suscribirse<span className="hidden sm:inline">&nbsp;ahora</span>
+          </Link>
+        </Button>
         <button
           onClick={handleDismiss}
           className={cn(
             "p-1 rounded-full transition-colors shrink-0",
             isCritical
-              ? "hover:bg-red-600"
+              ? "hover:bg-red-800"
               : isUrgent
               ? "hover:bg-yellow-600"
               : "hover:bg-white/20"

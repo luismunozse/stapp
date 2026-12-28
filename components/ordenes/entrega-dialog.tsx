@@ -13,12 +13,14 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { SignaturePad } from "@/components/firma/signature-pad"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { PackageCheck, PackageX, AlertTriangle, Shield, HandCoins } from "lucide-react"
-import { toast } from "sonner"
+import { avisoParaLeer } from "@/components/shared/aviso-para-leer"
 import { ALCANCE_GARANTIA_LABELS, esAlcanceGarantia } from "@/lib/garantias/condiciones"
 import { esAlcanceCubierto, exclusionesConocidas, type AlcanceCubierto, type ExclusionGarantia } from "@/lib/garantias/cobertura"
 import { CoberturaCampos } from "@/components/garantias/cobertura-campos"
 import { useCurrency } from "@/contexts/currency-context"
+import { useModal } from "@/contexts/modal-context"
 import { precioVentaRepuesto } from "@/lib/db-utils"
 import {
   defaultMotivoSinCobro,
@@ -26,11 +28,13 @@ import {
   MOTIVO_SIN_COBRO_LABELS,
   type MotivoSinCobro,
 } from "@/lib/seguimiento-state"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 // Hints propios de este diálogo; los labels vienen del mapa compartido para
 // no divergir del texto usado en el timeline de eventos y el detalle de orden.
 const MOTIVO_HINTS: Record<MotivoSinCobro, string> = {
-  NO_REPARABLE: "El equipo no se pudo reparar.",
+  NO_REPARABLE: "No se pudo reparar.",
   CORTESIA: "Reparado pero decidimos no cobrar.",
   GARANTIA: "Reingreso bajo garantía, sin cargo.",
   CLIENTE_DESISTIO: "Cliente aprobó y luego se arrepintió.",
@@ -116,6 +120,8 @@ export function EntregaDialog({
   // Clave estable: el padre puede pasar un arreglo nuevo en cada render.
   const exclusionesInicialesClave = exclusionesConocidas(garantiaExclusionesDefault).join(",")
   const { formatPrice } = useCurrency()
+  const { confirm } = useModal()
+  const te = useTextosEquipo()
   const [loading, setLoading] = useState(false)
   const [firmaCliente, setFirmaCliente] = useState<string | null>(null)
   const [firmaClienteMime, setFirmaClienteMime] = useState<string | null>(null)
@@ -136,7 +142,9 @@ export function EntregaDialog({
   // Confirmación del total al entregar. Arranca en "ya incluye los repuestos"
   // porque es como se venía trabajando: el costo final se tipeaba a mano
   // contemplándolos. Así, quien no toque nada obtiene el comportamiento previo.
-  const [totalDraft, setTotalDraft] = useState("")
+  // null = vacío, o algo que no es un monto (`totalInvalido`).
+  const [total, setTotal] = useState<number | null>(null)
+  const [totalInvalido, setTotalInvalido] = useState(false)
   const [incluyeRepuestos, setIncluyeRepuestos] = useState(true)
 
   useEffect(() => {
@@ -145,12 +153,18 @@ export function EntregaDialog({
     }
   }, [open, sinCobro, orden.estado])
 
+  // Un retiro sin reparación con saldo: el precio de la orden es el de un trabajo que no se hizo.
+  // Proponerlo terminaba en una deuda del cliente que nadie quiso cargar, así que se pregunta.
+  const pedirTotal = esRetiro && !!orden.costoFinal && (orden.pendienteCobro ?? 0) > 0
+  const totalInicial = pedirTotal ? null : orden.costoFinal || null
+
   useEffect(() => {
     if (open) {
-      setTotalDraft(orden.costoFinal ? String(orden.costoFinal) : "")
+      setTotal(totalInicial)
+      setTotalInvalido(false)
       setIncluyeRepuestos(true)
     }
-  }, [open, orden.costoFinal])
+  }, [open, totalInicial])
 
   // Las condiciones pueden llegar después del primer render (la orden se
   // recarga): al abrir se toman las vigentes.
@@ -182,7 +196,7 @@ export function EntregaDialog({
     0
   )
   const mostrarCobro = !sinCobro
-  const totalIngresado = parseFloat(totalDraft) || 0
+  const totalIngresado = total ?? 0
   const totalACobrarFinal = incluyeRepuestos ? totalIngresado : totalIngresado + totalRepuestos
   // Con el checkbox tildado el servidor toma el total tal cual se tipeó, así
   // que ese número siempre es fiel. Destildado depende de los repuestos.
@@ -201,6 +215,14 @@ export function EntregaDialog({
   }
 
   const handleConfirmar = async () => {
+    if (mostrarCobro && totalInvalido) {
+      setError("No entendemos el total a cobrar. Escribilo así: 15.000 o 15.000,50.")
+      return
+    }
+    if (mostrarCobro && pedirTotal && total === null) {
+      setError("Escribí cuánto le cobrás por la revisión. Poné 0 si no le cobrás nada.")
+      return
+    }
     setLoading(true)
     setError(null)
 
@@ -218,7 +240,7 @@ export function EntregaDialog({
           motivoSinCobro: sinCobro ? motivoSinCobro : undefined,
           // Solo se manda si el operador confirmó un total: si lo deja vacío,
           // el servidor no toca costo_final y la orden conserva el que tenía.
-          ...(mostrarCobro && totalDraft.trim()
+          ...(mostrarCobro && total !== null
             ? { totalACobrar: totalIngresado, incluyeRepuestos }
             : {}),
           ...(conGarantia && !esRetiro && !sinCobro ? {
@@ -240,13 +262,8 @@ export function EntregaDialog({
       // La entrega pudo completarse con el descuento de stock fallado: el
       // servidor lo devuelve como `warning` en vez de fallar la operacion.
       // Mostrarlo es lo unico que evita que el desajuste pase inadvertido.
-      if (data.warning) {
-        toast.warning(data.warning, { duration: 10000 })
-      }
       // Igual con la garantía: la entrega quedó hecha pero la garantía no.
-      if (data.garantiaWarning) {
-        toast.warning(data.garantiaWarning, { duration: 10000 })
-      }
+      avisoParaLeer(...[data.warning, data.garantiaWarning].filter(Boolean))
 
       onSuccess(typeof data.pendienteCobro === "number" ? data.pendienteCobro : undefined)
       onClose()
@@ -258,8 +275,28 @@ export function EntregaDialog({
     }
   }
 
-  const handleClose = () => {
+  const hayFirma = !!firmaCliente || !!firmaEncargado
+  const hayDatos =
+    hayFirma ||
+    !!notasEntrega.trim() ||
+    !!notasGarantia.trim() ||
+    diasGarantia !== diasGarantiaInicial ||
+    (mostrarCobro && (totalInvalido || total !== totalInicial))
+
+  const handleClose = async () => {
     if (!loading) {
+      if (hayDatos) {
+        const cerrar = await confirm({
+          title: "Cerrar sin entregar",
+          description: hayFirma
+            ? "La orden queda sin entregar y se pierden la firma y los datos que cargaste."
+            : "La orden queda sin entregar y se pierden los datos que cargaste.",
+          confirmText: "Cerrar igual",
+          cancelText: "Seguir con la entrega",
+          variant: "warning",
+        })
+        if (!cerrar) return
+      }
       setFirmaCliente(null)
       setFirmaClienteMime(null)
       setFirmaEncargado(null)
@@ -281,7 +318,7 @@ export function EntregaDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {sinCobro ? <HandCoins className="h-5 w-5" /> : esRetiro ? <PackageX className="h-5 w-5" /> : <PackageCheck className="h-5 w-5" />}
-            {sinCobro ? "Entrega sin cobro" : esRetiro ? "Retiro de equipo sin reparación" : "Entrega de equipo"}
+            {sinCobro ? "Entrega sin cobro" : esRetiro ? `Retiro de ${te.equipo} sin reparación` : `Entrega de ${te.equipo}`}
           </DialogTitle>
           <DialogDescription>
             Orden {codigoDisplay} - {orden.dispositivo}
@@ -293,13 +330,13 @@ export function EntregaDialog({
           {sinCobro && (
             <>
               <div className="flex items-start gap-2 p-3 rounded-lg bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 text-sm">
-                <HandCoins className="h-4 w-4 text-green-600 mt-0.5 shrink-0" />
+                <HandCoins className="h-4 w-4 text-success-text mt-0.5 shrink-0" />
                 <div>
                   <p className="font-medium text-green-800 dark:text-green-300">
                     Entrega sin cobro
                   </p>
-                  <p className="text-green-700 dark:text-green-400 text-xs mt-0.5">
-                    El equipo será entregado sin cargo al cliente. No se generará cobro por esta reparación.
+                  <p className="text-success-text text-xs mt-0.5">
+                    La entrega es sin cargo para el cliente. No se generará cobro por esta reparación.
                   </p>
                 </div>
               </div>
@@ -332,13 +369,13 @@ export function EntregaDialog({
           {/* Banner informativo de retiro sin reparación */}
           {esRetiro && (
             <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-sm">
-              <AlertTriangle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+              <AlertTriangle className="h-4 w-4 text-warning-text mt-0.5 shrink-0" />
               <div>
                 <p className="font-medium text-amber-800 dark:text-amber-300">
                   Retiro sin reparación
                 </p>
-                <p className="text-amber-700 dark:text-amber-400 text-xs mt-0.5">
-                  El cliente retira el equipo sin reparar. Al firmar, confirma que recibe el equipo en el estado en que se encuentra, eximiendo al taller de responsabilidad sobre el mismo.
+                <p className="text-warning-text text-xs mt-0.5">
+                  El cliente retira {te.el} sin reparar. Al firmar, confirma que {te.g("lo", "la")} recibe en el estado en que se encuentra y exime al taller de responsabilidad.
                 </p>
               </div>
             </div>
@@ -349,12 +386,12 @@ export function EntregaDialog({
               la pantalla de cobro se abre sola al confirmar. */}
           {tienePendiente && (
             <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-sm">
-              <HandCoins className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+              <HandCoins className="h-4 w-4 text-warning-text mt-0.5 shrink-0" />
               <div>
                 <p className="font-medium text-amber-800 dark:text-amber-300">
                   Queda un saldo de {formatPrice(orden.pendienteCobro || 0)}
                 </p>
-                <p className="text-amber-700 dark:text-amber-400 text-xs mt-0.5">
+                <p className="text-warning-text text-xs mt-0.5">
                   Al confirmar se abre la pantalla de cobro. Si el cliente no paga
                   ahora, cerrala y el saldo queda en su cuenta corriente.
                 </p>
@@ -396,7 +433,7 @@ export function EntregaDialog({
                       <span className="tabular-nums">{formatPrice(totalRepuestos)}</span>
                     </div>
                   ) : (
-                    <p className="mt-2 border-t pt-2 text-xs text-amber-700 dark:text-amber-400">
+                    <p className="mt-2 border-t pt-2 text-xs text-warning-text">
                       No se puede calcular el total de repuestos: hay ítems sin precio de venta cargado.
                     </p>
                   )}
@@ -407,16 +444,22 @@ export function EntregaDialog({
                 <Label htmlFor="total-cobrar" className="text-sm font-medium">
                   Total a cobrar
                 </Label>
-                <Input
+                <MoneyInput
                   id="total-cobrar"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="0.00"
                   className="mt-1"
-                  value={totalDraft}
-                  onChange={(e) => setTotalDraft(e.target.value)}
+                  value={total}
+                  onValueChange={(monto, { invalido }) => {
+                    setTotal(monto)
+                    setTotalInvalido(invalido)
+                    setError(null)
+                  }}
                 />
+                {pedirTotal && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    La orden tenía un precio de {formatPrice(orden.costoFinal || 0)} por la reparación. Escribí lo que
+                    le cobrás por la revisión, o 0 si no le cobrás nada.
+                  </p>
+                )}
               </div>
 
               {repuestos.length > 0 && (
@@ -436,7 +479,7 @@ export function EntregaDialog({
                 </label>
               )}
 
-              {totalDraft.trim() && (
+              {total !== null && (
                 puedeMostrarTotal ? (
                   <div className="flex items-baseline justify-between rounded-md bg-muted/60 px-3 py-2 text-sm">
                     <span className="font-medium">Se cobrará</span>
@@ -519,7 +562,7 @@ export function EntregaDialog({
                     />
                     {alcancePresupuesto && alcancePresupuesto !== "NINGUNA" && (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Del presupuesto: {diasPresupuesto ? `${diasPresupuesto} días · ` : ""}
+                        Del presupuesto: {diasPresupuesto ? `${cuantos(diasPresupuesto, "día", "días")} · ` : ""}
                         {ALCANCE_GARANTIA_LABELS[alcancePresupuesto].toLowerCase()}.
                       </p>
                     )}
@@ -563,7 +606,7 @@ export function EntregaDialog({
           </div>
 
           {error && (
-            <p className="text-sm text-red-500">{error}</p>
+            <p role="alert" className="text-sm text-destructive-text">{error}</p>
           )}
 
           <div className="flex justify-end gap-2 pt-2">

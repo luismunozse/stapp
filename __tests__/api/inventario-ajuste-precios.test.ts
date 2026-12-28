@@ -46,6 +46,17 @@ describe("POST /api/inventario/ajuste-precios", () => {
     })
   })
 
+  it("no guarda en $0 un precio chico al redondear a miles", async () => {
+    mockAuthSuccess({ role: "ADMIN" })
+    mockSupabaseFrom({ inventario: createChainMock([{ id: "a", precio_venta: 300, moneda: null }]) })
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: { updated: 1 }, error: null } as any)
+
+    await POST(createPostRequest({ ids: ["a"], campo: "precioVenta", porcentaje: 10, redondeo: 1000 }))
+    expect(vi.mocked(supabaseAdmin.rpc).mock.calls[0][1]).toMatchObject({
+      p_updates: [{ id: "a", precio_venta_nuevo: 330 }],
+    })
+  })
+
   it("ajusta el costo cuando se pide", async () => {
     mockAuthSuccess({ role: "ADMIN" })
     mockSupabaseFrom({ inventario: createChainMock([{ id: "a", precio_compra: 100, moneda: null }]) })

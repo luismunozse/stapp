@@ -22,7 +22,7 @@ export async function POST() {
 
   if (user.totp_enabled) {
     return NextResponse.json(
-      { error: "2FA ya esta activado. Desactivalo primero para reconfigurarlo." },
+      { error: "2FA ya está activado. Desactivalo primero para reconfigurarlo." },
       { status: 400 }
     )
   }
@@ -40,7 +40,7 @@ export async function POST() {
   // Guardar secreto encriptado y backup codes (sin activar todavia)
   const encryptedSecret = encryptSecret(secret)
 
-  await supabaseAdmin
+  const { error: updateError } = await supabaseAdmin
     .from("users")
     .update({
       totp_secret: encryptedSecret,
@@ -48,6 +48,11 @@ export async function POST() {
       totp_enabled: false,
     })
     .eq("id", userId)
+
+  if (updateError) {
+    console.error("[2fa] no se pudo guardar:", updateError)
+    return NextResponse.json({ error: "No se pudo preparar la verificación en dos pasos. Probá de nuevo." }, { status: 500 })
+  }
 
   return NextResponse.json({
     qrCode: qrCodeDataUrl,

@@ -187,7 +187,7 @@ export function ClienteWhatsAppDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <WhatsAppIcon className="h-5 w-5 text-success-600" />
+            <WhatsAppIcon className="h-5 w-5 text-success-text" />
             WhatsApp a {cliente.nombre}
           </DialogTitle>
         </DialogHeader>
@@ -210,8 +210,9 @@ export function ClienteWhatsAppDialog({
           </div>
 
           <div>
-            <label className="text-sm font-medium">Mensaje:</label>
+            <label htmlFor="whatsapp-mensaje-cliente" className="text-sm font-medium">Mensaje:</label>
             <Textarea
+              id="whatsapp-mensaje-cliente"
               value={customMessage}
               onChange={(e) => {
                 setCustomMessage(e.target.value)

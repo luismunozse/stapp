@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { detalleRepuestosSinDescontar, repuestosSinDescontar } from "@/lib/ordenes/consumo-stock"
+import { detallePresupuestoSinCargar, detalleRepuestosSinDescontar, repuestosSinDescontar } from "@/lib/ordenes/consumo-stock"
 
 describe("resultado de consumir_reservas_orden (431)", () => {
   it("sin itemsPendientes (RPC anterior a la 431 o todo descontado) no hay detalle", () => {
@@ -23,5 +23,19 @@ describe("resultado de consumir_reservas_orden (431)", () => {
 
   it("un repuesto sin nombre no deja el texto vacío", () => {
     expect(detalleRepuestosSinDescontar({ itemsPendientes: [{ nombre: null }] })).toBe("repuesto sin nombre")
+  })
+})
+
+describe("repuestos del presupuesto que no se cargaron en la orden (463)", () => {
+  it("los nombra con su cantidad", () => {
+    expect(detallePresupuestoSinCargar({ presupuestoSinCargar: [{ nombre: "Batería", cantidad: 1 }, { nombre: "Flex", cantidad: 2 }] })).toBe(
+      "Batería (x1), Flex (x2)"
+    )
+  })
+
+  it("sin ninguno, o con la RPC anterior a la 463, no hay detalle", () => {
+    expect(detallePresupuestoSinCargar({ success: true, presupuestoSinCargar: [] })).toBeNull()
+    expect(detallePresupuestoSinCargar({ success: true })).toBeNull()
+    expect(detallePresupuestoSinCargar(null)).toBeNull()
   })
 })

@@ -15,6 +15,7 @@ import { useItemBundle } from "./use-item-bundle"
 import { CatalogoImagePlaceholder } from "./catalogo-image-placeholder"
 import { VariantPicker, type Variante } from "./variant-picker"
 import { catalogoWhatsAppUrl } from "@/lib/catalogo/whatsapp"
+import { fondoDeMarca } from "@/lib/catalogo/brand"
 
 interface Item {
   id: string
@@ -316,7 +317,7 @@ export function ItemDetailDialog({
                   rel="noreferrer"
                   className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-sm hover:bg-muted transition-colors"
                 >
-                  <WhatsAppIcon className="h-4 w-4 text-green-600" />
+                  <WhatsAppIcon className="h-4 w-4 text-success-text" />
                   WhatsApp
                 </a>
                 <button
@@ -374,7 +375,7 @@ export function ItemDetailDialog({
                   {item.tipo === "PRODUCTO" ? "Producto" : "Servicio"}
                 </Badge>
                 {item.destacado && (
-                  <Badge className="gap-1 border-0 text-white" style={{ backgroundColor: brandColor }}>
+                  <Badge className="gap-1 border-0" style={fondoDeMarca(brandColor)}>
                     <Star className="h-3 w-3 fill-current" />
                     Destacado
                   </Badge>
@@ -403,7 +404,7 @@ export function ItemDetailDialog({
                   </div>
                   <div className="flex items-center justify-end gap-2 mt-1">
                     {item.precio_lista != null && Number(item.precio_lista) > precioEfectivo! && (
-                      <span className="text-xs font-bold text-white bg-emerald-600 px-2 py-0.5 rounded">
+                      <span className="text-xs font-bold bg-success text-success-foreground px-2 py-0.5 rounded">
                         -{Math.round((1 - precioEfectivo! / Number(item.precio_lista)) * 100)}% OFF
                       </span>
                     )}
@@ -443,9 +444,9 @@ export function ItemDetailDialog({
               {agotado ? (
                 <Badge variant="secondary">Sin stock</Badge>
               ) : stockEfectivo != null && stockEfectivo <= 5 ? (
-                <span className="text-orange-600">Quedan {stockEfectivo} unidades</span>
+                <span className="text-warning-text">Quedan {stockEfectivo} unidades</span>
               ) : (
-                <span className="text-green-600">Stock disponible</span>
+                <span className="text-success-text">Stock disponible</span>
               )}
             </div>
           )}
@@ -476,7 +477,7 @@ export function ItemDetailDialog({
               <Button
                 onClick={handleAdd}
                 className="flex-1 gap-2 h-12 text-base font-semibold shadow-md hover:shadow-lg transition-shadow"
-                style={{ backgroundColor: brandColor }}
+                style={fondoDeMarca(brandColor)}
               >
                 <ShoppingCart className="h-5 w-5" />
                 Agregar al carrito
@@ -490,7 +491,7 @@ export function ItemDetailDialog({
                 </p>
               )}
               {whatsappLink ? (
-                <Button asChild className="gap-2 w-full h-12 text-base font-semibold" style={{ backgroundColor: brandColor }}>
+                <Button asChild className="gap-2 w-full h-12 text-base font-semibold" style={fondoDeMarca(brandColor)}>
                   <a href={whatsappLink} target="_blank" rel="noreferrer">
                     <WhatsAppIcon className="h-5 w-5" />
                     Consultar por WhatsApp

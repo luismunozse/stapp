@@ -22,7 +22,7 @@ const descuentoSchema = z
       (d.descuentoTipo !== null &&
         d.descuentoValor !== null &&
         (d.descuentoTipo !== "porcentaje" || d.descuentoValor <= 100)),
-    { message: "Descuento invalido" },
+    { message: "Descuento inválido" },
   )
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -36,7 +36,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     if (!hasFeature) {
       return NextResponse.json(
         {
-          error: "La recepcion de varios equipos esta disponible en el plan Profesional",
+          error: "La recepción de varios equipos está disponible en el plan Profesional",
           code: "FEATURE_REQUIRED",
           feature: FEATURE_KEY,
         },
@@ -62,12 +62,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
     if (recepcionError) {
       if (recepcionError.code === "PGRST116") {
-        return NextResponse.json({ error: "Recepcion no encontrada" }, { status: 404 })
+        return NextResponse.json({ error: "Recepción no encontrada" }, { status: 404 })
       }
       throw recepcionError
     }
     if (!recepcion) {
-      return NextResponse.json({ error: "Recepcion no encontrada" }, { status: 404 })
+      return NextResponse.json({ error: "Recepción no encontrada" }, { status: 404 })
     }
 
     const { data: ordenes, error: ordenesError } = await supabaseAdmin
@@ -86,7 +86,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     // missing one.
     const lista = (ordenes ?? []).filter((o) => ordenEnAlcance(alcance, o))
     if (alcance.tipo !== "todas" && lista.length === 0) {
-      return NextResponse.json({ error: "Recepcion no encontrada" }, { status: 404 })
+      return NextResponse.json({ error: "Recepción no encontrada" }, { status: 404 })
     }
     // With members hidden, the batch money (subtotal, discount, total, collected)
     // cannot be computed honestly: the discount applies to the whole negotiated
@@ -149,7 +149,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     })
   } catch (error) {
     console.error("Error fetching recepcion:", error)
-    return NextResponse.json({ error: "Error al obtener la recepcion" }, { status: 500 })
+    return NextResponse.json({ error: "Error al obtener la recepción" }, { status: 500 })
   }
 }
 
@@ -164,7 +164,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (!hasFeature) {
       return NextResponse.json(
         {
-          error: "La recepcion de varios equipos esta disponible en el plan Profesional",
+          error: "La recepción de varios equipos está disponible en el plan Profesional",
           code: "FEATURE_REQUIRED",
           feature: FEATURE_KEY,
         },
@@ -183,7 +183,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const parsed = descuentoSchema.safeParse(await request.json())
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message ?? "Datos invalidos" },
+        { error: parsed.error.issues[0]?.message ?? "Datos inválidos" },
         { status: 400 },
       )
     }
@@ -220,7 +220,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       throw updateError
     }
     if (!updated?.length) {
-      return NextResponse.json({ error: "Recepcion no encontrada" }, { status: 404 })
+      return NextResponse.json({ error: "Recepción no encontrada" }, { status: 404 })
     }
 
     return NextResponse.json({ ok: true })

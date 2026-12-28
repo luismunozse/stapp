@@ -7,8 +7,14 @@
  *  - Edición: el teléfono que mande no se guarda.
  *  - ADMIN y VENDEDOR no cambian; sin la columna (migración pendiente), tampoco el TECNICO.
  */
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 import { mockAuthSuccess, createChainMock, mockSupabaseFrom, createGetRequest, parseResponse } from "./helpers"
+
+// El aviso de teléfono repetido tiene sus propios tests (clientes-telefono-repetido).
+vi.mock("@/lib/clientes/buscar-telefono-repetido", async (original) => ({
+  ...(await original<typeof import("@/lib/clientes/buscar-telefono-repetido")>()),
+  avisoTelefonoRepetido: vi.fn().mockResolvedValue(null),
+}))
 
 import { GET as getLista } from "@/app/api/clientes/route"
 import { GET as getCliente, PUT as putCliente } from "@/app/api/clientes/[id]/route"

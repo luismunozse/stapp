@@ -31,6 +31,14 @@ export interface OpcionesFixture {
   reclamos?: Row[]
   /** La orden original sin sucursal (órdenes viejas): el re-ingreso va a la principal. */
   ordenSinSucursal?: boolean
+  /** Unidades de la línea vendida (1 por defecto) y ya devueltas. */
+  cantidadVendida?: number
+  devueltas?: number
+  /** Series de la base (445): por defecto la línea no lleva serie. */
+  series?: Row[]
+  /** Pisa datos de la venta y del producto. */
+  venta?: Row
+  producto?: Row
   /** El índice único rechaza el próximo reclamo (otro request lo insertó en paralelo). */
   carrera?: boolean
   /** El insert en reclamos_garantia_fotos falla (para probar la limpieza del archivo). */
@@ -100,10 +108,16 @@ export function montarTaller(o: OpcionesFixture = {}) {
         vendedor_id: "vend-1",
         sucursal_id: S1,
         estado: o.ventaAnulada ? "ANULADA" : "COMPLETADA",
+        total: 1000 * (o.cantidadVendida ?? 1),
+        monto_abonado: 1000 * (o.cantidadVendida ?? 1),
+        ...o.venta,
       },
     ],
-    items_venta: [{ id: "item-1", venta_id: "ven-1", descripcion: "Auriculares BT", inventario_id: "inv-1" }],
-    inventario: [{ id: "inv-1", organization_id: ORG, tipo_dispositivo: "AUDIO" }],
+    items_venta: [{ id: "item-1", venta_id: "ven-1", descripcion: "Auriculares BT", inventario_id: "inv-1", cantidad: o.cantidadVendida ?? 1, precio_unitario: 1000, descuento: 0, tipo_descuento: null, porcentaje_descuento: null }],
+    items_devolucion: o.devueltas ? [{ id: "idev-1", item_venta_id: "item-1", cantidad: o.devueltas }] : [],
+    devoluciones_venta: o.devueltas ? [{ id: "dev-1", venta_id: "ven-1", monto_devolucion: 1000 * o.devueltas, monto_aplicado_deuda: 0 }] : [],
+    inventario_series: (o.series ?? []).map((s) => ({ organization_id: ORG, inventario_id: "inv-1", ...s })),
+    inventario: [{ id: "inv-1", organization_id: ORG, tipo_dispositivo: "AUDIO", stock: 5, stock_reservado: 0, trackea_series: false, deleted_at: null, ...o.producto }],
     garantias_venta: [
       {
         id: "gv-1",
@@ -120,6 +134,15 @@ export function montarTaller(o: OpcionesFixture = {}) {
     reclamos_garantia: (o.reclamos ?? []).map((r) => ({ organization_id: ORG, fecha_reclamo: new Date().toISOString(), ...r })),
     orden_eventos: [],
     reclamos_garantia_fotos: [],
+    // Reclamos al proveedor (446).
+    proveedores: [
+      { id: "prov-1", organization_id: ORG, nombre: "Repuestos SA", activo: true },
+      { id: "prov-2", organization_id: ORG, nombre: "Archivado", activo: false },
+      { id: "prov-ajeno", organization_id: "org-otra", nombre: "Ajeno", activo: true },
+    ],
+    repuestos_orden: [{ id: "rep-1", orden_id: "ord-1", inventario_id: "inv-1", nombre: "Pantalla", cantidad: 1, precio_unitario: 400 }],
+    inventario_lotes: [],
+    reclamos_proveedor: [],
   }
 
   const reclamoAbierto = (t: Record<string, Row[]>, col: string, id: string) =>
@@ -232,6 +255,14 @@ export function montarTaller(o: OpcionesFixture = {}) {
         fila.created_at ??= new Date().toISOString()
         if (o.falloFotos) return { code: "XX000", message: "fallo simulado" }
         return
+      }
+      if (tabla === "reclamos_proveedor") {
+        fila.created_at ??= new Date().toISOString()
+        // reclamos_proveedor_clave_uidx (446).
+        const repetido = t.reclamos_proveedor.some(
+          (r) => r.reclamo_id === fila.reclamo_id && r.clave_idempotencia === fila.clave_idempotencia
+        )
+        return repetido ? { code: "23505", message: "duplicate key value violates unique constraint" } : undefined
       }
       if (tabla !== "reclamos_garantia") return
       // Trigger reclamos_garantia_normalizar: la org es la de la garantía.

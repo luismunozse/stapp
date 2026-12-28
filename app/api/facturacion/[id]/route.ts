@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura } from "@/lib/sucursal"
+import { createAuditLogger } from "@/lib/audit"
 import { z } from "zod"
 
 const updateFacturaSchema = z.object({
@@ -347,7 +348,7 @@ async function anularFacturaJsFallback(opts: {
         p_referencia_tipo: "FACTURA",
         p_referencia_id: id,
         p_usuario_id: userId,
-        p_observaciones: `Anulacion remito ${(factura as any).numero_factura}`,
+        p_observaciones: `Anulación remito ${(factura as any).numero_factura}`,
         // Derived from the parent orden's sucursal_id, not the current
         // operator's active cookie.
         p_sucursal_id: sucursalId,
@@ -424,18 +425,11 @@ export async function DELETE(
     })
 
     if (!rpcError) {
-      await supabaseAdmin.from("audit_logs").insert({
-        organization_id: organizationId,
-        user_id: userId,
-        action: "DELETE_FACTURA",
-        entity_type: "factura",
-        entity_id: id,
-        details: {
-          numero_factura: result.factura.numero_factura,
-          total: result.factura.total,
-          origen: result.origen,
-          numeroOrigen,
-        },
+      await createAuditLogger(organizationId!, userId!, request).delete("facturas", id, {
+        numero_factura: result.factura.numero_factura,
+        total: result.factura.total,
+        origen: result.origen,
+        numero_origen: numeroOrigen,
       })
       return NextResponse.json({ success: true })
     }
@@ -532,7 +526,7 @@ async function eliminarFacturaJsFallback(opts: {
         p_referencia_tipo: "FACTURA",
         p_referencia_id: id,
         p_usuario_id: userId,
-        p_observaciones: `Eliminacion remito ${factura.numero_factura}`,
+        p_observaciones: `Eliminación remito ${factura.numero_factura}`,
         // Derived from the parent orden's sucursal_id, not the current
         // operator's active cookie.
         p_sucursal_id: sucursalId,
@@ -569,17 +563,11 @@ async function eliminarFacturaJsFallback(opts: {
   }
 
   // Audit log
-  await supabaseAdmin.from("audit_logs").insert({
-    organization_id: organizationId,
-    user_id: userId,
-    action: "DELETE_FACTURA",
-    entity_type: "factura",
-    entity_id: id,
-    details: {
-      numero_factura: factura.numero_factura,
-      total: factura.total,
-      numero_orden: (factura.ordenes_servicio as any)?.numero_orden,
-    },
+  await createAuditLogger(organizationId, userId).delete("facturas", id, {
+    numero_factura: factura.numero_factura,
+    total: factura.total,
+    origen: "orden",
+    numero_origen: (factura.ordenes_servicio as any)?.numero_orden,
   })
 
   return NextResponse.json({ success: true })

@@ -48,7 +48,7 @@ export function PhotoGallery({ photos }: PhotoGalleryProps) {
     <div className="space-y-4">
       <h3 className="font-semibold flex items-center gap-2">
         <Camera className="h-5 w-5" />
-        Fotos del equipo
+        Fotos de la reparación
       </h3>
 
       {/* Before/After comparison if both available */}

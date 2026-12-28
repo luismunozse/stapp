@@ -116,4 +116,38 @@ describe("verify-email: account-activated confirmation", () => {
     expect(status).toBe(200)
     expect(body.success).toBe(true)
   })
+
+  // El correo puede abrirse dos veces (doble clic, otro navegador, antivirus que
+  // revisa los enlaces). Si se borra el token, la segunda visita no encuentra al
+  // usuario y muestra "Token inválido" con la cuenta ya activa.
+  it("keeps the token after verifying so a second visit is recognized", async () => {
+    const { updateChain } = await setupSupabaseMock({
+      id: "user-1",
+      email: "user@example.com",
+      nombre: "Alice",
+      email_verified: false,
+      email_verification_expires: futureExpiry(),
+      organizations: { slug: "acme" },
+    })
+
+    await callRoute("valid-token")
+
+    expect(updateChain.update).toHaveBeenCalledWith({ email_verified: true })
+  })
+
+  it("recognizes a verified account even when the link has expired", async () => {
+    await setupSupabaseMock({
+      id: "user-1",
+      email: "user@example.com",
+      nombre: "Alice",
+      email_verified: true,
+      email_verification_expires: new Date(Date.now() - 1000).toISOString(),
+      organizations: { slug: "acme" },
+    })
+
+    const { status, body } = await parseResponse(await callRoute("valid-token"))
+
+    expect(status).toBe(200)
+    expect(body.alreadyVerified).toBe(true)
+  })
 })

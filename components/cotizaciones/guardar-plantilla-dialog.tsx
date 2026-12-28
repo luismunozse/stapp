@@ -4,6 +4,8 @@ import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -66,6 +68,7 @@ function PlantillaForm({
   onCancel: () => void
   onSubmit: (nombre: string) => Promise<void>
 }) {
+  const { rubro } = useCurrency()
   const inputId = useId()
   const [nombre, setNombre] = useState(nombreSugerido)
   const limpio = nombre.trim()
@@ -91,7 +94,7 @@ function PlantillaForm({
           value={nombre}
           onChange={(e) => setNombre(e.target.value)}
           maxLength={NOMBRE_MAX}
-          placeholder="Ej.: Cambio de pantalla iPhone"
+          placeholder={ejemplosTextos(rubro).plantilla}
           autoFocus
           autoComplete="off"
           disabled={saving}

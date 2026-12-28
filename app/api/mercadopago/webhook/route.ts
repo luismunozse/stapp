@@ -8,7 +8,9 @@ import {
   revokeSubscriptionPayment,
   type ReversalKind,
 } from "@/lib/subscription-reversals"
+import { pasarAFreePorAviso } from "@/lib/subscriptions/baja-a-free"
 import { sumarMeses } from "@/lib/subscriptions/periodo"
+import { MOTIVO_DOS_COBROS, dejarUnSoloCobro } from "@/lib/subscriptions/un-solo-cobro"
 import { escapeHtml } from "@/lib/escape-html"
 
 /**
@@ -160,6 +162,7 @@ export async function POST(request: NextRequest) {
       organizationId: result.organizationId ?? null,
       subscriptionPaymentId: result.subscriptionPaymentId ?? null,
       errorMessage: result.reason ?? null,
+      requiresManualReview: result.requiresManualReview,
     })
 
     return NextResponse.json({ received: true, result })
@@ -269,6 +272,8 @@ export interface HandleResult {
   reason?: string
   organizationId?: string | null
   subscriptionPaymentId?: string | null
+  /** El pago quedó aplicado, pero puede haber otro cobro activo sin cancelar. */
+  requiresManualReview?: boolean
 }
 
 /**
@@ -300,6 +305,8 @@ export interface PaymentHandlingOptions {
    * Solo la reconciliación manual del superadmin.
    */
   permitirPagoAntiguo?: boolean
+  /** Adhesión que generó el pago, si el aviso la traía (el pago no siempre la expone). */
+  preApprovalId?: string
 }
 
 export async function handlePaymentNotification(
@@ -427,11 +434,16 @@ export async function handlePaymentNotification(
 
   if (existingPayment) {
     console.log(`[MP webhook] Payment ${paymentId} ya registrado (id=${existingPayment.id}) - skip`)
+    // La entrega anterior pudo cortarse entre el pago y la baja del otro cobro.
+    const unSoloCobro = await dejarUnSoloCobro(organizationId)
     return {
       status: "SKIPPED",
-      reason: reembolsoParcial ? "refund_partial_no_revoca" : "already_processed",
+      reason: !unSoloCobro
+        ? MOTIVO_DOS_COBROS
+        : reembolsoParcial ? "refund_partial_no_revoca" : "already_processed",
       organizationId,
       subscriptionPaymentId: existingPayment.id,
+      ...(unSoloCobro ? {} : { requiresManualReview: true }),
     }
   }
 
@@ -520,11 +532,24 @@ export async function handlePaymentNotification(
   let subscriptionId: string | null = null
   const { data: existingSub } = await supabaseAdmin
     .from("subscriptions")
-    .select("id, status, current_period_end, payment_provider")
+    .select("id, status, current_period_start, current_period_end, payment_provider, mercadopago_preapproval_id")
     .eq("organization_id", organizationId)
     .maybeSingle()
 
   subscriptionId = existingSub?.id ?? null
+
+  // El taller ya se pasó a Creem y este cobro es de antes: un débito de la
+  // adhesión que dejó, o un pago suelto aprobado antes de activar Creem que
+  // recién se avisa. La plata entró y suma su período, pero el proveedor sigue
+  // siendo Creem. (Si el débito es de una adhesión nueva, el cambio de
+  // proveedor lo hace el aviso de la adhesión.)
+  const adhesionDelPago = options.preApprovalId ?? preApprovalIdFromPayment(payment)
+  const esDebitoAutomatico = !!adhesionDelPago || !!externalRefOverride
+  const sigueEnCreem =
+    existingSub?.payment_provider === "CREEM" &&
+    existingSub.status === "ACTIVE" &&
+    (esDebitoAutomatico ||
+      (!!existingSub.current_period_start && paidAt < new Date(existingSub.current_period_start)))
 
   // Calcular período anticipadamente para guardarlo con el pago
   const billingPeriod = externalRef.billing_period || "MONTHLY"
@@ -622,7 +647,7 @@ export async function handlePaymentNotification(
           plan_id: premiumPlan.id,
           status: "ACTIVE",
           billing_period: billingPeriod,
-          payment_provider: "MERCADOPAGO",
+          payment_provider: sigueEnCreem ? "CREEM" : "MERCADOPAGO",
           mercadopago_payer_id: payment.payer?.id?.toString() || null,
           current_period_start: periodStart.toISOString(),
           current_period_end: periodEnd.toISOString(),
@@ -690,10 +715,25 @@ export async function handlePaymentNotification(
 
   console.log(`[MP webhook] MercadoPago payment ${paymentId} processed for org ${organizationId}`)
 
+  // Con el pago ya aplicado se corta el otro cobro. Va fuera del try de arriba:
+  // si falla, el pago queda y el aviso se marca para revisar.
+  const unSoloCobro = await dejarUnSoloCobro(organizationId)
+  const debitoSinIdentificar =
+    sigueEnCreem && esDebitoAutomatico && existingSub?.mercadopago_preapproval_id !== adhesionDelPago
+  if (debitoSinIdentificar) {
+    console.error(
+      `[MP webhook] REVISAR A MANO: la org ${organizationId} paga por Creem y MercadoPago le debitó ` +
+        `el pago ${paymentId} por la adhesión ${adhesionDelPago ?? "desconocida"}, que no es la guardada.`
+    )
+  }
+
   return {
     status: "PROCESSED",
     organizationId,
     subscriptionPaymentId: paymentRecordId,
+    ...(unSoloCobro && !debitoSinIdentificar
+      ? {}
+      : { reason: MOTIVO_DOS_COBROS, requiresManualReview: true }),
   }
 }
 
@@ -875,6 +915,23 @@ export async function handlePreApprovalNotification(
     return { status: "SKIPPED", reason: "preapproval_de_otro_proveedor", organizationId }
   }
 
+  // Aviso repetido de una adhesion que el taller ya cambio por Creem y que no se
+  // pudo dar de baja: no vuelve a ser el proveedor, se reintenta la baja.
+  if (
+    status === "ACTIVE" &&
+    actual?.status === "ACTIVE" &&
+    actual.payment_provider === "CREEM" &&
+    actual.mercadopago_preapproval_id === preApprovalId
+  ) {
+    const unSoloCobro = await dejarUnSoloCobro(organizationId)
+    return {
+      status: "SKIPPED",
+      reason: unSoloCobro ? "preapproval_reemplazada_por_creem" : MOTIVO_DOS_COBROS,
+      organizationId,
+      ...(unSoloCobro ? {} : { requiresManualReview: true }),
+    }
+  }
+
   // Alta de una adhesion nueva con otra todavia guardada (cambio de plan, de
   // periodo o de tarjeta): la anterior se da de baja en MercadoPago ANTES de
   // guardar la nueva. Si no, las dos siguen debitando y "Cancelar" solo corta
@@ -905,7 +962,7 @@ export async function handlePreApprovalNotification(
 
   // La baja de la adhesion corta los cobros futuros, no lo ya pagado: con el
   // periodo vigente la suscripcion sigue ACTIVE hasta su fin, marcada para
-  // cancelar (hasValidAccess la pasa a CANCELED al vencer).
+  // cancelar (al vencer, hasValidAccess la pasa al plan Free).
   if (
     status === "CANCELED" &&
     actual?.status === "ACTIVE" &&
@@ -923,6 +980,25 @@ export async function handlePreApprovalNotification(
       .eq("mercadopago_preapproval_id", preApprovalId)
     if (bajaError) throw bajaError
     console.log(`[MP webhook] PreApproval ${preApprovalId} cancelada: acceso hasta ${actual.current_period_end}`)
+    return { status: "PROCESSED", organizationId }
+  }
+
+  // Baja sin periodo pago por delante (vencido, o sin primer cobro): no hay nada
+  // que esperar, pasa al plan Free. Salvo que el superadmin la haya cancelado de
+  // inmediato: ese bloqueo no lo levanta el aviso de MercadoPago, solo se deja
+  // de guardar la adhesion.
+  if (status === "CANCELED" && actual) {
+    if (actual.status === "CANCELED") {
+      const { error: limpiarError } = await supabaseAdmin
+        .from("subscriptions")
+        .update({ ...SIN_ADHESION })
+        .eq("id", actual.id)
+        .eq("mercadopago_preapproval_id", preApprovalId)
+      if (limpiarError) throw limpiarError
+    } else {
+      await pasarAFreePorAviso(actual, { columna: "mercadopago_preapproval_id", valor: preApprovalId })
+    }
+    console.log(`[MP webhook] PreApproval ${preApprovalId} cancelada sin periodo pago por delante`)
     return { status: "PROCESSED", organizationId }
   }
 
@@ -953,11 +1029,7 @@ export async function handlePreApprovalNotification(
       plan_id: externalRef.plan_id ?? undefined,
       billing_period: externalRef.billing_period ?? undefined,
       payment_provider: "MERCADOPAGO",
-      // Dada de baja, la adhesion deja de estar guardada: si quedaba, la
-      // suscripcion seguia figurando "con debito automatico" (12 dias de
-      // gracia al vencer, sin ningun cobro en camino) y el panel no ofrecia
-      // volver a adherir.
-      ...(status === "CANCELED" ? SIN_ADHESION : { mercadopago_preapproval_id: preApprovalId }),
+      mercadopago_preapproval_id: preApprovalId,
       // Cuándo se autorizó la adhesión vigente: desde ahí corre la gracia del
       // primer cobro en el barrido diario, y solo cuentan los pagos posteriores.
       // Un aviso repetido de la misma adhesión no lo mueve.
@@ -971,10 +1043,17 @@ export async function handlePreApprovalNotification(
   if (updateError) throw updateError
 
   console.log(`[MP webhook] PreApproval ${preApprovalId} updated to ${status}`)
+
+  // Si venia pagando por Creem, esa suscripcion se da de baja: si no, le cobran
+  // las dos.
+  const unSoloCobro = status === "ACTIVE" ? await dejarUnSoloCobro(organizationId) : true
+  const motivo = adhesionAnteriorSinCancelar
+    ? "adhesion_anterior_sin_cancelar"
+    : unSoloCobro ? null : MOTIVO_DOS_COBROS
   return {
     status: "PROCESSED",
     organizationId,
-    ...(adhesionAnteriorSinCancelar ? { reason: "adhesion_anterior_sin_cancelar" } : {}),
+    ...(motivo ? { reason: motivo, requiresManualReview: true } : {}),
   }
 }
 
@@ -1215,7 +1294,9 @@ export async function handleAuthorizedPaymentNotification(
   // Reusar handlePaymentNotification con el payment id real + external_ref
   // del preapproval. Idempotencia se mantiene: registra por provider_payment_id
   // y si ya existe, salta.
-  return await handlePaymentNotification(String(realPaymentId), externalRef)
+  return await handlePaymentNotification(String(realPaymentId), externalRef, {
+    preApprovalId: String(preApprovalId),
+  })
 }
 
 /**

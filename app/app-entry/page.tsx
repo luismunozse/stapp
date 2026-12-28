@@ -10,7 +10,14 @@ import { AuthSplitLayout } from "@/components/auth/auth-split-layout"
 import { AuthHeader } from "@/components/auth/auth-header"
 import { isValidTenantSlug } from "@/lib/account-deletion/urls"
 import { ArrowRight, Building2, Trash2, UserPlus } from "lucide-react"
-import { RECENT_TENANTS_KEY, TENANT_STORAGE_KEY, rememberTenant } from "@/lib/app-entry-tenants"
+import {
+  RECENT_TENANTS_KEY,
+  TENANT_STORAGE_KEY,
+  buscarNegocio,
+  forgetTenant,
+  pantallaDeEntrada,
+  rememberTenant,
+} from "@/lib/app-entry-tenants"
 import { AroCarga } from "@/components/ui/spinner"
 
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
@@ -18,8 +25,8 @@ const PROTOCOL = "https"
 
 /**
  * Pantalla de entrada de la app nativa (Capacitor carga
- * https://stapp.com.ar/app-entry). Elige el negocio y redirige a su login.
- * Si ya hay uno guardado, redirige directo.
+ * https://stapp.com.ar/app-entry). Elige el negocio y redirige a su panel si la
+ * sesión sigue vigente, o a su login. Si ya hay uno guardado, redirige directo.
  *
  * El alta de negocios va por /registro, el mismo formulario de la web: acá
  * había un registro propio que no pedía rubro (los negocios arrancaban con el
@@ -32,14 +39,30 @@ export default function AppEntryPage() {
   const [navigating, setNavigating] = useState(false)
   const [error, setError] = useState("")
 
-  const navigateToTenant = (tenantSlug: string) => {
+  const navigateToTenant = async (tenantSlug: string) => {
     setNavigating(true)
     setError("")
-    rememberTenant(tenantSlug)
-    window.location.href = `${PROTOCOL}://${tenantSlug}.${ROOT_DOMAIN}/login`
+    const [negocio, pantalla] = await Promise.all([buscarNegocio(tenantSlug), pantallaDeEntrada()])
+    if (negocio === "not_found") {
+      // Recordarlo dejaba la app atada a "Negocio no encontrado" en cada apertura.
+      forgetTenant(tenantSlug)
+      setRecentTenants((prev) => prev.filter((s) => s !== tenantSlug))
+      setSlug(tenantSlug)
+      setError(`No encontramos el negocio "${tenantSlug}". Revisá cómo está escrito.`)
+      setLoading(false)
+      setNavigating(false)
+      return
+    }
+    // Sin confirmación (corte, demora) se entra igual, pero no se lo recuerda todavía.
+    if (negocio === "found") rememberTenant(tenantSlug)
+    // replace(): si esta pantalla quedara en el historial, el botón Atrás desde
+    // el panel volvería acá y de acá al panel, sin poder salir de la app.
+    window.location.replace(`${PROTOCOL}://${tenantSlug}.${ROOT_DOMAIN}${pantalla}`)
   }
 
   useEffect(() => {
+    // "Cambiar de negocio" llega con ?cambiar=1: sin esto se volvía siempre al guardado.
+    if (new URLSearchParams(window.location.search).has("cambiar")) localStorage.removeItem(TENANT_STORAGE_KEY)
     const savedSlug = localStorage.getItem(TENANT_STORAGE_KEY)
     const recent = JSON.parse(localStorage.getItem(RECENT_TENANTS_KEY) || "[]") as string[]
     setRecentTenants(recent)

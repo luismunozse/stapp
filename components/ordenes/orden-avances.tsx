@@ -6,10 +6,13 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { useModal } from "@/contexts/modal-context"
 import { ESTADO_LABELS } from "@/lib/orden-state-machine"
 import { AVANCE_MAX_CHARS } from "@/lib/ordenes/avances"
 import { AroCarga } from "@/components/ui/spinner"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
 
 export interface Avance {
   id: string
@@ -33,20 +36,21 @@ interface OrdenAvancesProps {
  * de entrega.
  */
 export function OrdenAvances({ ordenId, userId, isAdmin }: OrdenAvancesProps) {
-  const { formatDateTime } = useCurrency()
+  const { formatDateTime, rubro } = useCurrency()
   const { confirm } = useModal()
   const [avances, setAvances] = useState<Avance[]>([])
   const [loading, setLoading] = useState(true)
+  const [noCargo, setNoCargo] = useState(false)
   const [texto, setTexto] = useState("")
   const [visibleCliente, setVisibleCliente] = useState(true)
   const [saving, setSaving] = useState(false)
 
   const cargar = useCallback(async () => {
     try {
-      const res = await fetch(`/api/ordenes/${ordenId}/avances`)
-      if (res.ok) setAvances(await res.json())
-    } catch (error) {
-      console.error("Error fetching avances:", error)
+      setAvances(await leerApi(`/api/ordenes/${ordenId}/avances`))
+      setNoCargo(false)
+    } catch {
+      setNoCargo(true)
     } finally {
       setLoading(false)
     }
@@ -111,6 +115,8 @@ export function OrdenAvances({ ordenId, userId, isAdmin }: OrdenAvancesProps) {
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Cargando…</p>
+      ) : noCargo ? (
+        <AvisoNoCargo que="los avances" onReintentar={() => void cargar()} />
       ) : avances.length === 0 ? (
         <p className="text-sm text-muted-foreground">Sin avances todavía. Anotá lo que se va haciendo en cada etapa.</p>
       ) : (
@@ -161,7 +167,7 @@ export function OrdenAvances({ ordenId, userId, isAdmin }: OrdenAvancesProps) {
         <Textarea
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
-          placeholder="Ej: Se cambió el módulo de pantalla, queda en prueba 24 hs"
+          placeholder={ejemplosTextos(rubro).avance}
           maxLength={AVANCE_MAX_CHARS}
           rows={2}
           aria-label="Nuevo avance"

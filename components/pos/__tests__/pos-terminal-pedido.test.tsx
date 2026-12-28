@@ -49,7 +49,14 @@ vi.mock("@/components/pos/pos-product-search", async () => {
   }
 })
 vi.mock("@/components/pos/pos-cart", () => ({
-  PosCart: (props: any) => <div data-testid="mock-cart">items:{props.items.length}</div>,
+  PosCart: (props: any) => (
+    <div>
+      <div data-testid="mock-cart">items:{props.items.length}</div>
+      <button type="button" data-testid="mock-hold" onClick={props.onHoldSale} />
+      <button type="button" data-testid="mock-quitar" onClick={() => props.onRemoveItem(props.items[0].lineId)} />
+      <button type="button" data-testid="mock-menos" onClick={() => props.onUpdateQuantity(props.items[0].lineId, -1)} />
+    </div>
+  ),
 }))
 vi.mock("@/components/pos/pos-checkout-dialog", () => ({
   PosCheckoutDialog: (props: any) => (
@@ -57,6 +64,8 @@ vi.mock("@/components/pos/pos-checkout-dialog", () => ({
       type="button"
       data-testid="mock-checkout"
       data-cotizacion={props.cotizacionId ?? ""}
+      data-descuento={props.descuentoGlobal ? `${props.descuentoGlobal.tipo}:${props.descuentoGlobal.valor}` : ""}
+      data-motivo={props.descuentoMotivo ?? ""}
       onClick={() =>
         props.onComplete({ numeroVenta: 42, total: 1000, clienteNombre: "", items: [] })
       }
@@ -65,7 +74,17 @@ vi.mock("@/components/pos/pos-checkout-dialog", () => ({
     </button>
   ),
 }))
-vi.mock("@/components/pos/pos-held-sales", () => ({ PosHeldSales: () => null }))
+vi.mock("@/components/pos/pos-held-sales", () => ({
+  PosHeldSales: (props: any) => (
+    <div>
+      {props.heldSales.map((s: any) => (
+        <button key={s.id} type="button" data-testid="mock-recuperar" onClick={() => props.onRecall(s.id)}>
+          {s.cliente.nombre || "sin cliente"}
+        </button>
+      ))}
+    </div>
+  ),
+}))
 vi.mock("@/components/pos/pos-ticket-share", () => ({ PosTicketShare: () => null }))
 vi.mock("@/components/pos/pos-devolucion-search", () => ({ PosDevolucionSearch: () => null }))
 vi.mock("@/components/ventas/devolucion-form", () => ({ DevolucionForm: () => null }))
@@ -86,6 +105,7 @@ describe("PosTerminal — cobrar un pedido del catálogo", () => {
 
   beforeEach(() => {
     showErrorMock.mockClear()
+    localStorage.clear()
     carritoRespuesta = { ok: true, body: CARRITO }
     fetchMock = vi.fn((url: unknown) => {
       if (String(url).startsWith("/api/catalogo/pedidos/cot-1/carrito")) {
@@ -121,6 +141,75 @@ describe("PosTerminal — cobrar un pedido del catálogo", () => {
     expect(screen.queryByTestId("pos-pedido-en-cobro")).toBeNull()
     expect(screen.getAllByTestId("mock-cart")[0]).toHaveTextContent("items:2")
     expect(screen.getByTestId("mock-checkout").getAttribute("data-cotizacion")).toBe("")
+  })
+
+  const checkout = () => screen.getByTestId("mock-checkout")
+  const apartar = () => {
+    fireEvent.click(screen.getAllByTestId("mock-hold")[0])
+    fireEvent.click(screen.getByRole("button", { name: "Sin nota" }))
+  }
+
+  it("el cupón del pedido llega al cobro como descuento, con su motivo", async () => {
+    carritoRespuesta.body = { ...CARRITO, descuentoGlobal: { tipo: "MONTO", valor: 200 }, cuponCodigo: "VERANO10" }
+    render(<PosTerminal />)
+    await screen.findByTestId("pos-pedido-en-cobro")
+    expect(checkout()).toHaveAttribute("data-descuento", "MONTO:200")
+    expect(checkout()).toHaveAttribute("data-motivo", "Cupón VERANO10")
+  })
+
+  it("un pedido sin descuento no carga ninguno", async () => {
+    carritoRespuesta.body = { ...CARRITO, descuentoGlobal: null, cuponCodigo: null }
+    render(<PosTerminal />)
+    await screen.findByTestId("pos-pedido-en-cobro")
+    expect(checkout()).toHaveAttribute("data-descuento", "")
+    expect(checkout()).toHaveAttribute("data-motivo", "")
+  })
+
+  it("apartar y recuperar conserva el pedido y su descuento", async () => {
+    carritoRespuesta.body = { ...CARRITO, descuentoGlobal: { tipo: "MONTO", valor: 200 }, cuponCodigo: "VERANO10" }
+    render(<PosTerminal />)
+    await screen.findByTestId("pos-pedido-en-cobro")
+    apartar()
+    expect(screen.queryByTestId("pos-pedido-en-cobro")).toBeNull()
+    expect(checkout()).toHaveAttribute("data-cotizacion", "")
+
+    fireEvent.click(screen.getByTestId("mock-recuperar"))
+    expect(screen.getByTestId("pos-pedido-en-cobro")).toHaveTextContent("COT-0063")
+    expect(checkout()).toHaveAttribute("data-cotizacion", "cot-1")
+    expect(checkout()).toHaveAttribute("data-descuento", "MONTO:200")
+  })
+
+  it("si se recupera otra venta con el pedido en pantalla, el pedido queda apartado con su vínculo", async () => {
+    localStorage.setItem(
+      "pos_held_sales",
+      JSON.stringify([{ id: "held_viejo", timestamp: 1, cliente: { id: null, nombre: "Beto", telefono: "" }, nota: "", items: [{ lineId: "l9", inventarioId: null, codigo: "", nombre: "Cable", cantidad: 1, precioUnitario: 100, stockDisponible: 1, diasGarantia: 0, trackeaSeries: false, serieIds: [] }] }]),
+    )
+    render(<PosTerminal />)
+    await screen.findByTestId("pos-pedido-en-cobro")
+    fireEvent.click(await screen.findByRole("button", { name: "Beto" }))
+    // La apartada de antes no tiene pedido: se cobra como una venta común.
+    expect(checkout()).toHaveAttribute("data-cotizacion", "")
+
+    fireEvent.click(screen.getByRole("button", { name: "Ana" }))
+    expect(checkout()).toHaveAttribute("data-cotizacion", "cot-1")
+  })
+
+  it("al quitar todas las líneas se suelta el pedido con su cupón; lo próximo es una venta común", async () => {
+    carritoRespuesta.body = { ...CARRITO, descuentoGlobal: { tipo: "MONTO", valor: 200 }, cuponCodigo: "VERANO10" }
+    render(<PosTerminal />)
+    await screen.findByTestId("pos-pedido-en-cobro")
+    // Queda una línea: sigue siendo el pedido.
+    fireEvent.click(screen.getAllByTestId("mock-quitar")[0])
+    expect(checkout()).toHaveAttribute("data-cotizacion", "cot-1")
+    // La última baja a 0 con el botón de cantidad.
+    fireEvent.click(screen.getAllByTestId("mock-menos")[0])
+    expect(screen.queryByTestId("pos-pedido-en-cobro")).toBeNull()
+
+    fireEvent.click(screen.getAllByText("mock-add-product")[0])
+    expect(screen.getAllByTestId("mock-cart")[0]).toHaveTextContent("items:1")
+    expect(checkout()).toHaveAttribute("data-cotizacion", "")
+    expect(checkout()).toHaveAttribute("data-descuento", "")
+    expect(checkout()).toHaveAttribute("data-motivo", "")
   })
 
   it("si el pedido no se puede cobrar, muestra el motivo y no toca el carrito", async () => {

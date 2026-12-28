@@ -84,12 +84,6 @@ export function marketingUrls(): MetadataRoute.Sitemap {
       changeFrequency: "weekly",
       priority: 0.7,
     },
-    {
-      url: `${baseUrl}/empresa/trabaja-con-nosotros`,
-      lastModified: new Date(),
-      changeFrequency: "monthly",
-      priority: 0.5,
-    },
     // Legal
     {
       url: `${baseUrl}/legal/privacidad`,

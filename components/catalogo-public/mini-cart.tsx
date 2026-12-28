@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button"
 import { ShoppingCart, X } from "lucide-react"
 import type { useCart } from "./use-cart"
+import { fondoDeMarca } from "@/lib/catalogo/brand"
 
 interface Props {
   cart: ReturnType<typeof useCart>
@@ -18,8 +19,8 @@ export function MiniCart({ cart, onOpen, formatPrecio, brandColor }: Props) {
     <aside className="hidden lg:block sticky top-32 w-72 shrink-0">
       <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
         <div
-          className="px-4 py-3 text-white flex items-center gap-2 font-semibold"
-          style={{ backgroundColor: brandColor }}
+          className="px-4 py-3 flex items-center gap-2 font-semibold"
+          style={fondoDeMarca(brandColor)}
         >
           <ShoppingCart className="h-4 w-4" />
           Tu solicitud ({cart.count})
@@ -46,8 +47,8 @@ export function MiniCart({ cart, onOpen, formatPrecio, brandColor }: Props) {
                 </div>
                 <button
                   onClick={() => cart.remove(k)}
-                  className="h-7 w-7 rounded-md inline-flex items-center justify-center opacity-0 group-hover:opacity-100 text-muted-foreground hover:bg-muted hover:text-destructive-text transition"
-                  aria-label="Quitar"
+                  className="h-7 w-7 rounded-md inline-flex items-center justify-center [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:bg-muted hover:text-destructive-text transition"
+                  aria-label={`Quitar ${item.nombre}`}
                   title="Quitar del carrito"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -61,7 +62,7 @@ export function MiniCart({ cart, onOpen, formatPrecio, brandColor }: Props) {
             <span>Total</span>
             <span style={{ color: brandColor }}>{formatPrecio(cart.total)}</span>
           </div>
-          <Button onClick={onOpen} className="w-full" style={{ backgroundColor: brandColor }}>
+          <Button onClick={onOpen} className="w-full" style={fondoDeMarca(brandColor)}>
             Ver y enviar
           </Button>
         </div>

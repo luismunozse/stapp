@@ -3,6 +3,7 @@
  */
 
 import { CONTACT_EMAIL } from "@/lib/contact"
+import { SIGUE_EN_FREE } from "@/lib/emails/fin-de-prueba"
 
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
 
@@ -204,7 +205,7 @@ export function getLifecycleEmail(type: LifecycleEmailType, data: LifecycleEmail
             </p>
 
             ${tipCard("💬", "Notificaciones por WhatsApp", "Tus clientes reciben actualizaciones automáticas del estado de su equipo. Activalas desde Configuración.")}
-            ${tipCard("📄", "Cotizaciones con firma digital", "Generá presupuestos profesionales que tu cliente puede aprobar con firma digital desde su celular.")}
+            ${tipCard("📄", "Presupuestos con firma digital", "Generá presupuestos profesionales que tu cliente puede aprobar con firma digital desde su celular.")}
             ${tipCard("📊", "Seguimiento público", "Cada orden tiene un link público que podés compartir para que tu cliente vea el estado en tiempo real.")}
 
             ${button(appUrl + "/configuracion", "Ir a Configuración")}
@@ -248,8 +249,8 @@ export function getLifecycleEmail(type: LifecycleEmailType, data: LifecycleEmail
               Hola <strong>${data.nombre}</strong>, ¿estás aprovechando al máximo tu período de prueba? Estas funcionalidades pueden hacer la diferencia en tu día a día:
             </p>
 
-            ${tipCard("💰", "Cotizaciones con aprobación online", "Enviá presupuestos profesionales que tu cliente aprueba o rechaza con firma digital desde su celular, sin crear cuenta.")}
-            ${tipCard("📊", "17 reportes avanzados", "Analizá ingresos, rendimiento de técnicos, fallas comunes, rentabilidad y más. Exportá todo a Excel.")}
+            ${tipCard("💰", "Presupuestos con aprobación online", "Enviá presupuestos profesionales que tu cliente aprueba o rechaza con firma digital desde su celular, sin crear cuenta.")}
+            ${tipCard("📊", "Reportes avanzados", "Analizá ingresos, rendimiento de técnicos, fallas comunes, rentabilidad y más.")}
             ${tipCard("💬", "Notificaciones por WhatsApp", "Avisale a tu cliente automáticamente cuando su equipo está listo para retirar o cuando hay un presupuesto nuevo.")}
             ${tipCard("🖥️", "Modo Kiosco", "Mostrá en una pantalla del local el estado de las reparaciones para que tus clientes no pregunten.")}
 
@@ -266,14 +267,14 @@ export function getLifecycleEmail(type: LifecycleEmailType, data: LifecycleEmail
       return {
         subject: "Tu prueba gratuita vence en 5 días",
         html: baseTemplate({
-          preheader: `${data.nombre}, te quedan 5 días de prueba. No pierdas tu progreso.`,
+          preheader: `${data.nombre}, después tu cuenta sigue en el plan Free, con todos tus datos.`,
           headerGradient: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
           content: `
             <h1 class="text-heading" style="color: #1f2937; font-size: 24px; font-weight: 700; text-align: center; margin: 0 0 16px 0;">
               Tu prueba vence en 5 días
             </h1>
             <p class="text-body" style="color: #4b5563; font-size: 16px; text-align: center; margin: 0 0 24px 0;">
-              Hola <strong>${data.nombre}</strong>, tu período de prueba en <strong>${data.organizacion}</strong> está por terminar.
+              Hola <strong>${data.nombre}</strong>, la prueba de <strong>${data.organizacion}</strong> está por terminar. Después tu cuenta sigue en el plan Free, con todos tus datos.
             </p>
 
             <table class="email-card" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 24px 0;">
@@ -286,7 +287,7 @@ export function getLifecycleEmail(type: LifecycleEmailType, data: LifecycleEmail
             </table>
 
             <p class="text-body" style="color: #4b5563; font-size: 15px; text-align: center; margin: 0 0 8px 0;">
-              Suscribite al plan Profesional para mantener acceso a:
+              Con el plan Profesional seguís teniendo:
             </p>
 
             ${tipCard("♾️", "Órdenes ilimitadas", "Sin límite mensual de órdenes de servicio.")}
@@ -300,9 +301,9 @@ export function getLifecycleEmail(type: LifecycleEmailType, data: LifecycleEmail
 
     case "TRIAL_EXPIRING_1":
       return {
-        subject: "Último día de prueba gratuita - No pierdas tu progreso",
+        subject: "Mañana termina tu prueba de STApp",
         html: baseTemplate({
-          preheader: `${data.nombre}, mañana vence tu prueba. Suscribite hoy.`,
+          preheader: `${data.nombre}, tu cuenta sigue en el plan Free, con todos tus datos.`,
           headerGradient: "linear-gradient(135deg, #ef4444 0%, #dc2626 100%)",
           content: `
             <h1 class="text-heading" style="color: #1f2937; font-size: 24px; font-weight: 700; text-align: center; margin: 0 0 16px 0;">
@@ -316,20 +317,20 @@ export function getLifecycleEmail(type: LifecycleEmailType, data: LifecycleEmail
               <tr>
                 <td style="background-color: #fef2f2; padding: 24px; border-radius: 12px; border: 1px solid #fecaca; text-align: center;">
                   <p style="color: #991b1b; font-size: 16px; margin: 0; font-weight: 600;">
-                    Si no te suscribís, perderás acceso a tu cuenta mañana.
+                    Mañana tu cuenta pasa sola al plan Free. Seguís entrando como siempre, con todos tus datos.
                   </p>
                 </td>
               </tr>
             </table>
 
             <p class="text-body" style="color: #4b5563; font-size: 15px; text-align: center; margin: 0 0 8px 0;">
-              Todos tus datos se conservan. Solo necesitás activar tu plan para seguir usándolos.
+              En el plan Free te queda: ${SIGUE_EN_FREE}. Para seguir sin límites, con avisos automáticos por WhatsApp y todos los reportes, pasá al Profesional.
             </p>
 
-            ${button(appUrl + "/suscripcion-requerida", "Suscribirme ahora", "#ef4444")}
+            ${button(appUrl + "/suscripcion-requerida", "Seguir con el Profesional", "#ef4444")}
 
             <p class="text-muted" style="color: #9ca3af; font-size: 13px; text-align: center; margin: 24px 0 0 0;">
-              ¿Necesitás ayuda? Respondé a este correo y te ayudamos.
+              ¿Necesitás ayuda? Escribinos a <a href="mailto:${CONTACT_EMAIL}" style="color: #3b82f6; text-decoration: none;">${CONTACT_EMAIL}</a>.
             </p>
           `,
         }),
@@ -337,29 +338,29 @@ export function getLifecycleEmail(type: LifecycleEmailType, data: LifecycleEmail
 
     case "TRIAL_EXPIRED":
       return {
-        subject: "Tu prueba expiró - Tus datos siguen esperándote",
+        subject: "Terminó tu prueba: tu cuenta sigue en el plan Free",
         html: baseTemplate({
-          preheader: `${data.nombre}, tu prueba terminó pero tus datos están seguros. Suscribite para volver.`,
+          preheader: `${data.nombre}, podés seguir usando STApp gratis, con todos tus datos.`,
           headerGradient: "linear-gradient(135deg, #6b7280 0%, #4b5563 100%)",
           content: `
             <h1 class="text-heading" style="color: #1f2937; font-size: 24px; font-weight: 700; text-align: center; margin: 0 0 16px 0;">
               Tu período de prueba terminó
             </h1>
             <p class="text-body" style="color: #4b5563; font-size: 16px; text-align: center; margin: 0 0 24px 0;">
-              Hola <strong>${data.nombre}</strong>, tu prueba gratuita en <strong>${data.organizacion}</strong> expiró.
+              Hola <strong>${data.nombre}</strong>, terminó la prueba de <strong>${data.organizacion}</strong>.
             </p>
 
             <table class="email-card" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 24px 0;">
               <tr>
                 <td style="background-color: #f0fdf4; padding: 24px; border-radius: 12px; border: 1px solid #bbf7d0; text-align: center;">
                   <p style="color: #166534; font-size: 15px; margin: 0;">
-                    Tus datos están seguros y te esperan. Suscribite cuando quieras para retomar donde dejaste.
+                    Tu cuenta sigue abierta en el plan Free, con todos tus datos. Te queda: ${SIGUE_EN_FREE}.
                   </p>
                 </td>
               </tr>
             </table>
 
-            ${button(appUrl + "/suscripcion-requerida", "Activar mi cuenta")}
+            ${button(appUrl + "/suscripcion-requerida", "Ver el plan Profesional")}
           `,
         }),
       }

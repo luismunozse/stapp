@@ -9,6 +9,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { ClipboardPaste, Plus, Trash2 } from "lucide-react"
 import { combinarVariantes, parsearListaVariantes } from "@/lib/servicios/variantes"
 import { parseMonto } from "@/lib/parse-money"
+import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 
 /** Fila del editor: el precio queda como texto mientras se escribe. */
 export interface VarianteDraft {
@@ -28,6 +30,8 @@ interface VariantesEditorProps {
  * pegando una lista copiada de una planilla ("iPhone 12  85000" por línea).
  */
 export function VariantesEditor({ value, onChange, moneda }: VariantesEditorProps) {
+  const { rubro } = useCurrency()
+  const ejemplos = ejemplosTextos(rubro)
   const [pegando, setPegando] = useState(false)
   const [textoPegado, setTextoPegado] = useState("")
   const [avisoPegado, setAvisoPegado] = useState<string | null>(null)
@@ -67,7 +71,7 @@ export function VariantesEditor({ value, onChange, moneda }: VariantesEditorProp
       <div>
         <Label className="text-sm">Precios por modelo</Label>
         <p className="text-xs text-muted-foreground">
-          Opcional. Si el precio cambia según el equipo (por ejemplo, el cambio de pantalla de cada modelo), cargá
+          Opcional. Si el precio cambia según el equipo (por ejemplo, {ejemplos.trabajoPorModelo}), cargá
           una variante por modelo. Al agregarlo a una orden vas a elegir la variante, y si coincide con el equipo de
           la orden se elige sola.
         </p>
@@ -84,7 +88,7 @@ export function VariantesEditor({ value, onChange, moneda }: VariantesEditorProp
             <div key={i} className="grid grid-cols-[1fr_8rem_2rem] gap-2 items-center">
               <Input
                 aria-label={`Nombre de la variante ${i + 1}`}
-                placeholder="iPhone 12"
+                placeholder={ejemplos.modelos[1]}
                 value={v.nombre}
                 maxLength={80}
                 onChange={(e) => actualizar(i, { nombre: e.target.value })}
@@ -113,7 +117,7 @@ export function VariantesEditor({ value, onChange, moneda }: VariantesEditorProp
         <div className="space-y-2">
           <Textarea
             rows={5}
-            placeholder={"iPhone 11\t65000\niPhone 12\t85000\nSamsung A54\t70000"}
+            placeholder={ejemplos.modelos.map((m, i) => `${m}\t${[65000, 85000, 70000][i]}`).join("\n")}
             value={textoPegado}
             onChange={(e) => setTextoPegado(e.target.value)}
             aria-label="Lista de variantes"

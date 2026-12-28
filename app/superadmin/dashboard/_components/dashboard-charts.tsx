@@ -72,7 +72,7 @@ export function DashboardCharts({
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <div className="p-1.5 rounded-lg bg-amber-100 dark:bg-amber-950">
-              <TrendingUp className="h-4 w-4 text-amber-600" />
+              <TrendingUp className="h-4 w-4 text-warning-text" />
             </div>
             Ingresos mensuales ({revenueCurrency})
           </CardTitle>

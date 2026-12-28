@@ -10,11 +10,13 @@ import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
 import { queueNotification } from "@/lib/notifications/queue"
 import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { formatOrden } from "@/lib/db-utils"
+import { formatMontoPublico } from "@/lib/monto-publico"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { esTransicionValida, getMensajeTransicionInvalida, validarCamposRequeridos, ESTADO_LABELS, ESTADOS_COSTO_FINAL_BLOQUEADO, ESTADOS_MONTO_CERRADO } from "@/lib/orden-state-machine"
 import type { EstadoOrden } from "@/types"
 import { z } from "zod"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
+import { MENSAJE_ORDEN_CON_DEPENDENCIAS, motivoNoEliminable, RELACIONES_BLOQUEO_ORDEN } from "@/lib/ordenes/bloqueos"
 import { leerConfigGarantias } from "@/lib/garantias/config-org"
 import { tipoValidaImei } from "@/lib/tipos-dispositivo-config"
 import { isValidImei } from "@/lib/imei"
@@ -115,6 +117,7 @@ export async function GET(
           total,
           deleted_at,
           reemplazada_por,
+          convertida_a_orden_id,
           items_cotizacion (
             id,
             descripcion,
@@ -249,6 +252,9 @@ export async function GET(
       // technician does not reassign.
       puedeAsignarTecnico: puedeAsignarTecnicoOrden(role, session!.user.sucursalId, orden),
       estadoAnterior: ultimoEventoEstado?.estado_anterior ?? null,
+      // Desde cuándo está en este estado. null si no quedó registrado.
+      estadoDesde:
+        ultimoEventoEstado && ultimoEventoEstado.estado_nuevo === orden.estado ? ultimoEventoEstado.created_at : null,
       ...(role === "TECNICO" ? { puedeTomar } : {}),
     }, {
       headers: { "Cache-Control": "no-store, no-cache, must-revalidate" },
@@ -454,7 +460,7 @@ export async function PUT(
       }) < 0) {
         return NextResponse.json(
           {
-            error: `No se puede bajar el costo final por debajo de lo ya cobrado ($${totalCobradoActual.toLocaleString()}). Para devolver dinero al cliente hay que registrar una devolución, no editar el costo final.`,
+            error: `No se puede bajar el costo final por debajo de lo ya cobrado (${formatMontoPublico(totalCobradoActual, (orden.organizations as any)?.moneda)}). Para devolver dinero al cliente hay que registrar una devolución, no editar el costo final.`,
           },
           { status: 400 }
         )
@@ -597,7 +603,8 @@ export async function PUT(
       })
     }
 
-    // Registrar evento en orden_eventos para timeline público (fire-and-forget)
+    // Registrar evento en orden_eventos para timeline público. Se espera: la ficha
+    // vuelve a leer la orden enseguida y muestra desde cuándo está en este estado.
     const estadoFinal = updateData.estado
     if (estadoFinal && estadoFinal !== orden.estado) {
       // PRESUPUESTADO -> APROBADO se marca con el mismo tipo que usan las
@@ -605,19 +612,18 @@ export async function PUT(
       // que el timeline lo muestre de forma consistente sin importar por
       // dónde se aprobó. El resto de las transiciones siguen siendo genéricas.
       const esAprobacionManual = orden.estado === "PRESUPUESTADO" && estadoFinal === "APROBADO"
-      void (async () => {
-        try {
-          await supabaseAdmin.from("orden_eventos").insert({
-            orden_id: id,
-            organization_id: organizationId!,
-            tipo: esAprobacionManual ? "PRESUPUESTO_APROBADO" : "CAMBIO_ESTADO",
-            estado_anterior: orden.estado,
-            estado_nuevo: estadoFinal,
-            descripcion: `Estado cambiado de ${orden.estado} a ${estadoFinal}`,
-            created_by: userId,
-          })
-        } catch (err) { console.error("Error inserting orden_evento:", err) }
-      })()
+      try {
+        const { error: eventoError } = await supabaseAdmin.from("orden_eventos").insert({
+          orden_id: id,
+          organization_id: organizationId!,
+          tipo: esAprobacionManual ? "PRESUPUESTO_APROBADO" : "CAMBIO_ESTADO",
+          estado_anterior: orden.estado,
+          estado_nuevo: estadoFinal,
+          descripcion: `Estado cambiado de ${orden.estado} a ${estadoFinal}`,
+          created_by: userId,
+        })
+        if (eventoError) console.error("Error inserting orden_evento:", eventoError)
+      } catch (err) { console.error("Error inserting orden_evento:", err) }
 
       // Liberar la reserva de los repuestos al cancelar. Se espera (antes era
       // fire-and-forget y su `error` no se leía): desde la 431 la RPC solo
@@ -642,7 +648,7 @@ export async function PUT(
             orden_id: id,
             organization_id: organizationId!,
             tipo: "PRESUPUESTO_DEFINIDO",
-            descripcion: `Presupuesto definido: $${data.presupuesto!.toLocaleString()}`,
+            descripcion: `Presupuesto definido: ${formatMontoPublico(data.presupuesto!, (orden.organizations as any)?.moneda)}`,
             metadata: { presupuesto: data.presupuesto },
             created_by: userId,
           })
@@ -657,7 +663,7 @@ export async function PUT(
             orden_id: id,
             organization_id: organizationId!,
             tipo: "NOTA",
-            descripcion: `Diagnostico actualizado`,
+            descripcion: `Diagnóstico actualizado`,
             metadata: { diagnostico: data.diagnostico },
             created_by: userId,
           })
@@ -679,14 +685,14 @@ export async function PUT(
 
     // Webhook outbound: orden.estado_cambiado (fire-and-forget)
     if (estadoFinal && estadoFinal !== orden.estado) {
-      emitWebhookEvent(organizationId!, "orden.estado_cambiado", {
+      despuesDeResponder(emitWebhookEvent(organizationId!, "orden.estado_cambiado", {
         id,
         numeroOrden: orden.numero_orden ?? null,
         estadoAnterior: orden.estado,
         estadoNuevo: estadoFinal,
         dispositivo: orden.dispositivo ?? null,
         clienteId: (orden.clientes as any)?.id ?? null,
-      }).catch(() => {})
+      }).catch(() => {}))
     }
 
     const presupuestoCambio =
@@ -808,10 +814,28 @@ export async function DELETE(
 
     // Verificar que la orden existe y pertenece a la organización (un admin alcanza toda la org)
     const cargada = await cargarOrdenEnAlcance(id, actorDeSesion(autenticado), "ver", {
-      select: "id, numero_orden, estado",
+      select: `id, numero_orden, estado, ${RELACIONES_BLOQUEO_ORDEN}`,
     })
     if ("error" in cargada) return cargada.error
-    const { orden } = cargada
+    const { cobros_orden, notas_credito, ...orden } = cargada.orden
+
+    // El cargo de cuenta corriente no tiene FK a la orden: quedaría apuntando a nada.
+    const { data: cargos, error: cargosError } = await supabaseAdmin
+      .from("cuenta_corriente")
+      .select("id")
+      .eq("organization_id", organizationId!)
+      .eq("referencia_tipo", "ORDEN")
+      .eq("referencia_id", id)
+      .eq("tipo", "CARGO")
+      .is("revertido_at", null)
+      .limit(1)
+    if (cargosError) throw cargosError
+
+    const motivo = motivoNoEliminable(
+      { estado: orden.estado, cobros_orden, notas_credito },
+      (cargos ?? []).length > 0,
+    )
+    if (motivo) return NextResponse.json({ error: motivo }, { status: 409 })
 
     // Eliminar la orden (las relaciones se eliminan en cascada por la DB)
     const { error: deleteError } = await supabaseAdmin
@@ -820,6 +844,9 @@ export async function DELETE(
       .eq("id", id)
       .eq("organization_id", organizationId!)
 
+    if (deleteError?.code === "23503") {
+      return NextResponse.json({ error: MENSAJE_ORDEN_CON_DEPENDENCIAS }, { status: 409 })
+    }
     if (deleteError) {
       throw deleteError
     }

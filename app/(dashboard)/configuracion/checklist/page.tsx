@@ -17,7 +17,7 @@ export default async function ChecklistConfigPage() {
   return (
     <PageShell
       title="Checklist de recepción"
-      description="Items que apareceran al registrar el ingreso de un equipo"
+      description="Lo que se revisa al registrar un ingreso"
       backHref="/configuracion"
       backLabel="Volver a configuración"
     >

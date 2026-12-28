@@ -84,6 +84,9 @@ export async function GET() {
       // Exigir caja abierta para vender (migración 450). El POS deshabilita Cobrar
       // sin caja; quien manda es POST /api/ventas. Columna ausente = apagado.
       posExigeCajaAbierta: org.pos_exige_caja_abierta === true,
+      // Contar como ingreso solo los servicios (migración 457): el formulario de
+      // presupuestos ofrece marcar cada renglón. Columna ausente = apagado.
+      ingresosSoloServicios: org.ingresos_solo_servicios === true,
       facturacionElectronicaDisponible,
     })
   } catch (error) {

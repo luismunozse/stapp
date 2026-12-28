@@ -93,6 +93,33 @@ describe("Importar servicios", () => {
     expect(payloads).toEqual([expect.objectContaining({ codigo: "SRV-002", nombre: "Cambio de pin de carga", precio: 200 })])
   })
 
+  it("no duplica un servicio que está después de los primeros 1.000", async () => {
+    const existentes = Array.from({ length: 1200 }, (_, i) => ({
+      codigo: `SRV-${String(i + 1).padStart(4, "0")}`,
+      nombre: `Servicio ${i + 1}`,
+    }))
+    // Como PostgREST: nunca más de 1.000 filas por pedido, aunque no se pida un rango.
+    const servicios = createChainMock([])
+    servicios.insert.mockImplementation(() => createChainMock([]))
+    let desde = 0
+    let hasta = 999
+    servicios.range.mockImplementation((a: number, b: number) => {
+      desde = a
+      hasta = b
+      return servicios
+    })
+    servicios.then = (resolve: (r: unknown) => unknown) =>
+      Promise.resolve({ data: existentes.slice(desde, Math.min(hasta + 1, desde + 1000)), error: null }).then(resolve)
+    mockSupabaseFrom({ servicios, importaciones: createChainMock({ id: "imp-1" }) })
+
+    const csv = "nombre,precio\nServicio 5,100\nServicio 1150,100\nServicio nuevo,100\n"
+    const { body: res } = await parseResponse(await EXECUTE(createPostRequest(body(csv))))
+
+    expect(res.results).toMatchObject({ success: 1, skipped: 2, errors: 0 })
+    const payloads = servicios.insert.mock.calls[0][0] as Array<Record<string, unknown>>
+    expect(payloads.map((p) => [p.codigo, p.nombre])).toEqual([["SRV-1201", "Servicio nuevo"]])
+  })
+
   it("informa la fila con precio o duración inválidos y no la crea", async () => {
     const { servicios } = prepararServicios([])
 

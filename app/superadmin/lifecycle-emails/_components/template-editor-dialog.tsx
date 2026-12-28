@@ -267,7 +267,7 @@ export function TemplateEditorDialog({ id, onClose }: Props) {
             {/* Warnings */}
             {isDraft && (
               <div className="bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-800 px-6 py-2 text-sm flex items-start gap-2">
-                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                <AlertTriangle className="h-4 w-4 text-warning-text shrink-0 mt-0.5" />
                 <p className="text-amber-900 dark:text-amber-100">
                   Esta plantilla está en BORRADOR. El cron <strong>no la está enviando</strong>. Publicala cuando estés conforme con el contenido.
                 </p>

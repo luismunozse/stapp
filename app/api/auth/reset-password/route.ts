@@ -34,7 +34,7 @@ export async function POST(request: Request) {
 
     // Actualizar contraseña y limpiar token.
     // refresh_token: null invalida cualquier sesión PWA activa del atacante.
-    await supabaseAdmin
+    const { error: updateError } = await supabaseAdmin
       .from("users")
       .update({
         password: hashedPassword,
@@ -51,6 +51,7 @@ export async function POST(request: Request) {
         refresh_token_expires: null,
       })
       .eq("id", user.id)
+    if (updateError) throw updateError
 
     // Cortar todas las sesiones abiertas: las cookies vigentes caen en la
     // próxima revalidación (como máximo en una hora) y la PWA no puede restaurar.

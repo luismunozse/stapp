@@ -5,8 +5,7 @@
 import { round2 } from "@/lib/ventas/totales"
 import { convertirALocal } from "./convert"
 
-export interface LineaDivisaOrden {
-  tabla: "repuesto" | "servicio"
+export interface LineaDivisa {
   id: string
   nombre: string
   cantidad: number
@@ -15,19 +14,19 @@ export interface LineaDivisaOrden {
   precioLocal: number
 }
 
-export interface LineaRecotizada extends LineaDivisaOrden {
-  precioLocalNuevo: number
+export interface LineaDivisaOrden extends LineaDivisa {
+  tabla: "repuesto" | "servicio"
 }
 
-export interface VistaPreviaRecotizacion {
-  lineas: LineaRecotizada[]
+export interface VistaPreviaRecotizacion<T extends LineaDivisa = LineaDivisaOrden> {
+  lineas: Array<T & { precioLocalNuevo: number }>
   /** Suma de las líneas en divisa (cantidad x unitario), antes y después. */
   subtotalDivisaAnterior: number
   subtotalDivisaNuevo: number
   diferencia: number
 }
 
-export function recotizarLineas(lineas: LineaDivisaOrden[], tipoCambio: number, unidad: number): VistaPreviaRecotizacion {
+export function recotizarLineas<T extends LineaDivisa>(lineas: T[], tipoCambio: number, unidad: number): VistaPreviaRecotizacion<T> {
   const recotizadas = lineas.map((l) => ({ ...l, precioLocalNuevo: convertirALocal(l.precioOrigen, tipoCambio, unidad) }))
   const antes = round2(recotizadas.reduce((s, l) => s + l.cantidad * l.precioLocal, 0))
   const despues = round2(recotizadas.reduce((s, l) => s + l.cantidad * l.precioLocalNuevo, 0))
@@ -39,7 +38,7 @@ export function recotizarLineas(lineas: LineaDivisaOrden[], tipoCambio: number, 
   }
 }
 
-/** Mensaje y status HTTP de los códigos de recotizar_orden (443). */
+/** Mensaje y status HTTP de los códigos de recotizar_orden (443) y recotizar_cotizacion (455). */
 export function respuestaRecotizar(code: string | undefined): { status: number } {
   switch (code) {
     case "NO_ENCONTRADA":

@@ -332,7 +332,7 @@ export function PerformanceVendedores() {
                   <div className="grid grid-cols-4 gap-2">
                     <div className="text-center">
                       <p className="text-xs text-muted-foreground">Ventas</p>
-                      <Badge variant="default" className="bg-success text-white text-xs">
+                      <Badge variant="success">
                         {vendedor.ventasCompletadas}
                       </Badge>
                     </div>

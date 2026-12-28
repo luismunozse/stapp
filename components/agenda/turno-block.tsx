@@ -3,6 +3,7 @@
 import { Clock, MapPin, Wrench, FileText } from "lucide-react"
 import { format, parseISO } from "date-fns"
 import type { TipoTurno, TurnoConRelaciones } from "@/types"
+import { cn } from "@/lib/utils"
 import { TURNO_ESTADO_STYLES } from "@/lib/turno-colors"
 import { useCurrency } from "@/contexts/currency-context"
 import { etiquetaTurno, rubroAgendaPorVehiculo } from "@/lib/turnos/etiqueta"
@@ -21,9 +22,11 @@ interface TurnoBlockProps {
   variant?: "calendar" | "list"
   style?: React.CSSProperties
   compact?: boolean
+  /** Comparte el ancho del día con otro turno: donde no entra, queda solo lo que lo identifica. */
+  angosto?: boolean
 }
 
-export function TurnoBlock({ turno, onClick, variant = "calendar", style, compact }: TurnoBlockProps) {
+export function TurnoBlock({ turno, onClick, variant = "calendar", style, compact, angosto }: TurnoBlockProps) {
   const s = TURNO_ESTADO_STYLES[turno.estado]
   const { rubro } = useCurrency()
   const porVehiculo = rubroAgendaPorVehiculo(rubro)
@@ -32,10 +35,13 @@ export function TurnoBlock({ turno, onClick, variant = "calendar", style, compac
   const horaFin = turno.fin ? format(parseISO(turno.fin), "HH:mm") : null
 
   if (variant === "calendar") {
+    // En la vista Día de una computadora entra todo aunque se comparta el ancho.
+    const siAngosto = angosto && (compact ? "hidden" : "max-sm:hidden")
     return (
       <button
         onClick={onClick}
         style={style}
+        title={`${hora}${horaFin ? `–${horaFin}` : ""} · ${titulo}`}
         className={`
           absolute left-1 right-1 rounded-md overflow-hidden cursor-pointer
           ${s.bg} ${s.text}
@@ -47,9 +53,9 @@ export function TurnoBlock({ turno, onClick, variant = "calendar", style, compac
         <span className={`absolute left-0 top-0 bottom-0 w-1 ${s.bar}`} />
         <div className="pl-2 pr-1.5 py-1 flex-1 min-h-0 overflow-hidden">
           <div className="flex items-center gap-1 text-xs font-semibold leading-tight">
-            <Clock className="h-2.5 w-2.5 shrink-0" />
+            <Clock className={cn("h-2.5 w-2.5 shrink-0", siAngosto)} />
             <span className="truncate">{hora}{horaFin ? `–${horaFin}` : ""}</span>
-            <span className="ml-auto text-xs px-1 rounded bg-black/5 dark:bg-white/10 font-medium">
+            <span className={cn("ml-auto text-xs px-1 rounded bg-black/5 dark:bg-white/10 font-medium", siAngosto)}>
               {TIPO_SHORT[turno.tipo]}
             </span>
           </div>

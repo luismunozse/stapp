@@ -1,11 +1,13 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { Package, AlertTriangle, DollarSign, Layers, TrendingUp, AlertCircle } from "lucide-react"
+import { Package, AlertTriangle, DollarSign, Layers, TrendingUp } from "lucide-react"
 import { EmptyState } from "@/components/ui/empty-state"
 import { StatCard } from "@/components/dashboard/stat-card"
 import { useCurrency } from "@/contexts/currency-context"
@@ -69,7 +71,7 @@ export function AnalisisInventario() {
   const { formatPrice } = useCurrency()
   const [data, setData] = useState<AnalisisData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
 
   useEffect(() => {
     fetchData()
@@ -78,15 +80,11 @@ export function AnalisisInventario() {
   const fetchData = async () => {
     try {
       setLoading(true)
-      const response = await fetch("/api/reportes/analisis-inventario")
-      if (!response.ok) {
-        const errData = await response.json().catch(() => null)
-        throw new Error(errData?.error || "Error al cargar datos")
-      }
-      const result = await response.json()
+      setError(null)
+      const result = await leerApi("/api/reportes/analisis-inventario")
       setData(result)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error desconocido")
+      setError(err)
     } finally {
       setLoading(false)
     }
@@ -115,12 +113,7 @@ export function AnalisisInventario() {
     return (
       <Card>
         <CardContent className="py-4">
-          <EmptyState
-            icon={AlertCircle}
-            title={error ? "Error al cargar datos" : "Sin datos disponibles"}
-            description={error || "No hay datos de inventario para mostrar"}
-            variant={error ? "error" : "search"}
-          />
+          <ErrorDeCarga que="el análisis de inventario" error={error} onReintentar={() => void fetchData()} />
         </CardContent>
       </Card>
     )
@@ -267,7 +260,7 @@ export function AnalisisInventario() {
                       </div>
                     </div>
                     {data.resumen.valorCompra !== null && (
-                      <Badge variant="default" className="bg-success text-white text-xs shrink-0">
+                      <Badge variant="success" className="shrink-0">
                         {item.valorEnStock == null ? "—" : formatPrice(item.valorEnStock)}
                       </Badge>
                     )}
@@ -287,7 +280,7 @@ export function AnalisisInventario() {
             Stock crítico
           </CardTitle>
           <CardDescription>
-            Items con menos de 5 unidades en stock
+            Ítems con menos de 5 unidades en stock
           </CardDescription>
         </CardHeader>
         <CardContent>

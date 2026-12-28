@@ -24,14 +24,19 @@ import {
   Pencil,
   Store,
 } from "lucide-react"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { leerApi } from "@/lib/pedir-api"
 import { cn } from "@/lib/utils"
 import { useCurrency } from "@/contexts/currency-context"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
 import { autoSelectSeries, computeVentaTotals } from "./pos-types"
+import { TipoPrecioBadge } from "@/components/clientes/tipo-precio-badge"
+import { descuentoClientePct } from "@/lib/precios"
 import type { PosCartItem, PosCliente, SerieDisponible, DescuentoConfig, TipoDescuento, FiscalConfig } from "./pos-types"
 import { EmptyState } from "@/components/ui/empty-state"
 import { TotalRow } from "@/components/pos/total-row"
 import { formatDivisa } from "@/lib/currency/formato-divisa"
+import { parseCantidad } from "@/lib/parse-money"
 
 interface PosCartProps {
   items: PosCartItem[]
@@ -40,7 +45,8 @@ interface PosCartProps {
   onRemoveItem: (lineId: string) => void
   onSetGarantia: (lineId: string, dias: number) => void
   onSetSerieIds: (lineId: string, serieIds: string[]) => void
-  onSetCliente: (cliente: PosCliente) => void
+  /** `descuentoPct`: % del cliente elegido si es mayorista (sin él, 0). */
+  onSetCliente: (cliente: PosCliente, descuentoPct?: number) => void
   onCheckout: () => void
   /** When set, the checkout button is disabled and shows this reason (e.g. offline). */
   checkoutDisabledReason?: string
@@ -75,6 +81,8 @@ interface ClienteResult {
   id: string
   nombre: string
   telefono: string
+  tipoPrecio?: string | null
+  descuentoPct?: number | null
 }
 
 export function PosCart({
@@ -112,6 +120,8 @@ export function PosCart({
   const showVentaSucursal = !!ventaSucursalNombre
   const [clienteQuery, setClienteQuery] = useState("")
   const [clienteResults, setClienteResults] = useState<ClienteResult[]>([])
+  const [clienteFallo, setClienteFallo] = useState(false)
+  const [clienteIntento, setClienteIntento] = useState(0)
   const [clienteLoading, setClienteLoading] = useState(false)
   const [editingQtyId, setEditingQtyId] = useState<string | null>(null)
   // Mobile/app: the global-discount controls stay folded so the item list keeps
@@ -121,6 +131,8 @@ export function PosCart({
   const [expandedItem, setExpandedItem] = useState<string | null>(null)
   const [garantiaDraft, setGarantiaDraft] = useState<string>("")
   const [seriesDisp, setSeriesDisp] = useState<Record<string, SerieDisponible[]>>({})
+  const [seriesFallo, setSeriesFallo] = useState<string | null>(null)
+  const [seriesIntento, setSeriesIntento] = useState(0)
   const [seriesLoading, setSeriesLoading] = useState<string | null>(null)
   // Per-item discount drafts (tipo toggle + value input)
   const [itemDescTipo, setItemDescTipo] = useState<Record<string, TipoDescuento>>({})
@@ -186,23 +198,25 @@ export function PosCart({
   useEffect(() => {
     if (!clienteQuery.trim()) {
       setClienteResults([])
+      setClienteFallo(false)
       return
     }
     const timer = setTimeout(async () => {
       setClienteLoading(true)
       try {
-        const res = await fetch(`/api/clientes?search=${encodeURIComponent(clienteQuery)}&limit=8`)
-        const data = await res.json()
+        const data = await leerApi(`/api/clientes?search=${encodeURIComponent(clienteQuery)}&limit=8`)
         const items = data.data ?? (Array.isArray(data) ? data : [])
         setClienteResults(items)
+        setClienteFallo(false)
       } catch {
         setClienteResults([])
+        setClienteFallo(true)
       } finally {
         setClienteLoading(false)
       }
     }, 250)
     return () => clearTimeout(timer)
-  }, [clienteQuery])
+  }, [clienteQuery, clienteIntento])
 
   // Cargar series DISPONIBLE cuando se expande una línea serializada.
   useEffect(() => {
@@ -221,8 +235,8 @@ export function PosCart({
 
     let cancelled = false
     setSeriesLoading(item.lineId)
-    fetch(`/api/inventario/${item.inventarioId}/series?estado=DISPONIBLE&limit=500&order=asc`)
-      .then((r) => (r.ok ? r.json() : { data: [] }))
+    setSeriesFallo(null)
+    leerApi(`/api/inventario/${item.inventarioId}/series?estado=DISPONIBLE&limit=500&order=asc`)
       .then((data) => {
         if (cancelled) return
         const list: SerieDisponible[] = (data.data ?? []).map((s: any) => ({
@@ -233,13 +247,13 @@ export function PosCart({
           onSetSerieIds(item.lineId, autoSelectSeries(list, item.cantidad))
         }
       })
-      .catch(() => { if (!cancelled) setSeriesDisp((prev) => ({ ...prev, [item.lineId]: [] })) })
+      .catch(() => { if (!cancelled) setSeriesFallo(item.lineId) })
       .finally(() => { if (!cancelled) setSeriesLoading(null) })
     return () => { cancelled = true }
-  }, [expandedItem, items, seriesDisp, onSetSerieIds])
+  }, [expandedItem, items, seriesDisp, seriesIntento, onSetSerieIds])
 
   const selectCliente = (c: ClienteResult) => {
-    onSetCliente({ id: c.id, nombre: c.nombre, telefono: c.telefono })
+    onSetCliente({ id: c.id, nombre: c.nombre, telefono: c.telefono }, descuentoClientePct(c))
     setClienteQuery("")
     setClienteResults([])
     onToggleClienteSearch()
@@ -338,6 +352,7 @@ export function PosCart({
                 ref={clienteInputRef}
                 value={clienteQuery}
                 onChange={(e) => setClienteQuery(e.target.value)}
+                aria-label="Buscar cliente"
                 placeholder="Buscar cliente..."
                 className="pl-8 h-8 text-sm"
                 onKeyDown={(e) => {
@@ -350,18 +365,25 @@ export function PosCart({
             {!clienteQuery.trim() && (
               <div className="grid grid-cols-2 gap-2">
                 <Input
+                  aria-label="Nombre del cliente"
                   placeholder="Nombre"
                   className="h-8 text-sm"
                   value={cliente.nombre && !cliente.id ? cliente.nombre : ""}
                   onChange={(e) => onSetCliente({ id: null, nombre: e.target.value, telefono: cliente.telefono })}
                 />
                 <Input
+                  aria-label="Teléfono del cliente"
                   placeholder="Teléfono"
                   className="h-8 text-sm"
                   value={cliente.telefono && !cliente.id ? cliente.telefono : ""}
                   onChange={(e) => onSetCliente({ id: null, nombre: cliente.nombre, telefono: e.target.value })}
                 />
               </div>
+            )}
+            {clienteFallo && (
+              <AvisoFallo onReintentar={() => setClienteIntento((n) => n + 1)} className="text-xs">
+                No pudimos buscar los clientes.
+              </AvisoFallo>
             )}
             {clienteResults.length > 0 && (
               <div className="max-h-32 overflow-y-auto rounded border bg-background">
@@ -372,7 +394,10 @@ export function PosCart({
                     className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted flex justify-between"
                     onClick={() => selectCliente(c)}
                   >
-                    <span className="font-medium truncate">{c.nombre}</span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="font-medium truncate">{c.nombre}</span>
+                      <TipoPrecioBadge tipoPrecio={c.tipoPrecio} descuentoPct={c.descuentoPct} className="shrink-0" />
+                    </span>
                     <span className="text-xs text-muted-foreground shrink-0 ml-2">{c.telefono}</span>
                   </button>
                 ))}
@@ -396,11 +421,13 @@ export function PosCart({
               const isExpanded = expandedItem === item.lineId
               return (
                 <div key={item.lineId} className="px-3 py-2">
-                  <div className="flex items-start gap-2">
+                  {/* Sin ancho para todo (celular, notebook chica) el producto ocupa su propio
+                      renglón y los controles bajan al siguiente. */}
+                  <div className="flex flex-wrap items-start gap-2">
                     {/* Product info */}
                     <button
                       type="button"
-                      className="flex-1 min-w-0 text-left"
+                      className="min-w-0 flex-1 basis-40 text-left"
                       onClick={() => {
                         if (isExpanded) {
                           setExpandedItem(null)
@@ -411,7 +438,7 @@ export function PosCart({
                       }}
                     >
                       <div className="flex items-center gap-1">
-                        <span className="text-sm font-medium truncate">{item.nombre}</span>
+                        <span className="min-w-0 break-words text-sm font-medium line-clamp-2">{item.nombre}</span>
                         {item.diasGarantia > 0 && (
                           <Shield className="h-3 w-3 text-success-text shrink-0" />
                         )}
@@ -421,7 +448,7 @@ export function PosCart({
                           <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" />
                         )}
                       </div>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                         <span>
                           {item.moneda && item.precioOrigen != null
                             ? `${formatDivisa(item.precioOrigen, item.moneda)} → ${formatPrice(item.precioUnitario)}`
@@ -435,112 +462,115 @@ export function PosCart({
                       </div>
                     </button>
 
-                    {/* Quantity controls - tap span to edit, +/- for increments */}
-                    <div className="flex items-center gap-1 shrink-0">
-                      <IconButton
-                        label="Restar uno"
-                        variant="outline"
-                        className="h-8 w-8 sm:h-7 sm:w-7 active:scale-90 active:bg-accent/60 transition-transform"
-                        onClick={() => onUpdateQuantity(item.lineId, -1)}
-                      >
-                        <Minus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
-                      </IconButton>
-                      {editingQtyId === item.lineId ? (
-                        <input
-                          type="number"
-                          className="w-10 text-center text-sm font-semibold tabular-nums border rounded h-7 focus:outline-none focus:ring-1 focus:ring-primary bg-background"
-                          value={editingQtyValue}
-                          autoFocus
-                          onFocus={(e) => e.target.select()}
-                          onChange={(e) => setEditingQtyValue(e.target.value)}
-                          onBlur={() => {
-                            const parsed = parseInt(editingQtyValue, 10)
-                            if (!isNaN(parsed) && parsed > 0) {
-                              const maxQty = item.inventarioId ? item.stockDisponible : 9999
-                              const clamped = Math.min(parsed, maxQty)
-                              const delta = clamped - item.cantidad
-                              if (delta !== 0) onUpdateQuantity(item.lineId, delta)
-                            }
-                            setEditingQtyId(null)
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") (e.target as HTMLInputElement).blur()
-                            if (e.key === "Escape") setEditingQtyId(null)
-                          }}
-                          min={1}
-                          max={item.inventarioId ? item.stockDisponible : 9999}
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          className="w-8 text-center text-sm font-semibold tabular-nums cursor-pointer hover:bg-muted rounded transition-colors h-7 flex items-center justify-center"
-                          onClick={() => {
-                            setEditingQtyId(item.lineId)
-                            setEditingQtyValue(String(item.cantidad))
-                          }}
-                          title="Tap to edit quantity"
+                    <div className="ml-auto flex shrink-0 items-start gap-2">
+                      {/* Quantity controls - tap span to edit, +/- for increments */}
+                      <div className="flex items-center gap-1 shrink-0">
+                        <IconButton
+                          label="Restar uno"
+                          variant="outline"
+                          className="h-8 w-8 sm:h-7 sm:w-7 active:scale-90 active:bg-accent/60 transition-transform"
+                          onClick={() => onUpdateQuantity(item.lineId, -1)}
                         >
-                          {item.cantidad}
-                        </button>
-                      )}
-                      <IconButton
-                        label="Sumar uno"
-                        variant="outline"
-                        className="h-8 w-8 sm:h-7 sm:w-7 active:scale-90 active:bg-accent/60 transition-transform"
-                        onClick={() => onUpdateQuantity(item.lineId, 1)}
-                        disabled={item.inventarioId !== null && item.cantidad >= item.stockDisponible}
+                          <Minus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+                        </IconButton>
+                        {editingQtyId === item.lineId ? (
+                          <input
+                            type="number"
+                            aria-label={`Cantidad de ${item.nombre}`}
+                            className="w-10 text-center text-sm font-semibold tabular-nums border rounded h-7 focus:outline-none focus:ring-1 focus:ring-primary bg-background"
+                            value={editingQtyValue}
+                            autoFocus
+                            onFocus={(e) => e.target.select()}
+                            onChange={(e) => setEditingQtyValue(e.target.value)}
+                            onBlur={() => {
+                              const parsed = parseCantidad(editingQtyValue)
+                              if (parsed !== null && parsed > 0) {
+                                const maxQty = item.inventarioId ? item.stockDisponible : 9999
+                                const clamped = Math.min(parsed, maxQty)
+                                const delta = clamped - item.cantidad
+                                if (delta !== 0) onUpdateQuantity(item.lineId, delta)
+                              }
+                              setEditingQtyId(null)
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") (e.target as HTMLInputElement).blur()
+                              if (e.key === "Escape") setEditingQtyId(null)
+                            }}
+                            min={1}
+                            max={item.inventarioId ? item.stockDisponible : 9999}
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            className="w-8 text-center text-sm font-semibold tabular-nums cursor-pointer hover:bg-muted rounded transition-colors h-7 flex items-center justify-center"
+                            onClick={() => {
+                              setEditingQtyId(item.lineId)
+                              setEditingQtyValue(String(item.cantidad))
+                            }}
+                            title="Tocá para cambiar la cantidad"
+                          >
+                            {item.cantidad}
+                          </button>
+                        )}
+                        <IconButton
+                          label="Sumar uno"
+                          variant="outline"
+                          className="h-8 w-8 sm:h-7 sm:w-7 active:scale-90 active:bg-accent/60 transition-transform"
+                          onClick={() => onUpdateQuantity(item.lineId, 1)}
+                          disabled={item.inventarioId !== null && item.cantidad >= item.stockDisponible}
+                        >
+                          <Plus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+                        </IconButton>
+                      </div>
+
+                      {/* Line total */}
+                      <div className="text-right shrink-0 w-20">
+                        {(() => {
+                          const gross = item.precioUnitario * item.cantidad
+                          const lineDesc =
+                            item.tipoDescuento === "PORCENTAJE"
+                              ? gross * ((item.porcentajeDescuento || 0) / 100)
+                              : Math.min(item.descuento || 0, gross)
+                          const net = gross - lineDesc
+                          return lineDesc > 0 ? (
+                            <>
+                              <div className="text-xs text-muted-foreground line-through">{formatPrice(gross)}</div>
+                              <span className="text-sm font-semibold text-success-text">{formatPrice(net)}</span>
+                            </>
+                          ) : (
+                            <span className="text-sm font-semibold">{formatPrice(gross)}</span>
+                          )
+                        })()}
+                      </div>
+
+                      {/* Edit price / warranty / discount */}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 sm:h-7 px-2 gap-1 text-xs text-muted-foreground shrink-0"
+                        onClick={() => {
+                          if (isExpanded) {
+                            setExpandedItem(null)
+                          } else {
+                            setExpandedItem(item.lineId)
+                            setGarantiaDraft(String(item.diasGarantia))
+                          }
+                        }}
                       >
-                        <Plus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Editar</span>
+                      </Button>
+
+                      {/* Remove */}
+                      <IconButton
+                        label="Quitar del carrito"
+                        variant="ghost"
+                        className="h-8 w-8 sm:h-7 sm:w-7 text-destructive-text shrink-0"
+                        onClick={() => onRemoveItem(item.lineId)}
+                      >
+                        <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                       </IconButton>
                     </div>
-
-                    {/* Line total */}
-                    <div className="text-right shrink-0 w-20">
-                      {(() => {
-                        const gross = item.precioUnitario * item.cantidad
-                        const lineDesc =
-                          item.tipoDescuento === "PORCENTAJE"
-                            ? gross * ((item.porcentajeDescuento || 0) / 100)
-                            : Math.min(item.descuento || 0, gross)
-                        const net = gross - lineDesc
-                        return lineDesc > 0 ? (
-                          <>
-                            <div className="text-xs text-muted-foreground line-through">{formatPrice(gross)}</div>
-                            <span className="text-sm font-semibold text-success-text">{formatPrice(net)}</span>
-                          </>
-                        ) : (
-                          <span className="text-sm font-semibold">{formatPrice(gross)}</span>
-                        )
-                      })()}
-                    </div>
-
-                    {/* Edit price / warranty / discount */}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 sm:h-7 px-2 gap-1 text-xs text-muted-foreground shrink-0"
-                      onClick={() => {
-                        if (isExpanded) {
-                          setExpandedItem(null)
-                        } else {
-                          setExpandedItem(item.lineId)
-                          setGarantiaDraft(String(item.diasGarantia))
-                        }
-                      }}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Editar</span>
-                    </Button>
-
-                    {/* Remove */}
-                    <IconButton
-                      label="Quitar del carrito"
-                      variant="ghost"
-                      className="h-8 w-8 sm:h-7 sm:w-7 text-destructive-text shrink-0"
-                      onClick={() => onRemoveItem(item.lineId)}
-                    >
-                      <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                    </IconButton>
                   </div>
 
                   {/* Expanded options */}
@@ -643,6 +673,10 @@ export function PosCart({
                           </div>
                           {seriesLoading === item.lineId ? (
                             <span className="text-muted-foreground">Cargando series…</span>
+                          ) : seriesFallo === item.lineId ? (
+                            <AvisoFallo onReintentar={() => setSeriesIntento((n) => n + 1)} className="text-xs">
+                              No pudimos cargar los números de serie.
+                            </AvisoFallo>
                           ) : (
                             <div className="max-h-40 overflow-y-auto grid grid-cols-2 gap-1">
                               {(seriesDisp[item.lineId] ?? []).map((s) => {
@@ -747,6 +781,7 @@ export function PosCart({
             <Input
               value={descuentoMotivo}
               onChange={(e) => onSetDescuentoMotivo(e.target.value)}
+              aria-label="Motivo del descuento"
               placeholder="Motivo del descuento (opcional)"
               className={cn("h-7 text-xs", !descuentoGlobal && !descuentoMotivo && "max-lg:hidden")}
             />
@@ -758,12 +793,13 @@ export function PosCart({
           <div className="px-4 pt-2 space-y-1">
             {(() => {
               const t = computeVentaTotals(items, descuentoGlobal, fiscal)
+              const unidades = items.reduce((s, i) => s + i.cantidad, 0)
               return (
                 <>
                   {/* Mobile: subtotal only when something sits between it and the total */}
                   <div className={cn(t.descuentoTotal === 0 && t.iva === 0 && "max-lg:hidden")}>
                     <TotalRow
-                      label={`Subtotal (${items.reduce((s, i) => s + i.cantidad, 0)} items)`}
+                      label={`Subtotal (${unidades} ${unidades === 1 ? "producto" : "productos"})`}
                       amount={formatPrice(t.subtotal)}
                     />
                   </div>
@@ -833,7 +869,7 @@ export function PosCart({
             </Button>
           </div>
           {checkoutDisabledReason && (
-            <p className="flex items-center justify-center gap-1.5 text-xs font-medium text-warning-700 dark:text-warning-text">
+            <p className="flex items-center justify-center gap-1.5 text-xs font-medium text-warning-text">
               <WifiOff className="h-3.5 w-3.5 shrink-0" />
               {checkoutDisabledReason}
             </p>

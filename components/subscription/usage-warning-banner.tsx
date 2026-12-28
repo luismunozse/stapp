@@ -114,19 +114,17 @@ export function UsageWarningBanner() {
   const top = sorted[0]
   const isCritical = top.percentage >= CRITICAL_THRESHOLD
 
-  // Padding derecho en lg para no quedar debajo del toolbar fijo top-3 right-4
-  // que contiene PlanBadge + GlobalSearch + DeadlineCalendar + Notif + Theme + Avatar.
   return (
     <div
       className={cn(
-        "w-full pl-4 pr-3 lg:pr-[34rem] py-1.5 border-b flex items-center gap-2 sm:gap-3 text-xs",
+        "w-full pl-4 pr-3 py-1.5 border-b flex items-center gap-2 sm:gap-3 text-xs",
         isCritical
           ? "bg-red-50/70 dark:bg-red-950/20 border-red-200/70 dark:border-red-900/40 text-red-900 dark:text-red-200"
           : "bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/70 dark:border-amber-900/40 text-amber-900 dark:text-amber-200"
       )}
     >
       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-      <div className="flex-1 min-w-0 truncate">
+      <div className="flex-1 min-w-0 sm:truncate">
         <span className="font-medium">
           {isCritical ? "Límite alcanzado: " : "Aviso: "}
         </span>
@@ -144,7 +142,7 @@ export function UsageWarningBanner() {
           "inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md font-semibold text-xs shrink-0 transition-colors",
           isCritical
             ? "bg-red-600 hover:bg-red-700 text-white"
-            : "bg-amber-600 hover:bg-amber-700 text-white"
+            : "bg-amber-700 hover:bg-amber-800 text-white"
         )}
       >
         <span className="hidden sm:inline">Ver planes</span>

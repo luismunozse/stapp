@@ -84,19 +84,19 @@ export function PolicyChangeModal({ daysRemaining }: PolicyChangeModalProps) {
             </div>
             <ul className="space-y-2 text-sm">
               <li className="flex items-center gap-2">
-                <Check className="h-4 w-4 text-green-500" />
+                <Check className="h-4 w-4 text-success-text" />
                 Órdenes, técnicos y clientes ilimitados
               </li>
               <li className="flex items-center gap-2">
-                <Check className="h-4 w-4 text-green-500" />
+                <Check className="h-4 w-4 text-success-text" />
                 Reportes avanzados y exportación de datos
               </li>
               <li className="flex items-center gap-2">
-                <Check className="h-4 w-4 text-green-500" />
+                <Check className="h-4 w-4 text-success-text" />
                 Logo personalizado y 5GB de almacenamiento
               </li>
               <li className="flex items-center gap-2">
-                <Check className="h-4 w-4 text-green-500" />
+                <Check className="h-4 w-4 text-success-text" />
                 Soporte prioritario
               </li>
             </ul>

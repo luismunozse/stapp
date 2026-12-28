@@ -112,7 +112,8 @@ function wireSupabase(opts: {
   itemsChain.insert = vi.fn().mockImplementation((payload: any[]) => {
     mutationCalls.insertCalled = true
     insertedItemsCapture.payload = payload
-    return Promise.resolve({ data: null, error: null })
+    // La ruta pide los ids de las filas nuevas: .insert(...).select("id")
+    return createChainMock(payload.map((_, i) => ({ id: `nuevo-${i}` })))
   })
 
   const inventarioChain = createChainMock(

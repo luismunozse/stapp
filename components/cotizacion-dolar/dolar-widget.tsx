@@ -29,7 +29,7 @@ type TipoDolar = "blue" | "oficial" | "tarjeta"
 
 const TIPOS_DOLAR: { key: TipoDolar; label: string; color: string }[] = [
   { key: "blue", label: "Blue", color: "text-blue-600 dark:text-blue-400" },
-  { key: "oficial", label: "Oficial", color: "text-green-600 dark:text-green-400" },
+  { key: "oficial", label: "Oficial", color: "text-success-text" },
   { key: "tarjeta", label: "Tarjeta", color: "text-purple-600 dark:text-purple-400" },
 ]
 
@@ -147,22 +147,22 @@ export function DolarWidget({ variant = "card" }: { variant?: "card" | "header" 
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded bg-green-50 dark:bg-green-900/20">
-                <TrendingUp className="h-3 w-3 text-green-600" />
+                <TrendingUp className="h-3 w-3 text-success-text" />
               </div>
               <span className="text-xs text-muted-foreground">Compra</span>
             </div>
-            <span className="font-semibold text-green-600">
+            <span className="font-semibold text-success-text">
               ${formatNumber(cotizacionActual.compra)}
             </span>
           </div>
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded bg-red-50 dark:bg-red-900/20">
-                <TrendingDown className="h-3 w-3 text-red-600" />
+                <TrendingDown className="h-3 w-3 text-destructive-text" />
               </div>
               <span className="text-xs text-muted-foreground">Venta</span>
             </div>
-            <span className="font-semibold text-red-600">
+            <span className="font-semibold text-destructive-text">
               ${formatNumber(cotizacionActual.venta)}
             </span>
           </div>

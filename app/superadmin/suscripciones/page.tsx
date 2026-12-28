@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { todayInTimeZone } from "@/lib/timezone"
 import { cuerpoLimites, finDeDiaPersonalizado, limitesAFormulario } from "@/lib/superadmin-suscripciones"
 import { useRouter } from "next/navigation"
@@ -44,19 +44,39 @@ import {
   Settings2,
 } from "lucide-react"
 import { formatDate } from "@/lib/utils"
+import type { CSVColumn } from "@/lib/csv-export"
+import { exportarLista } from "@/lib/superadmin/exportar-lista"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { useLastUpdated } from "@/hooks/use-last-updated"
 import { LastUpdated } from "@/components/superadmin/last-updated"
+import { TalleresElegidos } from "@/components/superadmin/talleres-elegidos"
+import { nombreDeProveedor } from "@/lib/superadmin/proveedores-de-pago"
 import type { SubscriptionListItem } from "@/types/superadmin"
 import { getEffectivePlanLabel, isEffectivelyPremium, isTrialExpired, isActiveExpired } from "@/lib/subscription-status"
 import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 const PAGE_SIZE = 20
 
 interface ExtendedSubscriptionItem extends SubscriptionListItem {
   hasRecentActivity?: boolean
 }
+
+const COLUMNAS_CSV: CSVColumn<ExtendedSubscriptionItem>[] = [
+  { key: "organization.nombre", header: "organizacion" },
+  { key: "organization.slug", header: "slug" },
+  { key: "plans", header: "plan", transform: (_plan, sub) => getEffectivePlanLabel(sub) },
+  { key: "status", header: "estado" },
+  { key: "payment_provider", header: "proveedor_pago" },
+  { key: "billing_period", header: "periodo" },
+  { key: "trial_end", header: "vence_trial" },
+  { key: "current_period_end", header: "vence_periodo" },
+  { key: "cancel_at_period_end", header: "cancelacion_pendiente", transform: (v) => (v ? "Sí" : "No") },
+  { key: "hasRecentActivity", header: "actividad_reciente", transform: (v) => (v ? "Sí" : "No") },
+  { key: "created_at", header: "creado" },
+]
 
 interface SubsResponse {
   subscriptions: ExtendedSubscriptionItem[]
@@ -68,6 +88,13 @@ interface SubsResponse {
     canceled: number
     past_due?: number
   }
+}
+
+interface ResultadoLote {
+  message: string
+  successCount: number
+  errorCount: number
+  fallidas: string[]
 }
 
 interface HistoryEntry {
@@ -92,11 +119,15 @@ export default function SuscripcionesPage() {
   const [sortBy, setSortBy] = useState("created_at")
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc")
   const [page, setPage] = useState(1)
+  const [exportando, setExportando] = useState(false)
   const [total, setTotal] = useState(0)
   const [counts, setCounts] = useState({ active: 0, trialing: 0, expiredTrials: 0, canceled: 0 })
 
   // Seleccion bulk
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [selectedKeys, setSelectedIds] = useState<Set<string>>(new Set())
+  // Solo cuentan los elegidos que se ven: los de otra página u otro filtro no entran en la acción.
+  const elegidos = subscriptions.map((s) => s.organization).filter((org) => org && selectedKeys.has(org.id))
+  const selectedIds = new Set(elegidos.map((org) => org.id))
 
   // Modales
   const [cancelModal, setCancelModal] = useState<{ open: boolean; orgId: string; orgName: string }>({ open: false, orgId: "", orgName: "" })
@@ -115,6 +146,7 @@ export default function SuscripcionesPage() {
   const [renewCustomDate, setRenewCustomDate] = useState("")
   const [renewDays, setRenewDays] = useState("")
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([])
+  const [errorHistorial, setErrorHistorial] = useState<unknown>(null)
   const [limitOverrides, setLimitOverrides] = useState({ limite_ordenes: "", limite_tecnicos: "", limite_clientes: "", limite_storage_mb: "", motivo: "" })
   // true cuando el diálogo muestra los overrides vigentes: recién ahí un campo vacío los borra.
   const [limitesCargados, setLimitesCargados] = useState(false)
@@ -123,14 +155,13 @@ export default function SuscripcionesPage() {
   const [bulkMotivo, setBulkMotivo] = useState("")
   const [bulkPeriod, setBulkPeriod] = useState<"MONTHLY" | "YEARLY">("MONTHLY")
 
-  const { loading, fetchData } = useSuperadminFetch<SubsResponse>()
+  const { data: leido, error, loading, fetchData } = useSuperadminFetch<SubsResponse>()
   const { mutate, loading: mutating } = useSuperadminMutation()
+  const { mutate: mutarLote, loading: mutandoLote } = useSuperadminMutation<ResultadoLote>()
   const { formattedLastUpdated, markUpdated } = useLastUpdated()
 
-  const fetchSubscriptions = useCallback(async () => {
-    const params = new URLSearchParams({
-      page: page.toString(),
-      limit: PAGE_SIZE.toString(),
+  const filtros = useMemo<Record<string, string>>(
+    () => ({
       sortBy,
       sortDir,
       ...(statusFilter && { status: statusFilter }),
@@ -138,7 +169,12 @@ export default function SuscripcionesPage() {
       ...(dateFrom && { dateFrom }),
       ...(dateTo && { dateTo }),
       ...(searchQuery && { search: searchQuery }),
-    })
+    }),
+    [sortBy, sortDir, statusFilter, planFilter, dateFrom, dateTo, searchQuery]
+  )
+
+  const fetchSubscriptions = useCallback(async () => {
+    const params = new URLSearchParams({ ...filtros, page: page.toString(), limit: PAGE_SIZE.toString() })
 
     const result = await fetchData(`/api/superadmin/subscriptions?${params}`)
     if (result) {
@@ -147,7 +183,7 @@ export default function SuscripcionesPage() {
       if (result.counts) setCounts(result.counts)
       markUpdated()
     }
-  }, [page, statusFilter, planFilter, dateFrom, dateTo, searchQuery, sortBy, sortDir, fetchData])
+  }, [page, filtros, fetchData])
 
   useEffect(() => {
     fetchSubscriptions()
@@ -240,9 +276,15 @@ export default function SuscripcionesPage() {
   }
 
   const handleFetchHistory = async (orgId: string) => {
-    const res = await fetch(`/api/superadmin/subscriptions/history?organizationId=${orgId}`)
-    const data = await res.json()
-    setHistoryEntries(data.history || [])
+    setHistoryEntries([])
+    setErrorHistorial(null)
+    try {
+      const url = `/api/superadmin/subscriptions/history?organizationId=${orgId}`
+      const data: { history?: HistoryEntry[] } = await leerApi(url)
+      setHistoryEntries(data.history || [])
+    } catch (error) {
+      setErrorHistorial(error)
+    }
   }
 
   // Abre el diálogo con los overrides vigentes cargados: así "vacío" quiere
@@ -279,7 +321,7 @@ export default function SuscripcionesPage() {
   }
 
   const handleBulkAction = async () => {
-    const orgIds = Array.from(selectedIds)
+    const orgIds = elegidos.map((org) => org.id)
     const body: Record<string, unknown> = { organizationIds: orgIds, action: bulkModal.action }
 
     if (bulkModal.action === "extend_trial") {
@@ -291,13 +333,20 @@ export default function SuscripcionesPage() {
       body.immediate = true
     }
 
-    await mutate("/api/superadmin/subscriptions/bulk", {
+    await mutarLote("/api/superadmin/subscriptions/bulk", {
       method: "POST",
       body,
-      successMessage: "Acción masiva completada",
-      onSuccess: () => {
+      onSuccess: ({ message, successCount, errorCount, fallidas }) => {
+        if (errorCount > 0) {
+          const nombres = elegidos.filter((org) => fallidas.includes(org.id)).map((org) => org.nombre)
+          const avisar = successCount > 0 ? toast.warning : toast.error
+          avisar(message, { description: `No se pudo con: ${nombres.join(", ")}`, duration: 15000 })
+        } else {
+          toast.success(message)
+        }
         setBulkModal({ open: false, action: "" })
-        setSelectedIds(new Set())
+        // Las que fallaron quedan elegidas para reintentar.
+        setSelectedIds(new Set(fallidas))
         setBulkDias("7")
         setBulkMotivo("")
         fetchSubscriptions()
@@ -305,32 +354,16 @@ export default function SuscripcionesPage() {
     })
   }
 
-  const handleExportCSV = () => {
-    const csv = [
-      "organizacion,slug,plan,estado,proveedor_pago,periodo,vence_trial,vence_periodo,cancelacion_pendiente,actividad_reciente,creado",
-      ...subscriptions.map((sub) =>
-        [
-          `"${sub.organization?.nombre || "-"}"`,
-          sub.organization?.slug || "-",
-          getEffectivePlanLabel(sub),
-          sub.status,
-          sub.payment_provider || "-",
-          sub.billing_period || "-",
-          sub.trial_end || "-",
-          sub.current_period_end || "-",
-          sub.cancel_at_period_end ? "Si" : "No",
-          sub.hasRecentActivity ? "Si" : "No",
-          sub.created_at?.split("T")[0] || "-",
-        ].join(",")
-      ),
-    ].join("\n")
-    const blob = new Blob([csv], { type: "text/csv" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `suscripciones-${new Date().toISOString().split("T")[0]}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+  const handleExportCSV = async () => {
+    setExportando(true)
+    await exportarLista<ExtendedSubscriptionItem>({
+      url: "/api/superadmin/subscriptions",
+      filtros,
+      campo: "subscriptions",
+      columnas: COLUMNAS_CSV,
+      archivo: "suscripciones",
+    })
+    setExportando(false)
   }
 
   const getStatusBadge = (sub: ExtendedSubscriptionItem) => {
@@ -391,12 +424,12 @@ export default function SuscripcionesPage() {
             <div className="text-sm text-muted-foreground">{sub.organization?.slug}.stapp.com.ar</div>
           </div>
           {sub.hasRecentActivity === false && sub.status !== "CANCELED" && (
-            <span title="Sin actividad en 7+ días" className="text-amber-500">
+            <span title="Sin actividad en 7+ días" className="text-warning-text">
               <AlertTriangle className="h-3.5 w-3.5" />
             </span>
           )}
           {sub.hasRecentActivity === true && (
-            <span title="Activa en últimos 7 días" className="text-green-500">
+            <span title="Activa en últimos 7 días" className="text-success-text">
               <Activity className="h-3.5 w-3.5" />
             </span>
           )}
@@ -431,8 +464,7 @@ export default function SuscripcionesPage() {
       hideOnMobile: true,
       render: (sub) => {
         if (!sub.payment_provider) return <span className="text-muted-foreground">-</span>
-        const labels: Record<string, string> = { MERCADOPAGO: "MercadoPago", REBILL: "Rebill (USD)" }
-        return <span className="text-sm">{labels[sub.payment_provider] || sub.payment_provider}</span>
+        return <span className="text-sm">{nombreDeProveedor(sub.payment_provider)}</span>
       },
     },
     {
@@ -446,9 +478,9 @@ export default function SuscripcionesPage() {
         if (dateStr) {
           const date = new Date(dateStr)
           const daysLeft = Math.ceil((date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
-          if (daysLeft <= 0) return <span className="text-red-600 font-medium">{text}</span>
-          if (daysLeft <= 3) return <span className="text-red-500">{text}</span>
-          if (daysLeft <= 7) return <span className="text-amber-600">{text}</span>
+          if (daysLeft <= 0) return <span className="text-destructive-text font-medium">{text}</span>
+          if (daysLeft <= 3) return <span className="text-destructive-text">{text}</span>
+          if (daysLeft <= 7) return <span className="text-warning-text">{text}</span>
         }
         return text
       },
@@ -476,7 +508,7 @@ export default function SuscripcionesPage() {
             </DropdownMenuItem>
             {sub.status !== "CANCELED" && (
               <DropdownMenuItem
-                className="text-red-600"
+                className="text-destructive-text"
                 onClick={() => setCancelModal({ open: true, orgId: sub.organization?.id, orgName: sub.organization?.nombre })}
               >
                 <XCircle className="h-4 w-4 mr-2" /> Cancelar suscripción
@@ -501,22 +533,23 @@ export default function SuscripcionesPage() {
   return (
     <PageShell
       title="Suscripciones"
+      carga={{ que: "las suscripciones", error, conDatos: !!leido, onReintentar: fetchSubscriptions }}
       description="Gestioná todas las suscripciones del sistema"
       icon={CreditCard}
       meta={<LastUpdated formattedLastUpdated={formattedLastUpdated} onRefresh={fetchSubscriptions} loading={loading} />}
       actions={
-        <Button variant="outline" onClick={handleExportCSV} disabled={subscriptions.length === 0}>
-          <Download className="h-4 w-4 mr-2" /> Exportar CSV
+        <Button variant="outline" onClick={handleExportCSV} disabled={subscriptions.length === 0 || exportando}>
+          {exportando ? <AroCarga className="h-4 w-4 mr-2" /> : <Download className="h-4 w-4 mr-2" />} Exportar CSV
         </Button>
       }
     >
 
       {/* Stats */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
-        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Activas</p><p className="text-2xl font-bold text-green-600">{counts.active}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Activas</p><p className="text-2xl font-bold text-success-text">{counts.active}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">En trial</p><p className="text-2xl font-bold text-blue-600">{counts.trialing}</p></CardContent></Card>
-        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Trials vencidos</p><p className="text-2xl font-bold text-red-600">{counts.expiredTrials}</p></CardContent></Card>
-        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Canceladas</p><p className="text-2xl font-bold text-amber-600">{counts.canceled}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Trials vencidos</p><p className="text-2xl font-bold text-destructive-text">{counts.expiredTrials}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Canceladas</p><p className="text-2xl font-bold text-warning-text">{counts.canceled}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Total</p><p className="text-2xl font-bold">{counts.active + counts.trialing + counts.expiredTrials + counts.canceled}</p></CardContent></Card>
       </div>
 
@@ -524,14 +557,14 @@ export default function SuscripcionesPage() {
       {selectedIds.size > 0 && (
         <Card>
           <CardContent className="p-3 flex items-center gap-3">
-            <span className="text-sm font-medium">{selectedIds.size} seleccionadas</span>
+            <span className="text-sm font-medium">{selectedIds.size} {selectedIds.size === 1 ? "seleccionada" : "seleccionadas"}</span>
             <Button size="sm" variant="outline" onClick={() => setBulkModal({ open: true, action: "extend_trial" })}>
               <Clock className="h-4 w-4 mr-1" /> Extender trials
             </Button>
             <Button size="sm" variant="outline" onClick={() => setBulkModal({ open: true, action: "activate" })}>
               <Zap className="h-4 w-4 mr-1" /> Activar Profesional
             </Button>
-            <Button size="sm" variant="outline" className="text-red-600" onClick={() => setBulkModal({ open: true, action: "cancel" })}>
+            <Button size="sm" variant="outline" className="text-destructive-text" onClick={() => setBulkModal({ open: true, action: "cancel" })}>
               <XCircle className="h-4 w-4 mr-1" /> Cancelar
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>Deseleccionar</Button>
@@ -606,7 +639,7 @@ export default function SuscripcionesPage() {
             <DialogTitle>Cancelar suscripción</DialogTitle>
             <DialogDescription>
               Cancelar la suscripción de {cancelModal.orgName}. También se cancela el débito
-              automático en MercadoPago, si tiene uno.
+              automático en MercadoPago o Creem, si tiene uno.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
@@ -618,7 +651,7 @@ export default function SuscripcionesPage() {
               </div>
             </div>
             {cancelImmediate && (
-              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300 text-sm">
+              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950 text-destructive-text text-sm">
                 La organización va a perder el acceso al plan Profesional de inmediato.
               </div>
             )}
@@ -717,7 +750,13 @@ export default function SuscripcionesPage() {
             <DialogDescription>{historyModal.orgName}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            {historyEntries.length === 0 ? (
+            {errorHistorial ? (
+              <ErrorDeCarga
+                que="el historial"
+                error={errorHistorial}
+                onReintentar={() => handleFetchHistory(historyModal.orgId)}
+              />
+            ) : historyEntries.length === 0 ? (
               <p className="text-sm text-muted-foreground text-center py-6">Sin historial registrado</p>
             ) : (
               historyEntries.map((entry) => (
@@ -788,9 +827,12 @@ export default function SuscripcionesPage() {
             <DialogTitle>
               Acción masiva: {bulkModal.action === "extend_trial" ? "Extender trials" : bulkModal.action === "activate" ? "Activar Profesional" : "Cancelar"}
             </DialogTitle>
-            <DialogDescription>{selectedIds.size} organizaciones seleccionadas</DialogDescription>
+            <DialogDescription>
+              {selectedIds.size === 1 ? "1 organización seleccionada" : `${selectedIds.size} organizaciones seleccionadas`}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
+            <TalleresElegidos orgs={elegidos} />
             {bulkModal.action === "extend_trial" && (
               <>
                 <div className="space-y-2">
@@ -816,14 +858,15 @@ export default function SuscripcionesPage() {
               </div>
             )}
             {bulkModal.action === "cancel" && (
-              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300 text-sm">
-                Se cancelarán inmediatamente {selectedIds.size} suscripciones. Esta acción no se puede deshacer.
+              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950 text-destructive-text text-sm">
+                Pierden el plan Profesional en el momento, aunque tengan días pagos, y se corta su débito automático.
+                El débito no se puede reactivar desde acá.
               </div>
             )}
             <div className="flex gap-3 justify-end">
-              <Button variant="outline" onClick={() => setBulkModal({ open: false, action: "" })} disabled={mutating}>Cancelar</Button>
-              <Button onClick={handleBulkAction} disabled={mutating} variant={bulkModal.action === "cancel" ? "destructive" : "default"}>
-                {mutating ? <AroCarga className="h-4 w-4 mr-2" /> : null}
+              <Button variant="outline" onClick={() => setBulkModal({ open: false, action: "" })} disabled={mutandoLote}>Cancelar</Button>
+              <Button onClick={handleBulkAction} disabled={mutandoLote} variant={bulkModal.action === "cancel" ? "destructive" : "default"}>
+                {mutandoLote ? <AroCarga className="h-4 w-4 mr-2" /> : null}
                 Ejecutar ({selectedIds.size})
               </Button>
             </div>

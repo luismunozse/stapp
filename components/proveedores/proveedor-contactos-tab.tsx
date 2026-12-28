@@ -18,6 +18,8 @@ import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
 import { EmptyState } from "@/components/ui/empty-state"
 import { useModal } from "@/contexts/modal-context"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface Contacto {
   id: string
@@ -44,13 +46,11 @@ const empty: Draft = {
   nombre: "", cargo: "", telefono: "", whatsapp: "", email: "", notas: "", principal: false,
 }
 
-const fetcher = (url: string) => fetch(url).then(r => r.json())
-
 export function ProveedorContactosTab({ proveedorId }: { proveedorId: string }) {
   const { confirm } = useModal()
-  const { data: contactos = [], mutate } = useSWR<Contacto[]>(
+  const { data: contactos = [], error, mutate } = useSWR<Contacto[]>(
     `/api/proveedores/${proveedorId}/contactos`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
@@ -122,19 +122,33 @@ export function ProveedorContactosTab({ proveedorId }: { proveedorId: string }) 
       variant: "danger",
     })
     if (!ok) return
-    const res = await fetch(`/api/proveedores/${proveedorId}/contactos/${id}`, { method: "DELETE" })
-    if (res.ok) {
+    try {
+      await pedirApi(
+        `/api/proveedores/${proveedorId}/contactos/${id}`,
+        { method: "DELETE" },
+        "No se pudo eliminar el contacto."
+      )
       toast.success("Contacto eliminado")
       mutate()
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo eliminar el contacto."))
     }
   }
 
   const togglePrincipal = async (c: Contacto) => {
-    await fetch(`/api/proveedores/${proveedorId}/contactos/${c.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ principal: !c.principal }),
-    })
+    try {
+      await pedirApi(
+        `/api/proveedores/${proveedorId}/contactos/${c.id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ principal: !c.principal }),
+        },
+        "No se pudo cambiar el contacto principal."
+      )
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo cambiar el contacto principal."))
+    }
     mutate()
   }
 
@@ -152,20 +166,21 @@ export function ProveedorContactosTab({ proveedorId }: { proveedorId: string }) 
           <CardContent className="p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label>Nombre *</Label>
-                <Input value={draft.nombre} onChange={(e) => setDraft({ ...draft, nombre: e.target.value })} />
+                <Label htmlFor="contacto-nombre">Nombre *</Label>
+                <Input id="contacto-nombre" value={draft.nombre} onChange={(e) => setDraft({ ...draft, nombre: e.target.value })} />
               </div>
               <div className="space-y-1">
-                <Label>Cargo</Label>
-                <Input value={draft.cargo} onChange={(e) => setDraft({ ...draft, cargo: e.target.value })} placeholder="Ej: Ventas, Cobranzas" />
+                <Label htmlFor="contacto-cargo">Cargo</Label>
+                <Input id="contacto-cargo" value={draft.cargo} onChange={(e) => setDraft({ ...draft, cargo: e.target.value })} placeholder="Ej: Ventas, Cobranzas" />
               </div>
               <div className="space-y-1">
-                <Label>Teléfono</Label>
-                <Input value={draft.telefono} onChange={(e) => setDraft({ ...draft, telefono: e.target.value })} />
+                <Label htmlFor="contacto-telefono">Teléfono</Label>
+                <Input id="contacto-telefono" value={draft.telefono} onChange={(e) => setDraft({ ...draft, telefono: e.target.value })} />
               </div>
               <div className="space-y-1">
-                <Label>WhatsApp (sin +)</Label>
+                <Label htmlFor="contacto-whatsapp">WhatsApp (sin +)</Label>
                 <Input
+                  id="contacto-whatsapp"
                   inputMode="numeric"
                   value={draft.whatsapp}
                   onChange={(e) => setDraft({ ...draft, whatsapp: e.target.value.replace(/\D/g, "") })}
@@ -174,12 +189,13 @@ export function ProveedorContactosTab({ proveedorId }: { proveedorId: string }) 
                 <p className="text-xs text-muted-foreground">Sólo dígitos (10-15).</p>
               </div>
               <div className="space-y-1 sm:col-span-2">
-                <Label>Email</Label>
-                <Input type="email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} />
+                <Label htmlFor="contacto-email">Email</Label>
+                <Input id="contacto-email" type="email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} />
               </div>
               <div className="space-y-1 sm:col-span-2">
-                <Label>Notas</Label>
+                <Label htmlFor="contacto-notas">Notas</Label>
                 <Textarea
+                  id="contacto-notas"
                   rows={2}
                   value={draft.notas}
                   onChange={(e) => setDraft({ ...draft, notas: e.target.value })}
@@ -203,7 +219,10 @@ export function ProveedorContactosTab({ proveedorId }: { proveedorId: string }) 
         </Card>
       )}
 
-      {contactos.length === 0 && !adding && (
+      {contactos.length === 0 && !adding && error && (
+        <ErrorDeCarga que="los contactos" error={error} onReintentar={() => mutate()} />
+      )}
+      {contactos.length === 0 && !adding && !error && (
         <EmptyState
           icon={User}
           title="Sin contactos"
@@ -257,8 +276,8 @@ export function ProveedorContactosTab({ proveedorId }: { proveedorId: string }) 
                     href={`https://wa.me/${c.whatsapp}`}
                     external
                     iconSize="xs"
-                    iconClassName="text-green-600"
-                    className="gap-1 text-green-600 hover:text-green-700"
+                    iconClassName="text-success-text"
+                    className="gap-1 text-success-text hover:underline"
                   >
                     WhatsApp
                   </ContactRow>

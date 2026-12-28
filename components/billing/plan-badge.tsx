@@ -12,9 +12,10 @@ interface PlanBadgeProps {
 }
 
 export function PlanBadge({ className, compact = false }: PlanBadgeProps) {
-  const { planNombre, planTipo, isPremium, loading } = useSubscription()
+  const { planNombre, planTipo, isPremium, loading, error } = useSubscription()
 
-  if (loading) return null
+  // Sin saber el plan no se muestra ninguno: "Free" le quedaría a quien paga.
+  if (loading || error) return null
 
   // Profesional pago: badge dorado con Crown
   if (isPremium && planTipo === "PREMIUM") {
@@ -31,7 +32,7 @@ export function PlanBadge({ className, compact = false }: PlanBadgeProps) {
         )}
         title={`Plan ${planNombre}`}
       >
-        <Crown className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+        <Crown className="h-3.5 w-3.5 text-warning-text shrink-0" />
         {!compact && <span>{planNombre}</span>}
       </Link>
     )

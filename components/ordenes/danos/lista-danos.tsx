@@ -12,13 +12,15 @@ interface Props {
   onBorrar?: (id: string) => void
   puedeBorrar?: (p: PinVista) => boolean
   mostrarAutor?: boolean
+  /** El cliente firmó la recepción. Sin firma no se afirma que haya firmado. */
+  firmado?: boolean
   /** Leyenda para los pins de diagnóstico (p. ej. en la vista pública). */
   etiquetaDiagnostico?: string
   resaltado?: number | null
   onSeleccionar?: (numero: number) => void
 }
 
-export function ListaDanos({ pins, onQuitar, onBorrar, puedeBorrar, mostrarAutor, etiquetaDiagnostico, resaltado, onSeleccionar }: Props) {
+export function ListaDanos({ pins, onQuitar, onBorrar, puedeBorrar, mostrarAutor, firmado = false, etiquetaDiagnostico, resaltado, onSeleccionar }: Props) {
   if (pins.length === 0) return null
 
   return (
@@ -47,8 +49,8 @@ export function ListaDanos({ pins, onQuitar, onBorrar, puedeBorrar, mostrarAutor
                 <span className="font-medium">{`${p.numero}. ${meta.label} – ${vistaLabel}${p.nota ? ` · ${p.nota}` : ""}`}</span>
                 {recepcion && (
                   <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-                    <Lock className="h-3 w-3" aria-hidden="true" data-testid="icono-candado" />
-                    Firmado por el cliente
+                    {firmado && <Lock className="h-3 w-3" aria-hidden="true" data-testid="icono-candado" />}
+                    {firmado ? "Firmado por el cliente" : "Registrado al recibir"}
                   </span>
                 )}
                 {!recepcion && etiquetaDiagnostico && (

@@ -61,6 +61,15 @@ export function getBrandTheme(hex: string): BrandTheme {
   }
 }
 
+/**
+ * Fondo con el color del taller y la letra que se lee encima. Con un color
+ * claro (amarillo, celeste) el texto blanco fijo desaparecía.
+ */
+export function fondoDeMarca(hex: string): { backgroundColor: string; color: string } {
+  const { brand, brandForeground } = getBrandTheme(hex)
+  return { backgroundColor: brand, color: brandForeground }
+}
+
 /** CSS custom properties for the catalog root, derived from the brand color. */
 export function brandCssVars(hex: string): Record<string, string> {
   const t = getBrandTheme(hex)

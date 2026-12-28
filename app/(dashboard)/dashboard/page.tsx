@@ -20,14 +20,24 @@ import {
 import { WhatsNewModal } from "@/components/whats-new-modal"
 import { NpsSurvey } from "@/components/nps-survey"
 import { unstable_cache } from "next/cache"
-import { consultarDatosDashboard, diaDeLaOrg, ultimos7Dias } from "@/lib/dashboard/datos"
+import {
+  consultarDatosDashboard,
+  DatosIncompletos,
+  diaDeLaOrg,
+  remitosSinCobro,
+  ultimos7Dias,
+  type DatosDashboard,
+} from "@/lib/dashboard/datos"
+import { BLOQUES_DE_ACCIONES, fallasALaVista, nombrarFallas, type BloqueInicio } from "@/lib/dashboard/fallas"
+import { AvisoDatosIncompletos } from "@/components/dashboard/aviso-datos-incompletos"
 import { diasParaVencer } from "@/lib/ordenes/vencimiento"
 import { DEFAULT_TIMEZONE, dayRangeUtc, getZonedParts, monthRangeUtc, todayInTimeZone } from "@/lib/timezone"
+import { calcularCambio, etiquetaRango, mismosDiasDelMesAnterior } from "@/lib/finanzas/comparacion-periodo"
 import { textoVencimiento } from "@/lib/garantias/estado"
 import { resolverAlcanceOrdenesDeSesion } from "@/lib/ordenes/alcance-lectura"
 import { countRealOrders } from "@/lib/onboarding/practica"
 import { HeroMetric } from "@/components/dashboard/hero-metric"
-import { ActionStrip, buildAdminActions } from "@/components/dashboard/action-strip"
+import { ActionStrip, buildAdminActions, contarOrdenes } from "@/components/dashboard/action-strip"
 import { ordenesHref } from "@/lib/ordenes/filtros-url"
 import { ESTADOS_ORDEN } from "@/lib/estado-orden-ui"
 import type { EstadoOrden } from "@/types"
@@ -35,11 +45,28 @@ import type { EstadoOrden } from "@/types"
 // Cachear datos del dashboard por 2 minutos
 // Cache key = args: organizationId + the order read scope (branch, and user id
 // for a technician), so branch-scoped users never share an entry with ADMIN.
-const getDashboardData = unstable_cache(
-  consultarDatosDashboard,
+const getDashboardDataGuardado = unstable_cache(
+  async (...args: Parameters<typeof consultarDatosDashboard>) => {
+    const datos = await consultarDatosDashboard(...args)
+    if (datos.fallas.length > 0) throw new DatosIncompletos(datos)
+    return datos
+  },
   ["dashboard-data", "by-org"],
   { revalidate: 120, tags: ["dashboard"] }
 )
+
+/** Con fallas devuelve lo que se pudo leer, sin guardarlo: al reintentar se vuelve a consultar. */
+async function getDashboardData(...args: Parameters<typeof consultarDatosDashboard>): Promise<DatosDashboard> {
+  try {
+    return await getDashboardDataGuardado(...args)
+  } catch (error) {
+    if (error instanceof DatosIncompletos) return error.datos
+    throw error
+  }
+}
+
+/** Lo que va en lugar de un número que no se pudo leer. */
+const SIN_DATO = "—"
 
 export default async function DashboardPage() {
   const session = await sesionConSucursalVigente()
@@ -68,11 +95,13 @@ export default async function DashboardPage() {
   const currentUserName: string = userData?.nombre || session.user?.name || "Usuario"
 
   // Obtener moneda de la organización y estado de onboarding
-  const { data: orgData } = await supabaseAdmin
+  const { data: orgData, error: orgError } = await supabaseAdmin
     .from("organizations")
     .select("moneda, zona_horaria, onboarding_completed, pais")
     .eq("id", organizationId)
     .single()
+  // Sin la moneda y la zona, todos los importes saldrían en pesos y con otro "hoy".
+  if (orgError && orgError.code !== "PGRST116") throw new Error("No se pudo leer el negocio", { cause: orgError })
   const moneda = (orgData?.moneda || "ARS") as CurrencyCode
   // "Hoy" y "este mes" son días calendario de la organización, no del servidor (UTC).
   const zonaHoraria = orgData?.zona_horaria || DEFAULT_TIMEZONE
@@ -97,6 +126,9 @@ export default async function DashboardPage() {
         .eq("id", organizationId)
     }
   }
+
+  // Lo propio del técnico o del vendedor que no se pudo leer.
+  const fallasPropias: BloqueInicio[] = []
 
   // Datos específicos por rol (sin caché, por usuario)
   let misOrdenesActivas = 0
@@ -167,6 +199,9 @@ export default async function DashboardPage() {
         .not("fecha_completado", "is", null)
         .gte("fecha_ingreso", primerDiaMes.toISOString()),
     ])
+    if ([activas, completadas, recientes, sinDiagnostico, esperandoRepuesto, vencidas, completadasConFecha].some((r) => r.error)) {
+      fallasPropias.push("misOrdenes")
+    }
     misOrdenesActivas = activas.count || 0
     misOrdenesCompletadas = completadas.count || 0
     misSinDiagnostico = sinDiagnostico.count || 0
@@ -219,6 +254,7 @@ export default async function DashboardPage() {
         .eq("estado", "COMPLETADA")
         .gte("created_at", primerDiaMes.toISOString()),
     ])
+    if (ventasHoy.error || ventasMes.error) fallasPropias.push("misVentas")
     const ventasHoyData = ventasHoy.data as { total: number }[] | null
     misVentasHoyTotal = ventasHoyData?.reduce((sum, v) => sum + (v.total || 0), 0) || 0
     misVentasHoyCount = ventasHoyData?.length || 0
@@ -265,35 +301,36 @@ export default async function DashboardPage() {
     ventasMesAnteriorResult,
     cobrosMesAnteriorResult,
     clientesMesAnteriorResult,
+    ordenesCobradas,
     hace7Dias,
+    fallas: fallasGenerales,
   } = await getDashboardData(organizationId, alcanceOrdenes, zonaHoraria)
+  const fallas = fallasALaVista([...fallasGenerales, ...fallasPropias], userRole)
+  const falla = (...bloques: BloqueInicio[]) => bloques.some((b) => fallas.includes(b))
+  /** El número, o "—" si su lectura falló. */
+  const dato = (bloque: BloqueInicio, valor: string) => (falla(bloque) ? SIN_DATO : valor)
 
   // Procesar datos básicos
   const totalOrdenes = totalOrdenesResult.count || 0
   const ordenesPendientes = ordenesPendientesResult.count || 0
   const totalClientes = totalClientesResult.count || 0
   const itemsBajoStock = itemsBajoStockResult.count || 0
-  // Dedupe: si una orden ya tiene cobros directos en el período, no contar
-  // su factura (representan el mismo servicio). cobros_orden es la fuente
+  // Dedupe: si una orden ya tiene cobros directos (en el período o en otro), no
+  // contar su factura (representan el mismo servicio). cobros_orden es la fuente
   // de verdad porque refleja dinero efectivamente recibido.
   const cobrosOrdenMesData = (cobrosOrdenMesResult.data as { monto: number; orden_id: string }[] | null) || []
-  const ordenesConCobroMes = new Set(cobrosOrdenMesData.map((c) => c.orden_id))
   const facturasData = ingresosMensualesResult.data as { total: number; orden_id: string }[] | null
-  const ingresosFacturas = (facturasData || [])
-    .filter((f) => !ordenesConCobroMes.has(f.orden_id))
+  const ingresosFacturas = remitosSinCobro(facturasData, cobrosOrdenMesData, ordenesCobradas)
     .reduce((sum, f) => sum + Number(f.total || 0), 0)
   const ingresosVentasMes = (ventasMesResult.data as { total: number }[] | null)?.reduce((sum, v) => sum + Number(v.total || 0), 0) || 0
   const ingresosCobrosOrdenMes = cobrosOrdenMesData.reduce((sum, c) => sum + Number(c.monto || 0), 0)
   const ingresos = ingresosFacturas + ingresosVentasMes + ingresosCobrosOrdenMes
 
   // --- Comparativa mes anterior ---
-  const ordenesMesAnterior = ordenesMesAnteriorResult.count || 0
   const clientesMesAnterior = clientesMesAnteriorResult.count || 0
   const ingresosMesAnteriorData = ingresosMesAnteriorResult.data as { total: number; orden_id: string }[] | null
   const cobrosMesAnteriorData = (cobrosMesAnteriorResult.data as { monto: number; orden_id: string }[] | null) || []
-  const ordenesConCobroMesAnt = new Set(cobrosMesAnteriorData.map((c) => c.orden_id))
-  const ingresosFacturasAnt = (ingresosMesAnteriorData || [])
-    .filter((f) => !ordenesConCobroMesAnt.has(f.orden_id))
+  const ingresosFacturasAnt = remitosSinCobro(ingresosMesAnteriorData, cobrosMesAnteriorData, ordenesCobradas)
     .reduce((sum, f) => sum + Number(f.total || 0), 0)
   const ingresosVentasAnt = (ventasMesAnteriorResult.data as { total: number }[] | null)?.reduce((sum, v) => sum + Number(v.total || 0), 0) || 0
   const ingresosCobrosAnt = cobrosMesAnteriorData.reduce((sum, c) => sum + Number(c.monto || 0), 0)
@@ -307,7 +344,13 @@ export default async function DashboardPage() {
     return { pct: Math.abs(pct), direction: pct > 0 ? "up" : pct < 0 ? "down" : "neutral" }
   }
 
-  const ingresosChange = pctChange(ingresos, ingresosMesAnterior)
+  // Contra los mismos días del mes anterior, y la pantalla dice cuáles.
+  const hoyOrg = todayInTimeZone(zonaHoraria)
+  const ingresosChange = calcularCambio(
+    ingresos,
+    ingresosMesAnterior,
+    etiquetaRango(mismosDiasDelMesAnterior(hoyOrg), hoyOrg)
+  )
   const clientesChange = pctChange(totalClientes, clientesMesAnterior)
 
   // Procesar órdenes por estado
@@ -328,12 +371,10 @@ export default async function DashboardPage() {
   for (const key of ultimos7Dias(zonaHoraria)) {
     ingresosMap[key] = 0
   }
-  // Dedupe igual que arriba: ordenes con cobro directo en los últimos 7 días
   const cobros7d = (cobrosOrdenUltimos7DiasResult.data as { monto: number; orden_id: string; created_at: string }[] | null) || []
-  const ordenesConCobro7d = new Set(cobros7d.map((c) => c.orden_id))
   // Sumar los ingresos de facturas (excluyendo las que ya tienen cobro directo)
-  ingresosUltimos7DiasResult.data?.forEach((factura: { total: number; fecha: string; orden_id: string }) => {
-    if (ordenesConCobro7d.has(factura.orden_id)) return
+  const facturas7d = ingresosUltimos7DiasResult.data as { total: number; fecha: string; orden_id: string }[] | null
+  remitosSinCobro(facturas7d, cobros7d, ordenesCobradas).forEach((factura) => {
     const key = diaDeLaOrg(factura.fecha, zonaHoraria)
     if (key in ingresosMap) {
       ingresosMap[key] += Number(factura.total || 0)
@@ -422,10 +463,8 @@ export default async function DashboardPage() {
   const ventasHoyData = ventasHoyResult.data as { total: number }[] | null
   const ventasHoyTotal = ventasHoyData?.reduce((sum, v) => sum + (v.total || 0), 0) || 0
   const cobrosOrdenHoyData = (cobrosOrdenHoyResult.data as { monto: number; orden_id: string }[] | null) || []
-  const ordenesConCobroHoy = new Set(cobrosOrdenHoyData.map((c) => c.orden_id))
   const facturasHoyData = facturasHoyResult.data as { total: number; orden_id: string }[] | null
-  const ingresosFacturasHoy = (facturasHoyData || [])
-    .filter((f) => !ordenesConCobroHoy.has(f.orden_id))
+  const ingresosFacturasHoy = remitosSinCobro(facturasHoyData, cobrosOrdenHoyData, ordenesCobradas)
     .reduce((sum, f) => sum + Number(f.total || 0), 0)
   const ingresosCobrosOrdenHoy = cobrosOrdenHoyData.reduce((sum, c) => sum + Number(c.monto || 0), 0)
   const ingresosHoyTotal = ventasHoyTotal + ingresosFacturasHoy + ingresosCobrosOrdenHoy
@@ -439,8 +478,8 @@ export default async function DashboardPage() {
   const adminStats: StatCardProps[] = [
     {
       title: "Órdenes pendientes",
-      value: ordenesPendientes.toString(),
-      description: `${totalOrdenes} totales`,
+      value: dato("ordenes", ordenesPendientes.toString()),
+      description: `${dato("ordenes", totalOrdenes.toString())} totales`,
       icon: ClipboardList,
       tone: "info",
       href: ordenesHref({ filtro: "activas" }),
@@ -448,12 +487,12 @@ export default async function DashboardPage() {
     },
     {
       title: "Clientes",
-      value: totalClientes.toString(),
+      value: dato("clientes", totalClientes.toString()),
       description: "Total registrados",
       icon: Users,
       tone: "success",
       href: "/clientes",
-      change: clientesChange,
+      change: falla("clientes", "comparacion") ? undefined : clientesChange,
       compact: true,
     },
   ]
@@ -461,15 +500,15 @@ export default async function DashboardPage() {
   const vendedorStats: StatCardProps[] = [
     {
       title: "Órdenes pendientes",
-      value: ordenesPendientes.toString(),
-      description: `${totalOrdenes} totales`,
+      value: dato("ordenes", ordenesPendientes.toString()),
+      description: `${dato("ordenes", totalOrdenes.toString())} totales`,
       icon: ClipboardList,
       tone: "info",
       href: ordenesHref({ filtro: "activas" }),
     },
     {
       title: "Clientes",
-      value: totalClientes.toString(),
+      value: dato("clientes", totalClientes.toString()),
       description: "Total registrados",
       icon: Users,
       tone: "success",
@@ -477,16 +516,18 @@ export default async function DashboardPage() {
     },
     {
       title: "Mis ventas de hoy",
-      value: formatCurrency(misVentasHoyTotal, moneda),
-      description: `${misVentasHoyCount} venta${misVentasHoyCount !== 1 ? "s" : ""}`,
+      value: dato("misVentas", formatCurrency(misVentasHoyTotal, moneda)),
+      description: falla("misVentas") ? undefined : `${misVentasHoyCount} venta${misVentasHoyCount !== 1 ? "s" : ""}`,
       icon: ShoppingCart,
       tone: "success",
       href: "/ventas",
     },
     {
       title: "Mis ventas del mes",
-      value: formatCurrency(misVentasMesTotal, moneda),
-      description: `${misVentasMesCount} ventas completadas`,
+      value: dato("misVentas", formatCurrency(misVentasMesTotal, moneda)),
+      description: falla("misVentas")
+        ? undefined
+        : `${misVentasMesCount} ${misVentasMesCount === 1 ? "venta completada" : "ventas completadas"}`,
       icon: TrendingUp,
       tone: "default",
       href: "/ventas",
@@ -496,7 +537,7 @@ export default async function DashboardPage() {
   const tecnicoStats: StatCardProps[] = [
     {
       title: "Mis órdenes activas",
-      value: misOrdenesActivas.toString(),
+      value: dato("misOrdenes", misOrdenesActivas.toString()),
       description: "Asignadas a mí",
       icon: ClipboardList,
       tone: "info",
@@ -504,7 +545,7 @@ export default async function DashboardPage() {
     },
     {
       title: "Sin diagnóstico",
-      value: misSinDiagnostico.toString(),
+      value: dato("misOrdenes", misSinDiagnostico.toString()),
       description: "Requieren atención",
       icon: AlertTriangle,
       tone: misSinDiagnostico > 0 ? "warning" : "success",
@@ -513,7 +554,7 @@ export default async function DashboardPage() {
     },
     {
       title: "Esperando repuesto",
-      value: misEsperandoRepuesto.toString(),
+      value: dato("misOrdenes", misEsperandoRepuesto.toString()),
       description: "En espera de piezas",
       icon: Clock,
       tone: misEsperandoRepuesto > 0 ? "warning" : "success",
@@ -521,7 +562,7 @@ export default async function DashboardPage() {
     },
     {
       title: "Completadas (mes)",
-      value: misOrdenesCompletadas.toString(),
+      value: dato("misOrdenes", misOrdenesCompletadas.toString()),
       description: avgDiasResolucion !== null ? `Prom. ${avgDiasResolucion} día${avgDiasResolucion !== 1 ? "s" : ""}` : "Reparadas/entregadas",
       icon: CheckCircle,
       tone: "success",
@@ -549,11 +590,13 @@ export default async function DashboardPage() {
       description={`Bienvenido, ${currentUserName}`}
       actions={isAdmin && esArgentina ? <DolarWidget variant="header" /> : undefined}
     >
+      {fallas.length > 0 && <AvisoDatosIncompletos que={nombrarFallas(fallas)} />}
+
       {/* Setup checklist (oculto al 100%) — guía nuevos/inactivos a su primera orden */}
       {isAdmin && <SetupChecklist />}
 
       {/* Onboarding para cuentas nuevas */}
-      {isAdmin && totalOrdenes === 0 && (
+      {isAdmin && totalOrdenes === 0 && !falla("ordenes") && (
         <OnboardingPanel
           hasConfig={!!orgData?.zona_horaria}
           hasTecnicos={ordenesPorTecnico.length > 0}
@@ -563,7 +606,7 @@ export default async function DashboardPage() {
 
       {/* Acciones Rápidas */}
       {isAdmin && (
-        <QuickActions cobrosPendientesCount={ordenesPendienteCobro.length} />
+        <QuickActions />
       )}
 
       {/* Hero income metric + action strip — admin only */}
@@ -571,13 +614,13 @@ export default async function DashboardPage() {
         <>
           <HeroMetric
             title="Ingresos del mes"
-            value={formatCurrency(ingresos, moneda)}
-            change={ingresosChange}
+            value={dato("ingresos", formatCurrency(ingresos, moneda))}
+            change={falla("ingresos", "comparacion") ? undefined : ingresosChange}
             secondaryLabel="Hoy"
-            secondaryValue={formatCurrency(ingresosHoyTotal, moneda)}
-            sparkline={ingresosUltimos7Dias.map((d) => d.total)}
+            secondaryValue={dato("ingresos", formatCurrency(ingresosHoyTotal, moneda))}
+            sparkline={falla("ingresos") ? [] : ingresosUltimos7Dias.map((d) => d.total)}
           />
-          <ActionStrip items={adminActions} />
+          <ActionStrip items={adminActions} incompleto={falla(...BLOQUES_DE_ACCIONES)} />
         </>
       )}
 
@@ -589,22 +632,25 @@ export default async function DashboardPage() {
       </div>
 
       {/* Gráficos con lazy loading (Recharts) + Órdenes recientes - Solo Admin */}
-      {isAdmin && (
+      {isAdmin && falla("graficos", "ingresos") && !falla("ordenes") && (
+        <OrdenesRecientes ordenes={ordenesRecientes} />
+      )}
+      {isAdmin && !falla("graficos", "ingresos") && (
         <DashboardCharts
           ordenesPorEstado={ordenesPorEstado}
           ingresosUltimos7Dias={ingresosUltimos7Dias}
           totalIngresos7Dias={totalIngresos7Dias}
           ordenesPorTecnico={ordenesPorTecnico}
         >
-          <OrdenesRecientes ordenes={ordenesRecientes} />
+          {!falla("ordenes") && <OrdenesRecientes ordenes={ordenesRecientes} />}
         </DashboardCharts>
       )}
 
       {/* Vendedor y Técnico: solo órdenes recientes */}
-      {isVendedor && (
+      {isVendedor && !falla("ordenes") && (
         <OrdenesRecientes ordenes={ordenesRecientes} />
       )}
-      {isTecnico && (
+      {isTecnico && !falla("misOrdenes") && (
         <OrdenesRecientes ordenes={misOrdenesRecientes} />
       )}
 
@@ -642,7 +688,7 @@ export default async function DashboardPage() {
                   tone="warning"
                   icon={Package}
                   href="/inventario"
-                  title={`${itemsBajoStock} ítems con stock bajo`}
+                  title={`${itemsBajoStock} ${itemsBajoStock === 1 ? "ítem" : "ítems"} con stock bajo`}
                 />
               )}
               {!isTecnico && ordenesPendientes > 0 && (
@@ -650,7 +696,7 @@ export default async function DashboardPage() {
                   tone="info"
                   icon={ClipboardList}
                   href={ordenesHref({ filtro: "activas" })}
-                  title={`${ordenesPendientes} órdenes pendientes`}
+                  title={`${contarOrdenes(ordenesPendientes)} ${ordenesPendientes === 1 ? "pendiente" : "pendientes"}`}
                 />
               )}
               {/* SLA: Órdenes con fecha vencida - Solo Admin */}
@@ -658,7 +704,7 @@ export default async function DashboardPage() {
                 <AlertItem
                   tone="danger"
                   icon={ClipboardList}
-                  title={`${ordenesFechaVencida.length} orden${ordenesFechaVencida.length > 1 ? "es" : ""} con fecha prometida vencida`}
+                  title={`${contarOrdenes(ordenesFechaVencida.length)} con fecha prometida vencida`}
                 >
                   {ordenesFechaVencida.slice(0, 3).map((o: any) => (
                     <Link
@@ -680,7 +726,7 @@ export default async function DashboardPage() {
                 <AlertItem
                   tone="warning"
                   icon={DollarSign}
-                  title={`${ordenesPendienteCobro.length} orden${ordenesPendienteCobro.length > 1 ? "es" : ""} sin cobrar — ${formatCurrency(totalDeudaPendiente, moneda)}`}
+                  title={`${contarOrdenes(ordenesPendienteCobro.length)} sin cobrar — ${formatCurrency(totalDeudaPendiente, moneda)}`}
                 >
                   {deuda30dias.length > 0 && <div>0-30 días: {deuda30dias.length} ({formatCurrency(deuda30dias.reduce((s: number, o: any) => s + o.pendiente, 0), moneda)})</div>}
                   {deuda60dias.length > 0 && <div>31-60 días: {deuda60dias.length} ({formatCurrency(deuda60dias.reduce((s: number, o: any) => s + o.pendiente, 0), moneda)})</div>}
@@ -692,7 +738,7 @@ export default async function DashboardPage() {
                 <AlertItem
                   tone="danger"
                   icon={AlertTriangle}
-                  title={`${misVencidas.length} orden${misVencidas.length > 1 ? "es" : ""} con fecha prometida vencida`}
+                  title={`${contarOrdenes(misVencidas.length)} con fecha prometida vencida`}
                 >
                   {misVencidas.slice(0, 3).map((o: any) => (
                     <Link key={o.id} href={`/ordenes/${o.id}`} className="block hover:underline">
@@ -710,7 +756,7 @@ export default async function DashboardPage() {
                   tone="info"
                   icon={Clock}
                   href={ordenesHref({ estado: "ESPERANDO_REPUESTO" })}
-                  title={`${misEsperandoRepuesto} orden${misEsperandoRepuesto > 1 ? "es" : ""} esperando repuesto`}
+                  title={`${contarOrdenes(misEsperandoRepuesto)} esperando repuesto`}
                 />
               )}
               {isTecnico && misSinDiagnostico > 0 && (
@@ -718,13 +764,16 @@ export default async function DashboardPage() {
                   tone="warning"
                   icon={Wrench}
                   href={ordenesHref({ estado: "RECIBIDO" })}
-                  title={`${misSinDiagnostico} orden${misSinDiagnostico > 1 ? "es" : ""} sin diagnóstico`}
+                  title={`${contarOrdenes(misSinDiagnostico)} sin diagnóstico`}
                 />
               )}
-              {isTecnico && misVencidas.length === 0 && misEsperandoRepuesto === 0 && misSinDiagnostico === 0 && (
+              {falla("misOrdenes", "ordenes", "garantias", "stock") && (
+                <p className="text-sm text-muted-foreground">No pudimos revisar todas las alertas.</p>
+              )}
+              {isTecnico && !falla("misOrdenes") && misVencidas.length === 0 && misEsperandoRepuesto === 0 && misSinDiagnostico === 0 && (
                 <p className="text-sm text-muted-foreground">No hay alertas pendientes</p>
               )}
-              {!isTecnico && ordenesPendientes === 0 && itemsBajoStock === 0 && garantiasPorVencer.total === 0 && ordenesFechaVencida.length === 0 && ordenesPendienteCobro.length === 0 && (
+              {!isTecnico && !falla("ordenes", "garantias", "stock") && ordenesPendientes === 0 && itemsBajoStock === 0 && garantiasPorVencer.total === 0 && ordenesFechaVencida.length === 0 && ordenesPendienteCobro.length === 0 && (
                 <p className="text-sm text-muted-foreground">No hay alertas pendientes</p>
               )}
             </CardContent>

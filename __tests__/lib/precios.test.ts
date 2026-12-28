@@ -6,6 +6,7 @@ import {
   componerDescuentos,
   pctEfectivo,
   sugerirPresupuesto,
+  descuentoAlCambiarCliente,
 } from "@/lib/precios"
 
 describe("round2", () => {
@@ -94,5 +95,25 @@ describe("sugerirPresupuesto", () => {
     expect(
       sugerirPresupuesto({ precioLista: undefined, pct: 15, tocado: false, actual: 7225 })
     ).toBeUndefined()
+  })
+})
+
+describe("descuentoAlCambiarCliente", () => {
+  it("sin descuento, el del cliente mayorista se pone", () => {
+    expect(descuentoAlCambiarCliente({ pct: 15, hayDescuento: false, esDelCliente: false })).toBe("poner")
+  })
+
+  it("uno cargado a mano no se toca, sea o no mayorista el cliente nuevo", () => {
+    expect(descuentoAlCambiarCliente({ pct: 15, hayDescuento: true, esDelCliente: false })).toBe("dejar")
+    expect(descuentoAlCambiarCliente({ pct: 0, hayDescuento: true, esDelCliente: false })).toBe("dejar")
+  })
+
+  it("el que puso el cliente anterior se reemplaza o se quita con él", () => {
+    expect(descuentoAlCambiarCliente({ pct: 20, hayDescuento: true, esDelCliente: true })).toBe("poner")
+    expect(descuentoAlCambiarCliente({ pct: 0, hayDescuento: true, esDelCliente: true })).toBe("quitar")
+  })
+
+  it("un cliente común sin descuento no cambia nada", () => {
+    expect(descuentoAlCambiarCliente({ pct: 0, hayDescuento: false, esDelCliente: false })).toBe("dejar")
   })
 })

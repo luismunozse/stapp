@@ -21,6 +21,7 @@ import {
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { useCurrency } from "@/contexts/currency-context"
 import { ESTADO_LABELS } from "@/lib/orden-state-machine"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
 
 interface NotificationLog {
   id: string
@@ -31,7 +32,9 @@ interface NotificationLog {
   bounce_tipo?: string | null
   destinatario: string
   asunto?: string
-  createdAt: string
+  created_at: string
+  /** Solo en un WhatsApp que STApp preparó y no pudo mandar. */
+  whatsappUrl?: string | null
 }
 
 interface OrdenEvento {
@@ -61,6 +64,7 @@ interface TimelineEntry {
   estadoEntrega?: string | null
   destinatario?: string
   asunto?: string
+  whatsappUrl?: string | null
 }
 
 interface NotificationHistoryProps {
@@ -70,21 +74,29 @@ interface NotificationHistoryProps {
 const eventoConfig: Record<string, { label: string; icon: typeof Clock; color: string }> = {
   CAMBIO_ESTADO: { label: "Cambio de estado", icon: ArrowRight, color: "text-blue-600" },
   PRESUPUESTO_DEFINIDO: { label: "Presupuesto definido", icon: FileText, color: "text-purple-600" },
-  PRESUPUESTO_APROBADO: { label: "Presupuesto aprobado", icon: CheckCircle, color: "text-green-600" },
-  PRESUPUESTO_RECHAZADO: { label: "Presupuesto rechazado", icon: XCircle, color: "text-red-600" },
+  PRESUPUESTO_APROBADO: { label: "Presupuesto aprobado", icon: CheckCircle, color: "text-success-text" },
+  PRESUPUESTO_RECHAZADO: { label: "Presupuesto rechazado", icon: XCircle, color: "text-destructive-text" },
   NOTA: { label: "Diagnóstico", icon: MessageSquare, color: "text-gray-600" },
   REPUESTO_AGREGADO: { label: "Repuesto agregado", icon: Package, color: "text-orange-600" },
   FOTO_AGREGADA: { label: "Foto agregada", icon: Camera, color: "text-indigo-600" },
-  REPARACION: { label: "Reparación", icon: Wrench, color: "text-amber-600" },
+  REPARACION: { label: "Reparación", icon: Wrench, color: "text-warning-text" },
   AVANCE: { label: "Avance", icon: Wrench, color: "text-teal-600" },
   TOTAL_MODIFICADO: { label: "Total modificado", icon: DollarSign, color: "text-amber-700" },
   COTIZACION_CAMBIADA: { label: "Cotización cambiada", icon: DollarSign, color: "text-amber-700" },
+}
+
+const ESTADO_ENVIO: Record<string, { label: string; icon: typeof Clock; color: string }> = {
+  ENVIADO: { label: "Enviado", icon: CheckCircle, color: "text-success-text border-green-300 dark:border-green-700" },
+  // Sigue siendo cierto si el taller después lo manda a mano, que no queda registrado.
+  PENDIENTE: { label: "No salió solo", icon: Clock, color: "text-warning-text border-amber-300 dark:border-amber-700" },
+  FALLIDO: { label: "Fallido", icon: XCircle, color: "text-destructive-text border-red-300 dark:border-red-700" },
 }
 
 export function NotificationHistory({ ordenId }: NotificationHistoryProps) {
   const { formatDateTime } = useCurrency()
   const [timeline, setTimeline] = useState<TimelineEntry[]>([])
   const [loading, setLoading] = useState(true)
+  const [incompleto, setIncompleto] = useState(false)
 
   useEffect(() => {
     fetchTimeline()
@@ -121,7 +133,8 @@ export function NotificationHistory({ ordenId }: NotificationHistoryProps) {
           entries.push({
             id: n.id,
             source: "notificacion",
-            date: n.createdAt,
+            date: n.created_at,
+            whatsappUrl: n.whatsappUrl,
             canal: n.canal,
             estadoEnvio: n.estado,
             estadoEntrega: n.estado_entrega,
@@ -134,8 +147,9 @@ export function NotificationHistory({ ordenId }: NotificationHistoryProps) {
 
       entries.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
       setTimeline(entries)
-    } catch (error) {
-      console.error("Error fetching timeline:", error)
+      setIncompleto(!eventosRes.ok || !notifsRes.ok)
+    } catch {
+      setIncompleto(true)
     } finally {
       setLoading(false)
     }
@@ -145,6 +159,9 @@ export function NotificationHistory({ ordenId }: NotificationHistoryProps) {
     if (!estado) return estado
     return (ESTADO_LABELS as Record<string, string>)[estado] || estado
   }
+
+  // Solo se ofrece mandar el último WhatsApp: los anteriores hablan de un estado que ya pasó.
+  const ultimoWhatsapp = timeline.find((e) => e.source === "notificacion" && e.canal === "WHATSAPP")
 
   if (loading) {
     return (
@@ -171,7 +188,12 @@ export function NotificationHistory({ ordenId }: NotificationHistoryProps) {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {timeline.length === 0 ? (
+        {incompleto && (
+          <div className="mb-3">
+            <AvisoNoCargo que="todo el historial" onReintentar={() => void fetchTimeline()} />
+          </div>
+        )}
+        {timeline.length === 0 && incompleto ? null : timeline.length === 0 ? (
           <div className="text-sm text-muted-foreground py-4 text-center">
             No hay actividad registrada para esta orden
           </div>
@@ -195,7 +217,11 @@ export function NotificationHistory({ ordenId }: NotificationHistoryProps) {
                     {entry.source === "evento" ? (
                       <EventoEntry entry={entry} estadoLabel={estadoLabel} formatDateTime={formatDateTime} />
                     ) : (
-                      <NotificacionEntry entry={entry} formatDateTime={formatDateTime} />
+                      <NotificacionEntry
+                        entry={entry}
+                        formatDateTime={formatDateTime}
+                        enlaceParaEnviar={entry === ultimoWhatsapp ? entry.whatsappUrl : null}
+                      />
                     )}
                   </div>
                 </div>
@@ -248,38 +274,30 @@ function EventoEntry({
 function NotificacionEntry({
   entry,
   formatDateTime,
+  enlaceParaEnviar,
 }: {
   entry: TimelineEntry
   formatDateTime: (s: string) => string
+  enlaceParaEnviar?: string | null
 }) {
+  const envio = ESTADO_ENVIO[entry.estadoEnvio ?? ""] ?? ESTADO_ENVIO.FALLIDO
   return (
     <div>
       <div className="flex items-center gap-2 flex-wrap">
         {entry.canal === "EMAIL" ? (
           <Mail className="h-3.5 w-3.5 text-blue-600" />
         ) : (
-          <WhatsAppIcon className="h-3.5 w-3.5 text-green-600" />
+          <WhatsAppIcon className="h-3.5 w-3.5 text-success-text" />
         )}
         <span className="font-medium text-sm">
           Notificación {entry.canal === "EMAIL" ? "por email" : "por WhatsApp"}
         </span>
-        <Badge
-          variant="outline"
-          className={`text-xs ${
-            entry.estadoEnvio === "ENVIADO"
-              ? "text-green-700 dark:text-green-400 border-green-300 dark:border-green-700"
-              : "text-red-700 dark:text-red-400 border-red-300 dark:border-red-700"
-          }`}
-        >
-          {entry.estadoEnvio === "ENVIADO" ? (
-            <CheckCircle className="h-3 w-3 mr-1" />
-          ) : (
-            <XCircle className="h-3 w-3 mr-1" />
-          )}
-          {entry.estadoEnvio === "ENVIADO" ? "Enviado" : "Fallido"}
+        <Badge variant="outline" className={`text-xs ${envio.color}`}>
+          <envio.icon className="h-3 w-3 mr-1" />
+          {envio.label}
         </Badge>
         {entry.estadoEntrega === "ENTREGADO" && (
-          <Badge variant="outline" className="text-xs font-normal text-green-700 border-green-300">Entregado</Badge>
+          <Badge variant="outline" className="text-xs font-normal text-success-text border-success-200">Entregado</Badge>
         )}
         {entry.estadoEntrega === "REBOTADO" && (
           <Badge variant="destructive" className="text-xs font-normal">Rebotó</Badge>
@@ -293,6 +311,17 @@ function NotificacionEntry({
       </div>
       {entry.destinatario && (
         <p className="text-sm text-muted-foreground mt-0.5">{entry.destinatario}</p>
+      )}
+      {enlaceParaEnviar && (
+        <a
+          href={enlaceParaEnviar}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-1 inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-success-text underline sm:min-h-0"
+        >
+          <WhatsAppIcon className="h-3.5 w-3.5" />
+          Enviar por WhatsApp
+        </a>
       )}
       <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
         <Clock className="h-3 w-3" />

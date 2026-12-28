@@ -3,7 +3,7 @@ import { revalidateTag } from "next/cache"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { leerConfigGarantias } from "@/lib/garantias/config-org"
-import { validarConfigGarantias } from "@/lib/garantias/config"
+import { configGarantiasDeFila, validarConfigGarantias } from "@/lib/garantias/config"
 
 /**
  * GET/PUT /api/configuracion/garantias — términos de garantía de la org,
@@ -19,7 +19,15 @@ export async function GET() {
   try {
     const { error, organizationId } = await requireAdmin()
     if (error) return error
-    return NextResponse.json(await leerConfigGarantias(organizationId!))
+    // No usa `leerConfigGarantias`: ante un error devuelve los valores por defecto, que sirve para
+    // imprimir un comprobante pero acá se guardarían encima de los términos del taller.
+    const { data, error: dbError } = await supabaseAdmin
+      .from("organizations")
+      .select("*")
+      .eq("id", organizationId!)
+      .maybeSingle()
+    if (dbError || !data) throw dbError ?? new Error("Organización no encontrada")
+    return NextResponse.json(configGarantiasDeFila(data as Record<string, unknown>))
   } catch (err) {
     console.error("Error leyendo la configuración de garantías:", err)
     return NextResponse.json({ error: "Error al obtener la configuración de garantías" }, { status: 500 })

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server"
 import { requirePosAccess } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
-import { saldoPendienteVenta } from "@/lib/db-utils"
 import { traerTodasOFallar } from "@/lib/supabase-paginar"
+import { totalizarVentas } from "@/lib/ventas/resumen"
 import { prepararFiltrosListado } from "@/lib/ventas/filtros-listado"
 
 // GET /api/ventas/totales?<mismos filtros que GET /api/ventas>
@@ -32,25 +32,8 @@ export async function GET(request: Request) {
         .order("id")
     )
 
-    let cantidad = 0
-    let total = 0
-    let cobrado = 0
-    let pendiente = 0
-    let anuladas = 0
-    for (const v of filas) {
-      if (v.estado === "ANULADA") {
-        anuladas++
-        continue
-      }
-      cantidad++
-      total += Number(v.total) || 0
-      cobrado += Number(v.monto_abonado) || 0
-      pendiente += saldoPendienteVenta(v)
-    }
-    const r = (n: number) => Math.round(n * 100) / 100
-
     return NextResponse.json(
-      { cantidad, total: r(total), cobrado: r(cobrado), pendiente: r(pendiente), anuladas },
+      totalizarVentas(filas),
       { headers: { "Cache-Control": "no-store" } }
     )
   } catch (error) {

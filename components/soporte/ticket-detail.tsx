@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -24,6 +25,8 @@ import { useCurrency } from "@/contexts/currency-context"
 import { TICKET_ESTADO, TICKET_PRIORIDAD, TICKET_TIPO } from "@/components/soporte/ticket-config"
 import { TextoConEnlaces } from "@/components/soporte/texto-con-enlaces"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { ErrorDeApi, leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface TicketData {
   id: string
@@ -48,6 +51,7 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
   const { timezone } = useCurrency()
   const [ticket, setTicket] = useState<TicketData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [newMessage, setNewMessage] = useState("")
   const [sending, setSending] = useState(false)
   const [selectedImages, setSelectedImages] = useState<string[]>([])
@@ -56,13 +60,11 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
 
   const fetchTicket = async () => {
     try {
-      const res = await fetch(`/api/soporte/${ticketId}`)
-      if (res.ok) {
-        const data = await res.json()
-        setTicket(data)
-      }
+      setTicket(await leerApi(`/api/soporte/${ticketId}`))
+      setErrorCarga(null)
     } catch (err) {
       console.error("Error fetching ticket:", err)
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -120,21 +122,23 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
     if ((!newMessage.trim() && selectedImages.length === 0) || sending) return
     setSending(true)
     try {
-      const res = await fetch(`/api/soporte/${ticketId}/mensajes`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contenido: newMessage || "(imagen adjunta)",
-          ...(selectedImages.length > 0 && { imagenes: selectedImages }),
-        }),
-      })
-      if (res.ok) {
-        setNewMessage("")
-        setSelectedImages([])
-        await fetchTicket()
-      }
+      await pedirApi(
+        `/api/soporte/${ticketId}/mensajes`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contenido: newMessage || "(imagen adjunta)",
+            ...(selectedImages.length > 0 && { imagenes: selectedImages }),
+          }),
+        },
+        "No se pudo enviar el mensaje."
+      )
+      setNewMessage("")
+      setSelectedImages([])
+      await fetchTicket()
     } catch (err) {
-      console.error("Error sending message:", err)
+      toast.error(mensajeDeError(err, "No se pudo enviar el mensaje."))
     } finally {
       setSending(false)
     }
@@ -187,6 +191,10 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
         <AroCarga className="h-6 w-6 text-muted-foreground" />
       </div>
     )
+  }
+
+  if (!ticket && !(errorCarga instanceof ErrorDeApi && errorCarga.status === 404)) {
+    return <ErrorDeCarga que="el ticket" error={errorCarga} onReintentar={fetchTicket} />
   }
 
   if (!ticket) {
@@ -349,7 +357,7 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
                     />
                     <button aria-label="Quitar imagen"
                       onClick={() => removeImage(i)}
-                      className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="no-touch-min absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-destructive text-destructive-foreground opacity-0 transition-opacity before:absolute before:-inset-2 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -373,6 +381,7 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
                 onClick={() => fileInputRef.current?.click()}
                 disabled={sending || selectedImages.length >= 3}
                 title="Adjuntar imagen (máx. 3)"
+                aria-label="Adjuntar imagen (máx. 3)"
               >
                 <Paperclip className="h-4 w-4" />
               </Button>
@@ -382,6 +391,7 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
                 onKeyDown={handleKeyDown}
                 onPaste={handlePaste}
                 placeholder="Escribí tu mensaje... (Enter para enviar)"
+                aria-label="Tu mensaje"
                 rows={2}
                 className="resize-none"
               />
@@ -397,7 +407,7 @@ export function TicketDetail({ ticketId }: { ticketId: string }) {
               </IconButton>
             </div>
             {ticket.estado === "RESUELTO" && (
-              <p className="text-xs text-amber-600 mt-1">
+              <p className="text-xs text-warning-text mt-1">
                 Al enviar un mensaje, el ticket se reabrirá automáticamente
               </p>
             )}

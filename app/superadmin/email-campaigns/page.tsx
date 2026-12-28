@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
@@ -97,7 +97,7 @@ El equipo de STApp`,
 
 Tu período de prueba en {{organizacion}} está por terminar.
 
-No pierdas el acceso a tu cuenta y todos los datos que cargaste. Suscribite al plan Profesional para seguir usando STApp sin interrupciones.
+Cuando termine, tu cuenta sigue en el plan Free, con todos los datos que cargaste. Si querés seguir sin límites, con avisos automáticos por WhatsApp y todos los reportes, pasate al Profesional.
 
 Entrá a https://{{slug}}.${ROOT_DOMAIN}/suscripcion-requerida para ver los planes.
 
@@ -190,8 +190,8 @@ const CAMPAIGN_LABELS: Record<string, string> = {
 }
 
 export default function EmailCampaignsPage() {
-  const { data, loading, fetchData } = useSuperadminFetch<CampaignData>({ showErrorToast: true })
-  const { mutate, loading: sending } = useSuperadminMutation<{ sent: number; failed: number; total: number }>()
+  const { data, error, loading, fetchData } = useSuperadminFetch<CampaignData>({ showErrorToast: true })
+  const { mutate, loading: sending } = useSuperadminMutation<{ sent: number; failed: number; omitidos: number; total: number }>()
 
   // State
   const [selectedSegment, setSelectedSegment] = useState<Segment | null>(null)
@@ -203,6 +203,9 @@ export default function EmailCampaignsPage() {
   const [showPreview, setShowPreview] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [lastResult, setLastResult] = useState<string | null>(null)
+  // Un envío = segmento, asunto y contenido. Reintentar el mismo conserva la clave,
+  // y el servidor no les repite el correo a quienes ya les llegó.
+  const envioRef = useRef({ de: "", id: "" })
 
   const loadData = useCallback(async () => {
     await fetchData("/api/superadmin/email-campaigns")
@@ -268,6 +271,8 @@ export default function EmailCampaignsPage() {
 
     // Convertir body texto plano a HTML básico
     const htmlBody = textToHtml(body, subject)
+    const de = JSON.stringify([selectedSegment?.id, subject, body])
+    if (envioRef.current.de !== de) envioRef.current = { de, id: crypto.randomUUID() }
 
     await mutate("/api/superadmin/email-campaigns", {
       method: "POST",
@@ -277,11 +282,25 @@ export default function EmailCampaignsPage() {
         subject: subject.trim(),
         htmlContent: htmlBody,
         emailType: CAMPAIGN_TYPE_MAP[selectedTemplate] || "CAMPAIGN_CUSTOM",
+        envioId: envioRef.current.id,
       },
-      successMessage: "Campaña enviada",
       errorMessage: "Error al enviar campaña",
-      onSuccess: (result) => {
-        setLastResult(`${result.sent} enviados, ${result.failed} fallidos de ${result.total} total`)
+      onSuccess: ({ sent, failed }) => {
+        const enviados = sent === 1 ? "1 enviado" : `${sent} enviados`
+        if (failed > 0) {
+          // El formulario queda como está: reintentar les escribe solo a esos.
+          toast.warning(`${enviados}, ${failed} sin salir`, { description: "Si reintentás, les llega solo a los que faltan." })
+          setLastResult(`${enviados}, ${failed} sin salir`)
+        } else {
+          toast.success("Campaña enviada")
+          setLastResult(`Campaña enviada: ${enviados}`)
+          envioRef.current = { de: "", id: "" }
+          setSelectedSegment(null)
+          setSelectedOrgIds([])
+          setSelectedTemplate("")
+          setSubject("")
+          setBody("")
+        }
         loadData() // Refresh historial
       },
     })
@@ -302,6 +321,7 @@ export default function EmailCampaignsPage() {
   return (
     <PageShell
       title="Campañas de email"
+      carga={{ que: "las campañas", error, conDatos: !!data, onReintentar: loadData }}
       description="Enviá emails masivos a segmentos de organizaciones"
       icon={Mail}
     >
@@ -413,6 +433,13 @@ export default function EmailCampaignsPage() {
             </CardContent>
           </Card>
 
+          {lastResult && (
+            <p role="status" className="flex items-center gap-2 rounded-lg border p-3 text-sm">
+              <CheckCircle2 className="h-4 w-4 text-success-text" />
+              {lastResult}
+            </p>
+          )}
+
           {/* Paso 2: Template + Contenido */}
           {selectedSegment && (
             <Card>
@@ -489,7 +516,7 @@ export default function EmailCampaignsPage() {
                 {/* Resumen y envío */}
                 <div className="flex items-center justify-between pt-4 border-t">
                   <div className="text-sm text-muted-foreground">
-                    Se enviara a <strong>{selectedOrgIds.length}</strong> organizacion(es)
+                    Se enviará a <strong>{selectedOrgIds.length}</strong> {selectedOrgIds.length === 1 ? "organización" : "organizaciones"}
                   </div>
                   <Button
                     onClick={handleSend}
@@ -501,15 +528,10 @@ export default function EmailCampaignsPage() {
                         <AroCarga className="mr-2 h-4 w-4" />
                         Enviando...
                       </>
-                    ) : lastResult ? (
-                      <>
-                        <CheckCircle2 className="mr-2 h-4 w-4" />
-                        {lastResult}
-                      </>
                     ) : (
                       <>
                         <Send className="mr-2 h-4 w-4" />
-                        Enviar campaña
+                        {lastResult ? "Reintentar los que faltan" : "Enviar campaña"}
                       </>
                     )}
                   </Button>
@@ -545,9 +567,9 @@ export default function EmailCampaignsPage() {
                       <p className="text-sm font-medium truncate">{campaign.subject}</p>
                       <div className="flex items-center justify-between text-xs text-muted-foreground">
                         <div className="flex items-center gap-2">
-                          <span className="text-green-600">{campaign.totalSent} enviados</span>
+                          <span className="text-success-text">{campaign.totalSent} enviados</span>
                           {campaign.totalFailed > 0 && (
-                            <span className="text-red-500">{campaign.totalFailed} fallidos</span>
+                            <span className="text-destructive-text">{campaign.totalFailed} fallidos</span>
                           )}
                         </div>
                         <span>{new Date(campaign.sentAt).toLocaleDateString("es-AR", { timeZone: DEFAULT_TIMEZONE })}</span>

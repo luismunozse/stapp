@@ -1,8 +1,8 @@
 "use client"
 
 /**
- * Multimoneda S6: la cotización de la orden y "Cambiar cotización" (REQ-4.5).
- * Se muestra solo si la orden tiene líneas en divisa.
+ * Multimoneda S6/S7: la cotización de una orden o de un presupuesto y "Cambiar cotización"
+ * (REQ-4.5, REQ-5.3). Se muestra solo si el documento tiene líneas en divisa.
  */
 import { useEffect, useState } from "react"
 import { ArrowLeftRight } from "lucide-react"
@@ -34,7 +34,10 @@ interface VistaPrevia {
   subtotalDivisaAnterior: number
   subtotalDivisaNuevo: number
   diferencia: number
-  lineas: Array<{ id: string; tabla: string; nombre: string; cantidad: number; precioOrigen: number; precioLocal: number; precioLocalNuevo: number }>
+  /** Solo en presupuestos: el total del documento, con descuentos e IVA. */
+  totalAnterior?: number
+  totalNuevo?: number
+  lineas: Array<{ id: string; tabla?: string; nombre: string; cantidad: number; precioOrigen: number; precioLocal: number; precioLocalNuevo: number }>
 }
 
 interface CotizacionOrdenProps {
@@ -72,7 +75,7 @@ export function CotizacionOrden({ ordenId, tipoCambio, fuente, monedaExtranjera,
       )}
       {abierto && (
         <CambiarCotizacionDialog
-          ordenId={ordenId}
+          url={`/api/ordenes/${ordenId}/cotizacion-cambio`}
           onClose={() => setAbierto(false)}
           onCambiada={async () => {
             setAbierto(false)
@@ -84,7 +87,20 @@ export function CotizacionOrden({ ordenId, tipoCambio, fuente, monedaExtranjera,
   )
 }
 
-function CambiarCotizacionDialog({ ordenId, onClose, onCambiada }: { ordenId: string; onClose: () => void; onCambiada: () => void | Promise<void> }) {
+interface CambiarCotizacionDialogProps {
+  /** Ruta "cotizacion-cambio" del documento. */
+  url: string
+  descripcion?: string
+  onClose: () => void
+  onCambiada: () => void | Promise<void>
+}
+
+export function CambiarCotizacionDialog({
+  url,
+  descripcion = "Se recalculan las líneas en divisa desde su precio original. Lo ya cobrado no cambia: cambia el saldo.",
+  onClose,
+  onCambiada,
+}: CambiarCotizacionDialogProps) {
   const { formatPrice } = useCurrency()
   const [modo, setModo] = useState<"HOY" | "MANUAL">("HOY")
   const [manual, setManual] = useState("")
@@ -108,7 +124,7 @@ function CambiarCotizacionDialog({ ordenId, onClose, onCambiada }: { ordenId: st
     const t = setTimeout(async () => {
       setCargando(true)
       try {
-        const res = await fetch(`/api/ordenes/${ordenId}/cotizacion-cambio`, {
+        const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ modo, vistaPrevia: true, ...(modo === "MANUAL" ? { tipoCambio: valorManual } : {}) }),
@@ -130,7 +146,7 @@ function CambiarCotizacionDialog({ ordenId, onClose, onCambiada }: { ordenId: st
       vigente = false
       clearTimeout(t)
     }
-  }, [ordenId, modo, valorManual])
+  }, [url, modo, valorManual])
 
   const confirmar = async () => {
     if (!vista) return
@@ -140,7 +156,7 @@ function CambiarCotizacionDialog({ ordenId, onClose, onCambiada }: { ordenId: st
     }
     setGuardando(true)
     try {
-      const res = await fetch(`/api/ordenes/${ordenId}/cotizacion-cambio`, {
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -166,7 +182,7 @@ function CambiarCotizacionDialog({ ordenId, onClose, onCambiada }: { ordenId: st
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Cambiar cotización</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            Se recalculan las líneas en divisa desde su precio original. Lo ya cobrado no cambia: cambia el saldo.
+            {descripcion}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
 
@@ -229,7 +245,7 @@ function CambiarCotizacionDialog({ ordenId, onClose, onCambiada }: { ordenId: st
               </div>
               <ul className="space-y-1">
                 {vista.lineas.map((l) => (
-                  <li key={`${l.tabla}-${l.id}`} className="flex justify-between gap-3 text-xs">
+                  <li key={`${l.tabla ?? "linea"}-${l.id}`} className="flex justify-between gap-3 text-xs">
                     <span className="truncate">
                       {l.cantidad} × {l.nombre} <span className="text-muted-foreground">({formatDivisa(l.precioOrigen, vista.moneda)})</span>
                     </span>
@@ -245,11 +261,20 @@ function CambiarCotizacionDialog({ ordenId, onClose, onCambiada }: { ordenId: st
                   {formatPrice(vista.subtotalDivisaAnterior)} → {formatPrice(vista.subtotalDivisaNuevo)}
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground">
-                {vista.diferencia === 0
-                  ? "El total no cambia."
-                  : `El total de la orden ${vista.diferencia > 0 ? "sube" : "baja"} ${formatPrice(Math.abs(vista.diferencia))}, salvo que se haya fijado a mano.`}
-              </p>
+              {vista.totalAnterior != null && vista.totalNuevo != null ? (
+                <div className="flex justify-between font-medium">
+                  <span>Total del presupuesto</span>
+                  <span className="tabular-nums">
+                    {formatPrice(vista.totalAnterior)} → {formatPrice(vista.totalNuevo)}
+                  </span>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {vista.diferencia === 0
+                    ? "El total no cambia."
+                    : `El total de la orden ${vista.diferencia > 0 ? "sube" : "baja"} ${formatPrice(Math.abs(vista.diferencia))}, salvo que se haya fijado a mano.`}
+                </p>
+              )}
             </div>
           )}
 

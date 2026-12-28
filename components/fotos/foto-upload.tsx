@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils"
 import { SOLO_PC, useZonaArchivos } from "./use-zona-archivos"
 import { FotoCelularDialog } from "./foto-celular-dialog"
 import { AroCarga } from "@/components/ui/spinner"
+import { textosEquipo } from "@/lib/textos-equipo"
 
 interface FotoUploadProps {
   ordenId: string
@@ -44,7 +45,7 @@ const leerComoDataUrl = (file: File) =>
   })
 
 const buildTipoFotoOptions = (term: (k: string) => string) => [
-  { value: "INGRESO", label: `Ingreso del ${term("equipo").toLowerCase()}` },
+  { value: "INGRESO", label: `Ingreso ${textosEquipo(term).del}` },
   { value: "DIAGNOSTICO", label: "Diagnóstico / Falla detectada" },
   { value: "COMPONENTE", label: "Componente / Repuesto" },
   { value: "REPARACION", label: "Durante reparación" },
@@ -323,7 +324,7 @@ export function FotoUpload({ ordenId, onSuccess, onUploaded, onClose }: FotoUplo
                     type="button"
                     disabled={loading}
                     onClick={() => quitar(foto.id)}
-                    className="absolute top-1 right-1 p-1 bg-destructive text-white rounded-full disabled:opacity-50"
+                    className="absolute top-1 right-1 flex h-7 w-7 items-center justify-center bg-destructive text-white rounded-full disabled:opacity-50 [@media(hover:none)]:h-11 [@media(hover:none)]:w-11"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>

@@ -22,9 +22,10 @@ export async function syncStatusBarToTheme(isDark: boolean): Promise<void> {
   if (!Capacitor.isNativePlatform()) return
   try {
     const { StatusBar, Style } = await import('@capacitor/status-bar')
-    // Style.Light => texto/iconos claros (para fondos oscuros)
-    // Style.Dark  => texto/iconos oscuros (para fondos claros)
-    await StatusBar.setStyle({ style: isDark ? Style.Light : Style.Dark })
+    // El nombre es el del FONDO, no el del texto:
+    // Style.Dark  => texto/iconos claros (para fondos oscuros)
+    // Style.Light => texto/iconos oscuros (para fondos claros)
+    await StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light })
     await StatusBar.setBackgroundColor({ color: isDark ? '#0a0a1a' : '#ffffff' })
   } catch {
     /* plugin not available */

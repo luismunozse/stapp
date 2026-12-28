@@ -1,6 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { CheckCircle, MessageCircle } from "lucide-react"
+import { StatusBanner } from "@/components/ui/status-banner"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -15,6 +17,15 @@ import {
 import { avisosCobertura, esAlcanceCubierto, type CausaReclamo } from "@/lib/garantias/cobertura"
 import { CausaReclamoSelector } from "./causa-reclamo-selector"
 import { cn } from "@/lib/utils"
+import type { TipoResolucion } from "@/lib/garantias/resolucion"
+import {
+  RESOLUCION_INICIAL,
+  ResolucionVentaCampos,
+  cuerpoResolucion,
+  resolucionLista,
+  useOpcionesResolucion,
+  type ValorResolucion,
+} from "./resolucion-venta"
 import {
   AvisosCobertura,
   CoberturaResumen,
@@ -43,9 +54,21 @@ const COPY: Record<AccionReclamo, { titulo: string; boton: string; enviando: str
   rechazar: { titulo: "Rechazar reclamo", boton: "Rechazar reclamo", enviando: "Rechazando…" },
 }
 
+const BOTON_RESOLUCION: Record<Exclude<TipoResolucion, "REINGRESO">, { boton: string; enviando: string; listo: string }> = {
+  CAMBIO: { boton: "Aceptar y entregar el cambio", enviando: "Registrando el cambio…", listo: "Cambio registrado" },
+  REINTEGRO: { boton: "Aceptar y reintegrar", enviando: "Registrando el reintegro…", listo: "Reintegro registrado" },
+}
+
+interface AvisoCliente {
+  texto: string
+  whatsappUrl: string | null
+}
+
 /**
  * Aceptar o rechazar un reclamo (solo ADMIN). Aceptar crea la orden de
  * re-ingreso sin cargo; rechazar pide el motivo, que queda en el historial.
+ * Uno de venta también se puede resolver en el acto (445): cambio por otro
+ * igual o reintegro. Al terminar, ofrece avisarle al cliente por WhatsApp.
  * Diálogo propio: nada de prompt() ni confirm() nativos.
  *
  * Al abrir trae la evidencia (444): causa (editable), cobertura, avisos "esto
@@ -63,6 +86,10 @@ export function DecidirReclamoDialog({ pendiente, onClose, onDecidido }: Decidir
   const [cargaEvidencia, setCargaEvidencia] = useState<"cargando" | "ok" | "error">("cargando")
   const [causa, setCausa] = useState<CausaReclamo | null>(null)
   const [causaTocada, setCausaTocada] = useState(false)
+  const [resolucion, setResolucion] = useState<ValorResolucion>(RESOLUCION_INICIAL)
+  const [resuelto, setResuelto] = useState<{ tipo: Exclude<TipoResolucion, "REINGRESO">; aviso: AvisoCliente | null } | null>(null)
+  // El estado `enviando` llega tarde para un doble clic: acá hay plata y stock.
+  const enviandoRef = useRef(false)
 
   // Cada vez que se abre para otro reclamo o acción, el formulario arranca limpio.
   const clave = pendiente ? `${pendiente.reclamoId}:${pendiente.accion}` : null
@@ -81,7 +108,12 @@ export function DecidirReclamoDialog({ pendiente, onClose, onDecidido }: Decidir
     setCargaEvidencia("cargando")
     setCausa(null)
     setCausaTocada(false)
+    setResolucion(RESOLUCION_INICIAL)
+    setResuelto(null)
   }
+
+  const esVenta = evidencia?.garantia.origen === "VENTA"
+  const { opciones, error: errorOpciones } = useOpcionesResolucion(esVenta && pendiente?.accion === "aceptar" ? reclamoId : null)
 
   useEffect(() => {
     if (!reclamoId) return
@@ -113,11 +145,14 @@ export function DecidirReclamoDialog({ pendiente, onClose, onDecidido }: Decidir
 
   const { accion } = pendiente
   const rechazo = accion === "rechazar"
-  const listo = !rechazo || motivo.trim().length > 0
+  const tipo: TipoResolucion = !rechazo && esVenta ? resolucion.tipo : "REINGRESO"
+  const listo = rechazo ? motivo.trim().length > 0 : tipo === "REINGRESO" || resolucionLista(resolucion, opciones)
+  const copy = tipo === "REINGRESO" ? COPY[accion] : BOTON_RESOLUCION[tipo]
 
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!listo) return
+    if (!listo || enviandoRef.current) return
+    enviandoRef.current = true
     setEnviando(true)
     setError(null)
     try {
@@ -129,6 +164,7 @@ export function DecidirReclamoDialog({ pendiente, onClose, onDecidido }: Decidir
           ...(rechazo ? { motivo: motivo.trim() } : {}),
           // La causa solo viaja si el ADMIN la cambió: un reclamo viejo se decide sin ella.
           ...(causaTocada && causa ? { causa } : {}),
+          ...(tipo !== "REINGRESO" ? { resolucion: cuerpoResolucion(resolucion, opciones) } : {}),
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -137,12 +173,56 @@ export function DecidirReclamoDialog({ pendiente, onClose, onDecidido }: Decidir
         return
       }
       onDecidido?.({ accion, orden: data?.orden ?? null })
+      if (tipo !== "REINGRESO") {
+        setResuelto({ tipo, aviso: data?.avisoCliente ?? null })
+        return
+      }
       onClose()
     } catch {
       setError("No pudimos guardar la decisión. Revisá tu conexión y probá de nuevo.")
     } finally {
+      enviandoRef.current = false
       setEnviando(false)
     }
+  }
+
+  if (resuelto) {
+    return (
+      <ResponsiveDialog open onOpenChange={cerrar}>
+        <ResponsiveDialogContent>
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle>{BOTON_RESOLUCION[resuelto.tipo].listo}</ResponsiveDialogTitle>
+            <ResponsiveDialogDescription>El reclamo quedó resuelto.</ResponsiveDialogDescription>
+          </ResponsiveDialogHeader>
+          <div className="space-y-4">
+            <StatusBanner tone="success" icon={CheckCircle}>
+              {resuelto.tipo === "CAMBIO"
+                ? "La unidad salió del stock y la garantía sigue con el mismo vencimiento."
+                : "La devolución quedó registrada en la venta."}
+            </StatusBanner>
+            {resuelto.aviso ? (
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Mensaje para el cliente</p>
+                <p className="rounded-lg bg-muted p-3 text-sm">{resuelto.aviso.texto}</p>
+              </div>
+            ) : null}
+          </div>
+          <ResponsiveDialogFooter>
+            <Button type="button" variant="outline" className="min-h-11" onClick={onClose}>
+              Cerrar
+            </Button>
+            {resuelto.aviso?.whatsappUrl ? (
+              <Button asChild className="min-h-11 gap-1.5">
+                <a href={resuelto.aviso.whatsappUrl} target="_blank" rel="noopener noreferrer">
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  Avisarle por WhatsApp
+                </a>
+              </Button>
+            ) : null}
+          </ResponsiveDialogFooter>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
+    )
   }
 
   return (
@@ -154,7 +234,9 @@ export function DecidirReclamoDialog({ pendiente, onClose, onDecidido }: Decidir
             <ResponsiveDialogDescription>
               {rechazo
                 ? "El motivo queda en el historial del reclamo."
-                : "Se crea una orden de re-ingreso sin cargo, vinculada a la garantía. El reclamo se cierra solo cuando entregues esa orden."}
+                : esVenta
+                  ? "Elegí cómo se resuelve: repararlo, cambiarlo por otro igual o devolverle la plata."
+                  : "Se crea una orden de re-ingreso sin cargo, vinculada a la garantía. El reclamo se cierra solo cuando entregues esa orden."}
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
           <div className={cn("grid gap-6", evidencia?.ordenOriginal || evidencia?.venta ? "md:grid-cols-2" : "")}>
@@ -204,6 +286,15 @@ export function DecidirReclamoDialog({ pendiente, onClose, onDecidido }: Decidir
               </div>
             ) : null}
           </div>
+          {!rechazo && esVenta ? (
+            <ResolucionVentaCampos
+              valor={resolucion}
+              onChange={setResolucion}
+              opciones={opciones}
+              error={errorOpciones}
+              disabled={enviando}
+            />
+          ) : null}
           {rechazo && (
             <div className="space-y-2">
               <Label htmlFor="reclamo-motivo-rechazo">Motivo del rechazo</Label>
@@ -238,7 +329,7 @@ export function DecidirReclamoDialog({ pendiente, onClose, onDecidido }: Decidir
               variant={rechazo ? "destructive" : "default"}
               disabled={!listo || enviando}
             >
-              {enviando ? COPY[accion].enviando : COPY[accion].boton}
+              {enviando ? copy.enviando : copy.boton}
             </Button>
           </ResponsiveDialogFooter>
         </form>

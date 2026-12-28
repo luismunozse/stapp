@@ -8,12 +8,15 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import { Wrench } from "lucide-react"
-import { useCurrency } from "@/contexts/currency-context"
+import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import { printDeviceLabel } from "@/components/ordenes/print-label"
 import { toast } from "sonner"
+import { pendienteOrden } from "@/lib/ordenes/pendiente"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { etiquetaIdentificadorCorta } from "@/lib/textos-equipo"
 
 interface ConfirmarReparadoDialogProps {
   open: boolean
@@ -27,11 +30,14 @@ interface ConfirmarReparadoDialogProps {
     sena?: number
     totalCobrado?: number
     descuentoCobro?: number
+    /** Lo que bajaron la deuda las notas de crédito activas. */
+    aplicadoNotasCredito?: number
     clienteNombre?: string
     /** Teléfono ya resuelto (contacto de la orden o, si no hay, el del cliente). */
     telefono?: string | null
-    /** IMEI o número de serie. */
+    /** IMEI, patente o número de serie. */
     imei?: string | null
+    tipoDispositivo?: string | null
     problemaReportado?: string
     /** Logo del taller para la etiqueta (organizationLogoUrl de la orden). */
     logoUrl?: string | null
@@ -51,7 +57,9 @@ interface ConfirmarReparadoDialogProps {
  */
 export function ConfirmarReparadoDialog({ open, onOpenChange, orden, onSuccess }: ConfirmarReparadoDialogProps) {
   const { formatPrice, timezone } = useCurrency()
-  const [costo, setCosto] = useState<string>("")
+  const term = useTerminologia()
+  const te = useTextosEquipo()
+  const [costo, setCosto] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [imprimirEtiqueta, setImprimirEtiqueta] = useState(true)
 
@@ -60,15 +68,23 @@ export function ConfirmarReparadoDialog({ open, onOpenChange, orden, onSuccess }
   useEffect(() => {
     if (open) {
       const inicial = orden.costoFinal || orden.presupuesto || 0
-      setCosto(inicial ? String(inicial) : "")
+      setCosto(inicial || null)
     }
   }, [open, orden.costoFinal, orden.presupuesto])
 
-  const costoNum = parseFloat(costo) || 0
+  const costoNum = costo ?? 0
   const descuento = orden.descuentoCobro || 0
   const cobrado = orden.totalCobrado || 0
   const sena = orden.sena || 0
-  const pendiente = Math.max(0, costoNum - descuento - cobrado)
+  const pendiente = Math.max(
+    0,
+    pendienteOrden({
+      costoFinal: costoNum,
+      descuentoCobro: descuento,
+      totalCobrado: cobrado,
+      aplicadoNotasCredito: orden.aplicadoNotasCredito || 0,
+    })
+  )
   const hayContexto = !!orden.presupuesto || sena > 0 || cobrado > 0
 
   const handleConfirmar = async () => {
@@ -97,6 +113,7 @@ export function ConfirmarReparadoDialog({ open, onOpenChange, orden, onSuccess }
               clienteNombre: orden.clienteNombre || "",
               telefono: orden.telefono,
               imei: orden.imei,
+              identificadorLabel: etiquetaIdentificadorCorta(orden.tipoDispositivo, term("serie")),
               problemaReportado: orden.problemaReportado || "",
               fechaIngreso: fecha,
               logoUrl: orden.logoUrl,
@@ -167,16 +184,11 @@ export function ConfirmarReparadoDialog({ open, onOpenChange, orden, onSuccess }
             <Label htmlFor="costo-reparado" className="text-sm">
               Costo final del arreglo
             </Label>
-            <Input
+            <MoneyInput
               id="costo-reparado"
-              type="number"
-              step="0.01"
-              min="0"
-              inputMode="decimal"
               autoFocus
               value={costo}
-              onChange={(e) => setCosto(e.target.value)}
-              placeholder="0.00"
+              onValueChange={setCosto}
               className="mt-1"
             />
           </div>
@@ -196,7 +208,7 @@ export function ConfirmarReparadoDialog({ open, onOpenChange, orden, onSuccess }
               disabled={loading}
               className="rounded"
             />
-            Imprimir etiqueta para el equipo
+            Imprimir etiqueta para {te.el}
           </label>
         </div>
 

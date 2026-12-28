@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { useCurrency } from "@/contexts/currency-context"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface AnularPagoDialogProps {
   open: boolean
@@ -97,7 +98,7 @@ export function AnularPagoDialog({
       }
       toast.success(
         typeof body?.filas === "number"
-          ? `Pago anulado: ${body.filas} comisión(es) vuelven a pendientes.`
+          ? `Pago anulado: ${body.filas === 1 ? "1 comisión vuelve" : `${body.filas} comisiones vuelven`} a pendientes.`
           : "Pago anulado"
       )
       onAnulado()
@@ -131,7 +132,7 @@ export function AnularPagoDialog({
           )}
           {detalleEstado === "ok" && detalle && (
             <span className="font-medium">
-              {detalle.filas} comisión(es) · total {formatPrice(detalle.total)} · pagado el{" "}
+              {cuantos(detalle.filas, "comisión", "comisiones")} · total {formatPrice(detalle.total)} · pagado el{" "}
               {formatDate(detalle.fechaPago)}
             </span>
           )}

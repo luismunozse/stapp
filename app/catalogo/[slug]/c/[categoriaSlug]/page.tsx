@@ -11,6 +11,7 @@ import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { fetchCatalogoBaseData } from "@/lib/catalogo/fetch-data"
 import { catalogoWhatsAppUrl } from "@/lib/catalogo/whatsapp"
 import type { Metadata, Viewport } from "next"
+import { fondoDeMarca } from "@/lib/catalogo/brand"
 
 type PageProps = { params: Promise<{ slug: string; categoriaSlug: string }> }
 
@@ -213,8 +214,8 @@ export default async function CatalogoCategoriaPage({ params }: PageProps) {
               {data.config.whatsapp && (
                 <Button
                   asChild
-                  className="gap-1.5 text-white"
-                  style={{ backgroundColor: data.config.color_primary }}
+                  className="gap-1.5"
+                  style={fondoDeMarca(data.config.color_primary)}
                 >
                   <a
                     href={catalogoWhatsAppUrl(

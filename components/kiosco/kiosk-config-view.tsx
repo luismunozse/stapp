@@ -23,6 +23,9 @@ import {
 import { useModal } from "@/contexts/modal-context"
 import { ESTADO_ORDEN_UI } from "@/lib/estado-orden-ui"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { ErrorDeApi, leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 
 const ESTADOS_DISPONIBLES = (
   ["RECIBIDO", "EN_DIAGNOSTICO", "PRESUPUESTADO", "APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO", "REPARADO"] as const
@@ -49,6 +52,9 @@ interface KioskToken {
   created_at: string
 }
 
+// La misma que usa la pantalla cuando no hay nada guardado (kiosk-display.tsx).
+const ROTACION_POR_DEFECTO = 15
+
 const DEFAULT_CONFIG: KioskConfig = {
   filter_estados: [],
   auto_refresh_seconds: 30,
@@ -58,7 +64,7 @@ const DEFAULT_CONFIG: KioskConfig = {
   show_dispositivo: true,
   show_marca: false,
   display_mode: "grid",
-  auto_paginate_seconds: 0,
+  auto_paginate_seconds: ROTACION_POR_DEFECTO,
 }
 
 function parseConfig(raw: Record<string, unknown>): KioskConfig {
@@ -71,13 +77,15 @@ function parseConfig(raw: Record<string, unknown>): KioskConfig {
     show_dispositivo: raw.show_dispositivo !== false,
     show_marca: raw.show_marca === true,
     display_mode: (raw.display_mode as "grid" | "grouped") || "grid",
-    auto_paginate_seconds: (raw.auto_paginate_seconds as number) || 0,
+    auto_paginate_seconds: (raw.auto_paginate_seconds as number | undefined) ?? ROTACION_POR_DEFECTO,
   }
 }
 
 export function KioskConfigView() {
+  const te = useTextosEquipo()
   const [tokens, setTokens] = useState<KioskToken[]>([])
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState("")
   const [copied, setCopied] = useState<string | null>(null)
@@ -90,13 +98,10 @@ export function KioskConfigView() {
   const fetchTokens = async () => {
     setLoading(true)
     try {
-      const res = await fetch("/api/kiosco")
-      if (res.ok) {
-        const data = await res.json()
-        setTokens(data)
-      }
+      setTokens(await leerApi("/api/kiosco"))
+      setErrorCarga(null)
     } catch (err) {
-      console.error("Error fetching tokens:", err)
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -110,26 +115,23 @@ export function KioskConfigView() {
     if (!newName.trim()) return
     setCreating(true)
     try {
-      const res = await fetch("/api/kiosco", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newName, config: DEFAULT_CONFIG }),
-      })
-
-      if (!res.ok) {
-        const data = await res.json()
-        if (data.code === "PREMIUM_REQUIRED") {
-          await showError("Esta función requiere el plan Profesional.")
-        } else {
-          await showError(data.error || "Error al crear kiosco")
-        }
-        return
-      }
-
+      await pedirApi(
+        "/api/kiosco",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: newName, config: DEFAULT_CONFIG }),
+        },
+        "No se pudo crear la pantalla."
+      )
       setNewName("")
       fetchTokens()
     } catch (err) {
-      console.error("Error creating token:", err)
+      await showError(
+        err instanceof ErrorDeApi && err.datos.code === "PREMIUM_REQUIRED"
+          ? "Esta función requiere el plan Profesional."
+          : mensajeDeError(err, "No se pudo crear la pantalla.")
+      )
     } finally {
       setCreating(false)
     }
@@ -147,24 +149,28 @@ export function KioskConfigView() {
     if (!confirmed) return
 
     try {
-      await fetch(`/api/kiosco/${id}`, { method: "DELETE" })
+      await pedirApi(`/api/kiosco/${id}`, { method: "DELETE" }, "No se pudo eliminar la pantalla.")
       if (expandedId === id) setExpandedId(null)
       fetchTokens()
     } catch (err) {
-      console.error("Error deleting token:", err)
+      await showError(mensajeDeError(err, "No se pudo eliminar la pantalla."))
     }
   }
 
   const handleToggleActivo = async (t: KioskToken) => {
     try {
-      const res = await fetch(`/api/kiosco/${t.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ activo: !t.activo }),
-      })
-      if (res.ok) fetchTokens()
+      await pedirApi(
+        `/api/kiosco/${t.id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ activo: !t.activo }),
+        },
+        "No se pudo cambiar la pantalla."
+      )
+      fetchTokens()
     } catch (err) {
-      console.error("Error toggling kiosk:", err)
+      await showError(mensajeDeError(err, "No se pudo cambiar la pantalla."))
     }
   }
 
@@ -196,23 +202,19 @@ export function KioskConfigView() {
   const handleSave = async (id: string) => {
     setSaving(id)
     try {
-      const res = await fetch(`/api/kiosco/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: editNames[id],
-          config: editConfigs[id],
-        }),
-      })
-      if (res.ok) {
-        fetchTokens()
-        setExpandedId(null)
-      } else {
-        const data = await res.json()
-        await showError(data.error || "Error al guardar")
-      }
+      await pedirApi(
+        `/api/kiosco/${id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: editNames[id], config: editConfigs[id] }),
+        },
+        "No se pudieron guardar los cambios."
+      )
+      fetchTokens()
+      setExpandedId(null)
     } catch (err) {
-      console.error("Error saving config:", err)
+      await showError(mensajeDeError(err, "No se pudieron guardar los cambios."))
     } finally {
       setSaving(null)
     }
@@ -270,13 +272,17 @@ export function KioskConfigView() {
         </CardContent>
       </Card>
 
+      {!!errorCarga && !loading && (
+        <ErrorDeCarga que="las pantallas" error={errorCarga} conDatos={tokens.length > 0} onReintentar={fetchTokens} />
+      )}
+
       {/* Token list */}
       {loading ? (
         <div className="text-center py-8 text-muted-foreground">
           <AroCarga className="h-6 w-6 mx-auto mb-2" />
           Cargando...
         </div>
-      ) : tokens.length === 0 ? (
+      ) : tokens.length === 0 ? errorCarga ? null : (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
             <Monitor className="h-8 w-8 mx-auto mb-2 opacity-50" />
@@ -289,6 +295,9 @@ export function KioskConfigView() {
           {tokens.map((t) => {
             const isExpanded = expandedId === t.id
             const config = editConfigs[t.id] || parseConfig(t.config as unknown as Record<string, unknown>)
+            // Agrupado siempre rota: si quedó guardado 0, la pantalla usa el valor por defecto.
+            const agrupado = config.display_mode === "grouped"
+            const rotacion = agrupado ? config.auto_paginate_seconds || ROTACION_POR_DEFECTO : config.auto_paginate_seconds
 
             return (
               <Card key={t.id} className={!t.activo ? "opacity-60" : ""}>
@@ -316,7 +325,7 @@ export function KioskConfigView() {
                         title="Copiar link"
                       >
                         {copied === t.token ? (
-                          <CheckCircle2 className="h-4 w-4 text-green-500" />
+                          <CheckCircle2 className="h-4 w-4 text-success-text" />
                         ) : (
                           <Copy className="h-4 w-4" />
                         )}
@@ -441,36 +450,34 @@ export function KioskConfigView() {
                           </SelectContent>
                         </Select>
                         <p className="text-xs text-muted-foreground">
-                          {config.display_mode === "grouped"
+                          {agrupado
                             ? "Las órdenes se agrupan por estado en secciones."
                             : "Las órdenes se muestran en una grilla con paginación automática."}
                         </p>
                       </div>
 
-                      {/* Auto paginate (only for grid mode) */}
-                      {config.display_mode !== "grouped" && (
-                        <div className="space-y-1.5">
-                          <Label>Paginación automática</Label>
-                          <Select
-                            value={String(config.auto_paginate_seconds)}
-                            onValueChange={(v) => updateEditConfig(t.id, { auto_paginate_seconds: Number(v) })}
-                          >
-                            <SelectTrigger className="w-48">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="0">Desactivada</SelectItem>
-                              <SelectItem value="5">Cada 5 segundos</SelectItem>
-                              <SelectItem value="10">Cada 10 segundos</SelectItem>
-                              <SelectItem value="15">Cada 15 segundos</SelectItem>
-                              <SelectItem value="30">Cada 30 segundos</SelectItem>
-                            </SelectContent>
-                          </Select>
-                          <p className="text-xs text-muted-foreground">
-                            Cuando hay muchas órdenes, rota entre páginas automáticamente.
-                          </p>
-                        </div>
-                      )}
+                      {/* Rotación entre páginas */}
+                      <div className="space-y-1.5">
+                        <Label>Paginación automática</Label>
+                        <Select
+                          value={String(rotacion)}
+                          onValueChange={(v) => updateEditConfig(t.id, { auto_paginate_seconds: Number(v) })}
+                        >
+                          <SelectTrigger className="w-48">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {!agrupado && <SelectItem value="0">Desactivada</SelectItem>}
+                            <SelectItem value="5">Cada 5 segundos</SelectItem>
+                            <SelectItem value="10">Cada 10 segundos</SelectItem>
+                            <SelectItem value="15">Cada 15 segundos</SelectItem>
+                            <SelectItem value="30">Cada 30 segundos</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                          Cuando hay muchas órdenes, rota entre páginas automáticamente.
+                        </p>
+                      </div>
 
                       {/* Toggles */}
                       <div className="space-y-3">
@@ -484,7 +491,7 @@ export function KioskConfigView() {
                             />
                           </div>
                           <div className="flex items-center justify-between">
-                            <span className="text-sm">Mostrar dispositivo</span>
+                            <span className="text-sm">Mostrar {te.equipo}</span>
                             <Switch
                               checked={config.show_dispositivo}
                               onCheckedChange={(v) => updateEditConfig(t.id, { show_dispositivo: v })}

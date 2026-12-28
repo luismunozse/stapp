@@ -17,18 +17,35 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { X, Plus, FileText, Calculator, Percent, DollarSign, BookOpen, Smartphone, Wrench } from "lucide-react"
+import { X, Plus, FileText, Calculator, BookOpen, Smartphone, Wrench } from "lucide-react"
 import { CollapsibleSection } from "@/components/ui/collapsible-section"
 import { Switch } from "@/components/ui/switch"
 import { etiquetaCasillaSinRevisar } from "@/lib/cotizacion-sin-revisar"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
+import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 import { getCountryConfig } from "@/lib/countries"
 import { useModal } from "@/contexts/modal-context"
+import { useMoneda } from "@/hooks/use-moneda"
+import { useCotizacionLineaNueva } from "@/components/ordenes/divisa-orden"
+import type { MonedaExtranjera } from "@/lib/currency/convert"
+import { precioLocalDeLinea } from "@/lib/currency/presupuesto-divisa"
+import { toast } from "sonner"
 import { ItemRow, calcItemNeto } from "./item-row"
+import { ImporteOPorcentaje, leerImporteOPorcentaje } from "./importe-o-porcentaje"
+import { avisoDeFaltantes, faltantesDeItem, itemVacio } from "./items-incompletos"
+import { MoneyInput } from "@/components/ui/money-input"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError } from "@/lib/pedir-api"
 import { PedidoClienteNota } from "./pedido-cliente-nota"
 import { ClienteSelector } from "./cliente-selector"
+import { descuentoAlCambiarCliente, descuentoClientePct, type ClientePricing } from "@/lib/precios"
+import { VehiculoSelector } from "@/components/vehiculos/vehiculo-selector"
+import type { Vehiculo } from "@/lib/vehiculos/vehiculo"
 import { OrdenSelector, type OrdenLite } from "./orden-selector"
 import { ChecklistPicker, type ChecklistPickerValue } from "./checklist-picker"
+import { tipoUnico } from "@/lib/tipo-unico"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { marcarCambios } from "@/lib/cambios-sin-guardar"
 
 interface CotizacionItem {
   // Present on items loaded from an existing cotización (GET). Sent back on
@@ -47,12 +64,35 @@ interface CotizacionItem {
   inventarioId?: string | null
   servicioId?: string | null
   tipoRepuesto?: "ORIGINAL" | "ALTERNATIVO" | "RECICLADO" | "NO_APLICA"
+  // Servicio o repuesto, si alguien lo marcó (migración 457).
+  clase?: "SERVICIO" | "REPUESTO" | null
+  // Repuesto de la orden del que salió la línea ("Desde repuestos"): al crear,
+  // el servidor lo marca como incluido para no sumarlo dos veces.
+  repuestoOrdenId?: string
   // Solo runtime: capturado al seleccionar del inventario para mostrar margen.
   precioCompra?: number | null
   // Solo lectura, de pedidos del catálogo público: el servidor los conserva
   // al guardar, no viajan en el payload.
   comentarioCliente?: string | null
   adjuntos?: string[]
+  // Multimoneda S7. undefined = la línea nunca tuvo divisa; null = se pasó a moneda local.
+  moneda?: MonedaExtranjera | null
+  precioOrigen?: number | null
+  // Solo runtime: importes con los que se cargó la línea en divisa.
+  guardada?: { precioOrigen: number; precioUnitario: number }
+  // Como los devuelve la API en una línea en divisa.
+  monedaOrigen?: MonedaExtranjera | null
+  tipoCambio?: number | null
+}
+
+/** Línea guardada en divisa → línea del formulario. Las locales quedan como vinieron. */
+function lineaDelFormulario(item: CotizacionItem): CotizacionItem {
+  if (!item.monedaOrigen || item.precioOrigen == null) return item
+  return {
+    ...item,
+    moneda: item.monedaOrigen,
+    guardada: { precioOrigen: item.precioOrigen, precioUnitario: Number(item.precioUnitario) },
+  }
 }
 
 /**
@@ -79,6 +119,12 @@ export function toItemPayload(item: CotizacionItem) {
     inventarioId: item.inventarioId || null,
     servicioId: item.servicioId || null,
     tipoRepuesto: item.tipoRepuesto || "NO_APLICA",
+    ...(item.clase !== undefined ? { clase: item.clase } : {}),
+    ...(item.repuestoOrdenId ? { repuestoOrdenId: item.repuestoOrdenId } : {}),
+    // Solo si la línea tiene o tuvo divisa: un presupuesto local manda lo mismo que siempre.
+    ...(item.moneda !== undefined
+      ? { moneda: item.moneda, precioOrigen: item.moneda ? item.precioOrigen ?? null : null }
+      : {}),
   }
 }
 
@@ -116,6 +162,8 @@ interface CotizacionFormProps {
   onSuccess: (cotizacion?: any) => void
   /** Cost/margin data is ADMIN-only. Defaults to hidden (fail-closed). */
   mostrarCostos?: boolean
+  /** Cliente de la orden (`ordenId`): si es mayorista, el presupuesto nuevo arranca con su descuento. */
+  clienteDeLaOrden?: ClientePricing | null
   initialData?: {
     id: string
     items: CotizacionItem[]
@@ -136,6 +184,17 @@ interface CotizacionFormProps {
    * (el PUT exige `modoAceptada`).
    */
   aceptada?: boolean
+  /** Avisa si hay algo escrito sin guardar, para que el padre pregunte antes de reemplazar el formulario. */
+  onCambiosSinGuardar?: (hay: boolean) => void
+}
+
+/** La pregunta antes de perder lo escrito, igual desde el formulario que desde la lista. */
+export const CONFIRMAR_CERRAR_PRESUPUESTO = {
+  title: "¿Cerrar sin guardar?",
+  description: "Se pierde lo que cargaste en este presupuesto.",
+  confirmText: "Cerrar sin guardar",
+  cancelText: "Seguir editando",
+  variant: "danger" as const,
 }
 
 type ModoAceptada = "MANTENER" | "PEDIR_FIRMA"
@@ -147,28 +206,64 @@ export function CotizacionForm({
   onClose,
   onSuccess,
   mostrarCostos,
+  clienteDeLaOrden,
   initialData,
   aceptada,
+  onCambiosSinGuardar,
 }: CotizacionFormProps) {
   const isPresupuesto = tipo === "PRESUPUESTO"
   const [loading, setLoading] = useState(false)
-  const { formatPrice, pais, timezone } = useCurrency()
+  const { formatPrice, pais, timezone, rubro } = useCurrency()
   const t = useTerminologia()
-  const { showError, showWarning } = useModal()
-  const [items, setItems] = useState<CotizacionItem[]>(
-    initialData?.items || [{ descripcion: "", cantidad: 1, precioUnitario: 0, unidad: "Unidad", descuentoTipo: "porcentaje", descuentoValor: 0, tipoRepuesto: "NO_APLICA" }]
+  const te = useTextosEquipo()
+  const { confirm, showError, showWarning } = useModal()
+  const [lineas, setItems] = useState<CotizacionItem[]>(
+    initialData?.items?.map(lineaDelFormulario) || [{ descripcion: "", cantidad: 1, precioUnitario: 0, unidad: "Unidad", descuentoTipo: "porcentaje", descuentoValor: 0, tipoRepuesto: "NO_APLICA" }]
+  )
+  // Multimoneda S7: una sola cotización por presupuesto. Si ya tiene líneas en divisa, la suya; si
+  // no, la de hoy. El importe local de esas líneas se deriva acá; el que vale lo calcula el servidor.
+  const { config: configMoneda } = useMoneda()
+  const multimoneda = configMoneda?.habilitada === true
+  const tipoCambioGuardado = initialData?.items?.find((i) => i.monedaOrigen)?.tipoCambio
+  const cotizacion = useCotizacionLineaNueva(
+    tipoCambioGuardado == null ? null : Number(tipoCambioGuardado),
+    tipoCambioGuardado != null
+  )
+  const items = lineas.map((l) =>
+    l.moneda ? { ...l, precioUnitario: precioLocalDeLinea(l, cotizacion.tipoCambio, cotizacion.unidad) } : l
   )
   const [notas, setNotas] = useState(initialData?.notas || "")
   const [fechaVencimiento, setFechaVencimiento] = useState(
     initialData?.fechaVencimiento?.split("T")[0] || ""
   )
   const [terminos, setTerminos] = useState(initialData?.terminos || "")
+  // Un presupuesto nuevo para un cliente mayorista arranca con su descuento. Con repuestos ya
+  // cargados en la orden no: entraron a la orden con ese descuento y se aplicaría dos veces.
+  const isEditing = !!initialData?.id
+  const conRepuestosDeLaOrden = !!initialData?.items?.some((i) => i.repuestoOrdenId)
+  const pctInicial = !isEditing && !conRepuestosDeLaOrden ? descuentoClientePct(clienteDeLaOrden) : 0
+  // El descuento global lo puso el cliente y nadie lo cambió: se va o se reemplaza con él.
+  const [descuentoDelCliente, setDescuentoDelCliente] = useState(pctInicial > 0)
   const [descuentoGlobalTipo, setDescuentoGlobalTipo] = useState(initialData?.descuentoGlobalTipo || "porcentaje")
   // Raw string for free typing; numeric value (used in totals/submit) is parsed below.
   const [descuentoGlobalValorStr, setDescuentoGlobalValorStr] = useState(
-    initialData?.descuentoGlobalValor ? String(initialData.descuentoGlobalValor) : ""
+    initialData?.descuentoGlobalValor ? String(initialData.descuentoGlobalValor) : pctInicial > 0 ? String(pctInicial) : ""
   )
-  const descuentoGlobalValor = parseFloat(descuentoGlobalValorStr) || 0
+  const descuentoGlobalValor = leerImporteOPorcentaje(descuentoGlobalValorStr, descuentoGlobalTipo)
+  /** El cliente mayorista trae su descuento global; el que se cargó a mano no se toca. */
+  const aplicarDescuentoDelCliente = (cliente: ClientePricing | null | undefined) => {
+    if (isEditing) return
+    const pct = descuentoClientePct(cliente)
+    const accion = descuentoAlCambiarCliente({
+      pct,
+      hayDescuento: descuentoGlobalValorStr.trim() !== "",
+      esDelCliente: descuentoDelCliente,
+    })
+    if (accion === "dejar") return
+    setDescuentoGlobalTipo("porcentaje")
+    setDescuentoGlobalValorStr(accion === "poner" ? String(pct) : "")
+    setDescuentoDelCliente(accion === "poner")
+  }
   const [ivaPorcentaje, setIvaPorcentaje] = useState(initialData?.ivaPorcentaje ?? 0)
   // Las alicuotas disponibles dependen del pais de la org (AR: 0/10.5/21/27,
   // CL: 0/19, ...). El valor guardado se suma a la lista aunque no pertenezca
@@ -190,9 +285,12 @@ export function CotizacionForm({
   const [sectoresCliente, setSectoresCliente] = useState<Array<{ id: string; nombre: string }>>([])
   const [nuevoSectorNombre, setNuevoSectorNombre] = useState("")
   const [crearSectorLoading, setCrearSectorLoading] = useState(false)
+  const [errorSectores, setErrorSectores] = useState(false)
   const [configLoaded, setConfigLoaded] = useState(false)
+  const [errorConfig, setErrorConfig] = useState<unknown>(null)
   const [templates, setTemplates] = useState<any[]>([])
   const [templatesLoaded, setTemplatesLoaded] = useState(false)
+  const [errorTemplates, setErrorTemplates] = useState<string | null>(null)
   const [showTemplates, setShowTemplates] = useState(false)
 
   // Estado para PRESUPUESTO: datos del equipo + checklist
@@ -232,57 +330,101 @@ export function CotizacionForm({
     initialData?.checklist || null
   )
   const [tiposDispositivo, setTiposDispositivo] = useState<Array<{ id: string; codigo: string; nombre: string }>>([])
+  const [errorTipos, setErrorTipos] = useState<unknown>(null)
 
-  const isEditing = !!initialData?.id
   const editaAceptada = isEditing && !!aceptada
   const [modoAceptada, setModoAceptada] = useState<ModoAceptada | null>(null)
   const [linkedOrdenId, setLinkedOrdenId] = useState<string | null>(ordenId || null)
   const isStandalone = !linkedOrdenId
 
+  const itemsRef = useRef<HTMLDivElement>(null)
+  const [marcarFaltantes, setMarcarFaltantes] = useState(false)
+  const [aperturaItems, setAperturaItems] = useState(0)
+
+  // Cambios sin guardar: se compara contra el formulario tal como estaba antes de la primera
+  // interacción, porque los valores del negocio (IVA, términos, tipo único) se completan solos.
+  const interactuoRef = useRef(false)
+  const fotoInicialRef = useRef("")
+  const sinGuardarRef = useRef(false)
+  const claveCambiosRef = useRef(Symbol("presupuesto"))
+  const marcarInteraccion = () => { interactuoRef.current = true }
+  useEffect(() => {
+    const foto = JSON.stringify([
+      lineas, notas, fechaVencimiento, terminos, descuentoGlobalTipo, descuentoGlobalValorStr, ivaPorcentaje, tipoCambio,
+      clienteId, selectedSectorId, equipo, condiciones, anticipoValorStr, garantiaDiasStr, checklistValue, linkedOrdenId, modoAceptada,
+    ])
+    if (!interactuoRef.current) fotoInicialRef.current = foto
+    sinGuardarRef.current = foto !== fotoInicialRef.current
+    onCambiosSinGuardar?.(sinGuardarRef.current)
+    // El menú, Atrás y cerrar la ventana también preguntan: este formulario no guarda borrador.
+    marcarCambios(claveCambiosRef.current, sinGuardarRef.current)
+  })
+  const avisarCambiosRef = useRef(onCambiosSinGuardar)
+  useEffect(() => { avisarCambiosRef.current = onCambiosSinGuardar })
+  useEffect(() => {
+    const clave = claveCambiosRef.current
+    return () => {
+      avisarCambiosRef.current?.(false)
+      marcarCambios(clave, false)
+    }
+  }, [])
+
+  const pedirCierre = async () => {
+    if (sinGuardarRef.current && !(await confirm(CONFIRMAR_CERRAR_PRESUPUESTO))) return
+    onClose()
+  }
+
   // Cargar tipos de dispositivo (solo para PRESUPUESTO)
   useEffect(() => {
-    if (!isPresupuesto || tiposDispositivo.length > 0) return
+    if (!isPresupuesto || tiposDispositivo.length > 0 || errorTipos) return
     ;(async () => {
       try {
-        const res = await fetch("/api/tipos-dispositivo")
-        if (res.ok) {
-          const data = await res.json()
-          setTiposDispositivo(Array.isArray(data) ? data : [])
-        }
-      } catch { /* ignore */ }
+        const data = await leerApi("/api/tipos-dispositivo")
+        setTiposDispositivo(Array.isArray(data) ? data : [])
+      } catch (err) {
+        setErrorTipos(err)
+      }
     })()
-  }, [isPresupuesto, tiposDispositivo.length])
+  }, [isPresupuesto, tiposDispositivo.length, errorTipos])
+
+  // Con un solo tipo en el negocio no hay nada que elegir.
+  useEffect(() => {
+    const unico = isEditing ? null : tipoUnico(tiposDispositivo)
+    if (!unico) return
+    setEquipo((prev) =>
+      prev.tipoDispositivoId ? prev : { ...prev, tipoDispositivoId: unico.id, tipoDispositivo: unico.codigo }
+    )
+  }, [isEditing, tiposDispositivo])
 
   // Fetch org config for defaults (only for new cotizaciones)
   useEffect(() => {
     if (isEditing || configLoaded) return
     const fetchConfig = async () => {
       try {
-        const res = await fetch("/api/configuracion")
-        if (res.ok) {
-          const data = await res.json()
-          setIvaPorcentaje(data.ivaPorcentaje ?? 0)
-          if (data.cotizacionTerminos) setTerminos(data.cotizacionTerminos)
-          if (data.cotizacionValidezDias && !fechaVencimiento) {
-            // Día calendario de la organización + N: con toISOString() (UTC),
-            // después de las 21:00 de Argentina el vencimiento quedaba un día después.
-            setFechaVencimiento(
-              addDaysInTimeZone(data.cotizacionValidezDias || 30, timezone).split("T")[0]
-            )
-          }
-          if (isPresupuesto) {
-            setCondiciones((prev) => ({
-              ...prev,
-              garantiaDias: data.garantiaDiasDefault ?? prev.garantiaDias,
-              politicaAbandonoDias: data.politicaAbandonoDiasDefault ?? prev.politicaAbandonoDias,
-              anticipoValor: data.anticipoPorcentajeDefault ?? prev.anticipoValor,
-            }))
-            if (data.garantiaDiasDefault != null) setGarantiaDiasStr(String(data.garantiaDiasDefault))
-            if (data.anticipoPorcentajeDefault != null) setAnticipoValorStr(String(data.anticipoPorcentajeDefault))
-          }
+        const data = await leerApi("/api/configuracion")
+        setErrorConfig(null)
+        setIvaPorcentaje(data.ivaPorcentaje ?? 0)
+        if (data.cotizacionTerminos) setTerminos(data.cotizacionTerminos)
+        if (data.cotizacionValidezDias && !fechaVencimiento) {
+          // Día calendario de la organización + N: con toISOString() (UTC),
+          // después de las 21:00 de Argentina el vencimiento quedaba un día después.
+          setFechaVencimiento(
+            addDaysInTimeZone(data.cotizacionValidezDias || 30, timezone).split("T")[0]
+          )
         }
-      } catch {
-        // ignore
+        if (isPresupuesto) {
+          setCondiciones((prev) => ({
+            ...prev,
+            garantiaDias: data.garantiaDiasDefault ?? prev.garantiaDias,
+            politicaAbandonoDias: data.politicaAbandonoDiasDefault ?? prev.politicaAbandonoDias,
+            anticipoValor: data.anticipoPorcentajeDefault ?? prev.anticipoValor,
+          }))
+          if (data.garantiaDiasDefault != null) setGarantiaDiasStr(String(data.garantiaDiasDefault))
+          if (data.anticipoPorcentajeDefault != null) setAnticipoValorStr(String(data.anticipoPorcentajeDefault))
+        }
+      } catch (err) {
+        // Sin esto el presupuesto salía con IVA 0 y sin términos, y nadie se enteraba.
+        setErrorConfig(err)
       }
       setConfigLoaded(true)
     }
@@ -299,21 +441,41 @@ export function CotizacionForm({
     const preservado = sectorDelClienteRef.current
     setSelectedSectorId(preservado && preservado.clienteId === clienteId ? preservado.sectorId : "")
     setSectoresCliente([])
+    setErrorSectores(false)
     if (!clienteId || !esClienteEmpresa) return
 
     const fetchSectores = async () => {
       try {
-        const res = await fetch(`/api/clientes/${clienteId}/sectores`)
-        if (res.ok) {
-          const data = await res.json()
-          setSectoresCliente(data)
-        }
+        setSectoresCliente(await leerApi(`/api/clientes/${clienteId}/sectores`))
       } catch {
-        // ignore
+        setErrorSectores(true)
       }
     }
     fetchSectores()
   }, [clienteId, esClienteEmpresa])
+
+  /** Completa el equipo (y el cliente, si falta) con un vehículo ya cargado. */
+  const handleVehiculo = async (v: Vehiculo) => {
+    const tipo = tiposDispositivo.find((td) => td.codigo === v.tipo)
+    if (tipo && tipo.id !== equipo.tipoDispositivoId) setChecklistValue(null)
+    setEquipo((prev) => ({
+      ...prev,
+      ...(tipo ? { tipoDispositivoId: tipo.id, tipoDispositivo: tipo.codigo } : {}),
+      marca: v.marca,
+      modelo: v.modelo,
+      numeroSerie: v.patente,
+    }))
+    if (!isStandalone || isEditing || clienteId || !v.clienteId) return
+    setClienteId(v.clienteId)
+    try {
+      const res = await fetch(`/api/clientes/${v.clienteId}`)
+      if (!res.ok) return
+      const cliente = await res.json()
+      setClienteObj({ tipoCliente: cliente.tipoCliente, razonSocial: cliente.razonSocial })
+    } catch {
+      // El cliente ya quedó elegido; solo faltan sus sectores.
+    }
+  }
 
   const handleCrearSector = async () => {
     if (!nuevoSectorNombre.trim() || !clienteId) return
@@ -334,7 +496,7 @@ export function CotizacionForm({
         await showError(err.error || "Error al crear sector")
       }
     } catch {
-      // ignore
+      await showError("No pudimos crear el sector. Revisá tu conexión y probá de nuevo.")
     } finally {
       setCrearSectorLoading(false)
     }
@@ -344,32 +506,35 @@ export function CotizacionForm({
     setItems((prev) => {
       const next = [...prev]
       next[index] = { ...next[index], [field]: value }
+      // Eligieron otro producto o servicio: la línea ya no es ese repuesto.
+      if (value && (field === "inventarioId" || field === "servicioId")) delete next[index].repuestoOrdenId
       return next
     })
   }
 
   const removeItem = (index: number) => {
     if (items.length > 1) {
-      setItems(items.filter((_, i) => i !== index))
+      setItems(lineas.filter((_, i) => i !== index))
     }
   }
 
   const addItem = () => {
-    setItems([...items, { descripcion: "", cantidad: 1, precioUnitario: 0, unidad: "Unidad", descuentoTipo: "porcentaje", descuentoValor: 0, inventarioId: null, servicioId: null, tipoRepuesto: "NO_APLICA" }])
+    setItems([...lineas, { descripcion: "", cantidad: 1, precioUnitario: 0, unidad: "Unidad", descuentoTipo: "porcentaje", descuentoValor: 0, inventarioId: null, servicioId: null, tipoRepuesto: "NO_APLICA" }])
   }
 
   const handleLoadTemplates = async () => {
-    if (!templatesLoaded) {
-      try {
-        const res = await fetch("/api/cotizacion-templates")
-        if (res.ok) {
-          const data = await res.json()
-          setTemplates(data)
-        }
-      } catch { /* ignore */ }
-      setTemplatesLoaded(true)
-    }
+    if (!templatesLoaded) await cargarTemplates()
     setShowTemplates(!showTemplates)
+  }
+
+  const cargarTemplates = async () => {
+    setErrorTemplates(null)
+    try {
+      setTemplates(await leerApi("/api/cotizacion-templates"))
+      setTemplatesLoaded(true)
+    } catch (err) {
+      setErrorTemplates(mensajeDeError(err, "No pudimos cargar las plantillas."))
+    }
   }
 
   const applyTemplate = (template: any) => {
@@ -384,8 +549,14 @@ export function CotizacionForm({
     })))
     if (template.notas) setNotas(template.notas)
     if (template.terminos) setTerminos(template.terminos)
-    if (template.descuentoGlobalTipo) setDescuentoGlobalTipo(template.descuentoGlobalTipo)
-    if (template.descuentoGlobalValor) setDescuentoGlobalValorStr(String(template.descuentoGlobalValor))
+    // El tipo solo con su valor: una plantilla sin descuento no cambia el % del cliente a pesos.
+    if (template.descuentoGlobalTipo && (template.descuentoGlobalValor || !descuentoDelCliente)) {
+      setDescuentoGlobalTipo(template.descuentoGlobalTipo)
+    }
+    if (template.descuentoGlobalValor) {
+      setDescuentoGlobalValorStr(String(template.descuentoGlobalValor))
+      setDescuentoDelCliente(false)
+    }
     if (template.ivaPorcentaje) setIvaPorcentaje(template.ivaPorcentaje)
     setShowTemplates(false)
   }
@@ -410,14 +581,39 @@ export function CotizacionForm({
   const ivaAmount = subtotalGravable * (ivaPorcentaje / 100)
   const total = subtotalGravable + ivaAmount
 
+  const enfocarPrimerFaltante = () => {
+    const campos = Array.from(itemsRef.current?.querySelectorAll<HTMLElement>('[data-item-fila] [aria-invalid="true"]') ?? [])
+    // Cada fila dibuja su versión de celular y la de escritorio: el foco va a la que se ve.
+    const campo = campos.find((c) => c.offsetParent !== null) ?? campos[0]
+    campo?.scrollIntoView?.({ block: "center" })
+    campo?.focus({ preventScroll: true })
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    const validItems = items.filter(
-      (item) => item.descripcion && item.cantidad > 0 && item.precioUnitario > 0
+    if (items.some((i) => !itemVacio(i) && faltantesDeItem(i).length > 0)) {
+      setMarcarFaltantes(true)
+      // Con la sección de ítems plegada no se vería qué falta: se vuelve a montar abierta.
+      if (!itemsRef.current?.querySelector("[data-item-fila]")) setAperturaItems((n) => n + 1)
+      requestAnimationFrame(enfocarPrimerFaltante)
+      return
+    }
+
+    // Una línea en divisa sin convertir viajaría en 0 y el servidor la rechaza sin decir cuál es.
+    const sinConvertir = items.find(
+      (i) => i.moneda && i.descripcion && (i.precioOrigen ?? 0) > 0 && !(i.precioUnitario > 0)
     )
+    if (sinConvertir) {
+      await showWarning(
+        `No se puede convertir "${sinConvertir.descripcion}": falta la cotización de ${sinConvertir.moneda}. Cargala en Configuración o pasá la línea a moneda local.`
+      )
+      return
+    }
+
+    const validItems = items.filter((item) => !itemVacio(item))
     if (validItems.length === 0) {
-      await showWarning("Agregá al menos un ítem válido")
+      await showWarning("Agregá al menos un ítem con descripción, cantidad y precio")
       return
     }
 
@@ -432,7 +628,7 @@ export function CotizacionForm({
         return
       }
       if (!equipo.marca?.trim() || !equipo.modelo?.trim()) {
-        await showWarning(`Ingresá ${t("marca").toLowerCase()} y ${t("modelo").toLowerCase()} del ${t("equipo").toLowerCase()}`)
+        await showWarning(`Ingresá ${t("marca").toLowerCase()} y ${t("modelo").toLowerCase()} ${te.del}`)
         return
       }
       if (!equipo.problemaReportado.trim()) {
@@ -466,13 +662,14 @@ export function CotizacionForm({
       const payload: Record<string, any> = {
         tipo,
         items: validItems.map(toItemPayload),
-        notas: notas || undefined,
-        fechaVencimiento: fechaVencimiento || undefined,
-        terminos: terminos || undefined,
+        // Al editar, un campo vacío viaja vacío: ausente significa "no tocar".
+        notas: isEditing ? notas : notas || undefined,
+        fechaVencimiento: fechaVencimiento || (isEditing ? null : undefined),
+        terminos: terminos || (isEditing ? null : undefined),
         descuentoGlobalTipo,
         descuentoGlobalValor,
         ivaPorcentaje,
-        tipoCambio: tipoCambio || undefined,
+        tipoCambio: multimoneda ? undefined : tipoCambio || undefined,
       }
 
       if (editaAceptada && modoAceptada) payload.modoAceptada = modoAceptada
@@ -501,13 +698,18 @@ export function CotizacionForm({
             diagnostico: equipo.sinRevisar ? null : (condiciones.diagnostico?.trim() || null),
             plazoEstimadoDias: condiciones.plazoEstimadoDias && condiciones.plazoEstimadoDias > 0 ? condiciones.plazoEstimadoDias : null,
             anticipoTipo: condiciones.anticipoTipo,
-            anticipoValor: parseFloat(anticipoValorStr) || 0,
+            anticipoValor: leerImporteOPorcentaje(anticipoValorStr, condiciones.anticipoTipo),
             garantiaDias: condiciones.garantiaAlcance === "NINGUNA" ? 0 : (parseInt(garantiaDiasStr, 10) || 0),
             garantiaAlcance: condiciones.garantiaAlcance,
             politicaAbandonoDias: condiciones.politicaAbandonoDias && condiciones.politicaAbandonoDias > 0 ? condiciones.politicaAbandonoDias : null,
           },
         }
         if (checklistValue) payload.checklist = checklistValue
+        // Solo si cambió el tipo: con el mismo tipo, null es que hoy no hay
+        // plantilla y hay que conservar el checklist guardado.
+        else if (isEditing && equipo.tipoDispositivoId !== (initialData?.equipo?.tipoDispositivoId ?? null)) {
+          payload.checklist = null
+        }
       }
 
       const res = await fetch(url, {
@@ -522,7 +724,17 @@ export function CotizacionForm({
         return
       }
 
-      onSuccess(await res.json().catch(() => null))
+      const guardado = await res.json().catch(() => null)
+      if (guardado?.aviso) toast.warning(guardado.aviso)
+      // La cotización de hoy pudo moverse mientras se armaba: el servidor usa la vigente.
+      const lineaEnDivisa = method === "POST" && guardado?.items?.find?.((i: CotizacionItem) => i.monedaOrigen)
+      if (lineaEnDivisa && cotizacion.tipoCambio && Number(lineaEnDivisa.tipoCambio) !== cotizacion.tipoCambio) {
+        toast.info("La cotización cambió mientras armabas el presupuesto", {
+          description: `Se guardó con ${lineaEnDivisa.monedaOrigen} ${formatPrice(Number(lineaEnDivisa.tipoCambio))}. Total: ${formatPrice(Number(guardado.total))}.`,
+        })
+      }
+
+      onSuccess(guardado)
     } catch (error) {
       console.error("Error:", error)
       await showError("No se pudo guardar el presupuesto")
@@ -532,7 +744,13 @@ export function CotizacionForm({
   }
 
   return (
-    <Card className="mb-4">
+    <Card
+      className="mb-4"
+      onPointerDownCapture={marcarInteraccion}
+      onKeyDownCapture={marcarInteraccion}
+      onClickCapture={marcarInteraccion}
+      onChangeCapture={marcarInteraccion}
+    >
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2">
@@ -541,13 +759,30 @@ export function CotizacionForm({
               ? isPresupuesto ? "Editar presupuesto independiente" : "Editar presupuesto"
               : isPresupuesto ? "Nuevo presupuesto independiente" : "Nuevo presupuesto de orden"}
           </CardTitle>
-          <IconButton label="Cerrar" variant="ghost" onClick={onClose}>
+          <IconButton label="Cerrar" variant="ghost" onClick={() => void pedirCierre()}>
             <X className="h-4 w-4" />
           </IconButton>
         </div>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
+          {!!errorConfig && (
+            <ErrorDeCarga
+              que="los valores de tu negocio (IVA, vencimiento y términos)"
+              error={errorConfig}
+              conDatos
+              onReintentar={() => setConfigLoaded(false)}
+            />
+          )}
+          {!!errorTipos && (
+            <ErrorDeCarga
+              que={`los tipos de ${te.equipo}`}
+              error={errorTipos}
+              conDatos
+              onReintentar={() => setErrorTipos(null)}
+            />
+          )}
+
           {/* Orden selector: solo creación, tipo ORDEN, abierto desde /cotizaciones (sin ordenId pre-set) */}
           {!isEditing && !isPresupuesto && !ordenId && (
             <OrdenSelector
@@ -557,6 +792,7 @@ export function CotizacionForm({
                 if (orden) {
                   if (orden.clienteId) {
                     setClienteId(orden.clienteId)
+                    aplicarDescuentoDelCliente(orden.cliente)
                     if (orden.cliente) {
                       setClienteObj({
                         tipoCliente: orden.cliente.tipoCliente,
@@ -571,6 +807,7 @@ export function CotizacionForm({
                   setSelectedSectorId(orden.sectorId || "")
                 } else {
                   sectorDelClienteRef.current = null
+                  aplicarDescuentoDelCliente(null)
                   setClienteId(null)
                   setClienteObj(null)
                   setSelectedSectorId("")
@@ -588,20 +825,22 @@ export function CotizacionForm({
                 onChange={(id, cliente) => {
                   setClienteId(id)
                   setClienteObj(cliente ? { tipoCliente: cliente.tipoCliente, razonSocial: cliente.razonSocial } : null)
+                  aplicarDescuentoDelCliente(cliente)
                 }}
+                onHidratado={aplicarDescuentoDelCliente}
                 disabled={loading}
               />
 
               {/* Sector selector for empresa clients */}
               {esClienteEmpresa && (
                 <div>
-                  <Label>Sector / Área</Label>
+                  <Label>Sector / área</Label>
                   {sectoresCliente.length > 0 ? (
                     <Select
                       value={selectedSectorId}
                       onValueChange={setSelectedSectorId}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger aria-label="Sector o área">
                         <SelectValue placeholder="Seleccionar sector (opcional)..." />
                       </SelectTrigger>
                       <SelectContent>
@@ -610,6 +849,8 @@ export function CotizacionForm({
                         ))}
                       </SelectContent>
                     </Select>
+                  ) : errorSectores ? (
+                    <p role="alert" className="py-1 text-sm text-destructive-text">No pudimos cargar los sectores de este cliente.</p>
                   ) : (
                     <p className="text-sm text-muted-foreground py-1">No hay sectores creados</p>
                   )}
@@ -618,6 +859,7 @@ export function CotizacionForm({
                       value={nuevoSectorNombre}
                       onChange={(e) => setNuevoSectorNombre(e.target.value)}
                       placeholder="Nuevo sector (ej: Contaduría, Tránsito)"
+                      aria-label="Nuevo sector"
                       className="flex-1"
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {
@@ -644,14 +886,17 @@ export function CotizacionForm({
 
           {/* Datos del equipo + Checklist + Condiciones técnicas (solo PRESUPUESTO) */}
           {isPresupuesto && (
-            <CollapsibleSection title={`Datos del ${t("equipo").toLowerCase()}`} icon={Smartphone} defaultOpen>
+            <CollapsibleSection title={`Datos ${te.del}`} icon={Smartphone} defaultOpen>
               <div className="space-y-3 p-3 border rounded-lg bg-muted/20">
+                <VehiculoSelector clienteId={clienteId} onSelect={handleVehiculo} disabled={loading} />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <Label>Tipo de {t("equipo").toLowerCase()} *</Label>
+                    <Label>Tipo de {te.equipo} *</Label>
                     <Select
                       value={equipo.tipoDispositivoId || ""}
                       onValueChange={(id) => {
+                        // Radix avisa "" cuando el valor cambia desde afuera con la lista cerrada.
+                        if (!id) return
                         const td = tiposDispositivo.find((t) => t.id === id)
                         setEquipo((prev) => ({
                           ...prev,
@@ -663,7 +908,7 @@ export function CotizacionForm({
                       }}
                       disabled={loading}
                     >
-                      <SelectTrigger className="mt-1">
+                      <SelectTrigger className="mt-1" aria-label={`Tipo de ${te.equipo}`}>
                         <SelectValue placeholder="Seleccionar..." />
                       </SelectTrigger>
                       <SelectContent>
@@ -676,28 +921,31 @@ export function CotizacionForm({
                     </Select>
                   </div>
                   <div>
-                    <Label>Marca *</Label>
+                    <Label htmlFor="cotizacion-marca">Marca *</Label>
                     <Input
+                      id="cotizacion-marca"
                       value={equipo.marca || ""}
                       onChange={(e) => setEquipo((p) => ({ ...p, marca: e.target.value || null }))}
-                      placeholder="Ej: Apple, Samsung, Dell"
+                      placeholder={ejemplosEquipo(equipo.tipoDispositivo, rubro).marca}
                       disabled={loading}
                       className="mt-1"
                     />
                   </div>
                   <div>
-                    <Label>Modelo *</Label>
+                    <Label htmlFor="cotizacion-modelo">Modelo *</Label>
                     <Input
+                      id="cotizacion-modelo"
                       value={equipo.modelo || ""}
                       onChange={(e) => setEquipo((p) => ({ ...p, modelo: e.target.value || null }))}
-                      placeholder="Ej: iPhone 13 Pro, Latitude 5520"
+                      placeholder={ejemplosEquipo(equipo.tipoDispositivo, rubro).modelo}
                       disabled={loading}
                       className="mt-1"
                     />
                   </div>
                   <div>
-                    <Label>Color</Label>
+                    <Label htmlFor="cotizacion-color">Color</Label>
                     <Input
+                      id="cotizacion-color"
                       value={equipo.color || ""}
                       onChange={(e) => setEquipo((p) => ({ ...p, color: e.target.value || null }))}
                       disabled={loading}
@@ -706,8 +954,9 @@ export function CotizacionForm({
                   </div>
                   {equipo.tipoDispositivo === "CELULAR" && (
                     <div>
-                      <Label>IMEI</Label>
+                      <Label htmlFor="cotizacion-imei">IMEI</Label>
                       <Input
+                        id="cotizacion-imei"
                         value={equipo.imei || ""}
                         onChange={(e) => setEquipo((p) => ({ ...p, imei: e.target.value || null }))}
                         disabled={loading}
@@ -716,8 +965,9 @@ export function CotizacionForm({
                     </div>
                   )}
                   <div>
-                    <Label>{t("serie")}</Label>
+                    <Label htmlFor="cotizacion-serie">{t("serie")}</Label>
                     <Input
+                      id="cotizacion-serie"
                       value={equipo.numeroSerie || ""}
                       onChange={(e) => setEquipo((p) => ({ ...p, numeroSerie: e.target.value || null }))}
                       disabled={loading}
@@ -726,11 +976,12 @@ export function CotizacionForm({
                   </div>
                 </div>
                 <div>
-                  <Label>Problema reportado *</Label>
+                  <Label htmlFor="cotizacion-problema">Problema reportado *</Label>
                   <Textarea
+                    id="cotizacion-problema"
                     value={equipo.problemaReportado}
                     onChange={(e) => setEquipo((p) => ({ ...p, problemaReportado: e.target.value }))}
-                    placeholder={`Descripción del problema del ${t("equipo").toLowerCase()}...`}
+                    placeholder={`Descripción del problema ${te.del}...`}
                     rows={2}
                     disabled={loading}
                     className="mt-1"
@@ -769,11 +1020,12 @@ export function CotizacionForm({
                 </div>
                 {!equipo.sinRevisar && (
                 <div>
-                  <Label>Diagnóstico técnico</Label>
+                  <Label htmlFor="cotizacion-diagnostico">Diagnóstico técnico</Label>
                   <Textarea
+                    id="cotizacion-diagnostico"
                     value={condiciones.diagnostico || ""}
                     onChange={(e) => setCondiciones((p) => ({ ...p, diagnostico: e.target.value || null }))}
-                    placeholder={`Qué encontró el ${t("tecnico").toLowerCase()} al revisar el ${t("equipo").toLowerCase()} (distinto del problema reportado por el cliente)`}
+                    placeholder={`Qué encontró el ${t("tecnico").toLowerCase()} al revisar ${te.el} (distinto del problema reportado por el cliente)`}
                     rows={2}
                     disabled={loading}
                     className="mt-1"
@@ -782,8 +1034,9 @@ export function CotizacionForm({
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <Label>Plazo estimado (días)</Label>
+                    <Label htmlFor="cotizacion-plazo">Plazo estimado (días)</Label>
                     <Input
+                      id="cotizacion-plazo"
                       type="text"
                       inputMode="numeric"
                       min="0"
@@ -795,35 +1048,21 @@ export function CotizacionForm({
                     />
                   </div>
                   <div>
-                    <Label>Anticipo</Label>
-                    <div className="flex items-center gap-2 mt-1">
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        min="0"
-                        step="0.01"
-                        value={anticipoValorStr}
-                        onChange={(e) => setAnticipoValorStr(e.target.value)}
-                        placeholder="0"
-                        disabled={loading}
-                        className="flex-1"
-                      />
-                      <Button
-                        aria-label={condiciones.anticipoTipo === "fijo" ? "Monto fijo en pesos (tocá para pasar a porcentaje)" : "Porcentaje (tocá para pasar a monto fijo)"}
-                        type="button"
-                        variant={condiciones.anticipoTipo === "fijo" ? "default" : "outline"}
-                        size="icon"
-                        className="h-10 w-10 shrink-0"
-                        onClick={() => setCondiciones((p) => ({ ...p, anticipoTipo: p.anticipoTipo === "fijo" ? "porcentaje" : "fijo" }))}
-                        disabled={loading}
-                      >
-                        {condiciones.anticipoTipo === "fijo" ? <DollarSign className="h-4 w-4" /> : <Percent className="h-4 w-4" />}
-                      </Button>
-                    </div>
+                    <Label htmlFor="cotizacion-anticipo">Anticipo</Label>
+                    <ImporteOPorcentaje
+                      id="cotizacion-anticipo"
+                      texto={anticipoValorStr}
+                      onTexto={setAnticipoValorStr}
+                      tipo={condiciones.anticipoTipo}
+                      onTipo={(anticipoTipo) => setCondiciones((p) => ({ ...p, anticipoTipo }))}
+                      disabled={loading}
+                      className="flex-1"
+                    />
                   </div>
                   <div>
-                    <Label>Plazo de retiro (días)</Label>
+                    <Label htmlFor="cotizacion-plazo-retiro">Plazo de retiro (días)</Label>
                     <Input
+                      id="cotizacion-plazo-retiro"
                       type="text"
                       inputMode="numeric"
                       min="0"
@@ -837,8 +1076,9 @@ export function CotizacionForm({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <Label>Garantía (días)</Label>
+                    <Label htmlFor="cotizacion-garantia">Garantía (días)</Label>
                     <Input
+                      id="cotizacion-garantia"
                       type="text"
                       inputMode="numeric"
                       min="0"
@@ -856,7 +1096,7 @@ export function CotizacionForm({
                       onValueChange={(v) => setCondiciones((p) => ({ ...p, garantiaAlcance: v as CondicionesTecnicas["garantiaAlcance"] }))}
                       disabled={loading}
                     >
-                      <SelectTrigger className="mt-1">
+                      <SelectTrigger className="mt-1" aria-label="Alcance de garantía">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -873,7 +1113,8 @@ export function CotizacionForm({
           )}
 
           {/* Ítems */}
-          <CollapsibleSection title="Ítems" icon={FileText} defaultOpen>
+          <div ref={itemsRef}>
+          <CollapsibleSection key={`items-${aperturaItems}`} title="Ítems" icon={FileText} defaultOpen>
             {/* Items Header - Hidden on mobile */}
             <div className="hidden sm:grid gap-2 text-sm font-medium text-muted-foreground border-b pb-2" style={{ gridTemplateColumns: "4fr 1fr 1.5fr 1.5fr 1.5fr 2fr 0.5fr" }}>
               <div>Descripción</div>
@@ -885,8 +1126,11 @@ export function CotizacionForm({
               <div></div>
             </div>
 
-            {items.map((item, index) => (
-              <div key={`item-${index}`}>
+            {items.map((item, index) => {
+              const faltantes = marcarFaltantes && !itemVacio(item) ? faltantesDeItem(item) : []
+              const avisoId = faltantes.length > 0 ? `item-aviso-${index}` : undefined
+              return (
+              <div key={`item-${index}`} data-item-fila data-testid="item-presupuesto">
                 <ItemRow
                   item={item}
                   index={index}
@@ -895,10 +1139,19 @@ export function CotizacionForm({
                   disabled={loading}
                   showTipoRepuesto={isPresupuesto}
                   mostrarCostos={mostrarCostos}
+                  cotizacion={cotizacion}
+                  faltantes={faltantes}
+                  avisoId={avisoId}
                 />
+                {avisoId && (
+                  <p id={avisoId} role="alert" className="mt-1 text-sm text-destructive-text">
+                    {avisoDeFaltantes(faltantes)}
+                  </p>
+                )}
                 <PedidoClienteNota comentario={item.comentarioCliente} adjuntos={item.adjuntos} />
               </div>
-            ))}
+              )
+            })}
 
             <div className="flex gap-2 flex-wrap">
               <Button
@@ -929,7 +1182,14 @@ export function CotizacionForm({
             {showTemplates && (
               <div className="border rounded-lg p-3 bg-muted/30 space-y-2">
                 <p className="text-sm font-medium">Seleccionar plantilla:</p>
-                {templates.length === 0 ? (
+                {errorTemplates ? (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="text-destructive-text">{errorTemplates}</span>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void cargarTemplates()}>
+                      Reintentar
+                    </Button>
+                  </div>
+                ) : templates.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No hay plantillas guardadas</p>
                 ) : (
                   templates.map((t: any) => (
@@ -942,44 +1202,33 @@ export function CotizacionForm({
                       onClick={() => applyTemplate(t)}
                     >
                       {t.nombre}
-                      <span className="ml-auto text-xs text-muted-foreground">{t.items.length} items</span>
+                      <span className="ml-auto text-xs text-muted-foreground">{t.items.length} {t.items.length === 1 ? "ítem" : "ítems"}</span>
                     </Button>
                   ))
                 )}
               </div>
             )}
           </CollapsibleSection>
+          </div>
 
           {/* Descuentos y totales */}
           <CollapsibleSection title="Descuentos y totales" icon={Calculator} defaultOpen>
             {/* Descuento Global + IVA */}
             <div className="flex flex-col sm:flex-row sm:items-end gap-3 p-3 bg-muted/50 rounded-lg">
               <div className="flex-1">
-                <Label className="text-sm">Descuento global</Label>
-                <div className="flex items-center gap-2 mt-1">
-                  <Input
-                    type="text"
-                    inputMode="decimal"
-                    min="0"
-                    step="0.01"
-                    placeholder="0"
-                    value={descuentoGlobalValorStr}
-                    onChange={(e) => setDescuentoGlobalValorStr(e.target.value)}
-                    disabled={loading}
-                    className="w-32"
-                  />
-                  <Button
-                    aria-label={descuentoGlobalTipo === "fijo" ? "Monto fijo en pesos (tocá para pasar a porcentaje)" : "Porcentaje (tocá para pasar a monto fijo)"}
-                    type="button"
-                    variant={descuentoGlobalTipo === "fijo" ? "default" : "outline"}
-                    size="icon"
-                    className="h-10 w-10 shrink-0"
-                    onClick={() => setDescuentoGlobalTipo(descuentoGlobalTipo === "fijo" ? "porcentaje" : "fijo")}
-                    disabled={loading}
-                  >
-                    {descuentoGlobalTipo === "fijo" ? <DollarSign className="h-4 w-4" /> : <Percent className="h-4 w-4" />}
-                  </Button>
-                </div>
+                <Label htmlFor="cotizacion-descuento" className="text-sm">Descuento global</Label>
+                <ImporteOPorcentaje
+                  id="cotizacion-descuento"
+                  texto={descuentoGlobalValorStr}
+                  onTexto={(texto) => { setDescuentoGlobalValorStr(texto); setDescuentoDelCliente(false) }}
+                  tipo={descuentoGlobalTipo}
+                  onTipo={(tipo) => { setDescuentoGlobalTipo(tipo); setDescuentoDelCliente(false) }}
+                  disabled={loading}
+                  className="w-32"
+                />
+                {descuentoDelCliente && (
+                  <p className="mt-1 text-xs text-muted-foreground">Es el de este cliente mayorista. Podés cambiarlo.</p>
+                )}
               </div>
               <div>
                 <Label htmlFor="cotizacion-iva" className="text-sm">IVA</Label>
@@ -1000,20 +1249,20 @@ export function CotizacionForm({
                   </SelectContent>
                 </Select>
               </div>
+              {/* Con la moneda extranjera habilitada la cotización sale de las líneas en divisa (REQ-5.1). */}
+              {!multimoneda && (
               <div>
-                <Label className="text-sm">Tipo cambio USD (opcional)</Label>
-                <Input
-                  type="text"
-                  inputMode="decimal"
-                  min={0}
-                  step="0.01"
-                  placeholder="Ej: 1250"
-                  value={tipoCambio ?? ""}
-                  onChange={(e) => setTipoCambio(e.target.value ? parseFloat(e.target.value) : null)}
+                <Label htmlFor="cotizacion-tipo-cambio" className="text-sm">Tipo cambio USD (opcional)</Label>
+                <MoneyInput
+                  id="cotizacion-tipo-cambio"
+                  placeholder="Ej: 1.250"
+                  value={tipoCambio}
+                  onValueChange={setTipoCambio}
                   disabled={loading}
                   className="w-36 mt-1"
                 />
               </div>
+              )}
             </div>
 
             {/* Totales Desglose */}
@@ -1024,13 +1273,13 @@ export function CotizacionForm({
                   <span>{formatPrice(subtotalBruto)}</span>
                 </div>
                 {descuentoItems > 0 && (
-                  <div className="flex justify-between text-sm text-success-600">
-                    <span>Desc. items:</span>
+                  <div className="flex justify-between text-sm text-success-text">
+                    <span>Desc. ítems:</span>
                     <span>-{formatPrice(descuentoItems)}</span>
                   </div>
                 )}
                 {descuentoGlobal > 0 && (
-                  <div className="flex justify-between text-sm text-success-600">
+                  <div className="flex justify-between text-sm text-success-text">
                     <span>Desc. global:</span>
                     <span>-{formatPrice(descuentoGlobal)}</span>
                   </div>
@@ -1057,7 +1306,7 @@ export function CotizacionForm({
                       <span>Costo repuestos:</span>
                       <span>{formatPrice(costoRepuestos)}</span>
                     </div>
-                    <div className="flex justify-between text-sm font-medium text-success-600">
+                    <div className="flex justify-between text-sm font-medium text-success-text">
                       <span>Ganancia bruta:</span>
                       <span>{formatPrice(Math.max(0, subtotalGravable - costoRepuestos))}</span>
                     </div>
@@ -1108,7 +1357,7 @@ export function CotizacionForm({
           </CollapsibleSection>
 
           {editaAceptada && (
-            <fieldset className="rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-950/30">
+            <fieldset className="rounded-lg border border-warning/40 bg-warning/10 p-4">
               <legend className="px-1 text-sm font-medium">
                 Este presupuesto ya fue aceptado por el cliente. ¿Cómo guardamos los cambios?
               </legend>
@@ -1151,7 +1400,7 @@ export function CotizacionForm({
 
           {/* Actions */}
           <FormActionBar>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={() => void pedirCierre()}>
               Cancelar
             </Button>
             <Button type="submit" disabled={loading}>

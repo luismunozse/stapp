@@ -46,7 +46,7 @@ describe("registrar reclamo con fotos", () => {
   })
 
   it("sin fotos no llama a la subida", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: "r-1" }), { status: 201 }))
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ id: "r-1" }), { status: 201 }))
     vi.stubGlobal("fetch", fetchMock)
     const onRegistrado = vi.fn()
     render(
@@ -56,7 +56,8 @@ describe("registrar reclamo con fotos", () => {
     fireEvent.change(screen.getByLabelText("¿Qué problema tiene?"), { target: { value: "No enciende" } })
     fireEvent.click(screen.getByRole("button", { name: "Registrar reclamo" }))
     await waitFor(() => expect(onRegistrado).toHaveBeenCalled())
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    // Las unidades de la venta (445) y el reclamo; ninguna foto.
+    expect(fetchMock.mock.calls.map(([u]) => u)).toEqual(["/api/garantias/venta/gv1/unidades", "/api/garantias/reclamos"])
     expect(toast.error).not.toHaveBeenCalled()
   })
 })

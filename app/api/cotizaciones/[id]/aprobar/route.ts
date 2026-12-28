@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { cotizacionEnAlcance, resolverAlcanceOrdenesPorId } from "@/lib/ordenes/alcance-lectura"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { aplicarAprobacionCotizacionAOrden } from "@/lib/cotizacion-aprobar-orden"
 // Compartido con la ruta pública de aprobación, que usa el mismo RPC atómico.
 import { isFunctionMissingError } from "@/lib/rpc-errors"
@@ -158,7 +159,7 @@ export async function POST(
       // Sin el conteo real, `itemsCount || 0` disfrazaria un error de DB de
       // "cero items" y el guard de abajo rechazaria una cotizacion normal.
       console.error("[aprobar] Error counting items_cotizacion:", itemsCountError)
-      return NextResponse.json({ error: "Error al aprobar cotizacion" }, { status: 500 })
+      return NextResponse.json({ error: "Error al aprobar cotización" }, { status: 500 })
     }
 
     // Un informe tecnico se emite, no se aprueba. Hay tres caminos de
@@ -201,14 +202,14 @@ export async function POST(
 
       if (refetchError || !updatedCotizacion) throw refetchError ?? new Error("Re-fetch failed")
 
-      emitWebhookEvent(organizationId!, "cotizacion.aceptada", {
+      despuesDeResponder(emitWebhookEvent(organizationId!, "cotizacion.aceptada", {
         id: updatedCotizacion.id,
         numeroCotizacion: updatedCotizacion.numero_cotizacion ?? null,
         tipo: updatedCotizacion.tipo,
         total: updatedCotizacion.total,
         clienteId: (updatedCotizacion.clientes as any)?.id ?? null,
         ordenId: updatedCotizacion.orden_id ?? null,
-      }).catch(() => {})
+      }).catch(() => {}))
 
       await transicionarOrdenTrasFirma(updatedCotizacion, updatedCotizacion.total, userId)
 
@@ -234,7 +235,7 @@ export async function POST(
         return NextResponse.json({ error: rpcMsg }, { status: 409 })
       }
       console.error("[aprobar] Unexpected RPC error:", rpcError)
-      return NextResponse.json({ error: "Error al aprobar cotizacion" }, { status: 500 })
+      return NextResponse.json({ error: "Error al aprobar cotización" }, { status: 500 })
     }
 
     // --- Hardened JS fallback (pre-migration 246) ---
@@ -304,14 +305,14 @@ export async function POST(
       }
     }
 
-    emitWebhookEvent(organizationId!, "cotizacion.aceptada", {
+    despuesDeResponder(emitWebhookEvent(organizationId!, "cotizacion.aceptada", {
       id: updatedCotizacion.id,
       numeroCotizacion: updatedCotizacion.numero_cotizacion ?? null,
       tipo: updatedCotizacion.tipo,
       total: updatedCotizacion.total,
       clienteId: (updatedCotizacion.clientes as any)?.id ?? null,
       ordenId: updatedCotizacion.orden_id ?? null,
-    }).catch(() => {})
+    }).catch(() => {}))
 
     await transicionarOrdenTrasFirma(updatedCotizacion, updatedCotizacion.total, userId)
 
@@ -322,6 +323,6 @@ export async function POST(
       return NextResponse.json({ error: error.issues[0].message }, { status: 400 })
     }
     console.error("Error approving cotizacion:", error)
-    return NextResponse.json({ error: "Error al aprobar cotizacion" }, { status: 500 })
+    return NextResponse.json({ error: "Error al aprobar cotización" }, { status: 500 })
   }
 }

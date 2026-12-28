@@ -99,7 +99,7 @@ describe("ServiciosClient: moneda del precio", () => {
     fireEvent.change(screen.getByPlaceholderText("Ej: SRV-001"), { target: { value: "S-9" } })
     fireEvent.change(screen.getByPlaceholderText("Ej: Instalación de Windows"), { target: { value: "Diagnóstico" } })
     fireEvent.change(screen.getByLabelText("Moneda del precio"), { target: { value: "USD" } })
-    fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "20" } })
+    fireEvent.change(screen.getByLabelText("Precio"), { target: { value: "20" } })
     fireEvent.click(screen.getByRole("button", { name: "Crear servicio" }))
     await waitFor(() => expect(enviados).toHaveLength(1))
     expect(enviados[0].method).toBe("POST")
@@ -112,7 +112,7 @@ describe("ServiciosClient: moneda del precio", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Nuevo servicio/ }))
     fireEvent.change(screen.getByPlaceholderText("Ej: SRV-001"), { target: { value: "S-9" } })
     fireEvent.change(screen.getByPlaceholderText("Ej: Instalación de Windows"), { target: { value: "Diagnóstico" } })
-    fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "20" } })
+    fireEvent.change(screen.getByLabelText("Precio"), { target: { value: "20" } })
     fireEvent.click(screen.getByRole("button", { name: "Crear servicio" }))
     await waitFor(() => expect(enviados).toHaveLength(1))
     expect(enviados[0].body.moneda).toBeNull()
@@ -120,7 +120,7 @@ describe("ServiciosClient: moneda del precio", () => {
 
   async function editarYPedirUsd() {
     render(<ServiciosClient />)
-    fireEvent.click(await screen.findByRole("button", { name: "Editar servicio" }))
+    fireEvent.click(await screen.findByRole("button", { name: /^Editar / }))
     fireEvent.change(screen.getByLabelText("Moneda del precio"), { target: { value: "USD" } })
   }
 
@@ -157,8 +157,8 @@ describe("ServiciosClient: moneda del precio", () => {
 
   it("editar sin tocar la moneda no la envía", async () => {
     render(<ServiciosClient />)
-    fireEvent.click(await screen.findByRole("button", { name: "Editar servicio" }))
-    fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "70000" } })
+    fireEvent.click(await screen.findByRole("button", { name: /^Editar / }))
+    fireEvent.change(screen.getByLabelText("Precio"), { target: { value: "70000" } })
     fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }))
     await waitFor(() => expect(enviados).toHaveLength(1))
     expect(enviados[0].body).not.toHaveProperty("moneda")

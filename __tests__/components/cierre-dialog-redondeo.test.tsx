@@ -6,23 +6,26 @@ vi.mock("@/contexts/currency-context", () => ({
   useCurrency: () => ({ formatPrice: (n: number) => `$${n}` }),
 }))
 
-function renderDialog(props: { saldoInicial: number; ingresos: number; egresos?: number }) {
+// El servidor manda el esperado ya redondeado; acá se cuida la resta contra lo contado.
+async function renderDialog(props: { esperado: number }) {
+  global.fetch = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ openedAt: "2026-12-22T12:00:00Z", saldoInicial: 0, totalIngresosEfectivo: props.esperado, totalEgresosEfectivo: 0, totalCostosFinancieros: 0, esperado: props.esperado }),
+  }) as any
   render(
     <CierreDialog
       open
       onOpenChange={() => {}}
       sesionId="s1"
-      saldoInicial={props.saldoInicial}
-      totalIngresosEfectivo={props.ingresos}
-      totalEgresosEfectivo={props.egresos ?? 0}
       onSuccess={() => {}}
     />
   )
+  await screen.findByText("Efectivo esperado")
 }
 
 describe("CierreDialog — redondeo del arqueo (ruido de float)", () => {
-  it("ingresos 0.1 + 0.2 sin redondear y contado 0,3 → Caja cuadrada, no Faltante", () => {
-    renderDialog({ saldoInicial: 0, ingresos: 0.1 + 0.2 })
+  it("esperado 0.1 + 0.2 sin redondear y contado 0,3 → Caja cuadrada, no Faltante", async () => {
+    await renderDialog({ esperado: 0.1 + 0.2 })
     fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "0,3" } })
 
     expect(screen.getByText("Caja cuadrada")).toBeInTheDocument()
@@ -30,8 +33,8 @@ describe("CierreDialog — redondeo del arqueo (ruido de float)", () => {
     expect(screen.queryByText("Sobrante")).not.toBeInTheDocument()
   })
 
-  it("una diferencia real de un centavo sigue mostrándose como Faltante", () => {
-    renderDialog({ saldoInicial: 0, ingresos: 0.1 + 0.2 })
+  it("una diferencia real de un centavo sigue mostrándose como Faltante", async () => {
+    await renderDialog({ esperado: 0.1 + 0.2 })
     fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "0,29" } })
 
     expect(screen.getByText("Faltante")).toBeInTheDocument()

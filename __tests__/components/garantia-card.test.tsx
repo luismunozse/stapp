@@ -88,6 +88,14 @@ describe("GarantiaCard", () => {
     expect(screen.queryByText(/Alcance: Solo repuesto/)).not.toBeInTheDocument()
   })
 
+  it("la cobertura aparece una sola vez, también con el detalle cargado", async () => {
+    respond([{ ...base, alcance: "REPUESTO", exclusiones: [] }], [detalle()])
+    render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" />)
+    expect(await screen.findByText("Vigencia")).toBeInTheDocument()
+    expect(screen.getAllByText("Qué cubre")).toHaveLength(1)
+    expect(screen.getAllByText("No cubre")).toHaveLength(1)
+  })
+
   it("sin garantía: solo ADMIN ve Crear garantía", async () => {
     respond([])
     const { unmount } = render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" />)
@@ -186,5 +194,44 @@ describe("GarantiaCard", () => {
       const cls = el.getAttribute("class") ?? ""
       if (crudo.test(cls)) expect(cls, cls).toMatch(/\bdark:(bg|text|border)-(green|red|yellow|blue|gray)-/)
     }
+  })
+})
+
+describe("GarantiaCard cuando falla la lectura", () => {
+  beforeEach(() => vi.clearAllMocks())
+  afterEach(() => vi.unstubAllGlobals())
+
+  const falla = { ok: false, status: 500, json: async () => ({ error: "x" }) } as Response
+  const bien = (body: unknown) => ({ ok: true, json: async () => body }) as Response
+
+  it("no dice que la orden no tiene garantía ni ofrece crearla: ofrece reintentar", async () => {
+    let anda = false
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      !anda ? falla : bien(url.startsWith("/api/garantias/reclamos") ? { garantias: [detalle()] } : [base]),
+    ))
+    render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" isAdmin />)
+    const reintentar = await screen.findByRole("button", { name: "Reintentar" })
+    expect(screen.getByRole("alert")).toHaveTextContent(/la garantía/)
+    expect(screen.queryByText(/no tiene garantía/)).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Crear garantía/ })).not.toBeInTheDocument()
+
+    anda = true
+    fireEvent.click(reintentar)
+    expect(await screen.findByText("fecha:2099-01-01")).toBeInTheDocument()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("sin conexión tampoco", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("network") }))
+    render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" isAdmin />)
+    expect(await screen.findByRole("button", { name: "Reintentar" })).toBeInTheDocument()
+    expect(screen.queryByText(/no tiene garantía/)).not.toBeInTheDocument()
+  })
+
+  it("si solo fallan los reclamos, muestra la garantía y avisa", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.startsWith("/api/garantias/reclamos") ? falla : bien([base]))))
+    render(<GarantiaCard ordenId="o1" ordenEstado="ENTREGADO" isAdmin />)
+    expect(await screen.findByText("fecha:2099-01-01")).toBeInTheDocument()
+    expect(screen.getByRole("alert")).toHaveTextContent(/los reclamos/)
   })
 })

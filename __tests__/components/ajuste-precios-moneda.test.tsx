@@ -24,7 +24,7 @@ vi.mock("@/contexts/currency-context", () => ({
 vi.mock("swr", () => ({
   default: (key: string) =>
     key.startsWith("/api/inventario")
-      ? { data: { data: swrData.items }, isLoading: false }
+      ? { data: swrData.items, isLoading: false }
       : { data: { id: "p1", nombre: "Proveedor X" }, isLoading: false },
 }))
 
@@ -85,8 +85,8 @@ describe("ajuste por proveedor con monedas mezcladas", () => {
     fireEvent.click(screen.getByRole("combobox"))
     fireEvent.click(screen.getByRole("option", { name: "Múltiplos de 10" }))
 
-    expect(screen.getByPlaceholderText("4940")).toBeInTheDocument()
-    expect(screen.getByPlaceholderText("49.35")).toBeInTheDocument()
+    expect(screen.getByPlaceholderText("4.940")).toBeInTheDocument()
+    expect(screen.getByPlaceholderText("49,35")).toBeInTheDocument()
     expect(screen.getByText("US$ 47")).toBeInTheDocument()
   })
 })

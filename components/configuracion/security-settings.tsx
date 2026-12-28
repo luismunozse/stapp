@@ -144,7 +144,7 @@ export function SecuritySettings({ totpEnabled: initialEnabled }: SecuritySettin
           </div>
         )}
         {success && (
-          <div className="bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-600 dark:text-success-500 px-4 py-3 rounded text-sm flex items-center gap-2">
+          <div className="bg-success-50 dark:bg-success/15 border border-success-200 dark:border-success/30 text-success-text px-4 py-3 rounded text-sm flex items-center gap-2">
             <ShieldCheck className="h-4 w-4" />
             {success}
           </div>
@@ -155,7 +155,7 @@ export function SecuritySettings({ totpEnabled: initialEnabled }: SecuritySettin
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               {totpEnabled ? (
-                <ShieldCheck className="h-8 w-8 text-success-600" />
+                <ShieldCheck className="h-8 w-8 text-success-text" />
               ) : (
                 <ShieldOff className="h-8 w-8 text-muted-foreground" />
               )}

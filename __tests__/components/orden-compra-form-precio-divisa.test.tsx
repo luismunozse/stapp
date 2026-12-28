@@ -73,7 +73,7 @@ describe("OrdenCompraForm — artículo con costo en divisa", () => {
 
     await vincular("Pantalla importada")
 
-    await waitFor(() => expect(screen.getByDisplayValue("12000")).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByDisplayValue("12.000")).toBeInTheDocument())
     expect(await precioEnviado(fetchFn)).toBe(12000)
   })
 
@@ -95,7 +95,7 @@ describe("OrdenCompraForm — artículo con costo en divisa", () => {
 
     await vincular("Pantalla nacional")
 
-    await waitFor(() => expect(screen.getByDisplayValue("2000")).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByDisplayValue("2.000")).toBeInTheDocument())
     expect(await precioEnviado(fetchFn)).toBe(2000)
   })
 })

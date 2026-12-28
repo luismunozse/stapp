@@ -4,11 +4,21 @@ import { useEffect, useState, useCallback } from "react"
 import { usePathname } from "next/navigation"
 import { RefreshCw, WifiOff, AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { hayCambiosSinGuardar } from "@/lib/cambios-sin-guardar"
 
-// Rutas donde PWARecovery debe quedarse fuera (gestos pull-to-refresh y botón
-// flotante interfieren con UX, ej: POS dispara reload al deslizar en el dialog
-// de cobro o al tocar accidentalmente el botón flotante).
+// Rutas donde PWARecovery debe quedarse fuera (el gesto interfiere con el uso).
 const DISABLED_PATHS = ["/pos"]
+
+const VENTANA_ABIERTA = [
+  ...["dialog", "alertdialog", "listbox", "menu"].map((role) => `[role="${role}"][data-state="open"]`),
+  // Las ventanas que no son de Radix no tienen data-state.
+  '[aria-modal="true"]',
+].join(",")
+
+/** Recargar con una ventana abierta o con cambios sin guardar pierde lo que se estaba cargando. */
+function puedeRecargarDeslizando(): boolean {
+  return window.scrollY === 0 && !hayCambiosSinGuardar() && !document.querySelector(VENTANA_ABIERTA)
+}
 
 // Detectar si estamos en modo PWA standalone
 function isStandalone() {
@@ -61,7 +71,7 @@ export function PWARecovery() {
 
   // Pull-to-refresh handlers
   const handleTouchStart = useCallback((e: TouchEvent) => {
-    if (window.scrollY === 0) {
+    if (puedeRecargarDeslizando()) {
       setTouchStart(e.touches[0].clientY)
     }
   }, [])
@@ -173,16 +183,6 @@ export function PWARecovery() {
           </div>
         </div>
       )}
-
-      {/* Botón flotante de refresh (siempre visible en PWA) */}
-      <button
-        onClick={handleRefresh}
-        disabled={isRefreshing}
-        className="fixed bottom-20 right-4 z-[50] lg:hidden bg-primary/10 hover:bg-primary/20 text-primary rounded-full p-3 shadow-lg backdrop-blur-sm transition-all active:scale-95 disabled:opacity-50"
-        aria-label="Refrescar página"
-      >
-        <RefreshCw className={`h-5 w-5 ${isRefreshing ? "animate-spin" : ""}`} />
-      </button>
     </>
   )
 }

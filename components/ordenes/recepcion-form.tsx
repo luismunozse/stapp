@@ -6,6 +6,8 @@ import { useForm, useFieldArray } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { Button } from "@/components/ui/button"
+import { avisoParaLeer } from "@/components/shared/aviso-para-leer"
+import { avisoFotosNoGuardadas } from "@/lib/fotos/aviso-fotos"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -24,6 +26,7 @@ import { useOffline } from "@/contexts/offline-context"
 import { useModal } from "@/contexts/modal-context"
 import { STORES } from "@/lib/offline/constants"
 import { FALLBACK_CONFIG } from "@/lib/tipos-dispositivo-defaults"
+import { configDeTipo } from "@/lib/rubros/config-tipo"
 import type { Cliente, CampoExtra, AccesorioConfig, TipoDispositivoCustom } from "@/types"
 import type { FotoPreview } from "./fotos-ingreso"
 import {
@@ -40,12 +43,16 @@ import {
   type EstadoFisicoValor,
 } from "./danos/estado-fisico-recepcion"
 import type { DanoInput } from "@/lib/ordenes/danos"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { tipoUnico } from "@/lib/tipo-unico"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 const recepcionFormSchema = z.object({
   clienteId: z.string().min(1, "Elegí el cliente"),
   telefonoContacto: z.string().optional(),
   observaciones: z.string().optional(),
-  equipos: z.array(equipoFormSchema).min(2, "Cargá al menos 2 equipos"),
+  equipos: z.array(equipoFormSchema).min(2, "Cargá al menos 2"),
 })
 
 type RecepcionFormData = z.infer<typeof recepcionFormSchema>
@@ -70,8 +77,8 @@ const equipoSideStateVacio = (): EquipoSideState => ({
 
 /** Aviso del estado fisico obligatorio en la card de un equipo (mismo texto
  *  que devuelve POST /api/recepciones). */
-const estadoFisicoRequeridoMsg = (index: number) =>
-  `Equipo ${index + 1}: marcá los daños o «Sin daños visibles»`
+const estadoFisicoRequeridoMsg = (equipo: string, index: number) =>
+  `${equipo} ${index + 1}: marcá los daños o «Sin daños visibles»`
 
 function sinEstadoFisico(valor: EstadoFisicoValor | undefined): boolean {
   return !valor || (valor.danos.length === 0 && !valor.sinDanos)
@@ -152,9 +159,7 @@ export function resolverAccesoriosDisponibles(
   codigoTipo: string,
   tiposDispositivo: TipoDispositivoCustom[]
 ): AccesorioConfig[] {
-  const tipo = tiposDispositivo.find((t) => t.codigo === codigoTipo)
-  const config = tipo?.config && Object.keys(tipo.config).length > 0 ? tipo.config : FALLBACK_CONFIG
-  return config.accesorios || FALLBACK_CONFIG.accesorios || []
+  return configDeTipo(codigoTipo, tiposDispositivo).accesorios || FALLBACK_CONFIG.accesorios || []
 }
 
 /**
@@ -242,15 +247,18 @@ interface RecepcionCreadaResultado {
   organizationTelefono: string | null
   organizationDireccion: string | null
   organizationComprobanteTerminos: string | null
+  fotosNoGuardadas?: number
+  ordenesConFotosSinGuardar?: string[]
 }
 
 export function RecepcionForm() {
   const term = useTerminologia()
   const router = useRouter()
   const { offlineFetch } = useOffline()
+  const te = useTextosEquipo()
   const { showError, showInfo, confirm } = useModal()
   const { danosRecepcionObligatorio } = useCurrency()
-  const { tipos: tiposDispositivo, loading: tiposLoading } = useTiposDispositivo()
+  const { tipos: tiposDispositivo, loading: tiposLoading, error: errorTipos, refetch: recargarTipos } = useTiposDispositivo()
   const isMobile = useIsMobileViewport()
 
   // Alto REAL de la barra sticky (mobile), medido con ResizeObserver -- no un
@@ -450,6 +458,16 @@ export function RecepcionForm() {
     }
   }, [draftReady, draft, reset, clearDraft])
 
+  // Con un solo tipo en el negocio no hay nada que elegir: cada equipo que
+  // aparece sin tipo (al abrir, al agregar, al descartar) arranca con ese.
+  useEffect(() => {
+    const unico = tiposLoading ? null : tipoUnico(tiposDispositivo)
+    if (!draftReady || !unico) return
+    getValues().equipos.forEach((equipo, i) => {
+      if (!equipo.tipoDispositivo) setValue(`equipos.${i}.tipoDispositivo`, unico.codigo)
+    })
+  }, [draftReady, tiposLoading, tiposDispositivo, fields, appliedDraft, getValues, setValue])
+
   const discardDraft = () => {
     // El aviso se apaga solo: `clearDraft` deja `draft` en null en este mismo
     // commit y de ahi se deriva (ver draftNoticeVisible).
@@ -496,8 +514,8 @@ export function RecepcionForm() {
     const cambiaTipo = nuevoTipo !== getValues(`equipos.${index}.tipoDispositivo`)
     if (danosMarcados > 0 && cambiaTipo) {
       const ok = await confirm({
-        title: "¿Cambiar el tipo de equipo?",
-        description: "Cambiar el tipo de equipo borra los daños marcados",
+        title: `¿Cambiar el tipo de ${te.equipo}?`,
+        description: `Cambiar el tipo de ${te.equipo} borra los daños marcados`,
         confirmText: "Cambiar tipo",
         variant: "warning",
       })
@@ -674,7 +692,7 @@ export function RecepcionForm() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         },
-        { store: STORES.ORDERS, description: `Recepción de ${data.equipos.length} equipos` }
+        { store: STORES.ORDERS, description: `Recepción de ${data.equipos.length} ${te.equipos}` }
       )
 
       if (res.status === 202) {
@@ -721,6 +739,8 @@ export function RecepcionForm() {
       // { recepcion, ordenes } y desde ahi salen impresion, etiquetas y
       // WhatsApp agrupado.
       setResultado(creada)
+      const fotosSinGuardar = avisoFotosNoGuardadas(creada.fotosNoGuardadas, creada.ordenesConFotosSinGuardar)
+      if (fotosSinGuardar) avisoParaLeer(fotosSinGuardar)
     } catch (error) {
       console.error("Error creando recepcion:", error)
       await showError("Error al crear la recepción")
@@ -768,6 +788,10 @@ export function RecepcionForm() {
             />
           </div>
 
+          {errorTipos && tiposDispositivo.length === 0 && (
+            <AvisoNoCargo que={`los tipos de ${te.equipo}`} onReintentar={() => void recargarTipos()} />
+          )}
+
           <div className="space-y-4">
             {fields.map((field, index) => (
               <RecepcionEquipoCard
@@ -796,7 +820,7 @@ export function RecepcionForm() {
                 onFiles={(files) => handleFiles(index, files)}
                 onRemoveFoto={(id) => removeFoto(index, id)}
                 onFotoDescripcionChange={(id, value) => updateFotoDescripcion(index, id, value)}
-                labelFotos={`Fotos del ${term("equipo")} (Ingreso)`}
+                labelFotos={`Fotos ${te.del} (Ingreso)`}
                 codigoAcceso={watch(`equipos.${index}.codigoAccesoDispositivo`) || ""}
                 onCodigoAccesoChange={(value) =>
                   setValue(`equipos.${index}.codigoAccesoDispositivo`, value)
@@ -808,7 +832,7 @@ export function RecepcionForm() {
                   estadoFisicoIntentoEnviar &&
                   danosRecepcionObligatorio &&
                   sinEstadoFisico(sideState[index]?.estadoFisico)
-                    ? estadoFisicoRequeridoMsg(index)
+                    ? estadoFisicoRequeridoMsg(te.Equipo, index)
                     : undefined
                 }
               />
@@ -823,7 +847,7 @@ export function RecepcionForm() {
           {!isMobile && (
             <Button type="button" variant="outline" onClick={agregarEquipo} className="w-full">
               <Plus className="mr-2 h-4 w-4" />
-              Agregar otro equipo
+              Agregar {te.g("otro", "otra")} {te.equipo}
             </Button>
           )}
 
@@ -843,7 +867,7 @@ export function RecepcionForm() {
             </CardHeader>
             <CardContent className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                Una sola firma cubre los {fields.length} equipos de esta recepción.
+                Una sola firma cubre {te.g("los", "las")} {fields.length} {te.equipos} de esta recepción.
               </p>
               <SignaturePad
                 key={firmaResetKey}
@@ -883,13 +907,13 @@ export function RecepcionForm() {
                   aria-live="polite"
                   data-testid="equipo-counter"
                 >
-                  {fields.length} equipos
+                  {cuantos(fields.length, "equipo", "equipos")}
                 </span>
               )}
               {isMobile && (
                 <Button type="button" variant="outline" size="sm" onClick={agregarEquipo}>
                   <Plus className="mr-2 h-4 w-4" />
-                  Agregar otro equipo
+                  Agregar {te.g("otro", "otra")} {te.equipo}
                 </Button>
               )}
               <Button type="submit" disabled={submitting}>
@@ -902,7 +926,7 @@ export function RecepcionForm() {
                   ? "Creando..."
                   : isMobile
                     ? "Crear recepción"
-                    : `Crear recepción (${fields.length} equipos)`}
+                    : `Crear recepción (${fields.length} ${te.equipos})`}
               </Button>
             </FormActionBar>
           </div>

@@ -12,6 +12,7 @@ import { AuthSplitLayout } from "@/components/auth/auth-split-layout"
 import { extractAuthCode, parseRequires2FA } from "@/lib/auth-client"
 import { TwoFactorVerify } from "@/components/auth/two-factor-verify"
 import { isValidTenantSlug } from "@/lib/account-deletion/urls"
+import { rememberTenant } from "@/lib/app-entry-tenants"
 import { useIsNativePlatform } from "@/hooks/use-is-native-platform"
 import { useNativeGoogleSignInAvailable } from "@/hooks/use-native-google-sign-in"
 import { nativeGoogleSignIn, NativeGoogleSignInCancelled } from "@/lib/native-google-signin"
@@ -211,6 +212,9 @@ function GoogleAuthContent() {
           setLoading(false)
           return
         }
+        // La app no pasó por /app-entry a elegir negocio: sin esto se lo pide en
+        // cada apertura.
+        if (isNative) rememberTenant(slug.trim().toLowerCase())
         window.location.href = `https://${slug.trim().toLowerCase()}.${rootDomain}/dashboard`
       } else {
         setError("No se pudo obtener la organización")

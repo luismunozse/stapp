@@ -3,6 +3,7 @@ import Link from "next/link"
 import {
   ClipboardCheck,
   ChevronRight,
+  Download,
   FileSpreadsheet,
   Percent,
   Smartphone,
@@ -40,7 +41,7 @@ type SettingSection = {
 // siguen vivas en /configuracion/webhooks y /configuracion/api-keys. La
 // suscripción (/configuracion/billing) tampoco está: es "Mi plan", en el menú
 // de la cuenta.
-const SECTIONS: SettingSection[] = [
+const secciones = (equipo: string): SettingSection[] => [
   {
     title: "Operación",
     accent: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
@@ -49,15 +50,15 @@ const SECTIONS: SettingSection[] = [
         href: "/configuracion/checklist",
         icon: ClipboardCheck,
         label: "Checklist",
-        desc: "Items del checklist de ingreso",
+        desc: "Preguntas del checklist de ingreso",
         descShort: "Checklist de ingreso",
       },
       {
         href: "/configuracion/tipos-dispositivo",
         icon: Smartphone,
-        label: "Tipos de dispositivo",
-        labelShort: "Dispositivos",
-        desc: "Gestioná los tipos de dispositivo",
+        label: `Tipos de ${equipo}`,
+        labelShort: "Tipos",
+        desc: "Qué recibís y qué datos se piden de cada uno",
         descShort: "Tipos disponibles",
       },
       {
@@ -102,7 +103,7 @@ const SECTIONS: SettingSection[] = [
   },
   {
     title: "Finanzas",
-    accent: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    accent: "bg-amber-500/10 text-warning-text",
     cards: [
       {
         href: "/configuracion/categorias-gasto",
@@ -132,7 +133,7 @@ const SECTIONS: SettingSection[] = [
   },
   {
     title: "Comunicación",
-    accent: "bg-green-500/10 text-green-600 dark:text-green-400",
+    accent: "bg-green-500/10 text-success-text",
     cards: [
       {
         href: "/configuracion/whatsapp",
@@ -183,14 +184,23 @@ const SECTIONS: SettingSection[] = [
         desc: "Historial de importaciones CSV/Excel",
         descShort: "Historial CSV",
       },
+      {
+        href: "/configuracion/mis-datos",
+        icon: Download,
+        label: "Descargar mis datos",
+        labelShort: "Mis datos",
+        desc: "Llevate tus planillas, fotos y archivos",
+        descShort: "Planillas y fotos",
+      },
     ],
   },
 ]
 
-export function SettingsNav() {
+/** `equipo`: cómo llama el negocio a lo que repara, en minúscula. */
+export function SettingsNav({ equipo = "equipo" }: { equipo?: string }) {
   return (
     <div className="space-y-5 sm:space-y-8">
-      {SECTIONS.map((section) => (
+      {secciones(equipo).map((section) => (
         <section key={section.title} className="space-y-2 sm:space-y-3">
           <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             {section.title}

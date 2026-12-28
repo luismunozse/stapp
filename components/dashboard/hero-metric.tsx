@@ -48,7 +48,7 @@ export function HeroMetric({
                 className={cn(
                   "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold",
                   change.direction === "up" &&
-                    "bg-success/10 text-success-600 dark:text-success-500",
+                    "bg-success/10 text-success-text",
                   change.direction === "down" &&
                     "bg-destructive/10 text-destructive-text",
                   change.direction === "neutral" &&
@@ -64,7 +64,7 @@ export function HeroMetric({
                 {change.direction === "neutral" && (
                   <Minus className="h-3 w-3 flex-shrink-0" />
                 )}
-                {change.pct}% vs mes anterior
+                {change.pct.toLocaleString("es-AR")}% vs. {change.comparacion ?? "mes anterior"}
               </span>
             )}
 

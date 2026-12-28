@@ -14,6 +14,7 @@ import {
 import { Slider } from "@/components/ui/slider"
 import { useState } from "react"
 import { CatalogoImagePlaceholder } from "./catalogo-image-placeholder"
+import { fondoDeMarca } from "@/lib/catalogo/brand"
 
 export type SortOption = "recomendados" | "precio_asc" | "precio_desc" | "nombre_asc"
 
@@ -71,7 +72,15 @@ export function CatalogoFilters({
   hasActiveFilters,
   onClearFilters,
 }: Props) {
-  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [panelAbierto, setPanelAbierto] = useState(false)
+  const [hojaAbierta, setHojaAbierta] = useState(false)
+
+  // Son dos: con un solo estado, en pantalla ancha se abría también la hoja del
+  // celular (oculta) y su fondo negro tapaba el catálogo.
+  const alternarFiltros = () => {
+    if (window.matchMedia("(min-width: 640px)").matches) setPanelAbierto((o) => !o)
+    else setHojaAbierta(true)
+  }
 
   const activeAdvancedCount =
     (tagsActivos.length > 0 ? 1 : 0) +
@@ -80,7 +89,7 @@ export function CatalogoFilters({
     (sort !== "recomendados" ? 1 : 0)
 
   return (
-    <div className="sticky top-0 z-30 bg-background/95 backdrop-blur border-b shadow-sm">
+    <div className="sticky top-0 z-30 border-b border-cat-border bg-cat-bg/95 backdrop-blur shadow-sm">
       <div className="container mx-auto max-w-5xl px-4 py-3 space-y-2">
         <div className="flex gap-2">
           <div className="relative flex-1">
@@ -90,6 +99,7 @@ export function CatalogoFilters({
               value={search}
               onChange={(e) => onSearch(e.target.value)}
               placeholder="Buscar productos o servicios..."
+              aria-label="Buscar productos o servicios"
               className="pl-9 pr-10 h-11"
             />
             {search.length > 0 && (
@@ -117,15 +127,16 @@ export function CatalogoFilters({
           <Button
             variant={activeAdvancedCount > 0 ? "default" : "outline"}
             size="icon"
-            onClick={() => setAdvancedOpen((o) => !o)}
-            aria-label="Filtros avanzados"
+            onClick={alternarFiltros}
+            aria-label="Filtros"
+            aria-expanded={panelAbierto || hojaAbierta}
             className="relative h-11 w-11 shrink-0"
           >
             <SlidersHorizontal className="h-4 w-4" />
             {activeAdvancedCount > 0 && (
               <span
                 className="absolute -top-1 -right-1 h-5 min-w-5 px-1 inline-flex items-center justify-center rounded-full bg-rose-500 text-white text-xs font-bold leading-none"
-                style={{ backgroundColor: brandColor }}
+                style={fondoDeMarca(brandColor)}
               >
                 {activeAdvancedCount}
               </span>
@@ -224,8 +235,9 @@ export function CatalogoFilters({
         {/* Desktop: inline collapsible panel */}
         <div
           className={`hidden sm:grid transition-[grid-template-rows,opacity] duration-200 ${
-            advancedOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+            panelAbierto ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
           }`}
+          inert={!panelAbierto}
         >
           <div className="overflow-hidden">
             <FiltrosAvanzadosContent
@@ -251,16 +263,16 @@ export function CatalogoFilters({
       </div>
 
       {/* Mobile: bottom sheet */}
-      <Sheet open={advancedOpen} onOpenChange={setAdvancedOpen}>
-        <SheetContent side="bottom" className="sm:hidden">
+      <Sheet open={hojaAbierta} onOpenChange={setHojaAbierta}>
+        <SheetContent side="bottom" aria-describedby={undefined}>
           <SheetHeader className="px-4 pb-2">
             <SheetTitle className="flex items-center gap-2">
               <SlidersHorizontal className="h-4 w-4" />
               Filtros
               {activeAdvancedCount > 0 && (
                 <span
-                  className="inline-flex items-center justify-center h-5 min-w-5 px-1.5 rounded-full text-xs font-bold text-white"
-                  style={{ backgroundColor: brandColor }}
+                  className="inline-flex items-center justify-center h-5 min-w-5 px-1.5 rounded-full text-xs font-bold"
+                  style={fondoDeMarca(brandColor)}
                 >
                   {activeAdvancedCount}
                 </span>
@@ -295,9 +307,9 @@ export function CatalogoFilters({
                 </Button>
               )}
               <Button
-                onClick={() => setAdvancedOpen(false)}
-                className="flex-1 text-white"
-                style={{ backgroundColor: brandColor }}
+                onClick={() => setHojaAbierta(false)}
+                className="flex-1"
+                style={fondoDeMarca(brandColor)}
               >
                 Ver resultados
               </Button>
@@ -372,7 +384,7 @@ function FiltrosAvanzadosContent({
               {formatPrecio(precioRange[0])} – {formatPrecio(precioRange[1])}
             </span>
           </div>
-          <div className="px-1.5 pb-1" style={{ color: brandColor }}>
+          <div role="group" aria-label="Rango de precio" className="px-1.5 pb-1" style={{ color: brandColor }}>
             <Slider
               min={precioMin}
               max={precioMax}
@@ -402,12 +414,13 @@ function FiltrosAvanzadosContent({
                   key={tag}
                   type="button"
                   onClick={() => onToggleTag(tag)}
+                  aria-pressed={active}
                   className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all border active:scale-95 ${
                     active
-                      ? "text-white shadow-sm"
+                      ? "shadow-sm"
                       : "bg-background hover:bg-muted hover:border-foreground/20"
                   }`}
-                  style={active ? { backgroundColor: brandColor, borderColor: brandColor } : undefined}
+                  style={active ? { ...fondoDeMarca(brandColor), borderColor: brandColor } : undefined}
                 >
                   {tag}
                 </button>

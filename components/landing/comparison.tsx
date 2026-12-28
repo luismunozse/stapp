@@ -11,7 +11,7 @@ function Cell({ value }: { value: ComparisonValue }) {
   if (value === true) {
     return (
       <>
-        <Check className="mx-auto h-4 w-4 text-success-600" aria-hidden="true" />
+        <Check className="mx-auto h-4 w-4 text-success-text" aria-hidden="true" />
         <span className="sr-only">Incluido</span>
       </>
     )

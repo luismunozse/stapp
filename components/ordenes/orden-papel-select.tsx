@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useCurrency } from "@/contexts/currency-context"
+import { cn } from "@/lib/utils"
 import { ORDEN_PAPEL_OPCIONES, normalizeOrdenPapel, ordenPdfUrl, parseOrdenPapel, type OrdenPapel } from "@/lib/orden-papel"
 
 /**
@@ -35,6 +36,19 @@ interface OrdenPapelSelectProps {
   orgDefault: OrdenPapel
   disabled?: boolean
   className?: string
+}
+
+/**
+ * Con doble faz, la hoja del taller (que lleva el código de acceso) saldría en el dorso de la que
+ * se lleva el cliente. El PDF pide una sola cara, pero hay impresoras que no le hacen caso.
+ */
+export function OrdenPapelAviso({ papel, className }: { papel: OrdenPapel; className?: string }) {
+  if (papel !== "A4X2") return null
+  return (
+    <p className={cn("text-xs text-muted-foreground", className)}>
+      Imprimí en una sola cara: la hoja del taller lleva el código de acceso.
+    </p>
+  )
 }
 
 /** <select> nativo: no hay valor vacío que un Select de Radix pueda devolver y blanquear. */

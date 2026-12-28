@@ -3,6 +3,8 @@ import { requireAuth } from "@/lib/auth-utils"
 import { puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { supabaseAdmin } from "@/lib/supabase"
 import { aplicarAlcanceOrdenes, resolverAlcanceOrdenesDeSesion } from "@/lib/ordenes/alcance-lectura"
+import { ESTADOS_SIN_VENCIMIENTO_IN, diasParaVencer } from "@/lib/ordenes/vencimiento"
+import { zonaHorariaDeOrganizacion } from "@/lib/notas-credito/listado"
 
 export async function GET(request: Request) {
   try {
@@ -13,8 +15,6 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const desde = searchParams.get("desde") || ""
     const hasta = searchParams.get("hasta") || ""
-
-    const estadosFinales = ["ENTREGADO", "ENTREGADO_SIN_REPARACION", "CANCELADO", "SIN_REPARACION"]
 
     let query = supabaseAdmin
       .from("ordenes_servicio")
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
       `)
       .eq("organization_id", organizationId!)
       .not("fecha_prometida", "is", null)
-      .not("estado", "in", `(${estadosFinales.join(",")})`)
+      .not("estado", "in", ESTADOS_SIN_VENCIMIENTO_IN)
       .order("fecha_prometida", { ascending: true })
 
     // A technician sees only what is assigned to them (any branch); the branch
@@ -58,26 +58,26 @@ export async function GET(request: Request) {
       query = query.lte("fecha_prometida", `${hasta}T23:59:59`)
     }
 
-    const { data: ordenes, error: dbError } = await query
+    const [{ data: ordenes, error: dbError }, zonaHoraria] = await Promise.all([
+      query,
+      zonaHorariaDeOrganizacion(organizationId!),
+    ])
 
     if (dbError) throw dbError
-
-    const now = new Date()
-    const inicioHoy = new Date(now.getFullYear(), now.getMonth(), now.getDate())
 
     let totalVencidas = 0
     let totalHoy = 0
 
     const items = (ordenes || []).map((orden) => {
-      const fechaP = new Date(orden.fecha_prometida)
-      const finHoy = new Date(inicioHoy)
-      finHoy.setHours(23, 59, 59)
+      // Días calendario del taller, igual que las etiquetas de la lista de órdenes.
+      // Con el día del servidor (UTC), desde las 21:00 lo de hoy figuraba vencido.
+      const dias = diasParaVencer(orden.fecha_prometida, orden.estado, zonaHoraria) ?? 0
 
       let urgencia: "vencida" | "hoy" | "futuro" = "futuro"
-      if (fechaP < inicioHoy) {
+      if (dias < 0) {
         urgencia = "vencida"
         totalVencidas++
-      } else if (fechaP <= finHoy) {
+      } else if (dias === 0) {
         urgencia = "hoy"
         totalHoy++
       }

@@ -69,7 +69,7 @@ export function ImageGalleryInput({ cover, gallery, onChange, onUpload, uploadin
               <img src={url} alt="Imagen del producto" className="w-full h-full object-cover" />
               {isCover ? (
                 <span className="absolute top-1 left-1 inline-flex items-center gap-0.5 rounded bg-background/90 px-1.5 py-0.5 text-xs font-medium">
-                  <Star className="h-3 w-3 fill-current text-amber-500" aria-hidden="true" />
+                  <Star className="h-3 w-3 fill-current text-warning" aria-hidden="true" />
                   Portada
                 </span>
               ) : (
@@ -79,7 +79,7 @@ export function ImageGalleryInput({ cover, gallery, onChange, onUpload, uploadin
                   aria-label="Hacer portada"
                   title="Usar como foto principal"
                   onClick={() => onChange(setCover({ cover, gallery }, url))}
-                  className="absolute top-1 left-1 inline-flex h-7 w-7 items-center justify-center rounded-full bg-background/90 text-muted-foreground shadow-sm hover:text-amber-500"
+                  className="absolute top-1 left-1 inline-flex h-7 w-7 items-center justify-center rounded-full bg-background/90 text-muted-foreground shadow-sm hover:text-warning-text"
                 >
                   <Star className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>

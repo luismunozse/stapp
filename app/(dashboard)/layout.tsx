@@ -1,13 +1,17 @@
 import { Navbar } from "@/components/layout/navbar"
 import { SidebarProvider } from "@/components/layout/sidebar-context"
 import { SidebarMain } from "@/components/layout/sidebar-main"
+import { AvisosBajoLaBarra } from "@/components/layout/avisos-bajo-la-barra"
+import { GuardiaDeCambios } from "@/components/layout/guardia-de-cambios"
 import { TrialBanner } from "@/components/subscription/trial-banner"
 import { TrialCountdownBanner } from "@/components/billing/trial-countdown-banner"
 import { UsageWarningBanner } from "@/components/subscription/usage-warning-banner"
 import { PolicyChangeModal } from "@/components/subscription/policy-change-modal"
 import { SkipLinks } from "@/components/shared/skip-links"
+import { NievePanelNavidad } from "@/components/shared/nieve-panel-navidad"
 import { ApkDownloadBanner } from "@/components/shared/apk-download-banner"
 import { MaintenanceBanner } from "@/components/shared/maintenance-banner"
+import { apagaAvisosDePlan, avisoGeneralVisible } from "@/lib/aviso-general"
 import { ImpersonationBanner } from "@/components/superadmin/impersonation-banner"
 import { SampleDataBannerWrapper } from "@/components/onboarding/sample-data-banner-wrapper"
 import { GuidedTour } from "@/components/guided-tour"
@@ -49,6 +53,25 @@ const getCachedAsistenteEnabled = unstable_cache(
   { revalidate: 60, tags: ["subscription"] }
 )
 
+/**
+ * Si no se pudo leer la suscripción se deja entrar, igual que el proxy: bloquear
+ * diciendo "tu prueba terminó" le cierra el sistema a quien está pagando. El
+ * error no se cachea, así que la próxima navegación vuelve a leer.
+ */
+async function leerAcceso(organizationId: string) {
+  try {
+    return { ...(await getCachedAccessInfo(organizationId)), leido: true }
+  } catch (error) {
+    console.error("[DashboardLayout] No se pudo leer la suscripción:", error)
+    return {
+      accessResult: { hasAccess: true, reason: undefined },
+      trialInfo: { isInTrial: false, isPaid: false, daysRemaining: 0 },
+      planNombre: "",
+      leido: false,
+    }
+  }
+}
+
 // Query directo sin cache — es un single-row lookup por PK, ultra rápido
 async function getMaintenanceBanner() {
   await connection()
@@ -77,7 +100,7 @@ export default async function DashboardLayout({
   const superadmin = isSuperadminEmail(session.user.email) && session.user.isSuperadmin === true
 
   // Verificar acceso válido con caché (trial no expirado o suscripción activa)
-  const { accessResult, trialInfo, planNombre } = await getCachedAccessInfo(organizationId)
+  const { accessResult, trialInfo, planNombre, leido } = await leerAcceso(organizationId)
 
   if (!accessResult.hasAccess && !superadmin) {
     // Redirigir a página de trial expirado/bloqueo
@@ -85,28 +108,31 @@ export default async function DashboardLayout({
   }
 
   // Gate del asistente IA (plan Profesional con suscripción ACTIVE)
-  const asistenteEnabled = await getCachedAsistenteEnabled(organizationId)
+  // Con error queda abierto: /api/asistente vuelve a comprobar el plan.
+  const asistenteEnabled = await getCachedAsistenteEnabled(organizationId).catch(() => true)
 
   // Verificar si tiene datos de ejemplo
   const { data: orgData } = await supabaseAdmin
     .from("organizations")
-    .select("has_sample_data, onboarding_completed, created_at")
+    .select("has_sample_data, onboarding_completed, created_at, zona_horaria")
     .eq("id", organizationId)
     .single()
 
   const hasSampleData = orgData?.has_sample_data || false
-  const showTrialBanner = trialInfo.isInTrial && !trialInfo.isPaid
+  const esAdmin = session.user.role === "ADMIN"
+  const enPrueba = trialInfo.isInTrial && !trialInfo.isPaid
+  // La suscripción la maneja el administrador: al resto no se le avisa.
+  const showTrialBanner = enPrueba && esAdmin
   // El aviso de cambio de políticas es sólo para cuentas previas al cambio:
   // las nuevas ya aceptaron la política vigente al registrarse.
   const showPolicyChange = showTrialBanner && debeVerAvisoCambioPolitica(orgData?.created_at)
 
   // Banner de mantenimiento global (gestionado por superadmin)
   const maintenanceBanner = await getMaintenanceBanner()
-  // No mostrar el banner si el sistema está operativo (severity INFO sin mensaje de problema)
-  const isOperational = maintenanceBanner?.severity === "INFO" &&
-    /operativ|normal|resuelto|solucionado/i.test(maintenanceBanner?.message || "")
-  const showMaintenanceBanner =
-    !!maintenanceBanner?.active && !!maintenanceBanner?.message?.trim() && !isOperational
+  const showMaintenanceBanner = avisoGeneralVisible(maintenanceBanner)
+  const sinAvisosDePlan = apagaAvisosDePlan(maintenanceBanner)
+  // Los que en el celular van fijos bajo el encabezado y necesitan su lugar.
+  const avisoFijoEnCelular = sinAvisosDePlan || showTrialBanner
 
   return (
     <SidebarProvider>
@@ -114,55 +140,55 @@ export default async function DashboardLayout({
         {/* Asistente IA: botón en la barra superior + panel lateral (bloqueado si el plan no lo incluye) */}
         <AsistenteProvider enabled={asistenteEnabled}>
         <div
-          className="min-h-dvh bg-background"
+          className="min-h-dvh"
           style={
             {
               // Where sticky in-page bars (MobileSectionTabs) stop on phones:
               // under the fixed mobile header, plus the fixed trial/maintenance
               // pill when it shows. Desktop has no fixed top bar.
               "--app-sticky-top":
-                showMaintenanceBanner || showTrialBanner
-                  ? "calc(3.5rem + 2.5rem + env(safe-area-inset-top, 0px))"
+                avisoFijoEnCelular
+                  ? "calc(3.5rem + var(--aviso-alto, 2.5rem) + env(safe-area-inset-top, 0px))"
                   : "calc(3.5rem + env(safe-area-inset-top, 0px))",
             } as React.CSSProperties
           }
         >
           <SkipLinks />
+          <NievePanelNavidad />
           {session.user.isImpersonating && (
             <ImpersonationBanner viewingAs={session.user.name || session.user.email || "tenant"} />
           )}
           <OfflineBanner />
-          <Navbar />
-          {/* Banner de mantenimiento (gestionado por superadmin) */}
-          {showMaintenanceBanner && maintenanceBanner && (
-            <MaintenanceBanner
-              message={maintenanceBanner.message}
-              severity={maintenanceBanner.severity as "INFO" | "WARNING" | "CRITICAL"}
-            />
-          )}
-          {/* Banner de trial si está en período de prueba */}
-          {!showMaintenanceBanner && showTrialBanner && (
-            <TrialBanner daysRemaining={trialInfo.daysRemaining} planNombre={planNombre} />
-          )}
-          {/* Banner de datos de ejemplo */}
-          {hasSampleData && <SampleDataBannerWrapper />}
+          <Navbar zonaHoraria={orgData?.zona_horaria} />
           {/* Banner de descarga APK para móvil (no se muestra en app nativa) */}
           {!showMaintenanceBanner && !showTrialBanner && !hasSampleData && <ApkDownloadBanner variant="top" />}
+          {/* `lg:pt-10`: con o sin avisos, el contenido empieza debajo de la barra
+              fija de escritorio; si no, tapa los botones del encabezado de cada página. */}
           <SidebarMain
             className={
-              showMaintenanceBanner || showTrialBanner
-                ? "pt-[calc(3.5rem+2.5rem+env(safe-area-inset-top,0px))] lg:pt-10"
-                : "pt-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:pt-0"
+              avisoFijoEnCelular
+                ? "pt-[calc(3.5rem+var(--aviso-alto,2.5rem)+env(safe-area-inset-top,0px))] lg:pt-10"
+                : "pt-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:pt-10"
             }
           >
-            {/* Banner contextual: countdown trial, trial expirado o nudge Free.
-                Se mantiene el TrialBanner (pill flotante) arriba — este es el
-                banner horizontal full-width consistente con el resto. Si ya hay
-                maintenance banner global, no mostrar este para no apilar. */}
-            {!showMaintenanceBanner && <TrialCountdownBanner />}
-            {/* Aviso de uso cuando se acerca a límites del plan Free (>=80%).
-                No se muestra si ya hay trial banner — ese ya empuja al upgrade. */}
-            {!showTrialBanner && !showMaintenanceBanner && <UsageWarningBanner />}
+            <AvisosBajoLaBarra>
+              {/* Aviso general (gestionado por superadmin). Uno de mantenimiento o
+                  crítico va solo; uno informativo convive con los de plan. */}
+              {showMaintenanceBanner && maintenanceBanner && (
+                <MaintenanceBanner
+                  message={maintenanceBanner.message}
+                  severity={maintenanceBanner.severity as "INFO" | "WARNING" | "CRITICAL"}
+                />
+              )}
+              {!sinAvisosDePlan && showTrialBanner && (
+                <TrialBanner daysRemaining={trialInfo.daysRemaining} planNombre={planNombre} />
+              )}
+              {/* Prueba vencida o plan Free. Durante la prueba ya avisa TrialBanner. */}
+              {leido && esAdmin && !enPrueba && !sinAvisosDePlan && <TrialCountdownBanner />}
+              {/* Aviso de uso cuando se acerca a límites del plan Free (>=80%). */}
+              {leido && !enPrueba && !sinAvisosDePlan && <UsageWarningBanner />}
+            </AvisosBajoLaBarra>
+            {hasSampleData && <SampleDataBannerWrapper puedeBorrar={esAdmin} />}
             {children}
           </SidebarMain>
           {/* Modal de cambio de políticas - una sola vez, sólo cuentas previas al cambio */}
@@ -175,6 +201,8 @@ export default async function DashboardLayout({
           <SyncStatusIndicator />
           {/* Handler del botón "Atrás" hardware (Android/Capacitor) */}
           <CapacitorBackButtonHandler />
+          {/* Pregunta antes de salir de una pantalla con cambios sin guardar */}
+          <GuardiaDeCambios />
         </div>
         </AsistenteProvider>
       </OfflineProvider>

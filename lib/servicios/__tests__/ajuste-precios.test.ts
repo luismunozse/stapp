@@ -34,6 +34,18 @@ describe("precioAjustado", () => {
     expect(precioAjustado(0, 50, null, local)).toBe(0)
     expect(precioAjustado(5, -100, null, local)).toBe(0)
   })
+
+  it("el redondeo nunca deja en cero un precio que era mayor a cero", () => {
+    // 330 a múltiplos de 1.000 daba $0: queda sin redondear al múltiplo.
+    expect(precioAjustado(300, 10, null, { redondeo: 1000, decimalesLocal: 2 })).toBe(330)
+    expect(precioAjustado(300, -10, null, { redondeo: 1000, decimalesLocal: 2 })).toBe(270)
+    expect(precioAjustado(4, -90, null, { redondeo: 10, decimalesLocal: 0 })).toBe(1)
+    // Tampoco por los decimales de la moneda.
+    expect(precioAjustado(1, -60, null, { redondeo: 0, decimalesLocal: 0 })).toBe(1)
+    expect(precioAjustado(0.01, -90, "USD", { redondeo: 0, decimalesLocal: 2 })).toBe(0.01)
+    // Con medio múltiplo o más, el redondeo sigue igual que siempre.
+    expect(precioAjustado(500, 10, null, { redondeo: 1000, decimalesLocal: 2 })).toBe(1000)
+  })
 })
 
 describe("calcularAjuste", () => {
@@ -77,6 +89,16 @@ describe("calcularAjuste con variantes", () => {
     )
     expect(cambios).toHaveLength(1)
     expect(cambios[0].variantes).toEqual([{ nombre: "X", precio: 55 }])
+  })
+
+  it("el redondeo tampoco deja en cero una variante barata", () => {
+    const [c] = calcularAjuste(
+      [{ id: "a", precio: 20000, moneda: null, variantes: [{ nombre: "Tornillo", precio: 300 }] }],
+      10,
+      { redondeo: 1000, decimalesLocal: 2 }
+    )
+    expect(c.despues).toBe(22000)
+    expect(c.variantes).toEqual([{ nombre: "Tornillo", precio: 330 }])
   })
 
   it("sin variantes no agrega campos", () => {

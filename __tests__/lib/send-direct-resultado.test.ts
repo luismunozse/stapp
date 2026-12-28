@@ -30,6 +30,7 @@ function wire(filas: Record<string, any>) {
     const chain: any = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
       insert: vi.fn((payload: any) => {
         inserts.push({ table, payload })
         return Promise.resolve({ data: null, error: null })
@@ -119,6 +120,19 @@ describe("sendNotificationDirect: resultado por canal", () => {
     expect(r).toEqual({ email: null, whatsapp: "PENDIENTE" })
     expect(notificacionSalio(r)).toBe(true)
     expect(avisosInApp()).toHaveLength(1)
+    // No puede decir "Recordatorio de retiro" a secas: al cliente todavía no le llegó nada.
+    expect(avisosInApp()[0].payload[0].title).toBe("Falta enviar el recordatorio de retiro - Orden #1")
+  })
+
+  it("si el correo salió, el WhatsApp pendiente no cambia el aviso al equipo", async () => {
+    wire({
+      organizations: ORG,
+      clientes: { acepta_whatsapp: true },
+      whatsapp_config: { ...WA_OK, is_configured: false },
+      users: ADMINS,
+    })
+    await sendNotificationDirect(params("RECORDATORIO_RETIRO"))
+    expect(avisosInApp()[0].payload[0].title).toBe("Recordatorio de retiro - Orden #1")
   })
 
   it("un cambio de estado avisa al equipo aunque el envío al cliente falle", async () => {

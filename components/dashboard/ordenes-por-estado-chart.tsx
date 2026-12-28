@@ -59,7 +59,7 @@ export const OrdenesPorEstadoChart = memo(function OrdenesPorEstadoChart({ data 
             </Pie>
             <Tooltip
               content={<ChartTooltipContent hideLabel />}
-              formatter={(value: number) => `${value} orden${value !== 1 ? "es" : ""}`}
+              formatter={(value: number) => `${value} ${value === 1 ? "orden" : "órdenes"}`}
             />
             <Legend
               layout="horizontal"

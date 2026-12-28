@@ -50,4 +50,6 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- @capacitor/push-notifications: notificaciones en Android 13+ (API 33) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- navigator.vibrate: confirmar un cobro y avisar un escaneo fallido en el POS -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 </manifest>

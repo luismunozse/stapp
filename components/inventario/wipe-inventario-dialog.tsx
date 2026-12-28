@@ -46,7 +46,7 @@ export function WipeInventarioDialog({ open, onOpenChange, onSuccess }: WipeInve
       onSuccess()
 
       if (blocked.length === 0) {
-        await showSuccess(`${deleted} item${deleted === 1 ? "" : "s"} eliminados`)
+        await showSuccess(`${deleted} ítem${deleted === 1 ? "" : "s"} eliminado${deleted === 1 ? "" : "s"}`)
         return
       }
 
@@ -58,8 +58,8 @@ export function WipeInventarioDialog({ open, onOpenChange, onSuccess }: WipeInve
       const wantArchive = await confirm({
         title: deleted > 0
           ? `${deleted} eliminado${deleted === 1 ? "" : "s"}, ${blocked.length} en uso`
-          : `${blocked.length} item${blocked.length === 1 ? "" : "s"} en uso`,
-        description: `${blocked.length === 1 ? "Este item no se puede eliminar" : "Estos items no se pueden eliminar"} porque ${blocked.length === 1 ? "está" : "están"} en uso (${preview}${more}). ¿Archivar${blocked.length === 1 ? "lo" : "los"} en su lugar?`,
+          : `${blocked.length} ítem${blocked.length === 1 ? "" : "s"} en uso`,
+        description: `${blocked.length === 1 ? "Este ítem no se puede eliminar" : "Estos ítems no se pueden eliminar"} porque ${blocked.length === 1 ? "está" : "están"} en uso (${preview}${more}). ¿Archivar${blocked.length === 1 ? "lo" : "los"} en su lugar?`,
         confirmText: "Archivar",
         cancelText: "Mantener",
         variant: "info",
@@ -83,7 +83,7 @@ export function WipeInventarioDialog({ open, onOpenChange, onSuccess }: WipeInve
         }
         archivados += arcJson.updated ?? 0
       }
-      await showSuccess(`${archivados} item${archivados === 1 ? "" : "s"} archivados`)
+      await showSuccess(`${archivados} ítem${archivados === 1 ? "" : "s"} archivado${archivados === 1 ? "" : "s"}`)
       onSuccess()
     } catch {
       await showError("Error de red al eliminar el inventario")
@@ -104,7 +104,7 @@ export function WipeInventarioDialog({ open, onOpenChange, onSuccess }: WipeInve
           <DialogTitle>Eliminar todo el inventario</DialogTitle>
           <DialogDescription>
             Esta acción elimina permanentemente todos los productos del inventario
-            de tu organización. Los items en uso en órdenes, compras o devoluciones
+            de tu organización. Los ítems en uso en órdenes, compras o devoluciones
             no se podrán eliminar y se ofrecerán para archivar.
           </DialogDescription>
         </DialogHeader>

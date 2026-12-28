@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Settings, Users, ClipboardList, CheckCircle2, Rocket } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 const ONBOARDING_DISMISSED_KEY = "stapp-onboarding-dismissed"
 
@@ -27,6 +28,7 @@ interface OnboardingPanelProps {
 
 export function OnboardingPanel({ hasConfig, hasTecnicos, hasOrdenes }: OnboardingPanelProps) {
   const term = useTerminologia()
+  const te = useTextosEquipo()
   const [dismissed, setDismissed] = useState(true)
 
   useEffect(() => {
@@ -56,7 +58,7 @@ export function OnboardingPanel({ hasConfig, hasTecnicos, hasOrdenes }: Onboardi
     {
       key: "orden",
       label: "Crear tu primera orden",
-      description: `Registrá un ${term("equipo").toLowerCase()} en servicio`,
+      description: `Registrá ${te.un} en servicio`,
       href: "/ordenes?nueva=1",
       icon: ClipboardList,
       completed: hasOrdenes,
@@ -101,13 +103,13 @@ export function OnboardingPanel({ hasConfig, hasTecnicos, hasOrdenes }: Onboardi
               <div className={cn(
                 "flex items-center gap-3 p-3 rounded-lg transition-colors",
                 step.completed
-                  ? "bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400"
+                  ? "bg-green-50 dark:bg-green-900/20 text-success-text"
                   : "bg-card hover:bg-muted"
               )}>
                 <div className={cn(
                   "flex items-center justify-center h-8 w-8 rounded-full text-sm font-bold shrink-0",
                   step.completed
-                    ? "bg-green-100 dark:bg-green-800 text-green-600 dark:text-green-400"
+                    ? "bg-green-100 dark:bg-green-800 text-success-text"
                     : "bg-primary/10 text-primary"
                 )}>
                   {step.completed ? <CheckCircle2 className="h-5 w-5" /> : idx + 1}

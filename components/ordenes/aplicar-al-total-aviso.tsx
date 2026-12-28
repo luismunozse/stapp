@@ -92,7 +92,7 @@ export function AplicarAlTotalAviso({
   }
 
   return (
-    <div className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg p-3 mb-4">
+    <div className="flex items-start gap-2 text-xs text-warning-text bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg p-3 mb-4">
       <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
       <div className="flex-1">
         <div className="font-medium mb-1">

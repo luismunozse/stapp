@@ -167,6 +167,12 @@ Son estimaciones: se validan con los tokens reales registrados en `asistente_men
   - Todas las herramientas que listan o cuentan órdenes usan el alcance de la LISTA de Órdenes (`alcance-lista.ts`): un técnico ve las asignadas a él (más las sin asignar de su sucursal si `tecnicos_toman_ordenes`), el resto según el filtro de sucursal de la lectura.
   - La deuda de un cliente sale de la misma RPC que la pantalla del cliente (`get_deuda_cliente_sucursal`).
   - Migración 405 aplicada en producción el 2026-11-12.
+- **Parte 3** (rama `feat/asistente-datos-parte-3`, 2026-12-22, sin migración): `consultar_stock`, `resumen_ventas`, `resumen_caja` y `turnos_agenda`, al final de `HERRAMIENTAS`.
+  - `consultar_stock`: el ADMIN en "todas" ve el total y todos los depósitos; el resto (y el ADMIN parado en una sucursal) ve solo los depósitos de esa sucursal. Sin permiso, el costo no se lee de la base. El precio va en la moneda del producto, con el equivalente local si hay cotización.
+  - `resumen_ventas`: neto de devoluciones y sin anuladas, con las mismas funciones que el resumen y los totales de Ventas (`lib/ventas/resumen.ts`). No incluye reparaciones. Quien no es ADMIN recibe solo sus ventas.
+  - `resumen_caja`: el día de hoy y cada caja abierta, con el efectivo esperado contado desde la apertura, como el cierre (`lib/caja/efectivo-esperado.ts`). No consulta días anteriores.
+  - `turnos_agenda`: un día o hasta 7 seguidos. Un técnico ve solo sus turnos.
+  - No hubo que ampliar los links a registros: ninguna de las cuatro devuelve una venta puntual.
 - **Regla en todo el sistema** (PR aparte, apilado sobre la parte 2; el usuario lo pidió el 2026-11-12): `puedeVerDeudaClientes(role, orgId)` en `lib/auth-utils.ts` decide para el asistente y para las pantallas de Clientes. Sin el permiso, un técnico no ve la columna Deuda, el total, el filtro "Solo con deuda" ni la cuenta corriente; un fiado (saldo negativo) se informa como 0 y el saldo a favor sigue visible para los cobros. Órdenes pendientes, deuda por sucursal, estado de cuenta y recibo responden 403 (`DEUDA_NO_PERMITIDA`).
 
 ## Decisiones tomadas (usuario, 2026-11-12)

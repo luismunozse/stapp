@@ -21,22 +21,16 @@ import {
 import { FileText, Pencil, Trash2, ExternalLink, Bell, AlertCircle } from "lucide-react"
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
-import type { EstadoTurno, TipoTurno, TurnoConRelaciones } from "@/types"
+import type { EstadoTurno, TurnoConRelaciones } from "@/types"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { FieldSectionLabel } from "@/components/ui/field-section-label"
 import { ESTADO_LABELS } from "@/lib/turno-colors"
 import { TurnoEstadoBadge } from "@/components/agenda/turno-estado-badge"
 import { useModal } from "@/contexts/modal-context"
 import { useTelefonoClienteOculto } from "@/hooks/use-telefono-cliente-oculto"
+import { TIPO_TURNO_LABELS } from "@/lib/turnos/tipos"
 import { AroCarga } from "@/components/ui/spinner"
-
-const TIPO_LABELS: Record<TipoTurno, string> = {
-  visita_diagnostico: "Visita de diagnóstico",
-  reparacion_onsite: "Reparación en sitio",
-  retiro: "Retiro de equipo",
-  entrega: "Entrega de equipo",
-  mantenimiento: "Mantenimiento",
-}
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 const ESTADOS_EDITABLES: EstadoTurno[] = [
   "agendado", "confirmado", "en_camino", "realizado", "cancelado", "no_show",
@@ -57,6 +51,7 @@ interface TurnoDetailSheetProps {
 }
 
 export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit, soloEstado = false }: TurnoDetailSheetProps) {
+  const te = useTextosEquipo()
   const { confirm } = useModal()
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -152,7 +147,7 @@ export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit, solo
             <TurnoEstadoBadge estado={turno.estado} />
           </div>
           <DialogDescription>
-            {TIPO_LABELS[turno.tipo]}
+            {TIPO_TURNO_LABELS[turno.tipo]}
           </DialogDescription>
         </DialogHeader>
 
@@ -207,7 +202,7 @@ export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit, solo
           {/* Equipo */}
           {(turno.tipoDispositivo || turno.marca || turno.modelo || turno.numeroSerie) && (
             <div>
-              <FieldSectionLabel>Equipo</FieldSectionLabel>
+              <FieldSectionLabel>{te.Equipo}</FieldSectionLabel>
               <p className="text-sm">
                 {[turno.tipoDispositivo, turno.marca, turno.modelo, turno.numeroSerie].filter(Boolean).join(" — ")}
               </p>
@@ -251,7 +246,7 @@ export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit, solo
                 onValueChange={(v) => updateEstado(v as EstadoTurno)}
                 disabled={busy}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Cambiar estado del turno">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

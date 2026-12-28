@@ -84,7 +84,7 @@ describe("DevolucionForm — saldo pendiente y devoluciones previas", () => {
       <DevolucionForm
         open
         onOpenChange={() => {}}
-        venta={{ id: "v1", numeroVenta: 1, total: 300, items }}
+        venta={{ id: "v1", numeroVenta: 1, total: 300, items, pagos: [{ metodoPago: "EFECTIVO", monto: 300 }] }}
         onSuccess={onSuccess}
       />
     )
@@ -103,5 +103,76 @@ describe("DevolucionForm — saldo pendiente y devoluciones previas", () => {
     resolver({ ok: true, json: async () => ({ id: "d1" }) })
     await waitFor(() => expect(onSuccess).toHaveBeenCalled())
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("DevolucionForm — cómo se devuelve la plata", () => {
+  let enviados: any[]
+  beforeEach(() => {
+    enviados = []
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      enviados.push(JSON.parse(String(init.body)))
+      return { ok: true, json: async () => ({ id: "d1" }) }
+    }))
+  })
+
+  const abrir = (extra: Record<string, unknown>) => {
+    render(
+      <DevolucionForm
+        open
+        onOpenChange={() => {}}
+        venta={{ id: "v1", numeroVenta: 1, total: 300, items, ...extra }}
+        onSuccess={() => {}}
+      />
+    )
+    fireEvent.click(screen.getByRole("checkbox", { name: /devolver teclado/i }))
+    fireEvent.change(screen.getByLabelText(/motivo/i), { target: { value: "Falla" } })
+  }
+  const metodo = () => screen.getByLabelText(/método de reembolso/i) as HTMLSelectElement
+  const registrar = () => fireEvent.click(screen.getByRole("button", { name: /registrar devolución/i }))
+
+  it.each([
+    ["EFECTIVO", "EFECTIVO"],
+    ["TRANSFERENCIA", "TRANSFERENCIA"],
+    ["TARJETA_CREDITO", "TARJETA"],
+  ])("cobrada con %s: arranca elegido %s y así se registra", async (cobro, esperado) => {
+    abrir({ pagos: [{ metodoPago: cobro, monto: 300 }] })
+    expect(metodo().value).toBe(esperado)
+    registrar()
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0].metodoReembolso).toBe(esperado)
+  })
+
+  it.each([
+    ["varios medios", { pagos: [{ metodoPago: "EFECTIVO", monto: 100 }, { metodoPago: "TRANSFERENCIA", monto: 200 }] }],
+    ["no se sabe", {}],
+  ])("%s: no registra hasta que se elige", async (_caso, extra) => {
+    abrir(extra)
+    expect(metodo().value).toBe("")
+    registrar()
+    expect(await screen.findByRole("alert")).toHaveTextContent(/elegí cómo le devolvés los \$200/i)
+    expect(enviados).toHaveLength(0)
+
+    fireEvent.change(metodo(), { target: { value: "EFECTIVO" } })
+    registrar()
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0].metodoReembolso).toBe("EFECTIVO")
+  })
+
+  it("Sin reembolso se elige a propósito, explica que no sale plata y no manda método", async () => {
+    abrir({ pagos: [{ metodoPago: "EFECTIVO", monto: 300 }] })
+    fireEvent.change(metodo(), { target: { value: "SIN_REEMBOLSO" } })
+    expect(screen.getByText(/no sale nada de la caja/i)).toBeInTheDocument()
+    expect(screen.getByText("Total a reembolsar:").closest("div")).toHaveTextContent("$0")
+    registrar()
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).not.toHaveProperty("metodoReembolso")
+  })
+
+  it("venta a cuenta sin nada cobrado: no pide método y se registra", async () => {
+    abrir({ clienteId: "c1", saldoPendiente: 300, pagos: [] })
+    expect(screen.queryByLabelText(/método de reembolso/i)).not.toBeInTheDocument()
+    registrar()
+    await waitFor(() => expect(enviados).toHaveLength(1))
   })
 })

@@ -102,7 +102,7 @@ describe("OrdenCompraForm — vincular artículo desde el alta", () => {
     expect(await screen.findByText(/PAN001/)).toBeInTheDocument()
     // El precio de compra del artículo pasa a ser el costo unitario del ítem.
     await waitFor(() => {
-      expect(screen.getByDisplayValue("2000")).toBeInTheDocument()
+      expect(screen.getByDisplayValue("2.000")).toBeInTheDocument()
     })
   })
 
@@ -152,7 +152,7 @@ describe("OrdenCompraForm — vincular artículo desde el alta", () => {
 
     expect(await screen.findByText(/PAN999/)).toBeInTheDocument()
     await waitFor(() => {
-      expect(screen.getByDisplayValue("4500")).toBeInTheDocument()
+      expect(screen.getByDisplayValue("4.500")).toBeInTheDocument()
     })
   })
 

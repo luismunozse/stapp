@@ -8,6 +8,8 @@ import { AlertTriangle, Package } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { estadoBadge } from "./estado-badge"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { ErrorDeApi, pedirApi } from "@/lib/pedir-api"
 
 interface ItemOC {
   id: string
@@ -35,12 +37,8 @@ interface OrdenCompra {
   items?: ItemOC[]
 }
 
-const fetcher = async (url: string) => {
-  const res = await fetch(url, { cache: "no-store" })
-  const json = await res.json()
-  if (!res.ok) throw new Error(json?.error || "Error al cargar la orden de compra")
-  return json
-}
+const fetcher = (url: string) =>
+  pedirApi(url, { cache: "no-store" }, "No pudimos cargar la orden de compra.").then((res) => res.json())
 
 interface OrdenCompraDetalleProps {
   ordenCompraId: string
@@ -48,7 +46,7 @@ interface OrdenCompraDetalleProps {
 
 export function OrdenCompraDetalle({ ordenCompraId }: OrdenCompraDetalleProps) {
   const { formatPrice, formatDate } = useCurrency()
-  const { data, error, isLoading } = useSWR<OrdenCompra>(
+  const { data, error, isLoading, mutate } = useSWR<OrdenCompra>(
     `/api/ordenes-compra/${ordenCompraId}`,
     fetcher
   )
@@ -61,14 +59,22 @@ export function OrdenCompraDetalle({ ordenCompraId }: OrdenCompraDetalleProps) {
     )
   }
 
-  if (error || !data) {
+  if (error && !data && !(error instanceof ErrorDeApi && error.status === 404)) {
+    return (
+      <Card>
+        <CardContent>
+          <ErrorDeCarga que="la orden de compra" error={error} onReintentar={() => mutate()} />
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (!data) {
     return (
       <Card>
         <CardContent className="flex flex-col items-center justify-center py-12 text-center">
           <AlertTriangle className="h-10 w-10 text-muted-foreground/40 mb-3" />
-          <p className="text-muted-foreground">
-            {error instanceof Error ? error.message : "Orden de compra no encontrada"}
-          </p>
+          <p className="text-muted-foreground">Orden de compra no encontrada</p>
         </CardContent>
       </Card>
     )
@@ -82,6 +88,7 @@ export function OrdenCompraDetalle({ ordenCompraId }: OrdenCompraDetalleProps) {
 
   return (
     <div className="space-y-4">
+      {error && <ErrorDeCarga que="la orden de compra" error={error} conDatos onReintentar={() => mutate()} />}
       <Card>
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

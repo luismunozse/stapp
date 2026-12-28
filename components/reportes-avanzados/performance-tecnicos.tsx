@@ -1,11 +1,13 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { UserCog, Clock, CheckCircle, AlertCircle } from "lucide-react"
+import { UserCog, Clock, CheckCircle } from "lucide-react"
 import { EmptyState } from "@/components/ui/empty-state"
 import { StatCard } from "@/components/dashboard/stat-card"
 import {
@@ -20,6 +22,7 @@ import {
 } from "recharts"
 import { ChartTooltipContent } from "@/components/ui/chart-tooltip"
 import { CHART_STATUS_COLORS } from "@/lib/chart-colors"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface TecnicoData {
   tecnicoId: string
@@ -47,7 +50,7 @@ interface PerformanceData {
 export function PerformanceTecnicos() {
   const [data, setData] = useState<PerformanceData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
 
   useEffect(() => {
     fetchData()
@@ -56,15 +59,11 @@ export function PerformanceTecnicos() {
   const fetchData = async () => {
     try {
       setLoading(true)
-      const response = await fetch("/api/reportes/performance-tecnicos")
-      if (!response.ok) {
-        const errData = await response.json().catch(() => null)
-        throw new Error(errData?.error || "Error al cargar datos")
-      }
-      const result = await response.json()
+      setError(null)
+      const result = await leerApi("/api/reportes/performance-tecnicos")
       setData(result)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error desconocido")
+      setError(err)
     } finally {
       setLoading(false)
     }
@@ -98,12 +97,7 @@ export function PerformanceTecnicos() {
     return (
       <Card>
         <CardContent className="py-4">
-          <EmptyState
-            icon={AlertCircle}
-            title={error ? "Error al cargar datos" : "Sin datos disponibles"}
-            description={error || "No hay datos de técnicos para mostrar"}
-            variant={error ? "error" : "search"}
-          />
+          <ErrorDeCarga que="el reporte de técnicos" error={error} onReintentar={() => void fetchData()} />
         </CardContent>
       </Card>
     )
@@ -203,7 +197,7 @@ export function PerformanceTecnicos() {
                     <div className="min-w-0">
                       <p className="font-medium text-sm truncate">{tecnico.nombre}</p>
                       <p className="text-xs text-muted-foreground">
-                        {tecnico.ordenesCompletadas + tecnico.ordenesEnProceso} órdenes
+                        {cuantos(tecnico.ordenesCompletadas + tecnico.ordenesEnProceso, "orden", "órdenes")}
                       </p>
                     </div>
                   </div>
@@ -211,7 +205,7 @@ export function PerformanceTecnicos() {
                   <div className="grid grid-cols-4 gap-2">
                     <div className="text-center">
                       <p className="text-xs text-muted-foreground">Hechas</p>
-                      <Badge variant="default" className="bg-success text-white text-xs">
+                      <Badge variant="success">
                         {tecnico.ordenesCompletadas}
                       </Badge>
                     </div>

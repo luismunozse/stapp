@@ -7,6 +7,24 @@ import { isNativePlatform, getPlatform } from "@/lib/capacitor"
 import { recordarPushToken } from "@/lib/push/baja-dispositivo"
 
 /**
+ * Primera versión de la app (versionCode) compilada con google-services.json.
+ * Sin ese archivo no hay Firebase, y register() no falla con un error que se
+ * pueda atrapar acá: Android cierra la app. Así salió la 4 (1.1.0) en Play.
+ */
+export const PRIMERA_VERSION_CON_FIREBASE = 5
+
+/** Ante la duda, false: quedarse sin avisos es mejor que una app que se cierra. */
+async function appTieneFirebase(): Promise<boolean> {
+  try {
+    const { App } = await import("@capacitor/app")
+    const { build } = await App.getInfo()
+    return Number(build) >= PRIMERA_VERSION_CON_FIREBASE
+  } catch {
+    return false
+  }
+}
+
+/**
  * Hook que registra push notifications en plataformas nativas (Capacitor).
  * Requiere @capacitor/push-notifications instalado.
  * En web no hace nada.
@@ -25,6 +43,7 @@ export function usePushNotifications() {
     let cleanup: (() => void) | undefined
 
     async function setupPush() {
+      if (!(await appTieneFirebase())) return
       try {
         // Dynamic import - only resolves when @capacitor/push-notifications is installed
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

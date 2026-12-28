@@ -69,6 +69,17 @@ export async function POST(request: Request) {
       contenido,
     }
 
+    // El correo ya salió (o ya falló) cuando se registra: si el historial no se
+    // puede guardar, se avisa en los logs sin cambiarle la respuesta al taller.
+    const registrar = async (resultado: { estado: "ENVIADO" | "ERROR"; error_message?: string }) => {
+      const { error: errorHistorial } = await supabaseAdmin
+        .from("admin_emails")
+        .insert({ ...historial, ...resultado })
+      if (errorHistorial) {
+        console.error("emails/send: no se pudo guardar el historial", errorHistorial.message)
+      }
+    }
+
     // Enviar email
     try {
       await sendAdminEmail({
@@ -79,15 +90,11 @@ export async function POST(request: Request) {
         nombreOrganizacion,
       })
 
-      await supabaseAdmin.from("admin_emails").insert({ ...historial, estado: "ENVIADO" })
+      await registrar({ estado: "ENVIADO" })
 
       return NextResponse.json({ message: "Email enviado correctamente" })
     } catch (sendError: any) {
-      await supabaseAdmin.from("admin_emails").insert({
-        ...historial,
-        estado: "ERROR",
-        error_message: sendError?.message || "Error desconocido",
-      })
+      await registrar({ estado: "ERROR", error_message: sendError?.message || "Error desconocido" })
 
       if (sendError instanceof EmailSuprimidoError) {
         return NextResponse.json(

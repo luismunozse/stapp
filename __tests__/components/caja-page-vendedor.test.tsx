@@ -56,7 +56,7 @@ function mockApis(features: Record<string, boolean>) {
       if (u.startsWith("/api/caja")) {
         return Promise.resolve({
           ok: true,
-          json: async () => ({ sesionActual: null, totales: {}, movimientos: [] }),
+          json: async () => ({ sesionesAbiertas: [], totales: {}, movimientos: [] }),
         })
       }
       return Promise.resolve({ ok: false, json: async () => ({}) })
@@ -127,7 +127,7 @@ describe("Pantalla de caja — vendedor habilitado", () => {
         }
         return Promise.resolve({
           ok: true,
-          json: async () => ({ sesionActual: null, totales: {}, movimientos: [] }),
+          json: async () => ({ sesionesAbiertas: [], totales: {}, movimientos: [] }),
         })
       }),
     )
@@ -176,7 +176,7 @@ describe("Pantalla de caja — vendedor habilitado", () => {
           ? Promise.resolve({ ok: false, json: async () => ({}) })
           : Promise.resolve({
               ok: true,
-              json: async () => ({ sesionActual: null, totales: {}, movimientos: [] }),
+              json: async () => ({ sesionesAbiertas: [], totales: {}, movimientos: [] }),
             }),
       ),
     )

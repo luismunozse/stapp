@@ -1,7 +1,8 @@
-import { supabaseAdmin } from "@/lib/supabase"
 import { isMissingColumnError } from "@/lib/db-errors"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { rowsToCsv } from "./export-csv"
+import { agregarDatosDelTaller } from "./export-datos"
+import { fetchAllRows, fetchByIds, type Row } from "./leer-filas"
 import { buildZipStream } from "./zip"
 
 // Topes del spec. Son constantes del módulo: se ajustan si las pruebas reales
@@ -15,14 +16,12 @@ export const EXPORT_BUDGET_MS = 50_000
 export const PDF_ALLOWED_HOST_SUFFIXES = ["tusfacturas.app"]
 
 const PDF_FETCH_TIMEOUT_MS = 10_000
-const PAGE = 1000
-const IN_CHUNK = 200
 
 const MOTIVO_TOPE = "tope de archivos o tamaño"
 const MOTIVO_TIEMPO = "se acabó el tiempo"
 const MOTIVO_SIN_LINK = "sin link de PDF (emitido directo en ARCA)"
 
-type Row = Record<string, unknown>
+export { fetchAllRows }
 export interface PdfSource { id: string; numero: string | null; pdf_url: string | null }
 export interface PendingPdf { comprobante: string; url: string; motivo: string }
 
@@ -39,20 +38,6 @@ export function isAllowedPdfUrl(raw: string): boolean {
   } catch {
     return false
   }
-}
-
-export async function fetchAllRows(table: string, select: string, apply: (q: any) => any): Promise<Row[]> {
-  const rows: Row[] = []
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await apply(supabaseAdmin.from(table).select(select))
-      .order("id")
-      .range(from, from + PAGE - 1)
-    // Un error no puede degradar a un CSV vacío: el respaldo falla entero.
-    if (error) throw new Error(`${table}: ${error.message}`)
-    rows.push(...((data ?? []) as Row[]))
-    if (!data || data.length < PAGE) break
-  }
-  return rows
 }
 
 type Download = { bytes: Uint8Array } | { error: string }
@@ -163,6 +148,8 @@ export function buildReadme(p: {
   generadoEn: Date
   pdfIncluidos: number
   pendientes: number
+  /** Planillas de órdenes, inventario, caja, etc. (ver export-datos.ts). */
+  planillas?: string[]
 }): string {
   const fecha = p.generadoEn.toLocaleString("es-AR", { timeZone: DEFAULT_TIMEZONE })
   const lines = [
@@ -174,6 +161,10 @@ export function buildReadme(p: {
     "- facturas.csv, notas_credito.csv, cuenta_corriente.csv",
     "- comprobantes_fiscales.csv (comprobantes electrónicos emitidos)",
     `- comprobantes_pdf/ (${p.pdfIncluidos} PDF)`,
+    ...(p.planillas ?? []).map((n) => `- ${n}`),
+    "",
+    "Las planillas se abren con Excel o Google Sheets. En cada una, codigo_orden dice de qué orden es la fila.",
+    "Las fotos, firmas y archivos se descargan aparte, desde Configuración > Descargar mis datos.",
     "",
     "IMPORTANTE: conservar la documentación fiscal emitida es obligación del taller.",
     "STApp no la retiene una vez completada la eliminación de la cuenta.",
@@ -186,15 +177,6 @@ export function buildReadme(p: {
     )
   }
   return lines.join("\r\n") + "\r\n"
-}
-
-async function fetchByVentaIds(table: string, ventaIds: string[]): Promise<Row[]> {
-  const out: Row[] = []
-  for (let i = 0; i < ventaIds.length; i += IN_CHUNK) {
-    const chunk = ventaIds.slice(i, i + IN_CHUNK)
-    out.push(...(await fetchAllRows(table, "*", (q) => q.in("venta_id", chunk))))
-  }
-  return out
 }
 
 // Sin provider_response: es la respuesta cruda del proveedor y puede traer datos que no son del taller.
@@ -236,13 +218,14 @@ export function buildOrganizationExportStream(
     const deadline = Date.now() + EXPORT_BUDGET_MS
     const byOrg = (q: any) => q.eq("organization_id", org.id)
 
-    zip.addText("clientes.csv", rowsToCsv(await fetchAllRows("clientes", "*", byOrg)))
+    const clientes = await fetchAllRows("clientes", "*", byOrg)
+    zip.addText("clientes.csv", rowsToCsv(clientes))
 
     const ventas = await fetchAllRows("ventas", "*", byOrg)
     zip.addText("ventas.csv", rowsToCsv(ventas))
     const ventaIds = ventas.map((v) => String(v.id))
-    zip.addText("ventas_items.csv", rowsToCsv(await fetchByVentaIds("items_venta", ventaIds)))
-    zip.addText("ventas_pagos.csv", rowsToCsv(await fetchByVentaIds("pagos_venta", ventaIds)))
+    zip.addText("ventas_items.csv", rowsToCsv(await fetchByIds("items_venta", "venta_id", ventaIds)))
+    zip.addText("ventas_pagos.csv", rowsToCsv(await fetchByIds("pagos_venta", "venta_id", ventaIds)))
 
     // facturas tiene organization_id propio (migración 250); las de venta POS
     // tienen orden_id NULL, así que unir por ordenes_servicio las perdería.
@@ -259,6 +242,9 @@ export function buildOrganizationExportStream(
 
     const comprobantes = amountsAsNumbers(await fetchComprobantes(byOrg), ["total"])
     zip.addText("comprobantes_fiscales.csv", rowsToCsv(comprobantes))
+
+    // Antes que los PDF: esos se recortan si se acaba el tiempo, las planillas no.
+    const planillas = await agregarDatosDelTaller(zip, org.id, clientes)
 
     const { files, pending } = await collectPdfs(
       comprobantes
@@ -282,6 +268,7 @@ export function buildOrganizationExportStream(
         generadoEn: new Date(),
         pdfIncluidos: files.length,
         pendientes: pending.length,
+        planillas,
       })
     )
   })

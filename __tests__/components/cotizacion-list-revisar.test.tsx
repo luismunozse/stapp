@@ -5,7 +5,7 @@
 // nuevo: ya tiene una revision. Ver docs/superpowers/specs/
 // 2026-08-25-revision-cotizacion-aceptada-design.md
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, fireEvent } from "@testing-library/react"
 import { ModalProvider } from "@/contexts/modal-context"
 import { CotizacionList } from "@/components/cotizaciones/cotizacion-list"
 
@@ -13,6 +13,7 @@ const cotizaciones = { value: [] as any[] }
 
 vi.mock("swr", () => ({
   default: () => ({ data: cotizaciones.value, isLoading: false, mutate: vi.fn() }),
+  useSWRConfig: () => ({ mutate: vi.fn() }),
 }))
 
 vi.mock("@/hooks/use-subscription", () => ({
@@ -53,6 +54,8 @@ const renderConCotizaciones = (items: any[]) => {
   )
 }
 
+const abrirMenu = () => fireEvent.click(screen.getByRole("button", { name: /Más acciones de/ }))
+
 describe("CotizacionList — revisar una aceptada", () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -60,6 +63,7 @@ describe("CotizacionList — revisar una aceptada", () => {
 
   it("ofrece Revisar y Editar en una ACEPTADA", () => {
     renderConCotizaciones([cotizacionBase({})])
+    abrirMenu()
 
     expect(screen.getByRole("button", { name: /Revisar/ })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /^Editar/ })).toBeInTheDocument()
@@ -67,6 +71,7 @@ describe("CotizacionList — revisar una aceptada", () => {
 
   it("no ofrece Revisar sobre una cotizacion ya convertida en venta", () => {
     renderConCotizaciones([cotizacionBase({ ventaId: "venta-1" })])
+    abrirMenu()
 
     expect(screen.queryByRole("button", { name: /Revisar/ })).not.toBeInTheDocument()
   })

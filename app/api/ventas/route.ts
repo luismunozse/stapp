@@ -10,6 +10,7 @@ import { formatCurrencyValue } from "@/lib/currency"
 import { cargarPedidoParaVenta, type PedidoParaVenta } from "@/lib/catalogo/pedido-para-venta"
 import { createAuditLogger } from "@/lib/audit"
 import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { formatVenta } from "@/lib/db-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { resolverDestinoVenta, getNombreSucursal } from "@/lib/sucursal"
@@ -91,6 +92,13 @@ export async function GET(request: Request) {
     if (error) return error
 
     const { searchParams } = new URL(request.url)
+
+    // El POS se recargó con un cobro en vuelo: pregunta si esa venta llegó a registrarse.
+    const idempotencyKey = searchParams.get("idempotencyKey")
+    if (idempotencyKey) {
+      const existente = await ventaIdempotente(organizationId!, idempotencyKey, role)
+      return NextResponse.json({ venta: existente ? await existente.json() : null })
+    }
 
     // Paginación
     const page = parseInt(searchParams.get("page") || "1")
@@ -218,6 +226,12 @@ export async function POST(request: Request) {
           { error: "Solo un administrador puede cobrar pedidos del catálogo" },
           { status: 403 }
         )
+      }
+      // Antes que nada el reintento: con la venta ya hecha el pedido figura cobrado y
+      // el cajero recibía un error en vez de su venta.
+      if (data.idempotencyKey) {
+        const existente = await ventaIdempotente(organizationId!, data.idempotencyKey, role)
+        if (existente) return existente
       }
       const resultado = await cargarPedidoParaVenta(organizationId!, data.cotizacionId)
       if (!resultado.ok) return NextResponse.json({ error: resultado.error }, { status: resultado.status })
@@ -693,14 +707,14 @@ export async function POST(request: Request) {
       .single()
 
     // Webhook outbound: venta.completada (fire-and-forget)
-    emitWebhookEvent(organizationId!, "venta.completada", {
+    despuesDeResponder(emitWebhookEvent(organizationId!, "venta.completada", {
       id: ventaId,
       numeroVenta: ventaCompleta?.numero_venta ?? null,
       clienteNombre: data.clienteNombre,
       total,
       metodoPago: data.metodoPago,
       items: data.items.length,
-    }).catch(() => {})
+    }).catch(() => {}))
 
     // Formatear respuesta
     const response = {

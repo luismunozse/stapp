@@ -64,6 +64,7 @@ export function AccesoriosPicker({
       </div>
       <div className="flex gap-2 mt-2">
         <Input
+          aria-label="Otro accesorio"
           value={otro}
           onChange={(e) => onOtroChange(e.target.value)}
           placeholder="Otro accesorio..."

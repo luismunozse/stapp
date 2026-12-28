@@ -1,4 +1,4 @@
-import type { PosCartItem } from "./pos-types"
+import type { DescuentoConfig, PosCartItem } from "./pos-types"
 import { nextLineId, resolveDiasGarantia } from "./pos-types"
 import { convertirALocal } from "@/lib/currency/convert"
 import { mensajeNoVendible, motivoNoVendible } from "@/lib/currency/venta-divisa"
@@ -19,6 +19,8 @@ export interface LineaPedido {
   precioListaDivisa: number | null
   /** Tasa de IVA del producto (%); null/ausente = la del negocio. */
   ivaTasa?: number | null
+  /** Descuento de la línea en el pedido; null/ausente = sin descuento. */
+  descuento?: DescuentoConfig | null
 }
 
 /** Pedido del catálogo que el POS está cobrando. */
@@ -46,6 +48,13 @@ export function avisoFaltante(l: LineaPedido): string {
   return otros.length > 0
     ? `${base} Hay stock en ${otros.join(", ")}: transferilo o cobrá desde esa sucursal.`
     : base
+}
+
+function descuentoDeLinea(d: DescuentoConfig | null | undefined): Pick<PosCartItem, "tipoDescuento" | "descuento" | "porcentajeDescuento"> {
+  if (!d) return {}
+  return d.tipo === "PORCENTAJE"
+    ? { tipoDescuento: "PORCENTAJE", descuento: 0, porcentajeDescuento: d.valor }
+    : { tipoDescuento: "MONTO", descuento: d.valor, porcentajeDescuento: 0 }
 }
 
 /**
@@ -88,11 +97,16 @@ export function lineasPedidoACarrito(
       if (Math.abs(precioUnitario - l.precioUnitario) >= 0.01) {
         avisos.push(`${l.nombre}: tiene precio en ${l.moneda} y se cobra a la cotización de hoy, no al precio del pedido.`)
       }
-      items.push({ ...base, moneda: l.moneda, precioOrigen: l.precioListaDivisa, precioUnitario })
+      // Un monto fijo se pactó sobre el precio del pedido, que acá cambia: no se traslada.
+      const montoFijo = l.descuento?.tipo === "MONTO"
+      if (montoFijo) {
+        avisos.push(`${l.nombre}: el pedido tenía un descuento de monto fijo que no se aplicó porque el precio se recalculó. Cargalo a mano si corresponde.`)
+      }
+      items.push({ ...base, ...descuentoDeLinea(montoFijo ? null : l.descuento), moneda: l.moneda, precioOrigen: l.precioListaDivisa, precioUnitario })
       continue
     }
 
-    items.push({ ...base, precioUnitario: l.precioUnitario })
+    items.push({ ...base, ...descuentoDeLinea(l.descuento), precioUnitario: l.precioUnitario })
   }
 
   return { items, avisos }

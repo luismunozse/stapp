@@ -27,7 +27,7 @@ describe("ConfirmarReparadoDialog", () => {
   it("pre-carga el costo con el presupuesto cuando la orden no tiene costo final", () => {
     render(<ConfirmarReparadoDialog open onOpenChange={vi.fn()} orden={baseOrden} onSuccess={vi.fn()} />)
     const input = screen.getByLabelText(/costo final/i) as HTMLInputElement
-    expect(input.value).toBe("10000")
+    expect(input.value).toBe("10.000")
   })
 
   it("pre-carga con el costo final existente cuando ya hay uno (flujo con cotización)", () => {
@@ -35,7 +35,7 @@ describe("ConfirmarReparadoDialog", () => {
       <ConfirmarReparadoDialog open onOpenChange={vi.fn()} orden={{ ...baseOrden, costoFinal: 15000 }} onSuccess={vi.fn()} />,
     )
     const input = screen.getByLabelText(/costo final/i) as HTMLInputElement
-    expect(input.value).toBe("15000")
+    expect(input.value).toBe("15.000")
   })
 
   it("muestra el contexto de presupuesto y seña", () => {

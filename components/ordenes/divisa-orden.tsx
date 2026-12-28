@@ -18,7 +18,7 @@ export interface CotizacionLineaNueva {
   monedaExtranjera: MonedaExtranjera | null
   /** Cotización a usar, o null si no hay. */
   tipoCambio: number | null
-  /** true = la de la orden; false = la de hoy. */
+  /** true = la del documento (orden o presupuesto); false = la de hoy. */
   deLaOrden: boolean
   unidad: number
 }

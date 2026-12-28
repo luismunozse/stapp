@@ -28,6 +28,7 @@ import {
   stripSensitiveClienteFields,
   type WithoutSensitiveClienteFields,
 } from "@/lib/cliente-draft-projection"
+import { TELEFONO_REPETIDO } from "@/lib/clientes/telefono-repetido"
 import { STORES } from "@/lib/offline/constants"
 import { getCountryConfig } from "@/lib/countries"
 
@@ -118,7 +119,7 @@ interface ClienteFormProps {
 export function ClienteForm({ cliente, open, onClose, onSuccess }: ClienteFormProps) {
   const { pais } = useCurrency()
   const countryConfig = getCountryConfig(pais)
-  const { showError, showInfo } = useModal()
+  const { confirm, showError, showInfo } = useModal()
   const { offlineFetch } = useOffline()
   const { data: session } = useSession()
   const isAdmin = session?.user?.role === "ADMIN"
@@ -374,17 +375,39 @@ export function ClienteForm({ cliente, open, onClose, onSuccess }: ClienteFormPr
       }
 
       const isCreating = !cliente
-      const res = await (isCreating
-        ? offlineFetch(url, {
-            method,
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          }, { store: STORES.CLIENTS, description: `Cliente - ${data.nombre}` })
-        : fetch(url, {
-            method,
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          }))
+      const enviar = (body: Record<string, unknown>) => {
+        const options = {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+        return isCreating
+          ? offlineFetch(url, options, { store: STORES.CLIENTS, description: `Cliente - ${data.nombre}` })
+          : fetch(url, options)
+      }
+
+      let res = await enviar(payload)
+
+      // Teléfono de otro cliente: el servidor no guardó nada y espera que la
+      // persona decida. Si vuelve, el formulario queda como estaba.
+      if (res.status === 409) {
+        const aviso = await res.clone().json().catch(() => null)
+        if (aviso?.code === TELEFONO_REPETIDO) {
+          const seguir = await confirm({
+            title: "Ese teléfono ya está registrado",
+            description: `El número ya está en la ficha de ${aviso.quienes || "otro cliente"}. ${
+              isCreating
+                ? "¿Querés agregar este cliente igual?"
+                : "¿Querés guardar los cambios igual?"
+            }`,
+            confirmText: isCreating ? "Agregar igual" : "Guardar igual",
+            cancelText: "Volver",
+            variant: "warning",
+          })
+          if (!seguir) return
+          res = await enviar({ ...payload, permitirTelefonoRepetido: true })
+        }
+      }
 
       if (res.status === 202) {
         clearDraft()
@@ -623,6 +646,9 @@ export function ClienteForm({ cliente, open, onClose, onSuccess }: ClienteFormPr
                       {errors.descuentoPct.message}
                     </p>
                   )}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Se completa solo en el punto de venta, los presupuestos y las órdenes de este cliente. Siempre lo podés cambiar.
+                  </p>
                 </div>
               )}
             </div>
@@ -631,7 +657,7 @@ export function ClienteForm({ cliente, open, onClose, onSuccess }: ClienteFormPr
           <div className="flex items-center justify-between rounded-md border p-3">
             <div className="space-y-0.5">
               <Label htmlFor="aceptaWhatsapp" className="flex items-center gap-1.5">
-                <WhatsAppIcon className="h-4 w-4 text-success-600" />
+                <WhatsAppIcon className="h-4 w-4 text-success-text" />
                 Acepta notificaciones por WhatsApp
               </Label>
               <p className="text-xs text-muted-foreground">

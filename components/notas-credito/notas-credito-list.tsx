@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { Filter, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -18,12 +20,6 @@ import { NotaCreditoAcciones } from "./nota-credito-acciones"
 interface RespuestaListado {
   data: NotaCreditoFila[]
   total: number
-}
-
-const fetcher = async (url: string): Promise<RespuestaListado> => {
-  const res = await fetch(url)
-  if (!res.ok) throw new Error("No se pudieron cargar las notas de crédito")
-  return res.json()
 }
 
 const TODOS = "all"
@@ -112,7 +108,7 @@ export function NotasCreditoList({ clienteId }: { clienteId: string | null }) {
     return `/api/notas-credito?${p.toString()}`
   }, [clienteId, q, desde, hasta, origen, modo, motivo, estado, page, pageSize])
 
-  const { data, error, isLoading } = useSWR<RespuestaListado>(url, fetcher, {
+  const { data, error, isLoading, mutate } = useSWR<RespuestaListado>(url, leerApi, {
     revalidateOnFocus: false,
     keepPreviousData: true,
   })
@@ -239,12 +235,10 @@ export function NotasCreditoList({ clienteId }: { clienteId: string | null }) {
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-sm text-destructive-text">
-          No se pudieron cargar las notas de crédito. Probá de nuevo en unos segundos.
-        </p>
+        <ErrorDeCarga que="las notas de crédito" error={error} conDatos={!!data} onReintentar={() => mutate()} />
       ) : null}
 
-      <DataTable
+      {error && !data ? null : <DataTable
         data={filas}
         columns={columnas}
         loading={isLoading}
@@ -261,7 +255,7 @@ export function NotasCreditoList({ clienteId }: { clienteId: string | null }) {
             setPage(1)
           },
         }}
-      />
+      />}
     </div>
   )
 }

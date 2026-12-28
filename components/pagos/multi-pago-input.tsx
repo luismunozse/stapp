@@ -197,7 +197,7 @@ export function MultiPagoInput({
                 <span className="text-muted-foreground">Saldo disponible: </span>
                 <span className="font-semibold text-blue-600">{formatPrice(saldoCuenta)}</span>
                 {pago.monto > saldoCuenta && (
-                  <div className="text-red-500 mt-1">
+                  <div className="text-destructive-text mt-1">
                     El monto excede el saldo disponible
                   </div>
                 )}
@@ -271,7 +271,7 @@ export function MultiPagoInput({
                 <div className="p-2 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded text-xs space-y-0.5">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Costo terminal ({pago.costoFinanciero}%):</span>
-                    <span className="text-red-600 font-medium">-{formatPrice(montoCosto)}</span>
+                    <span className="text-destructive-text font-medium">-{formatPrice(montoCosto)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Ganancia real del cobro:</span>
@@ -329,13 +329,13 @@ export function MultiPagoInput({
           <div className="flex justify-between border-t pt-1 font-medium">
             <span>Total pagos:</span>
             <span className={cn(
-              Math.abs(restante) < 0.01 ? "text-green-600" : "text-red-600"
+              Math.abs(restante) < 0.01 ? "text-success-text" : "text-destructive-text"
             )}>
               {formatPrice(totalPagos)}
             </span>
           </div>
           {Math.abs(restante) >= 0.01 && (
-            <div className="flex justify-between text-red-600 text-xs">
+            <div className="flex justify-between text-destructive-text text-xs">
               <span>{restante > 0 ? "Falta:" : "Excede:"}</span>
               <span>{formatPrice(Math.abs(restante))}</span>
             </div>

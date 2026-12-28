@@ -15,45 +15,32 @@ import { BusinessLogo } from "@/components/shared/business-logo"
 import { savePWATokens } from "@/components/auth/session-refresher"
 import { extractAuthCode, parseRequires2FA, tenantDashboardUrl } from "@/lib/auth-client"
 import { isNativePlatform } from "@/lib/capacitor"
+import { ENTRADA_CAMBIAR_NEGOCIO, rememberTenant } from "@/lib/app-entry-tenants"
 import { useIsNativePlatform } from "@/hooks/use-is-native-platform"
 import { useNativeGoogleSignInAvailable } from "@/hooks/use-native-google-sign-in"
 import { TwoFactorVerify } from "@/components/auth/two-factor-verify"
 import { tenantLookupOutcome } from "@/lib/tenant-lookup"
+import { currentSubdomain } from "@/lib/current-subdomain"
+import { useInicioHref } from "@/hooks/use-inicio-href"
 
 interface TenantInfo {
   nombre: string
   logoUrl: string | null
 }
 
-// Extraer subdominio del hostname
-function extractSubdomain(): string | null {
-  if (typeof window === "undefined") return null
-
-  const host = window.location.hostname
-  const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
-  const rootParts = rootDomain.split(".").length
-
-  // Soporte para desarrollo local con .local
-  if (host.endsWith(".local")) {
-    const parts = host.split(".")
-    if (parts.length >= 2 && parts[0] !== "stapp" && parts[0] !== "www") {
-      return parts[0]
-    }
-    return null
-  }
-
-  const parts = host.split(".")
-  if (parts.length <= rootParts) return null
-
-  const subdomain = parts[0]
-  if (subdomain === "www") return null
-
-  return subdomain
+/**
+ * Sale del login con la sesión iniciada. En la app el login no queda en el
+ * historial: el botón Atrás volvía al formulario y parecía cerrar la sesión.
+ */
+function entrarAlPanel(destino: string) {
+  if (isNativePlatform()) window.location.replace(destino)
+  else window.location.href = destino
 }
 
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const inicioHref = useInicioHref()
   // Google sign-in cannot work inside the native WebView shell
   const isNative = useIsNativePlatform()
   const nativeGoogle = useNativeGoogleSignInAvailable()
@@ -83,7 +70,7 @@ function LoginForm() {
 
   // Detectar subdominio y cargar info del tenant
   useEffect(() => {
-    const slug = extractSubdomain()
+    const slug = currentSubdomain()
     setTenantSlug(slug)
 
     if (slug) {
@@ -239,7 +226,7 @@ function LoginForm() {
         }
 
         await saveRefreshTokenForPWA()
-        window.location.href = safeCallbackPath(searchParams.get("callbackUrl"))
+        entrarAlPanel(safeCallbackPath(searchParams.get("callbackUrl")))
       } else {
         const orgRes = await fetch("/api/auth/user-organization", {
           credentials: "include",
@@ -248,7 +235,8 @@ function LoginForm() {
         if (orgRes.ok) {
           const { organization } = await orgRes.json()
           // La sesión ya vale en el subdominio (cookie en `.{ROOT_DOMAIN}`)
-          window.location.href = tenantDashboardUrl(organization.slug)
+          if (isNativePlatform()) rememberTenant(organization.slug)
+          entrarAlPanel(tenantDashboardUrl(organization.slug))
         } else {
           setError("No se pudo obtener la organización")
           setLoading(false)
@@ -328,7 +316,7 @@ function LoginForm() {
         await saveRefreshTokenForPWA()
 
         // Ya estamos en el subdominio correcto - usar window.location para navegación completa
-        window.location.href = safeCallbackPath(searchParams.get("callbackUrl"))
+        entrarAlPanel(safeCallbackPath(searchParams.get("callbackUrl")))
         return
       } else {
         // Login desde el dominio principal: la cookie de sesión está scopeada a
@@ -342,7 +330,8 @@ function LoginForm() {
 
         if (orgRes.ok) {
           const { organization } = await orgRes.json()
-          window.location.href = tenantDashboardUrl(organization.slug)
+          if (isNativePlatform()) rememberTenant(organization.slug)
+          entrarAlPanel(tenantDashboardUrl(organization.slug))
           return
         } else {
           setError("No se pudo obtener la organización")
@@ -563,9 +552,8 @@ function LoginForm() {
               <div>
                 <button
                   onClick={() => {
-                    localStorage.removeItem("stapp-tenant-slug")
                     const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
-                    window.location.href = `https://${rootDomain}/app-entry`
+                    window.location.href = `https://${rootDomain}${ENTRADA_CAMBIAR_NEGOCIO}`
                   }}
                   className="text-muted-foreground hover:text-primary hover:underline"
                 >
@@ -574,7 +562,7 @@ function LoginForm() {
               </div>
             ) : (
               <div>
-                <Link href="/" className="text-muted-foreground hover:text-primary hover:underline">
+                <Link href={inicioHref} className="text-muted-foreground hover:text-primary hover:underline">
                   Volver al inicio
                 </Link>
               </div>

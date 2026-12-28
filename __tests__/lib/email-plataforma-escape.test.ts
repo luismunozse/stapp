@@ -74,6 +74,7 @@ describe("mails de plataforma: datos de usuario escapados", () => {
       numeroOrden: 7,
       total: 1000,
       pdfBuffer: Buffer.from("pdf"),
+      nombreTaller: "Taller",
     })
     esperarEscapado(ultimoHtml())
   })

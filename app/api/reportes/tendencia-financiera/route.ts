@@ -6,7 +6,7 @@ import { DEFAULT_TIMEZONE, getZonedParts, monthRangeUtc } from "@/lib/timezone"
 import { traerTodasOFallar } from "@/lib/supabase-paginar"
 import { fetchAllRowsIn } from "@/lib/fetch-all-rows"
 import { comisionVendedorDevengada } from "@/lib/reportes/comision-vendedor"
-import { contextoCostoInventario, costoCotizacionesAceptadas, inventariosDeRespaldo } from "@/lib/reportes/costo-inventario"
+import { contextoCostoInventario, costoRepuestosDeOrden, inventariosDeRespaldo, SELECT_COSTO_REPUESTOS } from "@/lib/reportes/costo-inventario"
 import { nombreMesCivil } from "@/lib/finanzas-period"
 import { ESTADOS_ORDEN_NUNCA_DEVENGAN, NC_ORDEN_ESTADO_EMBED, notaCreditoRestaDevengado } from "@/lib/reportes/notas-credito-devengado"
 
@@ -149,11 +149,7 @@ export async function GET(request: Request) {
         .select(`
           id, costo_final, fecha_completado, estado,
           porcentaje_comision, tecnico_id,
-          repuestos_orden (cantidad, precio_unitario),
-          cotizaciones!cotizaciones_orden_id_fkey (
-            estado, deleted_at,
-            items_cotizacion (cantidad, costo_unitario, inventario:inventario_id(precio_compra, moneda))
-          )
+          ${SELECT_COSTO_REPUESTOS}
         `)
         .eq("organization_id", organizationId!)
         .in("estado", ["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION", "ENTREGADO_SIN_COBRO"])
@@ -208,11 +204,7 @@ export async function GET(request: Request) {
       const ingreso = o.estado === "ENTREGADO_SIN_COBRO" ? 0 : Math.max(0, costoFinal - cobrosPrev)
       bucket.ingresosServicios += ingreso
 
-      let costoRepO = 0
-      for (const r of (o.repuestos_orden || [])) {
-        costoRepO += (r.cantidad || 0) * parseFloat(r.precio_unitario || "0")
-      }
-      costoRepO += costoCotizacionesAceptadas(o.cotizaciones, ctxCosto)
+      const costoRepO = costoRepuestosDeOrden(o, ctxCosto)
       bucket.costoRepuestos += costoRepO
 
       // Comisión técnico sobre ganancia bruta devengada (costo_final completo, no neto).

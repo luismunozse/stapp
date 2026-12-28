@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { puedeVerTelefonoClientes, conTelefonoSegunPermiso } from "@/lib/telefono-cliente"
 import { combinarOr, terminoDeBusquedaSeguro } from "@/lib/sucursal-ordenes"
 import { COBRO_PENDIENTE_ESTADOS_COBRO, COBRO_PENDIENTE_ESTADOS_ORDEN } from "@/lib/ordenes/filtros-url"
+import { limitesHoyUtc } from "@/lib/ordenes/vencimiento"
 import { dayRangeUtc } from "@/lib/timezone"
 import { alcanceListaOrdenes } from "./alcance-lista"
 import { ESTADOS_ABIERTOS, SELECT_ORDEN_LISTA, ordenResumida } from "./formato-orden"
@@ -77,7 +78,7 @@ export const buscarOrdenes: Herramienta = {
     else if (f.estado) query = query.eq("estado", f.estado)
 
     if (f.atrasadas) {
-      query = query.lt("fecha_prometida", ahora.toISOString()).in("estado", [...ESTADOS_ABIERTOS])
+      query = query.lt("fecha_prometida", limitesHoyUtc(ctx.zonaHoraria, ahora).desde).in("estado", [...ESTADOS_ABIERTOS])
     }
     if (f.sin_tecnico) query = query.is("tecnico_id", null)
     if (f.cobro_pendiente) {
@@ -125,7 +126,7 @@ export const buscarOrdenes: Herramienta = {
     const { data, error, count } = await query.limit(f.limite ?? 10)
     if (error) throw new Error(`buscar_ordenes: ${error.message}`)
 
-    const ordenes = (data ?? []).map((o: any) => ordenResumida(o, ahora))
+    const ordenes = (data ?? []).map((o: any) => ordenResumida(o, ctx.zonaHoraria, ahora))
     return {
       datos: { total: count ?? ordenes.length, mostradas: ordenes.length, moneda: ctx.moneda, ordenes },
       filas: ordenes.length,

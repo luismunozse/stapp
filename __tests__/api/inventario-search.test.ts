@@ -121,6 +121,16 @@ describe("GET /api/inventario/search", () => {
     expect(invChain.textSearch).not.toHaveBeenCalled()
   })
 
+  it("busca también por el código de barras", async () => {
+    mockAuthSuccess()
+    const invChain = createChainMock([])
+    mockSupabaseFrom({ inventario: invChain })
+
+    await GET(createGetRequest("http://localhost:3000/api/inventario/search?q=7790001"))
+
+    expect(invChain.or.mock.calls[0][0]).toContain("barcode.ilike.%7790001%")
+  })
+
   it("multi-palabra: cada termino debe matchear (AND de ORs sobre nombre/codigo)", async () => {
     mockAuthSuccess()
     const invChain = createChainMock([])
@@ -139,11 +149,11 @@ describe("GET /api/inventario/search", () => {
     const invChain = createChainMock([])
     mockSupabaseFrom({ inventario: invChain })
 
-    await GET(createGetRequest(`http://localhost:3000/api/inventario/search?q=${encodeURIComponent("a,b)(%_*")}`))
+    await GET(createGetRequest(`http://localhost:3000/api/inventario/search?q=${encodeURIComponent("a,x)(%_*")}`))
 
     // The dangerous chars (, ) ( % _ *) must not reach the filter string raw
     const calls = invChain.or.mock.calls.map((c: any[]) => c[0]).join("|")
-    expect(calls).not.toContain(",b")
+    expect(calls).not.toContain(",x")
     expect(calls).not.toContain(")")
     expect(calls).not.toContain("(")
     expect(calls).not.toContain("*")

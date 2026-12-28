@@ -51,7 +51,7 @@ function fetchUrls() {
 async function esperarPlanes() {
   await waitFor(() => expect(fetchUrls()).toContain("/api/subscriptions"))
   // Deja que se apliquen los setState del fetch de planes.
-  await screen.findByText(/Activar Plan Profesional/)
+  await screen.findByText(/Activar plan Profesional/)
 }
 
 describe("UpgradeModal — opción Creem (USD)", () => {

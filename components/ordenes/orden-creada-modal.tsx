@@ -22,14 +22,17 @@ import {
 } from "lucide-react"
 import { printDeviceLabel } from "./print-label"
 import { ThermalPrintOrden } from "./thermal-print-orden"
-import { OrdenPapelSelect, useOrdenPapel } from "./orden-papel-select"
+import { OrdenPapelAviso, OrdenPapelSelect, useOrdenPapel } from "./orden-papel-select"
 import { generateWhatsAppUrl, formatPhoneForWhatsApp } from "@/lib/notifications/whatsapp-templates"
 import { resolvePlantilla } from "@/lib/whatsapp/plantillas-catalog"
-import { useCurrency } from "@/contexts/currency-context"
+import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
+import { dateOnlyToNoonUtcISO } from "@/lib/timezone"
 import { useModal } from "@/contexts/modal-context"
 import type { OrdenServicio } from "@/types"
 import type { EstadoFisicoPDF } from "@/lib/ordenes/estado-fisico-lineas"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { etiquetaIdentificadorCorta } from "@/lib/textos-equipo"
 
 interface OrdenCreadaData {
   id: string
@@ -73,7 +76,8 @@ interface OrdenCreadaModalProps {
 
 function buildThermalOrden(orden: OrdenCreadaData) {
   const fechaIngreso = orden.fechaIngreso ? new Date(orden.fechaIngreso) : new Date()
-  const fechaPrometida = orden.fechaPrometida ? new Date(orden.fechaPrometida) : null
+  // El formulario manda solo el día: anclado al mediodía UTC, en Argentina sigue siendo ese día.
+  const fechaPrometida = orden.fechaPrometida ? new Date(dateOnlyToNoonUtcISO(orden.fechaPrometida)) : null
   return {
     id: orden.id,
     numeroOrden: orden.numeroOrden,
@@ -125,6 +129,8 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
   const [mensaje, setMensaje] = useState("")
   const [plantillas, setPlantillas] = useState<Record<string, string> | null>(null)
   const { formatPrice, formatDate, timezone, pais } = useCurrency()
+  const te = useTextosEquipo()
+  const term = useTerminologia()
 
   // Traer plantillas custom de la organización cuando se abre el modal
   useEffect(() => {
@@ -245,6 +251,7 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
         clienteNombre: orden.cliente.nombre,
         telefono: orden.telefonoContacto || orden.cliente.telefono,
         imei: orden.imei,
+        identificadorLabel: etiquetaIdentificadorCorta(orden.tipoDispositivo, term("serie")),
         problemaReportado: orden.problemaReportado,
         fechaIngreso: fecha,
         organizationName: orden.organizationName,
@@ -274,7 +281,7 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && handleClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-green-600">
+          <DialogTitle className="flex items-center gap-2 text-success-text">
             <Check className="h-5 w-5" />
             Orden {orden.codigoOrden || `#${orden.numeroOrden}`} creada
           </DialogTitle>
@@ -291,7 +298,7 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
               <span className="font-medium">{orden.cliente.nombre}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Dispositivo:</span>
+              <span className="text-muted-foreground">{te.Equipo}:</span>
               <span className="font-medium">{orden.dispositivo}</span>
             </div>
             {orden.presupuesto && (
@@ -327,7 +334,7 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
               onChange={ordenPapel.setPapel}
               orgDefault={ordenPapel.orgDefault}
               disabled={downloading || printing}
-              className="h-10 rounded-md border bg-background px-2 text-sm min-w-[110px]"
+              className="h-10 rounded-md border bg-background px-2 text-sm min-w-[110px] max-w-full"
             />
             <Button
               variant="outline"
@@ -340,15 +347,17 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
             <div className="flex-1 min-w-[110px] [&>button]:w-full [&>button]:h-10">
               <ThermalPrintOrden orden={buildThermalOrden(orden)} />
             </div>
+            <OrdenPapelAviso papel={ordenPapel.papel} className="basis-full" />
           </div>
 
           {/* Mensaje para WhatsApp */}
           <div>
-            <Label className="flex items-center gap-2 mb-2">
-              <WhatsAppIcon className="h-4 w-4 text-green-600" />
+            <Label htmlFor="orden-creada-mensaje" className="flex items-center gap-2 mb-2">
+              <WhatsAppIcon className="h-4 w-4 text-success-text" />
               Mensaje para WhatsApp
             </Label>
             <Textarea
+              id="orden-creada-mensaje"
               value={mensaje}
               onChange={(e) => setMensaje(e.target.value)}
               rows={8}
@@ -375,7 +384,7 @@ export function OrdenCreadaModal({ open, onClose, orden }: OrdenCreadaModalProps
               onClick={handleOpenWhatsApp}
               // Sin número (cliente sin teléfono, o teléfono oculto para el técnico) el link abre un chat roto.
               disabled={!(orden?.telefonoContacto || orden?.cliente.telefono)}
-              className="flex-1 bg-green-600 hover:bg-green-700"
+              className="flex-1 bg-green-700 hover:bg-green-800"
             >
               <WhatsAppIcon className="mr-2 h-4 w-4" />
               Abrir WhatsApp

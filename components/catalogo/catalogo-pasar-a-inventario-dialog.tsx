@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button"
 import { InventarioForm, type ItemGuardado } from "@/components/inventario/inventario-form"
 import type { CatalogoItem } from "@/types/database"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface Props {
   /** The catalog product to pass; null = closed. */
@@ -18,6 +20,7 @@ interface Props {
 
 type Estado =
   | { paso: "revisando" }
+  | { paso: "error"; error: unknown }
   | { paso: "con-variantes"; cantidad: number }
   | { paso: "form" }
   /** Created in inventory, but linking the catalog item failed: retry only the link. */
@@ -39,26 +42,27 @@ type Estado =
 export function CatalogoPasarAInventarioDialog({ item, onClose, onDone }: Props) {
   const [estado, setEstado] = useState<Estado>({ paso: "revisando" })
   const [vinculando, setVinculando] = useState(false)
+  const [intento, setIntento] = useState(0)
 
   useEffect(() => {
     if (!item) return
     // Cada producto monta su propio diálogo (el llamador le pone `key`), así que
     // el estado arranca en "revisando" sin resetearlo acá.
     let cancelado = false
-    fetch(`/api/catalogo/items/${item.id}/variantes`)
-      .then((r) => (r.ok ? r.json() : { variantes: [] }))
+    leerApi(`/api/catalogo/items/${item.id}/variantes`)
       .then((data: { variantes?: Array<{ activo?: boolean }> }) => {
         if (cancelado) return
         const activas = (data.variantes ?? []).filter((v) => v.activo !== false).length
         setEstado(activas > 0 ? { paso: "con-variantes", cantidad: activas } : { paso: "form" })
       })
-      .catch(() => {
-        if (!cancelado) setEstado({ paso: "form" })
+      .catch((error) => {
+        // Sin saber si tiene variantes no se sigue: se mezclarían en un solo producto.
+        if (!cancelado) setEstado({ paso: "error", error })
       })
     return () => {
       cancelado = true
     }
-  }, [item])
+  }, [item, intento])
 
   const vincular = async (guardado: ItemGuardado) => {
     if (!item) return
@@ -92,7 +96,7 @@ export function CatalogoPasarAInventarioDialog({ item, onClose, onDone }: Props)
         // El alta de inventario trae su propio encabezado con la X de cerrar.
         hideClose={estado.paso === "form"}
       >
-        {(estado.paso === "revisando" || estado.paso === "form") && (
+        {(estado.paso === "revisando" || estado.paso === "error" || estado.paso === "form") && (
           <DialogTitle className="sr-only">Pasar a inventario</DialogTitle>
         )}
 
@@ -101,6 +105,17 @@ export function CatalogoPasarAInventarioDialog({ item, onClose, onDone }: Props)
             <AroCarga className="h-4 w-4" />
             Revisando el producto...
           </div>
+        )}
+
+        {estado.paso === "error" && (
+          <ErrorDeCarga
+            que="las variantes del producto"
+            error={estado.error}
+            onReintentar={() => {
+              setEstado({ paso: "revisando" })
+              setIntento((n) => n + 1)
+            }}
+          />
         )}
 
         {estado.paso === "con-variantes" && (

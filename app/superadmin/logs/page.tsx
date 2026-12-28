@@ -57,6 +57,10 @@ import {
 } from "recharts"
 import { formatDateTime } from "@/lib/utils"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, pedirApi } from "@/lib/pedir-api"
+import { MAX_REGISTROS_EXPORTADOS } from "@/lib/superadmin/filtros-auditoria"
+import { toast } from "sonner"
 import { useLastUpdated } from "@/hooks/use-last-updated"
 import { LastUpdated } from "@/components/superadmin/last-updated"
 import type { AuditLogWithRelations } from "@/types/superadmin"
@@ -338,11 +342,11 @@ export default function LogsPage() {
     retention_days: "90",
   })
 
-  const { loading, fetchData } = useSuperadminFetch<{
+  const { data: leido, error, loading, fetchData } = useSuperadminFetch<{
     logs: AuditLogWithRelations[]
     total: number
   }>()
-  const { loading: statsLoading, fetchData: fetchStatsData } =
+  const { error: errorStats, loading: statsLoading, fetchData: fetchStatsData } =
     useSuperadminFetch<AuditStats>()
   const { mutate, loading: saving } = useSuperadminMutation()
   const { formattedLastUpdated, markUpdated } = useLastUpdated()
@@ -351,18 +355,10 @@ export default function LogsPage() {
   useEffect(() => {
     const loadOrgs = async () => {
       try {
-        const res = await fetch("/api/superadmin/organizations?limit=500")
-        if (res.ok) {
-          const data = await res.json()
-          setOrganizations(
-            (data.organizations || []).map((o: { id: string; nombre: string }) => ({
-              id: o.id,
-              nombre: o.nombre,
-            }))
-          )
-        }
+        const data = await leerApi("/api/superadmin/organizations/opciones")
+        setOrganizations(data.organizations || [])
       } catch {
-        // silencioso
+        toast.error("No se pudieron cargar los talleres para el filtro.")
       }
     }
     loadOrgs()
@@ -453,21 +449,29 @@ export default function LogsPage() {
         ...(searchQuery && { search: searchQuery }),
       })
 
-      const response = await fetch(`/api/superadmin/audit-logs/export?${params}`)
-
-      if (response.ok) {
-        const blob = await response.blob()
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement("a")
-        a.href = url
-        a.download = `audit-logs-${new Date().toISOString().split("T")[0]}.csv`
-        document.body.appendChild(a)
-        a.click()
-        document.body.removeChild(a)
-        URL.revokeObjectURL(url)
+      const response = await pedirApi(
+        `/api/superadmin/audit-logs/export?${params}`,
+        undefined,
+        "No se pudo exportar la auditoría."
+      )
+      const totales = Number(response.headers.get("X-Registros-Totales"))
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `audit-logs-${new Date().toISOString().split("T")[0]}.csv`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+      if (totales > MAX_REGISTROS_EXPORTADOS) {
+        toast.warning(`Bajaron los ${MAX_REGISTROS_EXPORTADOS.toLocaleString("es-AR")} más recientes de ${totales.toLocaleString("es-AR")}`, {
+          description: "Para el resto, exportá por fechas.",
+        })
       }
     } catch (err) {
       console.error("Error exporting:", err)
+      toast.error("No se pudo exportar la auditoría.")
     } finally {
       setExporting(false)
     }
@@ -577,7 +581,7 @@ export default function LogsPage() {
               </pre>
             </div>
             <div>
-              <span className="text-xs font-medium text-green-600 dark:text-green-400 mb-1 block">
+              <span className="text-xs font-medium text-success-text mb-1 block">
                 Después:
               </span>
               <pre className="text-xs overflow-x-auto p-2 bg-green-500/5 rounded border border-green-500/10">
@@ -687,7 +691,7 @@ export default function LogsPage() {
           return (
             <div>
               <div className="font-medium text-sm flex items-center gap-1">
-                <Shield className="h-3 w-3 text-amber-500" />
+                <Shield className="h-3 w-3 text-warning-text" />
                 Superadmin
               </div>
               <div className="text-xs text-muted-foreground">
@@ -804,6 +808,7 @@ export default function LogsPage() {
     <TooltipProvider>
       <PageShell
         title="Auditoría del sistema"
+        carga={{ que: "la auditoría", error, conDatos: !!leido, onReintentar: fetchLogs }}
         description="Registro completo de todas las acciones, eventos de seguridad y operaciones del sistema"
         icon={Shield}
         meta={
@@ -828,6 +833,11 @@ export default function LogsPage() {
           </Button>
         }
       >
+
+        {/* Sin las estadísticas no se sabe si hay alertas: hay que decirlo. */}
+        {errorStats && !error && (
+          <ErrorDeCarga que="las estadísticas y las alertas" error={errorStats} conDatos onReintentar={fetchStats} />
+        )}
 
         {/* ============================================================ */}
         {/* ALERTAS ACTIVAS                                              */}
@@ -878,9 +888,9 @@ export default function LogsPage() {
           <Card className="border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20">
             <CardContent className="p-4">
               <div className="flex items-start gap-2">
-                <Zap className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                <Zap className="h-5 w-5 text-warning-text flex-shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-sm font-medium text-amber-700 dark:text-amber-300">
+                  <p className="text-sm font-medium text-warning-text">
                     Actividad inusual detectada
                   </p>
                   <div className="text-sm text-muted-foreground mt-1 space-y-0.5">
@@ -926,7 +936,7 @@ export default function LogsPage() {
             <Card>
               <CardContent className="pt-4 pb-3 px-4">
                 <div className="flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-green-500" />
+                  <TrendingUp className="h-4 w-4 text-success-text" />
                   <span className="text-xs text-muted-foreground">7 días</span>
                 </div>
                 <p className="text-2xl font-bold mt-1">
@@ -948,7 +958,7 @@ export default function LogsPage() {
             <Card>
               <CardContent className="pt-4 pb-3 px-4">
                 <div className="flex items-center gap-2">
-                  <LogIn className="h-4 w-4 text-green-500" />
+                  <LogIn className="h-4 w-4 text-success-text" />
                   <span className="text-xs text-muted-foreground">
                     Logins (7d)
                   </span>
@@ -1138,7 +1148,7 @@ export default function LogsPage() {
                         {isAboveThreshold && (
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <Zap className="h-3.5 w-3.5 text-amber-500" />
+                              <Zap className="h-3.5 w-3.5 text-warning-text" />
                             </TooltipTrigger>
                             <TooltipContent>
                               Actividad por encima del umbral mensual
@@ -1146,7 +1156,7 @@ export default function LogsPage() {
                           </Tooltip>
                         )}
                       </div>
-                      <span className={`text-sm font-medium ${isAboveThreshold ? "text-amber-600 dark:text-amber-400" : ""}`}>
+                      <span className={`text-sm font-medium ${isAboveThreshold ? "text-warning-text" : ""}`}>
                         {user.actionCount}
                       </span>
                     </div>

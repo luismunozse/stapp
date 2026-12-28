@@ -78,7 +78,7 @@ const nextAuth = NextAuth({
         password: { label: "Contraseña", type: "password" },
         rememberMe: { label: "Recordarme", type: "text" },
         pwaRefreshToken: { label: "PWA Refresh Token", type: "text" },
-        totpCode: { label: "Codigo 2FA", type: "text" },
+        totpCode: { label: "Código 2FA", type: "text" },
         googleIdToken: { label: "Google ID Token", type: "text" },
       },
       authorize: async (credentials) => {

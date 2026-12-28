@@ -17,6 +17,8 @@ export interface EmailMessage {
    * siempre es la verificada del proveedor, nunca la del taller.
    */
   fromName?: string
+  /** A quién le llega la respuesta. Sin esto, responder va a la casilla de envío. */
+  replyTo?: string
   /** Sustituciones del lado del proveedor. Sólo EnvialoSimple las soporta. */
   substitutions?: Record<string, string>
   attachments?: EmailAttachment[]

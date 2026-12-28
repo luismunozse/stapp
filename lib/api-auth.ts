@@ -71,7 +71,19 @@ export async function requireApiKey(request: Request): Promise<ApiKeyAuthResult>
     return forbidden("Organization inactive", "ORGANIZATION_INACTIVE")
   }
 
-  const acceso = await hasValidAccess(key.organization_id)
+  const acceso = await hasValidAccess(key.organization_id).catch((err) => {
+    console.error("[api-auth] No se pudo leer la suscripción:", err)
+    return null
+  })
+  if (!acceso) {
+    return {
+      error: NextResponse.json(
+        { error: "Temporarily unavailable, please retry", code: "TEMPORARILY_UNAVAILABLE" },
+        { status: 503, headers: { "Retry-After": "5" } }
+      ),
+      organizationId: null,
+    }
+  }
   if (!acceso.hasAccess) {
     return forbidden("Subscription inactive", "SUBSCRIPTION_INACTIVE")
   }

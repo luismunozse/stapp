@@ -129,7 +129,7 @@ describe('arrayToCSV', () => {
     const columns: CSVColumn<any>[] = [
       { key: 'fecha', header: 'Fecha' },
     ]
-    const data = [{ fecha: new Date('2024-03-15T00:00:00Z') }]
+    const data = [{ fecha: new Date('2024-03-15T15:00:00Z') }]
     const result = arrayToCSV(data, columns)
     const lines = result.split('\n')
     expect(lines[1]).toBe('2024-03-15')
@@ -142,8 +142,20 @@ describe('formatDateCSV', () => {
   })
 
   it('formatea objeto Date', () => {
-    const date = new Date('2024-12-25T00:00:00Z')
+    const date = new Date('2024-12-25T15:00:00Z')
     expect(formatDateCSV(date)).toBe('2024-12-25')
+  })
+
+  it('lo cargado de noche sale con el día del taller, no con el de UTC', () => {
+    // 22:30 del 25 en Argentina.
+    expect(formatDateCSV('2024-12-26T01:30:00Z')).toBe('2024-12-25')
+    expect(formatDateCSV(new Date('2024-12-26T01:30:00Z'), 'America/Argentina/Buenos_Aires')).toBe('2024-12-25')
+    expect(formatDateCSV('2024-12-26T01:30:00Z', 'Europe/Madrid')).toBe('2024-12-26')
+  })
+
+  it('una fecha sin hora no se corre de día', () => {
+    expect(formatDateCSV('2024-12-25')).toBe('2024-12-25')
+    expect(formatDateCSV('2024-12-25', 'America/Los_Angeles')).toBe('2024-12-25')
   })
 
   it('retorna string vacío para null', () => {

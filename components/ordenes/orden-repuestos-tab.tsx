@@ -6,8 +6,10 @@ import { IconButton } from "@/components/ui/icon-button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { AlertTriangle, Check, Minus, Plus, Trash2 } from "lucide-react"
+import { MoneyInput } from "@/components/ui/money-input"
+import { AlertTriangle, Check, Minus, Pencil, Plus, Trash2 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
 import { useModal } from "@/contexts/modal-context"
 import { ESTADOS_ENTREGA } from "@/lib/orden-state-machine"
 import { precioVentaRepuesto } from "@/lib/db-utils"
@@ -21,7 +23,11 @@ import { AplicarAlTotalAviso } from "./aplicar-al-total-aviso"
 import { sumaLineasOrden, cotizacionesVigentes, type CotizacionDeOrden } from "@/lib/servicios/suma-lineas-orden"
 import { MarcaIncluidoEnPresupuesto, PreguntaIncluidoEnPresupuesto } from "./incluido-en-presupuesto"
 import { AvisoConversion, DetalleLineaDivisa, motivoBloqueoDivisa, useCotizacionLineaNueva } from "./divisa-orden"
+import { PrecioVentaRepuesto } from "./precio-venta-repuesto"
 import { convertirALocal } from "@/lib/currency/convert"
+import { cuantos } from "@/lib/ordenes/cuantos"
+import { AvisoPrecioMayorista } from "./precio-mayorista"
+import { aplicarDescuento } from "@/lib/precios"
 
 interface Repuesto {
   id: string
@@ -49,6 +55,11 @@ interface OrdenRepuestosTabProps {
   /** Costo y margen son datos sensibles: solo se muestran cuando el
    *  llamador lo habilita explicitamente (rol ADMIN). */
   mostrarCostos?: boolean
+  /** Cambiar el precio de venta de un repuesto es solo de ADMIN (el servidor
+   *  responde 403 a los demás). Cargar uno manual con su precio sigue abierto. */
+  puedeCambiarPrecio?: boolean
+  /** % del cliente mayorista: los productos del inventario entran con ese descuento (lo aplica el servidor). */
+  descuentoClientePct?: number
   /** Estado de la orden. En una orden cerrada la reserva de stock ya se
    *  consumió (entregada) o se liberó (cancelada), así que la cantidad no se
    *  puede reajustar: el servidor rechaza el PATCH con 409. */
@@ -78,8 +89,8 @@ interface OrdenRepuestosTabProps {
 
 const ESTADOS_CERRADOS: string[] = [...ESTADOS_ENTREGA, "CANCELADO"]
 
-export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, ordenEstado, onRepuestosChanged, montos, cotizaciones = [], tipoCambioOrden = null, hayLineasDivisa = false }: OrdenRepuestosTabProps) {
-  const { formatPrice } = useCurrency()
+export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, puedeCambiarPrecio = false, descuentoClientePct = 0, ordenEstado, onRepuestosChanged, montos, cotizaciones = [], tipoCambioOrden = null, hayLineasDivisa = false }: OrdenRepuestosTabProps) {
+  const { formatPrice, rubro } = useCurrency()
   const { confirm, alert } = useModal()
   const ordenCerrada = !!ordenEstado && ESTADOS_CERRADOS.includes(ordenEstado)
   const [showAddRepuesto, setShowAddRepuesto] = useState(false)
@@ -88,19 +99,20 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
   // Bump para que el combobox vuelva a consultar el stock tras alta/baja.
   const [inventarioRefreshKey, setInventarioRefreshKey] = useState(0)
   const [updating, setUpdating] = useState(false)
-  const [nuevoRepuesto, setNuevoRepuesto] = useState({
-    cantidad: 1,
-    nombre: "",
-    precioUnitario: 0,
-    precioVentaUnitario: 0,
-  })
-  // Raw editing strings so the inputs can show empty while a valid numeric stays in nuevoRepuesto.
+  const [nuevoRepuesto, setNuevoRepuesto] = useState({ cantidad: 1, nombre: "" })
   // Divisa del repuesto manual (null = moneda local).
   const [monedaManual, setMonedaManual] = useState<"USD" | "EUR" | null>(null)
   const cotizacionNueva = useCotizacionLineaNueva(tipoCambioOrden, hayLineasDivisa)
+  // Texto de la cantidad: se puede ver vacío mientras en nuevoRepuesto queda un número válido.
   const [cantidadDraft, setCantidadDraft] = useState("1")
-  const [precioDraft, setPrecioDraft] = useState("")
-  const [precioVentaDraft, setPrecioVentaDraft] = useState("")
+  // null = sin completar. Un texto que no es un monto también queda en null, y se marca aparte.
+  const [costoNuevo, setCostoNuevo] = useState<number | null>(null)
+  const [ventaNueva, setVentaNueva] = useState<number | null>(null)
+  const [montoInvalido, setMontoInvalido] = useState({ costo: false, venta: false })
+  // Al limpiar el formulario se remonta el par precio/ganancia: guarda el porcentaje elegido.
+  const [formVersion, setFormVersion] = useState(0)
+  // Línea a la que se le está cambiando el precio de venta.
+  const [editandoPrecio, setEditandoPrecio] = useState<{ id: string; venta: number | null } | null>(null)
   // null = todavía no respondió si ya está en el presupuesto (solo se pregunta
   // si la orden tiene cotización vigente).
   const [incluido, setIncluido] = useState<boolean | null>(null)
@@ -141,19 +153,34 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
   // Margen del repuesto manual: solo se muestra si el operador cargó ambos
   // números, para no gritar "margen negativo" mientras todavía está tipeando.
   const margenManual =
-    tipoRepuesto === "manual" && precioDraft.trim() && precioVentaDraft.trim()
-      ? nuevoRepuesto.precioVentaUnitario - nuevoRepuesto.precioUnitario
-      : null
+    tipoRepuesto === "manual" && costoNuevo !== null && ventaNueva !== null ? ventaNueva - costoNuevo : null
 
   const resetForm = () => {
     setItemSeleccionado(null)
-    setNuevoRepuesto({ cantidad: 1, nombre: "", precioUnitario: 0, precioVentaUnitario: 0 })
+    setNuevoRepuesto({ cantidad: 1, nombre: "" })
     setCantidadDraft("1")
-    setPrecioDraft("")
-    setPrecioVentaDraft("")
+    setCostoNuevo(null)
+    setVentaNueva(null)
+    setMontoInvalido({ costo: false, venta: false })
     setIncluido(null)
     setMonedaManual(null)
+    setFormVersion((v) => v + 1)
   }
+
+  /** Precio con el que el servidor carga un producto en esta orden: el del inventario, con el
+   *  descuento del cliente si es mayorista. */
+  const precioParaElCliente = ({ precioVenta }: InventarioOption): number | null =>
+    precioVenta != null && descuentoClientePct > 0 ? aplicarDescuento(precioVenta, descuentoClientePct) : (precioVenta ?? null)
+
+  /** Al elegir un producto arranca con ese precio; cambiarlo vale solo para esta orden. */
+  const elegirItem = (item: InventarioOption | null) => {
+    setItemSeleccionado(item)
+    setVentaNueva(item ? precioParaElCliente(item) : null)
+    setMontoInvalido({ costo: false, venta: false })
+  }
+
+  /** Precio propio de la orden, o null si quedó el que le pone el servidor. */
+  const precioDeEstaOrden = itemSeleccionado && ventaNueva !== precioParaElCliente(itemSeleccionado) ? ventaNueva : null
 
   // Un ítem o un precio en divisa sin cotización (o con la función apagada) no se puede cargar.
   const bloqueoDivisa = motivoBloqueoDivisa(
@@ -174,13 +201,13 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
       if (excedeStock) {
         await alert({
           title: "Stock insuficiente",
-          description: `Solo hay ${disponibleSeleccionado} unidad(es) disponibles de ${itemSeleccionado.nombre}.`,
+          description: `Solo hay ${cuantos(disponibleSeleccionado, "unidad disponible", "unidades disponibles")} de ${itemSeleccionado.nombre}.`,
           variant: "warning",
         })
         return
       }
     } else {
-      if (!nuevoRepuesto.nombre.trim() || nuevoRepuesto.cantidad < 1 || nuevoRepuesto.precioUnitario < 0) {
+      if (!nuevoRepuesto.nombre.trim() || nuevoRepuesto.cantidad < 1) {
         await alert({
           title: "Datos incompletos",
           description: "Completá nombre, cantidad y precio",
@@ -188,6 +215,14 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
         })
         return
       }
+    }
+    if (montoInvalido.costo || montoInvalido.venta) {
+      await alert({
+        title: "Revisá el precio",
+        description: "Hay un precio que no entendemos. Escribilo así: 15.000 o 15.000,50.",
+        variant: "warning",
+      })
+      return
     }
     if (hayPresupuesto && incluido === null) {
       await alert({
@@ -205,17 +240,16 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
             tipo: "inventario",
             inventarioId: itemSeleccionado!.id,
             cantidad: nuevoRepuesto.cantidad,
+            ...(precioDeEstaOrden !== null ? { precioVentaUnitario: precioDeEstaOrden } : {}),
             incluidoEnPresupuesto: hayPresupuesto && incluido === true,
           }
         : {
             tipo: "manual",
             nombre: nuevoRepuesto.nombre.trim(),
             cantidad: nuevoRepuesto.cantidad,
-            precioUnitario: nuevoRepuesto.precioUnitario,
+            precioUnitario: costoNuevo ?? 0,
             // Si no se completó, el servidor usa el costo como precio de venta.
-            ...(precioVentaDraft.trim()
-              ? { precioVentaUnitario: nuevoRepuesto.precioVentaUnitario }
-              : {}),
+            ...(ventaNueva !== null ? { precioVentaUnitario: ventaNueva } : {}),
             incluidoEnPresupuesto: hayPresupuesto && incluido === true,
             ...(monedaManual ? { moneda: monedaManual } : {}),
           }
@@ -250,6 +284,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
       }
     } catch (error) {
       console.error("Error adding repuesto:", error)
+      await alert({ title: "Error", description: "Se cortó la conexión. Fijate si el repuesto quedó en la lista antes de agregarlo de nuevo.", variant: "error" })
     } finally {
       setUpdating(false)
     }
@@ -303,6 +338,43 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
     } finally {
       setUpdating(false)
     }
+  }
+
+  const handleGuardarPrecio = async () => {
+    if (!editandoPrecio) return
+    const precio = editandoPrecio.venta
+    if (precio === null) {
+      await alert({ title: "Datos incompletos", description: "Escribí el precio de venta.", variant: "warning" })
+      return
+    }
+    setUpdating(true)
+    try {
+      const res = await fetch(`/api/ordenes/${ordenId}/repuestos?repuestoId=${editandoPrecio.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ precioVentaUnitario: precio }),
+      })
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}))
+        await alert({ title: "Error", description: error.error || "No se pudo cambiar el precio", variant: "error" })
+        return
+      }
+      await onRepuestosChanged?.()
+      setEditandoPrecio(null)
+    } catch (error) {
+      console.error("Error updating repuesto precio:", error)
+      await alert({ title: "Error", description: "No se pudo cambiar el precio", variant: "error" })
+    } finally {
+      setUpdating(false)
+    }
+  }
+
+  /** Costo de una línea en la moneda en que se edita su precio. null si el rol no ve costos. */
+  const costoParaEditar = (repuesto: Repuesto) => {
+    if (!mostrarCostos || !repuesto.precioUnitario) return null
+    const costo = Number(repuesto.precioUnitario)
+    if (!repuesto.monedaOrigen) return costo
+    return repuesto.tipoCambio ? costo / Number(repuesto.tipoCambio) : null
   }
 
   /** Cantidad a mostrar: la optimista si hay un PATCH en vuelo, si no la del servidor. */
@@ -412,7 +484,11 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
             <div className="flex gap-1 p-1 bg-muted rounded-lg w-fit">
               <button
                 type="button"
-                onClick={() => setTipoRepuesto("inventario")}
+                onClick={() => {
+                  if (tipoRepuesto === "inventario") return
+                  setTipoRepuesto("inventario")
+                  elegirItem(itemSeleccionado)
+                }}
                 className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
                   tipoRepuesto === "inventario"
                     ? "bg-background shadow-sm font-medium"
@@ -423,7 +499,12 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
               </button>
               <button
                 type="button"
-                onClick={() => setTipoRepuesto("manual")}
+                onClick={() => {
+                  if (tipoRepuesto === "manual") return
+                  setTipoRepuesto("manual")
+                  setVentaNueva(null)
+                  setMontoInvalido({ costo: false, venta: false })
+                }}
                 className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
                   tipoRepuesto === "manual"
                     ? "bg-background shadow-sm font-medium"
@@ -440,7 +521,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                   <Label className="text-xs">Repuesto</Label>
                   <InventarioSearchCombobox
                     value={itemSeleccionado}
-                    onChange={setItemSeleccionado}
+                    onChange={elegirItem}
                     disabled={updating}
                     refreshKey={inventarioRefreshKey}
                     focusSignal={focusSignal}
@@ -449,8 +530,9 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                 {itemSeleccionado && (
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <Label className="text-xs">Cantidad</Label>
+                      <Label htmlFor="repuesto-inventario-cantidad" className="text-xs">Cantidad</Label>
                       <Input
+                        id="repuesto-inventario-cantidad"
                         type="number"
                         min="1"
                         max={disponibleSeleccionado}
@@ -464,7 +546,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                     </div>
                     {mostrarCostos && itemSeleccionado.precioCompra !== null && (
                       <div>
-                        <Label className="text-xs">Subtotal</Label>
+                        <Label className="text-xs">Costo total</Label>
                         <div className="flex h-10 items-center rounded-md border border-dashed px-3 text-sm font-medium">
                           {itemSeleccionado.moneda
                             ? cotizacionNueva.tipoCambio != null
@@ -474,12 +556,33 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                         </div>
                       </div>
                     )}
+                    <PrecioVentaRepuesto
+                      key={`${itemSeleccionado.id}-${formVersion}`}
+                      id="repuesto-inventario-venta"
+                      etiqueta={`Precio de venta${itemSeleccionado.moneda ? ` (${itemSeleccionado.moneda})` : ""}`}
+                      ayuda={puedeCambiarPrecio ? "Solo para esta orden: el inventario no cambia" : "Solo un administrador puede cambiarlo"}
+                      venta={ventaNueva}
+                      onVentaChange={(venta, invalido) => {
+                        setVentaNueva(venta)
+                        setMontoInvalido((prev) => ({ ...prev, venta: invalido }))
+                      }}
+                      costo={mostrarCostos ? itemSeleccionado.precioCompra : null}
+                      disabled={!puedeCambiarPrecio}
+                    />
                   </div>
+                )}
+                {itemSeleccionado && (
+                  <AvisoPrecioMayorista
+                    pct={descuentoClientePct}
+                    lista={itemSeleccionado.precioVenta ?? null}
+                    precio={ventaNueva}
+                    moneda={itemSeleccionado.moneda}
+                  />
                 )}
                 {itemSeleccionado?.moneda && (
                   <AvisoConversion
                     moneda={itemSeleccionado.moneda}
-                    precioOrigen={itemSeleccionado.precioVenta ?? null}
+                    precioOrigen={precioDeEstaOrden ?? precioParaElCliente(itemSeleccionado)}
                     nombre={itemSeleccionado.nombre}
                     cotizacion={cotizacionNueva}
                   />
@@ -487,7 +590,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                 {excedeStock && (
                   <p className="flex items-center gap-1.5 text-xs text-destructive-text">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                    Solo hay {disponibleSeleccionado} disponible(s) de este repuesto.
+                    Solo hay {cuantos(disponibleSeleccionado, "disponible", "disponibles")} de este repuesto.
                   </p>
                 )}
               </div>
@@ -497,7 +600,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                   <Label htmlFor="repuesto-manual-nombre" className="text-xs">Nombre del repuesto</Label>
                   <Input
                     id="repuesto-manual-nombre"
-                    placeholder="Ej: Flex de carga iPhone 12"
+                    placeholder={ejemplosTextos(rubro).repuesto}
                     value={nuevoRepuesto.nombre}
                     onChange={(e) => setNuevoRepuesto({ ...nuevoRepuesto, nombre: e.target.value })}
                   />
@@ -536,44 +639,33 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                 )}
                 <div>
                   <Label htmlFor="repuesto-manual-costo" className="text-xs">Costo unitario{monedaManual ? ` (${monedaManual})` : ""}</Label>
-                  <Input
+                  <MoneyInput
                     id="repuesto-manual-costo"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={precioDraft}
-                    onChange={(e) => {
-                      setPrecioDraft(e.target.value)
-                      setNuevoRepuesto({ ...nuevoRepuesto, precioUnitario: parseFloat(e.target.value) || 0 })
+                    value={costoNuevo}
+                    onValueChange={(costo, { invalido }) => {
+                      setCostoNuevo(costo)
+                      setMontoInvalido((prev) => ({ ...prev, costo: invalido }))
                     }}
                   />
                   <p className="mt-1 text-xs text-muted-foreground">Lo que pagaste</p>
                 </div>
-                <div>
-                  <Label htmlFor="repuesto-manual-venta" className="text-xs">Precio de venta{monedaManual ? ` (${monedaManual})` : ""}</Label>
-                  <Input
-                    id="repuesto-manual-venta"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={precioVentaDraft}
-                    onChange={(e) => {
-                      setPrecioVentaDraft(e.target.value)
-                      setNuevoRepuesto({
-                        ...nuevoRepuesto,
-                        precioVentaUnitario: parseFloat(e.target.value) || 0,
-                      })
-                    }}
-                  />
-                  <p className="mt-1 text-xs text-muted-foreground">Lo que le cobrás</p>
-                </div>
+                <PrecioVentaRepuesto
+                  key={`manual-${formVersion}`}
+                  id="repuesto-manual-venta"
+                  etiqueta={`Precio de venta${monedaManual ? ` (${monedaManual})` : ""}`}
+                  ayuda="Lo que le cobrás"
+                  venta={ventaNueva}
+                  onVentaChange={(venta, invalido) => {
+                    setVentaNueva(venta)
+                    setMontoInvalido((prev) => ({ ...prev, venta: invalido }))
+                  }}
+                  costo={costoNuevo}
+                />
                 {monedaManual && (
                   <div className="sm:col-span-3">
                     <AvisoConversion
                       moneda={monedaManual}
-                      precioOrigen={precioVentaDraft.trim() ? nuevoRepuesto.precioVentaUnitario : precioDraft.trim() ? nuevoRepuesto.precioUnitario : null}
+                      precioOrigen={ventaNueva ?? costoNuevo}
                       nombre={nuevoRepuesto.nombre.trim() || "El repuesto"}
                       cotizacion={cotizacionNueva}
                     />
@@ -620,7 +712,7 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
               </Button>
               {ultimoAgregado && (
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-500" />
+                  <Check className="h-3.5 w-3.5 text-success-text" />
                   Agregado: {ultimoAgregado}
                 </span>
               )}
@@ -633,10 +725,8 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
             {repuestos.map((repuesto) => {
               const precioVenta = precioVentaRepuesto(repuesto)
               return (
-              <div
-                key={repuesto.id}
-                className="flex items-center justify-between p-3 border rounded-lg"
-              >
+              <div key={repuesto.id} className="border rounded-lg">
+              <div className="flex items-center justify-between p-3">
                 <div className="min-w-0">
                   <div className="font-medium flex items-center gap-2">
                     <span className="truncate">{repuesto.inventario?.nombre || repuesto.nombre}</span>
@@ -705,10 +795,46 @@ export function OrdenRepuestosTab({ ordenId, repuestos, mostrarCostos = false, o
                       ? "Sin precio"
                       : formatPrice(cantidadDe(repuesto) * precioVenta)}
                   </span>
+                  {puedeCambiarPrecio && !ordenCerrada && (
+                    <IconButton
+                      label="Cambiar precio de venta"
+                      variant="ghost"
+                      className="h-8 w-8"
+                      disabled={updating}
+                      onClick={() => {
+                        const actual = repuesto.monedaOrigen ? repuesto.precioOrigen : precioVenta
+                        setEditandoPrecio(
+                          editandoPrecio?.id === repuesto.id ? null : { id: repuesto.id, venta: actual != null ? Number(actual) : null }
+                        )
+                      }}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </IconButton>
+                  )}
                   <IconButton label="Quitar repuesto" variant="ghost" className="h-8 w-8" disabled={updating} onClick={() => handleRemoveRepuesto(repuesto.id)}>
                     <Trash2 className="h-4 w-4 text-destructive-text" />
                   </IconButton>
                 </div>
+              </div>
+              {editandoPrecio?.id === repuesto.id && !ordenCerrada && (
+                <div className="space-y-3 border-t p-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <PrecioVentaRepuesto
+                      id={`repuesto-precio-${repuesto.id}`}
+                      etiqueta={`Precio de venta por unidad${repuesto.monedaOrigen ? ` (${repuesto.monedaOrigen})` : ""}`}
+                      ayuda={repuesto.inventario ? "Solo para esta orden: el inventario no cambia" : undefined}
+                      venta={editandoPrecio.venta}
+                      onVentaChange={(venta) => setEditandoPrecio({ id: repuesto.id, venta })}
+                      costo={costoParaEditar(repuesto)}
+                      disabled={updating}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={handleGuardarPrecio} disabled={updating}>Guardar precio</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditandoPrecio(null)} disabled={updating}>Cancelar</Button>
+                  </div>
+                </div>
+              )}
               </div>
               )
             })}

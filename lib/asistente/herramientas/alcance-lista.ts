@@ -1,5 +1,6 @@
 import { resolveTecnicosTomanOrdenes } from "@/lib/auth-utils"
 import { filtroListaTecnico } from "@/lib/sucursal-ordenes"
+import { SUCURSAL_NINGUNA } from "@/lib/sucursal-constantes"
 import type { ContextoHerramienta } from "./tipos"
 
 /**
@@ -27,4 +28,13 @@ export async function alcanceListaOrdenes(
     return { eq: ["sucursal_id", filtroLectura.sucursalId] }
   }
   return {}
+}
+
+/**
+ * La sucursal a la que se acota una lectura; null = todas (solo un ADMIN con el selector en
+ * "todas"). Si falta la sucursal o quien pide no es ADMIN, nunca se abre a toda la organización.
+ */
+export function sucursalDeLectura({ actor, filtroLectura }: ContextoHerramienta): string | null {
+  if (filtroLectura.verTodas && actor.role === "ADMIN") return null
+  return filtroLectura.sucursalId ?? SUCURSAL_NINGUNA
 }

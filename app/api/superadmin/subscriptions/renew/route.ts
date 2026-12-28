@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
 import { safeParseBody } from "@/lib/api-utils"
 import { DEFAULT_TIMEZONE, formatDateValue } from "@/lib/timezone"
-import { cancelMercadoPagoPreapproval } from "@/lib/account-deletion/cancel-subscriptions"
+import { cancelarCobroRecurrente, motivoDeBajaFallida } from "@/lib/account-deletion/cancel-subscriptions"
 
 const renewSchema = z.object({
   organizationId: z.string().min(1, "ID de organización requerido"),
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
     const providerPaymentId = idDePagoDeRenovacion(idempotencyKey)
 
     // Reintento de una renovación que ya se hizo: se devuelve lo mismo sin
-    // volver a cancelar en MercadoPago, extender el período ni cobrar.
+    // volver a cancelar en el proveedor, extender el período ni cobrar.
     const repetida = await respuestaDeRenovacionPrevia(providerPaymentId, organizationId)
     if (repetida) return repetida
 
@@ -170,22 +170,24 @@ export async function POST(request: Request) {
     const precioAnual = Number(premiumPlan.precio_anual) || 0
     const amount = period === "YEARLY" && !months ? precioAnual : precioMensual * meses
 
-    // Renovar a mano pasa la suscripción a payment_provider MANUAL. Si la
-    // preapproval de MercadoPago quedaba viva, MP seguía cobrando y su
-    // webhook extendía el período otra vez y volvía a MERCADOPAGO: cobro doble
-    // y período inflado. Se cancela antes de tocar la fila; si falla, nada
-    // cambia y el operador reintenta.
+    // Renovar a mano pasa la suscripción a payment_provider MANUAL. Si el
+    // débito automático (MercadoPago o Creem) quedaba vivo, el proveedor seguía
+    // cobrando y su webhook extendía el período otra vez y volvía a ponerse
+    // como proveedor: cobro doble y período inflado. Se cancela antes de tocar
+    // la fila; si falla, nada cambia y el operador reintenta.
     let mercadopagoCanceled = false
+    let creemCanceled = false
     if (existingSub) {
-      const mpCancel = await cancelMercadoPagoPreapproval(organizationId)
-      if (!mpCancel.ok) {
-        await intento.completar({ error: "mercadopago" }, "fallido")
+      const baja = await cancelarCobroRecurrente(organizationId)
+      if (!baja.ok) {
+        await intento.completar({ error: "baja_en_proveedor", failed: baja.failed }, "fallido")
         return NextResponse.json(
-          { error: "No se pudo cancelar el débito automático en MercadoPago. La suscripción no se renovó; reintentá." },
+          { error: `${motivoDeBajaFallida(baja.failed)} La suscripción no se renovó; reintentá.` },
           { status: 502 }
         )
       }
-      mercadopagoCanceled = mpCancel.canceled
+      mercadopagoCanceled = baja.canceled.includes("MERCADOPAGO")
+      creemCanceled = baja.canceled.includes("CREEM")
     }
 
     /**
@@ -337,6 +339,7 @@ export async function POST(request: Request) {
       subscriptionId,
       period_end: periodEnd.toISOString(),
       mercadopago_preapproval_canceled: mercadopagoCanceled,
+      creem_subscription_canceled: creemCanceled,
     })
 
     // Notificar al admin de la org (mejora 11)

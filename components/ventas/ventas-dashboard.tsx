@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { SectionHeader } from "@/components/ui/section-header"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import {
   ShoppingCart,
   Calendar,
@@ -23,14 +24,12 @@ import {
   TrendingDown,
   Minus,
 } from "lucide-react"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { DatePicker } from "@/components/ui/date-picker"
+import { FechasRango, SelectorPeriodo, rangoTexto } from "./selector-periodo"
 import { cn } from "@/lib/utils"
-import { ETIQUETAS_PERIODO, PERIODOS_RESUMEN, variacion, type PeriodoResumen } from "@/lib/ventas/periodo-resumen"
+import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
+import { variacion, type PeriodoResumen } from "@/lib/ventas/periodo-resumen"
 import { useCurrency } from "@/contexts/currency-context"
 import { useIsMobileViewport } from "@/hooks/use-is-mobile-viewport"
-
-const fetcher = (url: string) => fetch(url).then(res => res.json())
 
 const METODO_LABELS: Record<string, string> = {
   EFECTIVO: "Efectivo",
@@ -50,18 +49,6 @@ const METODO_ICONS: Record<string, any> = {
   TARJETA_CREDITO: CreditCard,
   MERCADOPAGO: Wallet,
   OTRO: MoreHorizontal,
-}
-
-/** "2026-12-01" → "1/12" (sin pasar por Date: no se corre de día por la zona). */
-function fechaCorta(dia: string | undefined): string {
-  if (!dia) return ""
-  const [, m, d] = dia.split("-")
-  return `${Number(d)}/${Number(m)}`
-}
-
-function rangoTexto(desde?: string, hasta?: string): string {
-  if (!desde) return ""
-  return desde === hasta ? fechaCorta(desde) : `${fechaCorta(desde)} al ${fechaCorta(hasta)}`
 }
 
 /** Variación contra el período anterior: ▲ 12% / ▼ 8% / sin cambio. */
@@ -104,41 +91,16 @@ export function VentasDashboard() {
     }
     return `/api/reportes/ventas-analytics?${p.toString()}`
   }, [periodo, rangoDesde, rangoHasta])
-  const { data, isLoading } = useSWR(url, fetcher, {
+  const { data, error, isLoading, mutate } = useSWR(url, leerApi, {
     revalidateOnFocus: false,
     dedupingInterval: 30000,
     keepPreviousData: true,
   })
 
-  const selectorPeriodo = (
-    <Select value={periodo} onValueChange={(v) => setPeriodo(v as PeriodoResumen)}>
-      <SelectTrigger className="h-8 w-[150px] text-xs sm:w-[170px]" aria-label="Período del resumen">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {PERIODOS_RESUMEN.map((p) => (
-          <SelectItem key={p} value={p}>
-            {ETIQUETAS_PERIODO[p]}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
+  const selectorPeriodo = <SelectorPeriodo valor={periodo} onChange={setPeriodo} etiqueta="Período del resumen" />
 
   const fechasRango = periodo === "rango" && (
-    <div className="flex flex-wrap items-end gap-2">
-      <div className="w-48">
-        <label htmlFor="resumen-desde" className="mb-1 block text-xs font-medium text-muted-foreground">Desde</label>
-        <DatePicker id="resumen-desde" value={rangoDesde} max={rangoHasta || undefined} onChange={(d) => setRangoDesde(d || "")} />
-      </div>
-      <div className="w-48">
-        <label htmlFor="resumen-hasta" className="mb-1 block text-xs font-medium text-muted-foreground">Hasta</label>
-        <DatePicker id="resumen-hasta" value={rangoHasta} min={rangoDesde || undefined} onChange={(d) => setRangoHasta(d || "")} />
-      </div>
-      {(!rangoDesde || !rangoHasta) && (
-        <p className="pb-2 text-xs text-muted-foreground">Elegí las dos fechas (hasta un año).</p>
-      )}
-    </div>
+    <FechasRango idBase="resumen" desde={rangoDesde} hasta={rangoHasta} onDesde={setRangoDesde} onHasta={setRangoHasta} />
   )
 
   if (isLoading && !data) {
@@ -160,7 +122,21 @@ export function VentasDashboard() {
     )
   }
 
-  if (!data || data.error) return null
+  if (!data) {
+    // Sin permiso para ver los ingresos no hay resumen; cualquier otra falla se dice.
+    if (!error || (error instanceof ErrorDeApi && error.status === 403)) return null
+    return (
+      <div className="space-y-3 sm:space-y-4">
+        <SectionHeader title="Resumen de ventas" actions={selectorPeriodo} />
+        {fechasRango}
+        <Card>
+          <CardContent className="p-3 sm:p-4">
+            <ErrorDeCarga que="el resumen de ventas" error={error} onReintentar={() => mutate()} />
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
 
   const anterior = data.anterior
   const comparaCon: string = data.periodo?.comparaCon ?? ""
@@ -186,6 +162,7 @@ export function VentasDashboard() {
         }
       />
       {fechasRango}
+      {error && <ErrorDeCarga que="el resumen de ventas" error={error} conDatos onReintentar={() => mutate()} />}
     </>
   )
 
@@ -294,7 +271,7 @@ export function VentasDashboard() {
                       <div key={i} className="flex items-center justify-between text-sm">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className={`text-xs font-bold w-5 text-center ${
-                            i === 0 ? "text-warning-text" : i === 1 ? "text-muted-foreground" : i === 2 ? "text-warning-700" : "text-muted-foreground"
+                            i === 0 || i === 2 ? "text-warning-text" : "text-muted-foreground"
                           }`}>
                             {i + 1}
                           </span>
@@ -302,7 +279,7 @@ export function VentasDashboard() {
                         </div>
                         <div className="flex items-center gap-2 shrink-0 sm:gap-3">
                           {/* Phones: plain "64 u." leaves the product name room to breathe */}
-                          <span className="text-xs text-muted-foreground tabular-nums sm:hidden">{p.cantidad} u.</span>
+                          <span className="text-xs text-muted-foreground tabular-nums sm:hidden">{p.cantidad} uds</span>
                           <Badge variant="secondary" className="text-xs max-sm:hidden">{p.cantidad} uds</Badge>
                           <span className="font-medium text-right text-xs sm:text-sm">{formatPrice(p.totalVentas)}</span>
                         </div>
@@ -326,7 +303,7 @@ export function VentasDashboard() {
                       <div key={i} className="flex items-center justify-between text-sm">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className={`text-xs font-bold w-5 text-center ${
-                            i === 0 ? "text-warning-text" : i === 1 ? "text-muted-foreground" : i === 2 ? "text-warning-700" : "text-muted-foreground"
+                            i === 0 || i === 2 ? "text-warning-text" : "text-muted-foreground"
                           }`}>
                             {i + 1}
                           </span>

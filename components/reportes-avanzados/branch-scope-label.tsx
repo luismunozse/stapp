@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { leerApi } from "@/lib/pedir-api"
 
 interface Sucursal {
   id: string
@@ -19,6 +20,7 @@ const TODAS = "todas"
  * Renders:
  *   - "Todas las sucursales" when no branch or "todas" is active
  *   - "Viendo: {nombre}" when a specific branch is active
+ *   - "Viendo una sola sucursal" when the name could not be read
  */
 export function BranchScopeLabel() {
   const [label, setLabel] = useState<string | null>(null)
@@ -33,15 +35,15 @@ export function BranchScopeLabel() {
     }
 
     // Resolve name from API
-    fetch("/api/sucursales")
-      .then((r) => r.json())
+    leerApi("/api/sucursales")
       .then((d: { data?: Sucursal[] }) => {
         const sucursales = d.data || []
         const match = sucursales.find((s) => s.id === activaId)
         setLabel(match ? `Viendo: ${match.nombre}` : "Todas las sucursales")
       })
+      // Los números ya vienen filtrados por esa sucursal: decir "Todas" sería falso.
       .catch(() => {
-        setLabel("Todas las sucursales")
+        setLabel("Viendo una sola sucursal")
       })
   }, [])
 

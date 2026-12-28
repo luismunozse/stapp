@@ -40,6 +40,7 @@ describe("POST /api/subscriptions/cancel", () => {
 
     expect(status).toBe(200)
     expect(body.success).toBe(true)
+    expect(body.message).toMatch(/plan Free/)
     expect(cancelCreemSubscription).toHaveBeenCalledWith("creem-sub-123")
     expect(cancelPreApproval).not.toHaveBeenCalled()
     expect(cancelRebillSubscription).not.toHaveBeenCalled()

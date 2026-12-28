@@ -122,6 +122,8 @@ export async function GET(request: Request) {
         .select(select, { count: "exact" })
         .eq("organization_id", organizationId!)
         .order(sortBy, { ascending: sortOrder })
+        // Desempate: con valores repetidos las páginas pueden repetir filas y saltear otras.
+        .order("id")
 
       if (!includeArchived) {
         q = q.is("deleted_at", null)

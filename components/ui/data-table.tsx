@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { DatePicker } from "./date-picker"
 import { SkeletonTable } from "./skeleton"
 import { EmptyState } from "./empty-state"
+import { useListaAnimada } from "@/hooks/use-lista-animada"
 
 // Controles que, al tocarse, tienen su propia acción: el click NO es "abrir la
 // fila". Antes cada lista lo resolvía por su cuenta con stopPropagation botón
@@ -64,6 +65,8 @@ export interface DataTableProps<T> {
   keyExtractor: (item: T) => string
   loading?: boolean
   emptyMessage?: string
+  /** Botón del estado vacío, por ejemplo "Limpiar filtros". */
+  emptyAction?: { label: string; onClick: () => void }
   // Sorting
   sortKey?: string
   sortDirection?: "asc" | "desc"
@@ -90,6 +93,8 @@ export interface DataTableProps<T> {
   selectable?: boolean
   selectedKeys?: string[]
   onSelectionChange?: (keys: string[]) => void
+  /** Cómo nombrar una fila al elegirla ("orden CEL082"). Lo lee el lector de pantalla. */
+  rowLabel?: (item: T) => string
   // Expandable rows
   renderExpandedRow?: (item: T) => React.ReactNode | null
   expandedKeys?: Set<string>
@@ -109,6 +114,7 @@ export function DataTable<T>({
   keyExtractor,
   loading = false,
   emptyMessage = "No hay datos para mostrar",
+  emptyAction,
   sortKey,
   sortDirection,
   onSort,
@@ -118,6 +124,7 @@ export function DataTable<T>({
   selectable,
   selectedKeys = EMPTY_KEYS,
   onSelectionChange,
+  rowLabel,
   renderExpandedRow,
   expandedKeys,
   compact = false,
@@ -141,15 +148,26 @@ export function DataTable<T>({
     return () => { el.removeEventListener("scroll", check); ro.disconnect() }
   }, [data, columns])
 
+  const filasRef = React.useRef<HTMLTableSectionElement>(null)
+  const tarjetasRef = React.useRef<HTMLDivElement>(null)
+  const idsVisibles = loading ? EMPTY_KEYS : data.map(keyExtractor)
+  useListaAnimada(filasRef, idsVisibles)
+  useListaAnimada(tarjetasRef, idsVisibles)
+
   const handleSort = (key: string) => {
     if (onSort) {
       onSort(key)
     }
   }
 
+  // Contra las filas que se ven: comparar cantidades daba "todas" cuando lo
+  // elegido era de otra página.
+  const elegidasVisibles = data.filter((item) => selectedKeys.includes(keyExtractor(item))).length
+  const todasElegidas = data.length > 0 && elegidasVisibles === data.length
+
   const handleSelectAll = () => {
     if (!onSelectionChange) return
-    if (selectedKeys.length === data.length) {
+    if (todasElegidas) {
       onSelectionChange([])
     } else {
       onSelectionChange(data.map(keyExtractor))
@@ -167,12 +185,12 @@ export function DataTable<T>({
 
   const renderSortIcon = (key: string) => {
     if (sortKey !== key) {
-      return <ChevronsUpDown className="h-4 w-4 text-muted-foreground/50" />
+      return <ChevronsUpDown aria-hidden="true" className="h-4 w-4 text-muted-foreground/50" />
     }
     return sortDirection === "asc" ? (
-      <ChevronUp className="h-4 w-4" />
+      <ChevronUp aria-hidden="true" className="h-4 w-4" />
     ) : (
-      <ChevronDown className="h-4 w-4" />
+      <ChevronDown aria-hidden="true" className="h-4 w-4" />
     )
   }
 
@@ -180,7 +198,7 @@ export function DataTable<T>({
     <div className="space-y-4">
       {/* Móvil: pila de tarjetas (evita scroll horizontal de la tabla) */}
       {renderMobileCard && (
-        <div className="sm:hidden space-y-2">
+        <div ref={tarjetasRef} className="sm:hidden space-y-2">
           {loading ? (
             Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="rounded-lg border bg-card p-4 animate-pulse space-y-2">
@@ -194,7 +212,8 @@ export function DataTable<T>({
               <EmptyState
                 icon={FileX}
                 title={emptyMessage}
-                description="Intenta ajustar los filtros o crea un nuevo registro"
+                description={emptyAction ? undefined : "Probá ajustar los filtros o creá un nuevo registro"}
+                action={emptyAction}
               />
             </div>
           ) : (
@@ -209,7 +228,7 @@ export function DataTable<T>({
                   }}
                   className={cn(
                     "rounded-lg border bg-card p-4 transition-transform",
-                    onRowClick && "cursor-pointer active:scale-[0.99] active:bg-muted/40",
+                    onRowClick && "cursor-pointer active:scale-[0.99] active:duration-0 active:bg-muted/40",
                     selectedKeys.includes(key) && "ring-1 ring-primary/40 bg-primary/5",
                     rowClassName?.(item)
                   )}
@@ -236,13 +255,17 @@ export function DataTable<T>({
         />
         <div ref={scrollRef} className="overflow-x-auto scroll-smooth">
           <table className="w-full text-sm">
-            <thead className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:top-0 z-10 bg-background">
+            <thead className="sticky top-0 z-10 bg-background">
               <tr className="border-b bg-muted/50">
                 {selectable && (
                   <th className={cn("w-12 text-left", cellPad)}>
                     <input
                       type="checkbox"
-                      checked={data.length > 0 && selectedKeys.length === data.length}
+                      aria-label="Seleccionar todas las filas"
+                      checked={todasElegidas}
+                      ref={(el) => {
+                        if (el) el.indeterminate = elegidasVisibles > 0 && !todasElegidas
+                      }}
                       onChange={handleSelectAll}
                       className="h-4 w-4 rounded border-input"
                     />
@@ -251,25 +274,36 @@ export function DataTable<T>({
                 {columns.map((column) => (
                   <th
                     key={column.key}
+                    aria-sort={
+                      column.sortable && sortKey === column.key
+                        ? sortDirection === "asc" ? "ascending" : "descending"
+                        : undefined
+                    }
                     className={cn(
                       cellPad,
                       "text-left font-medium text-muted-foreground",
-                      column.sortable && "cursor-pointer select-none hover:text-foreground",
                       column.hideOnMobile && "hidden sm:table-cell",
                       column.hideOnTablet && "hidden md:table-cell",
                       column.headerClassName
                     )}
-                    onClick={() => column.sortable && handleSort(column.key)}
                   >
-                    <div className="flex items-center gap-1">
-                      {column.header}
-                      {column.sortable && renderSortIcon(column.key)}
-                    </div>
+                    {column.sortable ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSort(column.key)}
+                        className="-mx-1 inline-flex select-none items-center gap-1 rounded px-1 font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {column.header}
+                        {renderSortIcon(column.key)}
+                      </button>
+                    ) : (
+                      <div className="inline-flex items-center gap-1">{column.header}</div>
+                    )}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={filasRef}>
               {loading ? (
                 <tr>
                   <td colSpan={columns.length + (selectable ? 1 : 0)} className="p-0">
@@ -282,7 +316,8 @@ export function DataTable<T>({
                     <EmptyState
                       icon={FileX}
                       title={emptyMessage}
-                      description="Intenta ajustar los filtros o crea un nuevo registro"
+                      description={emptyAction ? undefined : "Probá ajustar los filtros o creá un nuevo registro"}
+                      action={emptyAction}
                     />
                   </td>
                 </tr>
@@ -312,6 +347,7 @@ export function DataTable<T>({
                           <td className={cellPad} onClick={(e) => e.stopPropagation()}>
                             <input
                               type="checkbox"
+                              aria-label={`Seleccionar ${rowLabel ? rowLabel(item) : "fila"}`}
                               checked={isSelected}
                               onChange={() => handleSelectRow(key)}
                               className="h-4 w-4 rounded border-input"
@@ -335,7 +371,7 @@ export function DataTable<T>({
                         ))}
                       </tr>
                       {expandedContent && (
-                        <tr className="border-b last:border-0">
+                        <tr data-fila-extra="" className="border-b last:border-0">
                           <td colSpan={totalCols} className="px-4 py-3 bg-muted/30">
                             {expandedContent}
                           </td>

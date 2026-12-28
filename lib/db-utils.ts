@@ -85,7 +85,11 @@ export function formatOrden(orden: any, options: FormatOrdenOptions = {}) {
   const costoRepuestosCotizaciones = includeCotizacionCost
     ? cotizacionesActivas.reduce((sum: number, c: any) => {
         const itemsCosto = (c.items_cotizacion || []).reduce((acc: number, it: any) => {
-          const precioCompra = Number(it.inventario?.precio_compra) || 0
+          // Artículo en divisa: precio_compra está en esa divisa. Vale el costo local de la línea.
+          const precioCompra =
+            it.moneda_origen || it.inventario?.moneda
+              ? Number(it.costo_unitario) || 0
+              : Number(it.inventario?.precio_compra) || 0
           const cantidad = Number(it.cantidad) || 0
           return acc + precioCompra * cantidad
         }, 0)

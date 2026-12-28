@@ -241,6 +241,77 @@ describe("bajas y pausas de adhesiones", () => {
     expect(subs.update.mock.calls[0][0]).not.toHaveProperty("status")
   })
 
+  describe("baja de la adhesión vigente sin período pago por delante", () => {
+    const baja = () =>
+      mockMP({
+        "GET /preapproval/pre-vieja": { json: { id: "pre-vieja", status: "cancelled", external_reference: REF } },
+      })
+
+    it.each([
+      ["vencida, en gracia", { current_period_end: new Date(Date.now() - 86400000).toISOString() }],
+      ["sin primer cobro", { current_period_end: null }],
+      ["con el pago pendiente", { status: "PAST_DUE", current_period_end: new Date(Date.now() - 86400000).toISOString() }],
+    ])("%s: pasa al plan Free, no queda bloqueada", async (_caso, over) => {
+      baja()
+      const subs = createChainMock(subGuardada(over), null)
+      mockSupabaseFrom({ subscriptions: subs, organizations: ORG_ACTIVA(), plans: createChainMock({ id: "plan-free" }) })
+
+      const r = await handlePreApprovalNotification("pre-vieja")
+
+      expect(r.status).toBe("PROCESSED")
+      expect(subs.update).toHaveBeenCalledTimes(1)
+      expect(subs.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          plan_id: "plan-free",
+          status: "ACTIVE",
+          payment_provider: null,
+          current_period_end: null,
+          cancel_at_period_end: false,
+          mercadopago_preapproval_id: null,
+          canceled_at: expect.any(String),
+        })
+      )
+      expect(subs.neq).toHaveBeenCalledWith("status", "CANCELED")
+    })
+
+    it("no desbloquea a quien el superadmin canceló de inmediato", async () => {
+      baja()
+      const subs = createChainMock(subGuardada({ status: "CANCELED" }), null)
+      mockSupabaseFrom({ subscriptions: subs, organizations: ORG_ACTIVA(), plans: createChainMock({ id: "plan-free" }) })
+
+      await handlePreApprovalNotification("pre-vieja")
+
+      expect(subs.update).toHaveBeenCalledTimes(1)
+      expect(subs.update).toHaveBeenCalledWith({
+        mercadopago_preapproval_id: null,
+        mercadopago_preapproval_at: null,
+      })
+    })
+
+    it("si justo entró un pago no lo pisa: falla, para que MercadoPago reintente", async () => {
+      baja()
+      const subs = createChainMock(subGuardada(), null)
+      const escritura = createChainMock([])
+      subs.update.mockReturnValue(escritura)
+      mockSupabaseFrom({ subscriptions: subs, organizations: ORG_ACTIVA(), plans: createChainMock({ id: "plan-free" }) })
+
+      await expect(handlePreApprovalNotification("pre-vieja")).rejects.toThrow(/cambió/)
+      expect(escritura.or).toHaveBeenCalledWith(
+        expect.stringMatching(/^status\.neq\.ACTIVE,current_period_end\.is\.null,current_period_end\.lte\./)
+      )
+      expect(escritura.eq).toHaveBeenCalledWith("mercadopago_preapproval_id", "pre-vieja")
+    })
+
+    it("sin plan Free activo falla, para que MercadoPago reintente", async () => {
+      baja()
+      const subs = createChainMock(subGuardada(), null)
+      mockSupabaseFrom({ subscriptions: subs, organizations: ORG_ACTIVA(), plans: createChainMock(null) })
+
+      await expect(handlePreApprovalNotification("pre-vieja")).rejects.toThrow(/Free/)
+      expect(subs.update).not.toHaveBeenCalled()
+    })
+  })
+
   it("pausar la adhesión con período pago por delante no corta el acceso", async () => {
     mockMP({
       "GET /preapproval/pre-vieja": { json: { id: "pre-vieja", status: "paused", external_reference: REF } },

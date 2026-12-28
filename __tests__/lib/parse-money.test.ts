@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { parseMonto, parseMoneyInput, formatMontoInput } from "@/lib/parse-money"
+import { parseCantidad, parseMonto, parseMoneyInput, formatMontoInput } from "@/lib/parse-money"
 
 describe("parseMonto — el único parser de montos", () => {
   it.each([
@@ -139,5 +139,22 @@ describe("formatMontoInput", () => {
     for (const n of [0, 0.01, 0.5, 1, 12.34, 999, 1000, 1234.5, 99999.99, 1234567.89, -42.1]) {
       expect(parseMonto(formatMontoInput(n))).toBe(n)
     }
+  })
+})
+
+describe("parseCantidad", () => {
+  it.each([
+    ["1.500", 1500],
+    ["1500", 1500],
+    ["-1.500", -1500],
+    ["2,5", 2],
+    [" 3 ", 3],
+    ["0", 0],
+  ])("%s son %d unidades", (texto, unidades) => {
+    expect(parseCantidad(texto)).toBe(unidades)
+  })
+
+  it.each(["", "abc", "12abc", null, undefined])("%s no es una cantidad", (texto) => {
+    expect(parseCantidad(texto)).toBeNull()
   })
 })

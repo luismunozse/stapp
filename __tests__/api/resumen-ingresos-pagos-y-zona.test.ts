@@ -20,6 +20,7 @@ describe("GET /api/reportes/resumen-ingresos — ventas por pagos reales y meses
       cobros_orden: createChainMock([]),
       ventas: createChainMock(ventas),
       notas_credito: createChainMock([]),
+      devoluciones_venta: createChainMock([]),
     })
   }
 

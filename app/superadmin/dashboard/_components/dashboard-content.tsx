@@ -20,6 +20,7 @@ import {
 import { formatDate } from "@/lib/utils"
 import { formatMontosPorMoneda, type MontoPorMoneda } from "@/lib/superadmin-montos"
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { DashboardCharts } from "./dashboard-charts"
 import { CronPanel } from "./cron-panel"
 import { AnomaliesWidget } from "./anomalies-widget"
@@ -53,7 +54,7 @@ interface DashboardData {
 const AUTO_REFRESH_SECONDS = 60
 
 export function DashboardContent() {
-  const { data, loading, fetchData } = useSuperadminFetch<DashboardData>({
+  const { data, error, loading, fetchData } = useSuperadminFetch<DashboardData>({
     showErrorToast: true,
   })
   const [secondsAgo, setSecondsAgo] = useState(0)
@@ -128,7 +129,7 @@ export function DashboardContent() {
           value: data.totalUsers,
           icon: Users,
           description: "En todas las organizaciones",
-          color: "text-green-600",
+          color: "text-success-text",
           bgColor: "bg-green-100 dark:bg-green-950",
           href: "/superadmin/organizaciones",
           tooltip: undefined as string | undefined,
@@ -150,7 +151,7 @@ export function DashboardContent() {
           description: sinIngresos && data.premiumSubscriptions > 0
             ? "Sin pagos registrados este mes"
             : "Pagos procesados",
-          color: "text-amber-600",
+          color: "text-warning-text",
           bgColor: "bg-amber-100 dark:bg-amber-950",
           href: "/superadmin/pagos",
           tooltip: sinIngresos && data.premiumSubscriptions > 0
@@ -207,6 +208,10 @@ export function DashboardContent() {
         </>
       }
     >
+
+      {error && (
+        <ErrorDeCarga que="los datos del panel" error={error} conDatos={!!data} onReintentar={loadDashboard} />
+      )}
 
       {/* Widget de anomalías de facturación. Se auto-oculta si no hay nada. */}
       <AnomaliesWidget />

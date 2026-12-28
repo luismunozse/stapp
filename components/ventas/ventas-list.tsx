@@ -36,8 +36,9 @@ import { useSession } from "next-auth/react"
 import { CobrarVentaDialog, type VentaACobrar } from "./cobrar-venta-dialog"
 import { productosQueCoinciden } from "@/lib/ventas/productos-que-coinciden"
 import { RANGOS_RAPIDOS, hoyLocal, rangoRapido, rangoRapidoActivo } from "@/lib/ventas/rangos-rapidos"
-
-const fetcher = (url: string) => fetch(url).then(res => res.json())
+import { ListaAnimada } from "@/components/ui/lista-animada"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface VentaListItem {
   id: string
@@ -139,7 +140,7 @@ export function VentasList() {
   }, [filtrosQuery, page, pageSize])
 
   // SWR for fetching with cache
-  const { data, isLoading, mutate } = useSWR(apiUrl, fetcher, {
+  const { data, error, isLoading, mutate } = useSWR(apiUrl, leerApi, {
     revalidateOnFocus: false,
     dedupingInterval: 5000,
     keepPreviousData: true,
@@ -152,7 +153,7 @@ export function VentasList() {
   // Aviso de lo que falta cobrar (mismo alcance que la lista).
   const { data: pendientes, mutate: mutatePendientes } = useSWR<{ cantidad: number; saldo: number }>(
     "/api/ventas/pendientes",
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
   // Totales de lo filtrado (sin filtros serían los de toda la historia: no se piden).
@@ -162,7 +163,7 @@ export function VentasList() {
     cobrado: number
     pendiente: number
     anuladas: number
-  }>(filtrosQuery ? `/api/ventas/totales?${filtrosQuery}` : null, fetcher, {
+  }>(filtrosQuery ? `/api/ventas/totales?${filtrosQuery}` : null, leerApi, {
     revalidateOnFocus: false,
     keepPreviousData: true,
   })
@@ -170,7 +171,7 @@ export function VentasList() {
   // Vendedores para el filtro: solo el admin filtra por vendedor (los demás ven solo sus ventas).
   const { data: vendedoresData } = useSWR<{ vendedores: { id: string; nombre: string }[] }>(
     puedeCobrar ? "/api/ventas/vendedores" : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
   const vendedores = vendedoresData?.vendedores ?? []
@@ -242,7 +243,7 @@ export function VentasList() {
     },
     {
       key: "items",
-      header: "Items",
+      header: "Productos",
       hideOnMobile: true,
       render: (venta) => {
         // Buscando un producto, se muestra cuál de la venta coincidió.
@@ -397,6 +398,7 @@ export function VentasList() {
         <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            aria-label="Buscar ventas"
             placeholder={telefonoOculto ? "Buscar por cliente, producto, nro de venta..." : "Buscar por cliente, producto, teléfono, nro de venta..."}
             className="pl-9"
             value={search}
@@ -639,7 +641,7 @@ export function VentasList() {
 
       {/* Lo que falta cobrar: a la vista, con un atajo al filtro. */}
       {cobro ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning-50 px-3 py-2 text-sm text-warning-text dark:bg-warning/10">
           <span>
             Mostrando ventas {cobroOptions.find((o) => o.value === cobro)?.label.toLowerCase()}
             {cobro === "pendiente" && pendientes && pendientes.saldo > 0 && (
@@ -653,7 +655,7 @@ export function VentasList() {
         </div>
       ) : (
         pendientes && pendientes.cantidad > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning-50 px-3 py-2 text-sm text-warning-text dark:bg-warning/10">
             <span className="flex items-center gap-2">
               <HandCoins className="h-4 w-4 shrink-0" />
               <span>
@@ -662,7 +664,7 @@ export function VentasList() {
                 <span className="font-semibold">{formatPrice(pendientes.saldo)}</span>
               </span>
             </span>
-            <Button variant="outline" size="sm" className="h-7 border-amber-300 bg-transparent dark:border-amber-800" onClick={verPendientes}>
+            <Button variant="outline" size="sm" className="h-7 border-warning/40 bg-transparent" onClick={verPendientes}>
               Ver {pendientes.cantidad === 1 ? "la venta" : "las ventas"}
             </Button>
           </div>
@@ -680,68 +682,86 @@ export function VentasList() {
         }}
       />
 
-      {/* Desktop: Data Table */}
-      <div className="hidden sm:block">
-        <DataTable
-          data={ventas}
-          columns={columns}
-          loading={isLoading}
-          emptyMessage="No hay ventas registradas"
-          keyExtractor={(venta) => venta.id}
-          onRowClick={(venta) => router.push(`/ventas/${venta.id}`)}
-          pagination={{
-            page,
-            pageSize,
-            total,
-            onPageChange: setPage,
-            onPageSizeChange: setPageSize,
-          }}
-        />
-      </div>
+      {error && !isLoading && (
+        <ErrorDeCarga que="las ventas" error={error} conDatos={!!data} onReintentar={() => mutate()} />
+      )}
 
-      {/* Mobile: Cards */}
-      <div className="sm:hidden">
-        {isLoading ? (
-          <div className="space-y-2">
-            {[...Array(3)].map((_, i) => (
-              <Card key={`skeleton-${i}`}>
-                <CardContent className="p-3">
-                  <div className="h-4 bg-muted animate-pulse rounded w-1/3 mb-3" />
-                  <div className="h-3 bg-muted animate-pulse rounded w-2/3 mb-2" />
-                  <div className="h-3 bg-muted animate-pulse rounded w-1/2" />
-                </CardContent>
-              </Card>
-            ))}
+      {!(error && !data && !isLoading) && (
+        <>
+          {/* Desktop: Data Table */}
+          <div className="hidden sm:block">
+            <DataTable
+              data={ventas}
+              columns={columns}
+              loading={isLoading}
+              emptyMessage={hasActiveFilters ? "Ninguna venta coincide con los filtros" : "No hay ventas registradas"}
+              emptyAction={hasActiveFilters ? { label: "Limpiar filtros", onClick: clearFilters } : undefined}
+              keyExtractor={(venta) => venta.id}
+              onRowClick={(venta) => router.push(`/ventas/${venta.id}`)}
+              pagination={{
+                page,
+                pageSize,
+                total,
+                onPageChange: setPage,
+                onPageSizeChange: setPageSize,
+              }}
+            />
           </div>
-        ) : ventas.length === 0 ? (
-          <EmptyState icon={ShoppingCart} title="Sin ventas" description="No hay ventas registradas todavía" variant="search" />
-        ) : (
-          <>
-            <div className="space-y-2">
-              {ventas.map((venta) => (
-                <VentaMobileCard
-                  key={venta.id}
-                  venta={venta}
-                  busqueda={debouncedSearch}
-                  onClick={() => router.push(`/ventas/${venta.id}`)}
-                />
-              ))}
-            </div>
-            {total > pageSize && (
-              <div className="mt-4">
-                <DataTablePagination
-                  page={page}
-                  pageSize={pageSize}
-                  total={total}
-                  dataLength={ventas.length}
-                  onPageChange={setPage}
-                  onPageSizeChange={setPageSize}
-                />
+
+          {/* Mobile: Cards */}
+          <div className="sm:hidden">
+            {isLoading ? (
+              <div className="space-y-2">
+                {[...Array(3)].map((_, i) => (
+                  <Card key={`skeleton-${i}`}>
+                    <CardContent className="p-3">
+                      <div className="h-4 bg-muted animate-pulse rounded w-1/3 mb-3" />
+                      <div className="h-3 bg-muted animate-pulse rounded w-2/3 mb-2" />
+                      <div className="h-3 bg-muted animate-pulse rounded w-1/2" />
+                    </CardContent>
+                  </Card>
+                ))}
               </div>
+            ) : ventas.length === 0 ? (
+              hasActiveFilters ? (
+                <EmptyState
+                  icon={ShoppingCart}
+                  title="Ninguna venta coincide con los filtros"
+                  variant="search"
+                  action={{ label: "Limpiar filtros", onClick: clearFilters }}
+                />
+              ) : (
+                <EmptyState icon={ShoppingCart} title="Sin ventas" description="No hay ventas registradas todavía" variant="search" />
+              )
+            ) : (
+              <>
+                <ListaAnimada ids={ventas.map((x) => x.id)} className="space-y-2">
+                  {ventas.map((venta) => (
+                    <VentaMobileCard
+                      key={venta.id}
+                      venta={venta}
+                      busqueda={debouncedSearch}
+                      onClick={() => router.push(`/ventas/${venta.id}`)}
+                    />
+                  ))}
+                </ListaAnimada>
+                {total > pageSize && (
+                  <div className="mt-4">
+                    <DataTablePagination
+                      page={page}
+                      pageSize={pageSize}
+                      total={total}
+                      dataLength={ventas.length}
+                      onPageChange={setPage}
+                      onPageSizeChange={setPageSize}
+                    />
+                  </div>
+                )}
+              </>
             )}
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
 
     </div>
   )

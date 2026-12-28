@@ -27,6 +27,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { Printer, AlertTriangle, Download, Usb, Settings2 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import {
   generateZpl,
   generateEpl,
@@ -66,8 +68,6 @@ interface ApiLabelTemplate {
   es_default: boolean
 }
 
-const swrFetcher = (url: string) => fetch(url).then((r) => r.json())
-
 interface LabelItem {
   id: string
   nombre: string
@@ -83,7 +83,7 @@ interface Props {
 }
 
 const FORMAT_LABELS: Record<BarcodeFormat, string> = {
-  AUTO: "Auto-detectar",
+  AUTO: "Detectar solo",
   CODE128: "CODE128 (alfanumérico)",
   EAN13: "EAN-13 (13 dígitos)",
   EAN8: "EAN-8 (8 dígitos)",
@@ -295,7 +295,7 @@ export function LabelsPrintDialog({ open, onOpenChange, items }: Props) {
     outputFormat === "ZPL" || outputFormat === "EPL"
       ? `/api/label-templates?formato=${outputFormat}`
       : null
-  const { data: templatesData } = useSWR<ApiLabelTemplate[]>(thermalKey, swrFetcher)
+  const { data: templatesData, error: errorPlantillas, mutate: recargarPlantillas } = useSWR<ApiLabelTemplate[]>(thermalKey, leerApi)
   const templates = useMemo<ApiLabelTemplate[]>(
     () => (Array.isArray(templatesData) ? templatesData : []),
     [templatesData],
@@ -523,7 +523,7 @@ export function LabelsPrintDialog({ open, onOpenChange, items }: Props) {
                     value={medium}
                     onValueChange={onMediumChange}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Medio de impresión">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -540,7 +540,7 @@ export function LabelsPrintDialog({ open, onOpenChange, items }: Props) {
                     onValueChange={onSizeChange}
                     disabled={!ready}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Tamaño de etiqueta">
                       {ready ? <SelectValue /> : <span className="text-muted-foreground">Cargando…</span>}
                     </SelectTrigger>
                     <SelectContent>
@@ -556,7 +556,7 @@ export function LabelsPrintDialog({ open, onOpenChange, items }: Props) {
                 <div className="space-y-1.5">
                   <Label>Formato de código</Label>
                   <Select value={format} onValueChange={(v) => setFormat(v as BarcodeFormat)}>
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Formato de código">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -603,10 +603,10 @@ export function LabelsPrintDialog({ open, onOpenChange, items }: Props) {
                 </div>
               )}
               {noBarcodeItems.length > 0 && (
-                <div className="flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                <div className="flex items-start gap-2 rounded-md bg-warning/10 px-3 py-2 text-xs text-warning-text">
                   <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                   <span>
-                    {noBarcodeItems.length} etiqueta{noBarcodeItems.length === 1 ? "" : "s"} se imprimió
+                    {noBarcodeItems.length} {noBarcodeItems.length === 1 ? "etiqueta se imprimió" : "etiquetas se imprimieron"}
                     sin código de barras porque el código no es válido para el formato elegido:{" "}
                     {noBarcodeItems.join(", ")}.
                   </span>
@@ -625,6 +625,8 @@ export function LabelsPrintDialog({ open, onOpenChange, items }: Props) {
                 error={thermalError}
                 okMsg={thermalOk}
                 selectedTemplate={selectedTemplate}
+                errorPlantillas={errorPlantillas}
+                onReintentar={() => recargarPlantillas()}
               />
             </TabsContent>
 
@@ -639,6 +641,8 @@ export function LabelsPrintDialog({ open, onOpenChange, items }: Props) {
                 error={thermalError}
                 okMsg={thermalOk}
                 selectedTemplate={selectedTemplate}
+                errorPlantillas={errorPlantillas}
+                onReintentar={() => recargarPlantillas()}
               />
             </TabsContent>
           </Tabs>
@@ -666,7 +670,7 @@ export function LabelsPrintDialog({ open, onOpenChange, items }: Props) {
                       {note && (
                         <div
                           className={`flex items-center gap-1 mt-0.5 text-xs ${
-                            content.printable ? "text-amber-600" : "text-destructive-text"
+                            content.printable ? "text-warning-text" : "text-destructive-text"
                           }`}
                         >
                           <AlertTriangle className="h-3 w-3 shrink-0" />
@@ -678,6 +682,7 @@ export function LabelsPrintDialog({ open, onOpenChange, items }: Props) {
                       type="number"
                       min={0}
                       max={999}
+                      aria-label={`Cantidad de etiquetas de ${item.nombre}`}
                       value={effectiveQty[item.id] ?? 0}
                       onChange={(e) => updateQty(item.id, e.target.value)}
                       disabled={!content.printable}
@@ -709,7 +714,7 @@ export function LabelsPrintDialog({ open, onOpenChange, items }: Props) {
                 variant="outline"
                 onClick={handleDirectPrint}
                 disabled={totalLabels === 0 || !selectedTemplate || !hasWebUsb}
-                title={!hasWebUsb ? "WebUSB no soportado por este navegador" : ""}
+                title={!hasWebUsb ? "Este navegador no puede imprimir directo por USB" : ""}
               >
                 <Usb className="mr-2 h-4 w-4" />
                 Imprimir directo
@@ -742,6 +747,8 @@ interface ThermalConfigProps {
   error: string
   okMsg: string
   selectedTemplate: ApiLabelTemplate | null
+  errorPlantillas: unknown
+  onReintentar: () => void
 }
 
 function ThermalConfig({
@@ -754,12 +761,18 @@ function ThermalConfig({
   error,
   okMsg,
   selectedTemplate,
+  errorPlantillas,
+  onReintentar,
 }: ThermalConfigProps) {
+  if (templates.length === 0 && errorPlantillas != null) {
+    return <ErrorDeCarga que="las plantillas" error={errorPlantillas} onReintentar={onReintentar} />
+  }
+
   if (templates.length === 0) {
     return (
       <div className="border-2 border-dashed rounded-lg p-6 text-center space-y-3">
         <p className="text-sm text-muted-foreground">
-          No hay plantillas {formato} configuradas para esta organización.
+          Todavía no hay plantillas {formato}.
         </p>
         <Link
           href="/configuracion/label-templates"
@@ -778,7 +791,7 @@ function ThermalConfig({
         <div className="space-y-1.5">
           <Label>Plantilla {formato}</Label>
           <Select value={selectedId} onValueChange={onSelect}>
-            <SelectTrigger>
+            <SelectTrigger aria-label={`Plantilla ${formato}`}>
               <SelectValue placeholder="Seleccionar plantilla" />
             </SelectTrigger>
             <SelectContent>
@@ -809,10 +822,11 @@ function ThermalConfig({
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">Spool raw (primera etiqueta)</Label>
+            <Label className="text-xs">Código que se manda (primera etiqueta)</Label>
             <Textarea
               value={previewSpool}
               readOnly
+              aria-label="Código que se manda a la impresora"
               className="font-mono text-xs min-h-[170px] resize-none"
             />
           </div>
@@ -826,7 +840,7 @@ function ThermalConfig({
         </div>
       )}
       {okMsg && (
-        <div className="text-sm text-green-700 bg-green-100 dark:bg-green-950/40 dark:text-green-300 rounded-md px-3 py-2">
+        <div className="text-sm bg-success/10 text-success-text rounded-md px-3 py-2">
           {okMsg}
         </div>
       )}

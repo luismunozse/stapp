@@ -3,6 +3,7 @@ import { requireAdmin, requireAuth, puedeVerDeudaClientes } from "@/lib/auth-uti
 import { supabaseAdmin } from "@/lib/supabase"
 import { formatCliente } from "@/lib/db-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
+import { avisoTelefonoRepetido, mismoTelefono } from "@/lib/clientes/buscar-telefono-repetido"
 import { aplicarAlcanceOrdenes, resolverAlcanceOrdenesPorId } from "@/lib/ordenes/alcance-lectura"
 import { z } from "zod"
 
@@ -27,6 +28,8 @@ const clienteSchema = z.object({
   aceptaWhatsapp: z.boolean().optional(),
   tipoPrecio: z.enum(["MINORISTA", "MAYORISTA"]).optional(),
   descuentoPct: z.number().min(0, "El descuento debe estar entre 0 y 100").max(100, "El descuento debe estar entre 0 y 100").nullable().optional(),
+  // La persona ya vio el aviso de teléfono repetido y eligió seguir.
+  permitirTelefonoRepetido: z.boolean().optional(),
 })
 
 export async function GET(
@@ -158,7 +161,7 @@ export async function PUT(
     // Verificar que el cliente pertenece a la organización
     const { data: existingCliente, error: fetchError } = await supabaseAdmin
       .from("clientes")
-      .select("id")
+      .select("id, telefono")
       .eq("id", id)
       .eq("organization_id", organizationId!)
       .single()
@@ -176,7 +179,20 @@ export async function PUT(
     // Quien no ve el teléfono tampoco lo cambia (416): el formulario le llega sin el dato, y
     // aceptar lo que mande pisaría el número real con uno a ciegas.
     const verTelefono = await puedeVerTelefonoClientes(role, organizationId!)
-    if (data.telefono !== undefined && verTelefono) updateData.telefono = data.telefono
+    if (data.telefono !== undefined && verTelefono) {
+      // Solo si el número cambia: la ficha de quien ya comparte teléfono se
+      // edita sin volver a preguntar.
+      if (!data.permitirTelefonoRepetido && !mismoTelefono(data.telefono, existingCliente.telefono)) {
+        const aviso = await avisoTelefonoRepetido({
+          organizationId: organizationId!,
+          telefono: data.telefono,
+          verTelefono,
+          excluirId: id,
+        })
+        if (aviso) return aviso
+      }
+      updateData.telefono = data.telefono
+    }
     if (data.email !== undefined) updateData.email = data.email === "" ? null : data.email
     if (data.direccion !== undefined) updateData.direccion = data.direccion
     if (data.dni !== undefined) updateData.dni = data.dni
@@ -200,7 +216,7 @@ export async function PUT(
       .single()
 
     if (updateError) {
-      // Dato unico repetido (hoy, el telefono dentro de la organizacion): es un
+      // Dato unico repetido (el telefono, hasta que se aplique la migracion 468): es un
       // error del operador, no del servidor.
       if (updateError.code === "23505") {
         const esTelefono = `${updateError.message ?? ""} ${updateError.details ?? ""}`.includes("telefono")
@@ -276,7 +292,7 @@ export async function DELETE(
       return NextResponse.json(
         {
           error:
-            "No se puede eliminar un cliente con historial (órdenes, ventas, cotizaciones o cuenta corriente).",
+            "No se puede eliminar un cliente con historial (órdenes, ventas, presupuestos o cuenta corriente).",
         },
         { status: 409 }
       )

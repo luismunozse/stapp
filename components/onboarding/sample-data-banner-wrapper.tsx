@@ -7,6 +7,6 @@ const SampleDataBanner = dynamic(
   { ssr: false }
 )
 
-export function SampleDataBannerWrapper() {
-  return <SampleDataBanner />
+export function SampleDataBannerWrapper({ puedeBorrar }: { puedeBorrar: boolean }) {
+  return <SampleDataBanner puedeBorrar={puedeBorrar} />
 }

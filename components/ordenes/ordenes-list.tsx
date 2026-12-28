@@ -32,13 +32,16 @@ import { OrdenForm } from "./orden-form"
 import { CobrarMultipleDialog } from "./cobrar-multiple-dialog"
 import { usePuedeCobrar } from "@/hooks/use-puede-cobrar"
 import { useModal } from "@/contexts/modal-context"
+import { textoConfirmarEliminar } from "@/lib/ordenes/bloqueos"
 import { ExportButton } from "@/components/export/export-button"
 import { OrdenMobileCard } from "./orden-mobile-card"
+import { PrecioOrden } from "./precio-orden"
+import { pendienteOrden } from "@/lib/ordenes/pendiente"
 import { CobroResumen } from "@/components/ui/cobro-resumen"
 import { PracticaBadge } from "@/components/onboarding/practica-badge"
 import { useBorrarPractica } from "@/components/onboarding/use-borrar-practica"
 import { Card, CardContent } from "@/components/ui/card"
-import { useCurrency } from "@/contexts/currency-context"
+import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import type { OrdenServicio, EstadoOrden } from "@/types"
 import { useSession } from "next-auth/react"
 import {
@@ -54,9 +57,14 @@ import {
 } from "@/lib/ordenes/filtros-url"
 
 import { ordenVencida, ordenVenceHoy } from "@/lib/ordenes/vencimiento"
-
-// Fetcher para SWR
-const fetcher = (url: string) => fetch(url).then(res => res.json())
+import { ListaAnimada } from "@/components/ui/lista-animada"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import type { TextosEquipo } from "@/lib/textos-equipo"
+import { minusculaInicial } from "@/lib/terminologia"
+import { getRubro } from "@/lib/rubros"
+import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 
 const estadoOptions = ESTADOS_ORDEN.map((estado) => ({
   value: estado as string,
@@ -72,15 +80,20 @@ const estadoOptions = ESTADOS_ORDEN.map((estado) => ({
 const ESTADOS_NO_MASIVOS = ["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION", "ENTREGADO_SIN_COBRO"]
 const estadoOptionsBulk = estadoOptions.filter((opt) => !ESTADOS_NO_MASIVOS.includes(opt.value))
 
-// Placeholder rotativo para el buscador de órdenes
-const SEARCH_PLACEHOLDERS = [
-  "Buscar por número: CEL040...",
-  "Buscar por cliente: Diego Alanis...",
-  "Buscar por dispositivo: Galaxy A55...",
-  "Buscar por teléfono: 351789...",
-  "Buscar por IMEI: 358273...",
-  "Buscar por N° de serie: SN12345...",
-]
+/** Ejemplos que rotan en el buscador, con las palabras y los modelos del rubro. */
+function ejemplosBusqueda(te: TextosEquipo, serie: string, rubro: string | null | undefined): string[] {
+  const esElectronica = getRubro(rubro).id === "electronica"
+  // "Ej: Fiesta, Gol Trend" -> "Fiesta". Sin ejemplo propio del rubro no se inventa uno.
+  const ejemplo = ejemplosEquipo("", rubro).modelo.match(/^Ej: ([^,]+)/)?.[1]
+  return [
+    `Buscar por número: ${esElectronica ? "CEL040" : "040"}...`,
+    "Buscar por cliente: Diego Alanis...",
+    `Buscar por ${te.equipo}${ejemplo ? `: ${ejemplo}` : ""}...`,
+    "Buscar por teléfono: 351789...",
+    ...(esElectronica ? ["Buscar por IMEI: 358273..."] : []),
+    `Buscar por ${minusculaInicial(serie)}...`,
+  ]
+}
 
 type QuickFilterKey = FiltroRapido
 
@@ -100,7 +113,9 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   const router = useRouter()
   const searchParams = useSearchParams()
   const pathname = usePathname()
-  const { formatPrice, formatDate, timezone } = useCurrency()
+  const { formatPrice, formatDate, timezone, rubro } = useCurrency()
+  const te = useTextosEquipo()
+  const term = useTerminologia()
   // Vencimiento por día en la zona de la organización (no por instante: la fecha
   // prometida se guarda a las 9:00 de Argentina).
   const isUrgente = (orden: OrdenServicio) => ordenVencida(orden.fechaPrometida, orden.estado, timezone)
@@ -108,13 +123,16 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   const { data: session } = useSession()
   // Quien no ve teléfonos tampoco busca por teléfono: no se le sugiere.
   const telefonoOculto = useTelefonoClienteOculto()
+  const placeholders = ejemplosBusqueda(te, term("serie"), rubro).filter(
+    (p) => !telefonoOculto || !p.includes("teléfono")
+  )
   const isTecnico = session?.user?.role === "TECNICO"
   const isAdmin = session?.user?.role === "ADMIN"
   const puedeCobrar = usePuedeCobrar()
   const [showForm, setShowForm] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [tomando, setTomando] = useState<string | null>(null)
-  const { confirm, showError } = useModal()
+  const { alert, confirm, showError } = useModal()
 
   // Si llega ?fromTurno=<id>, abrir form de creación con prefill desde turno
   const fromTurnoId = searchParams?.get("fromTurno") || null
@@ -140,7 +158,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   const [placeholderIdx, setPlaceholderIdx] = useState(0)
   useEffect(() => {
     const interval = setInterval(() => {
-      setPlaceholderIdx((prev) => (prev + 1) % SEARCH_PLACEHOLDERS.length)
+      setPlaceholderIdx((prev) => (prev + 1) % 60)
     }, 3000)
     return () => clearInterval(interval)
   }, [])
@@ -160,9 +178,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   }
 
   const toggleSelectAll = () => {
-    // The practice order never joins bulk state changes or cobros.
-    const seleccionables = ordenes.filter((o) => !o.esPractica)
-    if (selectedIds.size === seleccionables.length) {
+    if (seleccionadas.length === seleccionables.length) {
       setSelectedIds(new Set())
     } else {
       setSelectedIds(new Set(seleccionables.map((o) => o.id)))
@@ -170,15 +186,20 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   }
 
   const handleBulkEstado = async (nuevoEstado: EstadoOrden) => {
-    if (selectedIds.size === 0) return
+    if (seleccionadas.length === 0) return
     // Un cambio masivo toca N órdenes de una y cada una puede avisarle a su
     // cliente: se confirma antes, con la cantidad y el estado a la vista.
-    const n = selectedIds.size
+    const ids = seleccionadas.map((o) => o.id)
+    const n = ids.length
+    const cuantas = `${n} ${n === 1 ? "orden" : "órdenes"}`
+    const cancela = nuevoEstado === "CANCELADO"
     const confirmado = await confirm({
-      title: `Cambiar ${n} ${n === 1 ? "orden" : "órdenes"} a ${getEstadoOrdenLabel(nuevoEstado)}`,
+      title: cancela ? `Cancelar ${cuantas}` : `Cambiar ${cuantas} a ${getEstadoOrdenLabel(nuevoEstado)}`,
       description: `Se va a cambiar el estado de ${n === 1 ? "la orden seleccionada" : `las ${n} órdenes seleccionadas`}. Si tenés los avisos automáticos activos, cada cliente recibe la notificación del cambio.`,
-      confirmText: "Cambiar estado",
-      cancelText: "Cancelar",
+      // "Cancelar" a secas acá no dice si cancela las órdenes o el diálogo.
+      confirmText: cancela ? `Sí, cancelar ${cuantas}` : "Cambiar estado",
+      cancelText: "Volver",
+      ...(cancela ? { variant: "danger" as const } : {}),
     })
     if (!confirmado) return
     setBulkUpdating(true)
@@ -187,7 +208,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
       // 405 y el contador de éxitos quedaba en cero, pero igual se mostraba un
       // toast de éxito ("0 órdenes actualizadas").
       const results = await Promise.all(
-        Array.from(selectedIds).map(async (id) => {
+        ids.map(async (id) => {
           const res = await fetch(`/api/ordenes/${id}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
@@ -248,11 +269,11 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   const [quickFilterActive, setQuickFilterActive] = useState<QuickFilterKey | "">(inicial.filtro)
 
   // Fetch técnicos for filter dropdown
-  const { data: tecnicosData } = useSWR(!isTecnico ? "/api/tecnicos" : null, fetcher)
+  const { data: tecnicosData } = useSWR(!isTecnico ? "/api/tecnicos" : null, leerApi)
   const tecnicos: { id: string; nombre: string }[] = Array.isArray(tecnicosData) ? tecnicosData : []
 
   // Fetch tipos de dispositivo for filter dropdown
-  const { data: tiposData } = useSWR("/api/tipos-dispositivo", fetcher)
+  const { data: tiposData } = useSWR("/api/tipos-dispositivo", leerApi)
   const tiposDispositivo: { id: string; nombre: string; codigo: string }[] = Array.isArray(tiposData) ? tiposData : []
 
   const tecnicoQuickFilters = isTecnico ? [
@@ -370,8 +391,8 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtrosQs])
 
-  // Construir URL con parámetros para SWR
-  const apiUrl = useMemo(() => {
+  // Los filtros puestos, sin página ni orden: los mismos para la lista y para exportar.
+  const filtrosApi = useMemo(() => {
     const params = new URLSearchParams()
     if (debouncedSearch) params.append("search", debouncedSearch)
     if (estado) params.append("estado", estado)
@@ -391,15 +412,22 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
     for (const [key, value] of Object.entries(apiParamsDeFiltroRapido(quickFilterActive))) {
       params.append(key, value)
     }
+    return params.toString()
+  }, [debouncedSearch, estado, fechaDesde, fechaHasta, tecnicoIdFilter, tipoDispositivoFilter, marcaFilter, estadoCobroFilter, conPresupuestoFilter, conSenaFilter, fechaPrometidaDesde, fechaPrometidaHasta, fechaEntregaDesde, fechaEntregaHasta, quickFilterActive])
+  const filtrosExportar = useMemo(() => Object.fromEntries(new URLSearchParams(filtrosApi)), [filtrosApi])
+
+  // Construir URL con parámetros para SWR
+  const apiUrl = useMemo(() => {
+    const params = new URLSearchParams(filtrosApi)
     params.append("page", page.toString())
     params.append("limit", pageSize.toString())
     params.append("sortBy", sortKey)
     params.append("sortOrder", sortDirection)
     return `/api/ordenes?${params.toString()}`
-  }, [debouncedSearch, estado, fechaDesde, fechaHasta, tecnicoIdFilter, tipoDispositivoFilter, marcaFilter, estadoCobroFilter, conPresupuestoFilter, conSenaFilter, fechaPrometidaDesde, fechaPrometidaHasta, fechaEntregaDesde, fechaEntregaHasta, quickFilterActive, page, pageSize, sortKey, sortDirection])
+  }, [filtrosApi, page, pageSize, sortKey, sortDirection])
 
   // SWR para fetching con caché
-  const { data, error, isLoading, mutate } = useSWR(apiUrl, fetcher, {
+  const { data, error, isLoading, mutate } = useSWR(apiUrl, leerApi, {
     revalidateOnFocus: false,
     dedupingInterval: 5000,
     keepPreviousData: true,
@@ -409,7 +437,11 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   const ordenes: OrdenServicio[] = data?.data || []
   const total = data?.total || 0
   const { borrar: borrarPractica, borrando: borrandoPractica } = useBorrarPractica(() => mutate())
-  const haySeleccionables = ordenes.some((o) => !o.esPractica)
+  // The practice order never joins bulk state changes or cobros.
+  const seleccionables = ordenes.filter((o) => !o.esPractica)
+  // Solo cuenta lo que está a la vista: al filtrar, buscar o cambiar de página quedaban
+  // marcadas órdenes que ya no se veían y el cambio masivo las tocaba igual.
+  const seleccionadas = seleccionables.filter((o) => selectedIds.has(o.id))
 
   const handleSort = (key: string) => {
     if (sortKey === key) {
@@ -463,7 +495,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
     const codigoDisplay = orden.codigoOrden || `#${orden.numeroOrden}`
     const confirmed = await confirm({
       title: "Eliminar orden",
-      description: `¿Estás seguro de eliminar la orden ${codigoDisplay}? Esta acción no se puede deshacer.`,
+      description: textoConfirmarEliminar(codigoDisplay),
       confirmText: "Eliminar",
       cancelText: "Cancelar",
       variant: "danger",
@@ -479,7 +511,11 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
 
       if (!res.ok) {
         const error = await res.json()
-        await showError(error.error || "Error al eliminar la orden")
+        await alert({
+          title: res.status === 409 ? "No se puede eliminar" : "Error",
+          description: error.error || "Error al eliminar la orden",
+          variant: "error",
+        })
         return
       }
 
@@ -539,6 +575,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
               toggleSelect(orden.id)
             }}
             onClick={(e) => e.stopPropagation()}
+            aria-label={`Seleccionar ${orden.codigoOrden || `#${orden.numeroOrden}`}`}
             className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
           />
         ),
@@ -579,10 +616,10 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
         <div className="flex flex-col gap-0.5">
           <OrderStatusBadge status={orden.estado} showIcon />
           {isUrgente(orden) && (
-            <span className="text-xs font-medium text-red-600 dark:text-red-400">Vencida</span>
+            <span className="text-xs font-medium text-destructive-text">Vencida</span>
           )}
           {isProximaAVencer(orden) && (
-            <span className="text-xs font-medium text-orange-600 dark:text-orange-400">Vence hoy</span>
+            <span className="text-xs font-medium text-warning-text">Vence hoy</span>
           )}
         </div>
       ),
@@ -603,7 +640,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
     },
     {
       key: "dispositivo",
-      header: "Dispositivo",
+      header: te.Equipo,
       sortable: true,
       className: "min-w-[150px]",
       render: (orden) => (
@@ -638,12 +675,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
       headerClassName: "text-right",
       className: "text-right min-w-[120px]",
       hideOnMobile: true,
-      render: (orden) =>
-        orden.presupuesto ? (
-          <span className="font-medium">{formatPrice(orden.presupuesto)}</span>
-        ) : (
-          <span className="text-muted-foreground">-</span>
-        ),
+      render: (orden) => <PrecioOrden orden={orden} />,
     },
     {
       key: "cobro",
@@ -727,10 +759,9 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
           <div className="relative w-full sm:max-w-sm">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Buscar órdenes"
               placeholder={
-                telefonoOculto && SEARCH_PLACEHOLDERS[placeholderIdx].includes("teléfono")
-                  ? SEARCH_PLACEHOLDERS[0]
-                  : SEARCH_PLACEHOLDERS[placeholderIdx]
+                placeholders[placeholderIdx % placeholders.length]
               }
               value={search}
               onChange={(e) => handleSearchChange(e.target.value)}
@@ -773,22 +804,14 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                   <Button asChild variant="ghost" className="w-full justify-start">
                     <Link href="/ordenes/recepcion">
                       <Layers className="h-4 w-4 mr-2" />
-                      Recibir varios equipos
+                      Recibir {te.g("varios", "varias")} {te.equipos}
                     </Link>
                   </Button>
                 )}
                 {!isTecnico && (
                   <ExportButton
                     entity="ordenes"
-                    filters={{
-                      ...(estado && { estado }),
-                      ...(fechaDesde && { desde: fechaDesde }),
-                      ...(fechaHasta && { hasta: fechaHasta }),
-                      ...(tecnicoIdFilter && { tecnicoId: tecnicoIdFilter }),
-                      ...(tipoDispositivoFilter && { tipoDispositivo: tipoDispositivoFilter }),
-                      ...(marcaFilter && { marca: marcaFilter }),
-                      ...(estadoCobroFilter && { estadoCobro: estadoCobroFilter }),
-                    }}
+                    filters={filtrosExportar}
                     variant="ghost"
                     className="w-full justify-start"
                   />
@@ -814,15 +837,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
             <div className="max-sm:hidden">
             <ExportButton
               entity="ordenes"
-              filters={{
-                ...(estado && { estado }),
-                ...(fechaDesde && { desde: fechaDesde }),
-                ...(fechaHasta && { hasta: fechaHasta }),
-                ...(tecnicoIdFilter && { tecnicoId: tecnicoIdFilter }),
-                ...(tipoDispositivoFilter && { tipoDispositivo: tipoDispositivoFilter }),
-                ...(marcaFilter && { marca: marcaFilter }),
-                ...(estadoCobroFilter && { estadoCobro: estadoCobroFilter }),
-              }}
+              filters={filtrosExportar}
               variant="outline"
               size="sm"
             />
@@ -832,7 +847,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
             <Button asChild variant="outline" size="sm" className="gap-1.5 max-sm:hidden">
               <Link href="/ordenes/recepcion">
                 <Layers className="h-4 w-4" />
-                Recibir varios equipos
+                Recibir {te.g("varios", "varias")} {te.equipos}
               </Link>
             </Button>
           )}
@@ -850,6 +865,8 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
         {isTecnico && tecnicoQuickFilters.map((qf) => (
           <button
             key={qf.value}
+            type="button"
+            aria-pressed={estado === qf.value}
             onClick={() => applyQuickFilter(qf.value)}
             className={`snap-start shrink-0 inline-flex items-center rounded-full px-3 py-1 text-xs font-medium transition-colors border ${
               estado === qf.value
@@ -864,11 +881,13 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
         {generalQuickFilters.map((qf) => (
           <button
             key={qf.value}
+            type="button"
+            aria-pressed={quickFilterActive === qf.value}
             onClick={() => applyGeneralQuickFilter(qf.value)}
             className={`snap-start shrink-0 inline-flex items-center rounded-full px-3 py-1 text-xs font-medium transition-colors border ${
               quickFilterActive === qf.value
-                ? qf.value === "vencidas" ? "bg-red-500 text-white border-red-500"
-                  : qf.value === "venceHoy" ? "bg-orange-500 text-white border-orange-500"
+                ? qf.value === "vencidas" ? "bg-destructive text-destructive-foreground border-destructive"
+                  : qf.value === "venceHoy" ? "bg-warning text-warning-foreground border-warning"
                   : "bg-primary text-primary-foreground border-primary"
                 : "bg-background text-muted-foreground border-border hover:border-primary/50 hover:text-foreground"
             }`}
@@ -890,7 +909,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                 setPage(1)
               }}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Filtrar por estado">
                 <SelectValue placeholder="Todos los estados" />
               </SelectTrigger>
               <SelectContent>
@@ -911,7 +930,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                   setPage(1)
                 }}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Filtrar por técnico">
                   <SelectValue placeholder="Todos los técnicos" />
                 </SelectTrigger>
                 <SelectContent>
@@ -932,7 +951,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                 setPage(1)
               }}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label={`Filtrar por tipo de ${te.equipo}`}>
                 <SelectValue placeholder="Todos los tipos" />
               </SelectTrigger>
               <SelectContent>
@@ -946,6 +965,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
             </Select>
 
             <Input
+              aria-label="Filtrar por marca"
               placeholder="Filtrar por marca..."
               value={marcaFilter}
               onChange={(e) => {
@@ -965,7 +985,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                 setPage(1)
               }}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Filtrar por estado de cobro">
                 <SelectValue placeholder="Estado de cobro" />
               </SelectTrigger>
               <SelectContent>
@@ -983,7 +1003,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                 setPage(1)
               }}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Filtrar por presupuesto">
                 <SelectValue placeholder="Presupuesto" />
               </SelectTrigger>
               <SelectContent>
@@ -1000,7 +1020,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                 setPage(1)
               }}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Filtrar por seña">
                 <SelectValue placeholder="Seña" />
               </SelectTrigger>
               <SelectContent>
@@ -1082,32 +1102,21 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
         </div>
       )}
 
-      {/* Form como overlay full-screen (mobile) / modal centrado (desktop) con
-          scroll propio: no empuja ni se mezcla con el listado. z-[60] tapa
-          navbar y bottom-nav. */}
       {showForm && (
-        // !mt-0: this sits inside the list's space-y stack, whose margin-top
-        // shifted the fixed overlay 16px down and let the app bar peek above it.
-        <div className="fixed inset-0 z-[60] !mt-0 bg-background sm:flex sm:items-start sm:justify-center sm:bg-black/60 sm:p-6">
-          {/* El scroll vive en la caja del modal, no en el fondo: asi el
-              encabezado y la barra de acciones quedan pegados a sus bordes. */}
-          <div className="h-full overflow-y-auto overscroll-contain sm:h-auto sm:max-h-full sm:w-full sm:max-w-3xl sm:rounded-lg">
-            <OrdenForm
-              inSheet
-              fromTurnoId={fromTurnoId || undefined}
-              initialClienteId={clienteIdParam || undefined}
-              onClose={() => {
-                setShowForm(false)
-                if (fromTurnoId || clienteIdParam) router.replace(pathname)
-              }}
-              onSuccess={() => {
-                setShowForm(false)
-                if (fromTurnoId || clienteIdParam) router.replace(pathname)
-                mutate()
-              }}
-            />
-          </div>
-        </div>
+        <OrdenForm
+          inSheet
+          fromTurnoId={fromTurnoId || undefined}
+          initialClienteId={clienteIdParam || undefined}
+          onClose={() => {
+            setShowForm(false)
+            if (fromTurnoId || clienteIdParam) router.replace(pathname)
+          }}
+          onSuccess={() => {
+            setShowForm(false)
+            if (fromTurnoId || clienteIdParam) router.replace(pathname)
+            mutate()
+          }}
+        />
       )}
 
       {/* Cobro múltiple de órdenes seleccionadas */}
@@ -1115,8 +1124,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
         <CobrarMultipleDialog
           open={showCobrarMultiple}
           onOpenChange={(open) => setShowCobrarMultiple(open)}
-          ordenesPreseleccionadas={ordenes
-            .filter(o => selectedIds.has(o.id))
+          ordenesPreseleccionadas={seleccionadas
             .map(o => ({
               id: o.id,
               numeroOrden: o.numeroOrden,
@@ -1125,7 +1133,12 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
               costoFinal: o.costoFinal || 0,
               totalCobrado: o.totalCobrado || 0,
               descuentoCobro: o.descuentoCobro || 0,
-              pendiente: Math.max(0, (o.costoFinal || 0) - (o.totalCobrado || 0) - (o.descuentoCobro || 0)),
+              pendiente: Math.max(0, pendienteOrden({
+                costoFinal: o.costoFinal || 0,
+                totalCobrado: o.totalCobrado || 0,
+                descuentoCobro: o.descuentoCobro || 0,
+                aplicadoNotasCredito: o.aplicadoNotasCredito ?? 0,
+              })),
               estadoCobro: o.estadoCobro || "PENDIENTE",
               estado: o.estado,
             }))
@@ -1143,25 +1156,29 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
       {!isLoading && total > 0 && (
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            {haySeleccionables && (
+            {seleccionables.length > 0 && (
               <button
+                type="button"
                 onClick={toggleSelectAll}
                 className="flex items-center gap-1.5 text-xs sm:text-sm text-muted-foreground hover:text-foreground transition-colors"
               >
                 <CheckSquare className="h-4 w-4" />
-                {selectedIds.size > 0
-                  ? `${selectedIds.size} seleccionada${selectedIds.size > 1 ? "s" : ""}`
+                {seleccionadas.length > 0
+                  ? `${seleccionadas.length} seleccionada${seleccionadas.length > 1 ? "s" : ""}`
                   : "Seleccionar"}
               </button>
             )}
-            {selectedIds.size > 0 && (
-              <div className="flex items-center gap-2">
+            {seleccionadas.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
                 <Select
                   value=""
                   onValueChange={(value) => handleBulkEstado(value as EstadoOrden)}
                   disabled={bulkUpdating}
                 >
-                  <SelectTrigger className="h-8 w-full sm:w-auto sm:min-w-[180px] text-xs">
+                  <SelectTrigger
+                    className="h-8 w-full sm:w-auto sm:min-w-[180px] text-xs"
+                    aria-label="Cambiar el estado de las seleccionadas"
+                  >
                     <SelectValue placeholder="Cambiar estado a..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -1189,7 +1206,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                   onClick={() => setSelectedIds(new Set())}
                   className="h-8 text-xs"
                 >
-                  Cancelar
+                  Quitar selección
                 </Button>
               </div>
             )}
@@ -1201,107 +1218,129 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
         </div>
       )}
 
-      {/* Desktop: Data Table */}
-      <div className="hidden sm:block">
-        <DataTable
-          data={ordenes}
-          columns={visibleColumns}
-          keyExtractor={(orden) => orden.id}
-          loading={isLoading}
-          emptyMessage="No hay órdenes registradas. Creá tu primera orden con el botón + Nueva"
-          sortKey={sortKey}
-          sortDirection={sortDirection}
-          onSort={handleSort}
-          onRowClick={(orden) => router.push(`/ordenes/${orden.id}`)}
-          rowClassName={(orden) =>
-            isUrgente(orden)
-              ? "border-l-3 border-l-red-400 dark:border-l-red-500 bg-red-50/30 dark:bg-red-950/10"
-              : isProximaAVencer(orden)
-                ? "border-l-3 border-l-orange-400 dark:border-l-orange-500 bg-orange-50/30 dark:bg-orange-950/10"
-                : ""
-          }
-          pagination={{
-            page,
-            pageSize,
-            total,
-            onPageChange: setPage,
-            onPageSizeChange: (size) => {
-              setPageSize(size)
-              setPage(1)
-            },
-          }}
-        />
-      </div>
+      {error && !isLoading && (
+        <ErrorDeCarga que="las órdenes" error={error} conDatos={!!data} onReintentar={() => mutate()} />
+      )}
 
-      {/* Mobile: Cards (pb: room so the floating "Nueva orden" never covers the last one) */}
-      <div className="sm:hidden pb-16">
-        {isLoading ? (
-          <div className="space-y-3">
-            {[...Array(3)].map((_, i) => (
-              <Card key={`skeleton-${i}`}>
-                <CardContent className="p-4">
-                  <div className="h-4 bg-muted animate-pulse rounded w-1/3 mb-3" />
-                  <div className="h-3 bg-muted animate-pulse rounded w-2/3 mb-2" />
-                  <div className="h-3 bg-muted animate-pulse rounded w-1/2" />
+      {!(error && !data && !isLoading) && (
+        <>
+          {/* Desktop: Data Table */}
+          <div className="hidden sm:block">
+            <DataTable
+              data={ordenes}
+              columns={visibleColumns}
+              keyExtractor={(orden) => orden.id}
+              loading={isLoading}
+              emptyMessage={
+                hasActiveFilters
+                  ? "Ninguna orden coincide con los filtros"
+                  : "No hay órdenes registradas. Creá tu primera orden con el botón + Nueva"
+              }
+              emptyAction={hasActiveFilters ? { label: "Limpiar filtros", onClick: clearFilters } : undefined}
+              sortKey={sortKey}
+              sortDirection={sortDirection}
+              onSort={handleSort}
+              onRowClick={(orden) => router.push(`/ordenes/${orden.id}`)}
+              rowClassName={(orden) =>
+                isUrgente(orden)
+                  ? "border-l-3 border-l-red-400 dark:border-l-red-500 bg-red-50/30 dark:bg-red-950/10"
+                  : isProximaAVencer(orden)
+                    ? "border-l-3 border-l-orange-400 dark:border-l-orange-500 bg-orange-50/30 dark:bg-orange-950/10"
+                    : ""
+              }
+              pagination={{
+                page,
+                pageSize,
+                total,
+                onPageChange: setPage,
+                onPageSizeChange: (size) => {
+                  setPageSize(size)
+                  setPage(1)
+                },
+              }}
+            />
+          </div>
+
+          {/* Mobile: Cards (pb: room so the floating "Nueva orden" never covers the last one) */}
+          <div className="sm:hidden pb-16">
+            {isLoading ? (
+              <div className="space-y-3">
+                {[...Array(3)].map((_, i) => (
+                  <Card key={`skeleton-${i}`}>
+                    <CardContent className="p-4">
+                      <div className="h-4 bg-muted animate-pulse rounded w-1/3 mb-3" />
+                      <div className="h-3 bg-muted animate-pulse rounded w-2/3 mb-2" />
+                      <div className="h-3 bg-muted animate-pulse rounded w-1/2" />
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            ) : ordenes.length === 0 && hasActiveFilters ? (
+              <Card>
+                <CardContent className="py-8 text-center">
+                  <p className="text-sm text-muted-foreground mb-3">Ninguna orden coincide con los filtros</p>
+                  <Button size="sm" variant="outline" onClick={clearFilters}>
+                    Limpiar filtros
+                  </Button>
                 </CardContent>
               </Card>
-            ))}
-          </div>
-        ) : ordenes.length === 0 ? (
-          <Card>
-            <CardContent className="py-8 text-center">
-              <p className="text-sm text-muted-foreground mb-3">No hay órdenes registradas</p>
-              <div className="flex flex-col items-center gap-2">
-                <Button size="sm" onClick={() => setShowForm(true)} className="gap-1.5">
-                  <Plus className="h-4 w-4" />
-                  Crear primera orden
-                </Button>
-                {canRecepcionMultiple && (
-                  <Button asChild variant="outline" size="sm" className="gap-1.5">
-                    <Link href="/ordenes/recepcion">
-                      <Layers className="h-4 w-4" />
-                      Recibir varios equipos
-                    </Link>
-                  </Button>
+            ) : ordenes.length === 0 ? (
+              <Card>
+                <CardContent className="py-8 text-center">
+                  <p className="text-sm text-muted-foreground mb-3">No hay órdenes registradas</p>
+                  <div className="flex flex-col items-center gap-2">
+                    <Button size="sm" onClick={() => setShowForm(true)} className="gap-1.5">
+                      <Plus className="h-4 w-4" />
+                      Crear primera orden
+                    </Button>
+                    {canRecepcionMultiple && (
+                      <Button asChild variant="outline" size="sm" className="gap-1.5">
+                        <Link href="/ordenes/recepcion">
+                          <Layers className="h-4 w-4" />
+                          Recibir {te.g("varios", "varias")} {te.equipos}
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
+              <>
+                <ListaAnimada ids={ordenes.map((x) => x.id)} className="space-y-2">
+                  {ordenes.map((orden) => (
+                    <OrdenMobileCard
+                      key={orden.id}
+                      orden={orden}
+                      onDelete={handleDelete}
+                      onPrint={handlePrint}
+                      deleting={deleting === orden.id}
+                      onClick={() => router.push(`/ordenes/${orden.id}`)}
+                      hideDelete={isTecnico}
+                      onBorrarPractica={isAdmin ? () => void borrarPractica() : undefined}
+                      borrandoPractica={borrandoPractica}
+                    />
+                  ))}
+                </ListaAnimada>
+                {total > pageSize && (
+                  <div className="mt-4">
+                    <DataTablePagination
+                      page={page}
+                      pageSize={pageSize}
+                      total={total}
+                      dataLength={ordenes.length}
+                      onPageChange={setPage}
+                      onPageSizeChange={(size) => {
+                        setPageSize(size)
+                        setPage(1)
+                      }}
+                    />
+                  </div>
                 )}
-              </div>
-            </CardContent>
-          </Card>
-        ) : (
-          <>
-            <div className="space-y-2">
-              {ordenes.map((orden) => (
-                <OrdenMobileCard
-                  key={orden.id}
-                  orden={orden}
-                  onDelete={handleDelete}
-                  onPrint={handlePrint}
-                  deleting={deleting === orden.id}
-                  onClick={() => router.push(`/ordenes/${orden.id}`)}
-                  hideDelete={isTecnico}
-                  onBorrarPractica={isAdmin ? () => void borrarPractica() : undefined}
-                  borrandoPractica={borrandoPractica}
-                />
-              ))}
-            </div>
-            {total > pageSize && (
-              <div className="mt-4">
-                <DataTablePagination
-                  page={page}
-                  pageSize={pageSize}
-                  total={total}
-                  dataLength={ordenes.length}
-                  onPageChange={setPage}
-                  onPageSizeChange={(size) => {
-                    setPageSize(size)
-                    setPage(1)
-                  }}
-                />
-              </div>
+              </>
             )}
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
     </div>
     </PullToRefresh>
 

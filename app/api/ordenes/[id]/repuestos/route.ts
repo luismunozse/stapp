@@ -2,17 +2,24 @@ import { NextResponse } from "next/server"
 import { requireAuth } from "@/lib/auth-utils"
 import { actorDeSesion, cargarOrdenEnAlcance } from "@/lib/ordenes/alcance"
 import { bloqueoLineasOrdenCerrada } from "@/lib/ordenes/lineas-orden-cerrada"
+import { bloqueoPrecioRepuesto } from "@/lib/ordenes/precio-repuesto"
 import { supabaseAdmin } from "@/lib/supabase"
-import { convertirALocal } from "@/lib/currency/convert"
+import { convertirALocal, unidadRedondeo } from "@/lib/currency/convert"
+import { cargarConfigMoneda } from "@/lib/currency/tipo-cambio.server"
 import { conCotizacionDeOrden, cotizacionParaOrden, respuestaErrorDivisa } from "@/lib/currency/orden-divisa.server"
 import { z } from "zod"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
+import { aplicarDescuento, descuentoClientePct } from "@/lib/precios"
 
 // Schema para repuesto de inventario
 const repuestoInventarioSchema = z.object({
   tipo: z.literal("inventario"),
   inventarioId: z.string().min(1),
   cantidad: z.number().int().min(1),
+  // Precio de venta solo para esta orden, en la moneda del producto. Sin él va
+  // el del inventario (que nunca se toca desde acá), con el descuento del
+  // cliente si es mayorista.
+  precioVentaUnitario: z.number().min(0, "El precio de venta debe ser mayor o igual a 0").optional(),
   incluidoEnPresupuesto: z.boolean().default(false),
 })
 
@@ -41,13 +48,18 @@ const repuestoSchema = z.discriminatedUnion("tipo", [
   repuestoManualSchema,
 ])
 
-// Edición de un repuesto ya cargado: la cantidad, o si ya está dentro de la
+// Edición de un repuesto ya cargado: la cantidad, el precio de venta, o si ya está dentro de la
 // cotización de la orden (migración 421; el trigger mueve el monto).
 const cantidadPatchSchema = z.object({
   cantidad: z.number().int().min(1, "La cantidad debe ser al menos 1"),
 })
 const incluidoPatchSchema = z.object({
   incluidoEnPresupuesto: z.boolean(),
+})
+// Precio de venta en esta orden. En una línea en divisa viene en esa divisa y
+// se convierte con la cotización que la línea ya tiene guardada.
+const precioPatchSchema = z.object({
+  precioVentaUnitario: z.number().min(0, "El precio de venta debe ser mayor o igual a 0"),
 })
 
 export async function POST(
@@ -66,7 +78,9 @@ export async function POST(
     // The order must belong to the org and be within the caller's scope. The stock
     // is taken from the branch that works the order, so nothing is added to one that
     // is out of scope.
-    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id, estado" })
+    const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", {
+      select: "id, estado, clientes(tipo_precio, descuento_pct)",
+    })
     if ("error" in cargada) return cargada.error
     const cerrada = bloqueoLineasOrdenCerrada(cargada.orden.estado, autenticado.role)
     if (cerrada) return cerrada
@@ -76,6 +90,10 @@ export async function POST(
     if (practica) return practica
 
     if (data.tipo === "inventario") {
+      // Antes de reservar stock: con otro precio, solo un administrador.
+      const precioBloqueado = data.precioVentaUnitario !== undefined ? bloqueoPrecioRepuesto(autenticado.role) : null
+      if (precioBloqueado) return precioBloqueado
+
       // Verificar que el item pertenece a la organización
       const { data: itemCheck } = await supabaseAdmin
         .from("inventario")
@@ -88,6 +106,17 @@ export async function POST(
         return NextResponse.json({ error: "Item no encontrado" }, { status: 404 })
       }
 
+      // Lo pone el servidor porque solo un administrador puede mandar otro precio.
+      const cliente = cargada.orden.clientes
+      const pct = descuentoClientePct(
+        cliente && {
+          tipoPrecio: cliente.tipo_precio,
+          descuentoPct: cliente.descuento_pct == null ? null : Number(cliente.descuento_pct),
+        }
+      )
+      const precioLista = Number(itemCheck.precio_venta ?? 0)
+      const precioDeVenta = data.precioVentaUnitario ?? (pct > 0 ? aplicarDescuento(precioLista, pct) : undefined)
+
       let rpc: { data: any; error: any }
       if (itemCheck.moneda) {
         // Multimoneda S6: el precio del catálogo está en divisa; se convierte con
@@ -95,7 +124,7 @@ export async function POST(
         const moneda = itemCheck.moneda as "USD" | "EUR"
         const cot = await cotizacionParaOrden({ ordenId, organizationId: organizationId!, moneda, nombre: itemCheck.nombre })
         if (!cot.ok) return cot.respuesta
-        const precioOrigen = Number(itemCheck.precio_venta ?? 0)
+        const precioOrigen = precioDeVenta ?? precioLista
         const compra = itemCheck.precio_compra == null ? null : Number(itemCheck.precio_compra)
         const resultado = await conCotizacionDeOrden(cot.cotizacion, async (c) => {
           const r = await supabaseAdmin.rpc("add_repuesto_inventario", {
@@ -136,10 +165,15 @@ export async function POST(
       // El RPC de stock no conoce la marca: se pone después. Entre las dos
       // escrituras el trigger suma el repuesto y luego lo resta, así que el
       // monto final es el mismo que si hubiera entrado marcado (421).
-      if (data.incluidoEnPresupuesto && result?.id) {
+      // El precio propio de la orden también: en divisa ya viajó en el RPC.
+      const ajustes = {
+        ...(data.incluidoEnPresupuesto ? { incluido_en_presupuesto: true } : {}),
+        ...(precioDeVenta !== undefined && !itemCheck.moneda ? { precio_venta_unitario: precioDeVenta } : {}),
+      }
+      if (Object.keys(ajustes).length > 0 && result?.id) {
         const { error: marcaError } = await supabaseAdmin
           .from("repuestos_orden")
-          .update({ incluido_en_presupuesto: true })
+          .update(ajustes)
           .eq("id", result.id)
           .eq("orden_id", ordenId)
         if (marcaError) throw marcaError
@@ -224,7 +258,10 @@ export async function PATCH(
     const marca = body && typeof body === "object" && "incluidoEnPresupuesto" in body
       ? incluidoPatchSchema.parse(body)
       : null
-    const data = marca ? null : cantidadPatchSchema.parse(body)
+    const precio = !marca && body && typeof body === "object" && "precioVentaUnitario" in body
+      ? precioPatchSchema.parse(body)
+      : null
+    const data = marca || precio ? null : cantidadPatchSchema.parse(body)
 
     // The order must belong to the org and be within the caller's scope
     const cargada = await cargarOrdenEnAlcance(ordenId, actorDeSesion(autenticado), "reparar", { select: "id, estado" })
@@ -232,11 +269,14 @@ export async function PATCH(
     const cerrada = bloqueoLineasOrdenCerrada(cargada.orden.estado, autenticado.role)
     if (cerrada) return cerrada
 
+    const precioBloqueado = precio ? bloqueoPrecioRepuesto(autenticado.role) : null
+    if (precioBloqueado) return precioBloqueado
+
     // Verificar que el repuesto es de ESTA orden: sin esto, un repuestoId de
     // otra orden de la misma org pasaría el chequeo anterior.
     const { data: repuesto } = await supabaseAdmin
       .from("repuestos_orden")
-      .select("id, orden_id")
+      .select("id, orden_id, moneda_origen, tipo_cambio")
       .eq("id", repuestoId)
       .single()
 
@@ -254,6 +294,30 @@ export async function PATCH(
         .eq("orden_id", ordenId)
       if (marcaError) throw marcaError
       return NextResponse.json({ success: true, incluidoEnPresupuesto: marca.incluidoEnPresupuesto })
+    }
+
+    if (precio) {
+      // Solo esta línea: el inventario no se toca. El trigger de la 421 mueve el
+      // monto de la orden.
+      let cambios: Record<string, number> = { precio_venta_unitario: precio.precioVentaUnitario }
+      if (repuesto.moneda_origen) {
+        const { config } = await cargarConfigMoneda(autenticado.organizationId!)
+        cambios = {
+          precio_origen: precio.precioVentaUnitario,
+          precio_venta_unitario: convertirALocal(
+            precio.precioVentaUnitario,
+            Number(repuesto.tipo_cambio),
+            unidadRedondeo(config.redondeoConversion, config.monedaLocal)
+          ),
+        }
+      }
+      const { error: precioError } = await supabaseAdmin
+        .from("repuestos_orden")
+        .update(cambios)
+        .eq("id", repuestoId)
+        .eq("orden_id", ordenId)
+      if (precioError) throw precioError
+      return NextResponse.json({ success: true, precioVentaUnitario: cambios.precio_venta_unitario })
     }
 
     if (!data) return NextResponse.json({ error: "Cantidad requerida" }, { status: 400 })

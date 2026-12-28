@@ -20,6 +20,7 @@ import { tenantDashboardUrl } from "@/lib/auth-client"
 describe("login en el dominio raíz", () => {
   const locationOriginal = window.location
   let destino: { href: string }
+  let hostname: string
 
   beforeEach(() => {
     signIn.mockReset().mockResolvedValue({ ok: true, error: null })
@@ -34,10 +35,13 @@ describe("login en el dominio raíz", () => {
       })
     )
     destino = { href: "http://localhost/login" }
+    hostname = "localhost"
     Object.defineProperty(window, "location", {
       configurable: true,
       value: {
-        hostname: "localhost",
+        get hostname() {
+          return hostname
+        },
         get href() {
           return destino.href
         },
@@ -72,5 +76,21 @@ describe("login en el dominio raíz", () => {
     render(<LoginPage />)
     expect(await screen.findByText("Ingresá tus datos para acceder")).toBeInTheDocument()
     expect(screen.getByText(/¿No tenés cuenta\?/)).toBeInTheDocument()
+  })
+
+  it("«Volver al inicio» queda en el mismo sitio desde el dominio raíz", async () => {
+    render(<LoginPage />)
+    expect(await screen.findByRole("link", { name: "Volver al inicio" })).toHaveAttribute("href", "/")
+  })
+
+  // En el subdominio, "/" sin sesión redirige a /login: el enlace no hacía nada.
+  it("«Volver al inicio» sale al dominio raíz desde el subdominio de un negocio", async () => {
+    vi.stubEnv("NEXT_PUBLIC_ROOT_DOMAIN", "stapp.com.ar")
+    hostname = "taller-juan.stapp.com.ar"
+    render(<LoginPage />)
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: "Volver al inicio" })).toHaveAttribute("href", "https://stapp.com.ar/")
+    )
+    vi.unstubAllEnvs()
   })
 })

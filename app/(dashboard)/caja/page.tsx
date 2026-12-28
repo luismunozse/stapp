@@ -12,7 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react"
-import { CajaSessionBanner } from "@/components/caja/caja-session-banner"
+import { CajaSessionBanner, type SesionInfo } from "@/components/caja/caja-session-banner"
 import { AperturaDialog } from "@/components/caja/apertura-dialog"
 import { CierreDialog } from "@/components/caja/cierre-dialog"
 import { CajaResumen } from "@/components/caja/caja-resumen"
@@ -21,7 +21,9 @@ import { MovimientosManualesList } from "@/components/caja/movimientos-manuales-
 import { HistorialCierres } from "@/components/caja/historial-cierres"
 import { ExportButton } from "@/components/caja/export-button"
 import { PageShell } from "@/components/ui/page-shell"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { useCurrency } from "@/contexts/currency-context"
+import { leerApi } from "@/lib/pedir-api"
 import { todayInTimeZone } from "@/lib/timezone"
 
 export default function CajaPage() {
@@ -77,10 +79,12 @@ export default function CajaPage() {
   const [fecha, setFecha] = useState(() => todayInTimeZone(timezone))
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<any>(null)
+  const [fallo, setFallo] = useState<unknown>(null)
   const [filtroMetodo, setFiltroMetodo] = useState("")
   const [filtroTipo, setFiltroTipo] = useState("")
   const [aperturaOpen, setAperturaOpen] = useState(false)
   const [cierreOpen, setCierreOpen] = useState(false)
+  const [sesionACerrar, setSesionACerrar] = useState<string | null>(null)
   const [movRefreshKey, setMovRefreshKey] = useState(0)
 
   // Cada pedido lleva un número: solo la respuesta del ÚLTIMO se aplica. Sin
@@ -98,16 +102,15 @@ export default function CajaPage() {
       const params = new URLSearchParams({ fecha })
       if (filtroMetodo) params.append("metodoPago", filtroMetodo)
       if (filtroTipo) params.append("tipo", filtroTipo)
-      const res = await fetch(`/api/caja?${params.toString()}`)
-      if (res.ok) {
-        const json = await res.json()
-        if (pedido !== pedidoRef.current) return
-        fechaDeLosDatosRef.current = fecha
-        setData(json)
-        cargado = true
-      }
+      const json = await leerApi(`/api/caja?${params.toString()}`)
+      if (pedido !== pedidoRef.current) return
+      fechaDeLosDatosRef.current = fecha
+      setData(json)
+      setFallo(null)
+      cargado = true
     } catch (err) {
       console.error("Error fetching caja:", err)
+      if (pedido === pedidoRef.current) setFallo(err)
     } finally {
       if (pedido === pedidoRef.current) {
         // Si falló y lo que hay en pantalla es de OTRO día, se saca: dejarlo
@@ -141,7 +144,8 @@ export default function CajaPage() {
     setMovRefreshKey((k) => k + 1)
   }
 
-  const sesionActual = data?.sesionActual || null
+  // null: no se pudo leer si hay cajas abiertas, y no se dice.
+  const sesionesAbiertas: SesionInfo[] | null = data?.sesionesAbiertas ?? null
 
   return (
     <PageShell
@@ -149,15 +153,22 @@ export default function CajaPage() {
       description="Resumen de ingresos y egresos del día"
       actions={isAdmin ? <ExportButton fecha={fecha} className="max-sm:hidden" /> : null}
     >
-      {/* Banner de sesión */}
-      {puedeOperarCaja && (
-        <CajaSessionBanner
-          sesion={sesionActual}
-          loading={loading}
-          onAbrir={() => setAperturaOpen(true)}
-          onCerrar={() => setCierreOpen(true)}
-        />
-      )}
+      {/* Mirando todas las sucursales puede haber más de una caja abierta: va una franja por caja. */}
+      {puedeOperarCaja &&
+        (loading || sesionesAbiertas) &&
+        (loading || !sesionesAbiertas?.length ? [null] : sesionesAbiertas).map((sesion) => (
+          <CajaSessionBanner
+            key={sesion?.id ?? "sin-caja"}
+            sesion={sesion}
+            nombrarSucursal={(sesionesAbiertas?.length ?? 0) > 1}
+            loading={loading}
+            onAbrir={() => setAperturaOpen(true)}
+            onCerrar={() => {
+              setSesionACerrar(sesion?.id ?? null)
+              setCierreOpen(true)
+            }}
+          />
+        ))}
 
       {/* Selector de fecha */}
       <div className="flex items-center gap-2 sm:flex-wrap sm:gap-3">
@@ -166,6 +177,7 @@ export default function CajaPage() {
         </IconButton>
         <Input
           type="date"
+          aria-label="Día de la caja"
           value={fecha}
           onChange={(e) => setFecha(e.target.value)}
           className="min-w-0 flex-1 sm:w-auto sm:flex-none"
@@ -181,6 +193,8 @@ export default function CajaPage() {
         {/* Phones: export rides in the date row (the header slot would cost a whole row) */}
         {isAdmin && <ExportButton fecha={fecha} iconOnly className="h-10 w-10 shrink-0 p-0 sm:hidden" />}
       </div>
+
+      {!!fallo && data && <ErrorDeCarga que="la caja" error={fallo} conDatos onReintentar={fetchData} />}
 
       {loading && !data ? (
         <div className="space-y-4">
@@ -283,15 +297,11 @@ export default function CajaPage() {
         onSuccess={handleSessionChange}
       />
 
-      {sesionActual && (
+      {sesionACerrar && (
         <CierreDialog
           open={cierreOpen}
           onOpenChange={setCierreOpen}
-          sesionId={sesionActual.id}
-          saldoInicial={sesionActual.saldoInicial}
-          totalIngresosEfectivo={data?.totalIngresosEfectivo || 0}
-          totalEgresosEfectivo={data?.totalEgresosEfectivo || 0}
-          totalCostosFinancieros={data?.totalCostosFinancieros || 0}
+          sesionId={sesionACerrar}
           onSuccess={handleSessionChange}
         />
       )}

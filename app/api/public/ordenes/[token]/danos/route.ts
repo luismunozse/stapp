@@ -11,14 +11,14 @@ export async function GET(
     const { orden, error } = await getOrderByPublicToken(token)
     if (error) return error
 
-    const { danos, sinDanos, diagrama } = await listarDanosOrden(orden.id, orden.organization_id, {
+    const { danos, sinDanos, diagrama, firmado } = await listarDanosOrden(orden.id, orden.organization_id, {
       incluirAutor: false,
     })
 
     // Página pública: nunca se expone el autor del pin.
     const publicos = danos.map(({ createdByNombre: _autor, ...resto }) => resto)
 
-    return NextResponse.json({ danos: publicos, sinDanos, diagrama })
+    return NextResponse.json({ danos: publicos, sinDanos, diagrama, firmado })
   } catch (error) {
     console.error("Error fetching danos:", error)
     return NextResponse.json({ error: "Error interno" }, { status: 500 })

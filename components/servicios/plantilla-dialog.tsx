@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { formatearDuracion } from "@/lib/servicios/codigo-y-duracion"
+import { parseMonto } from "@/lib/parse-money"
 import { AroCarga } from "@/components/ui/spinner"
 
 interface Sugerido {
@@ -102,10 +103,8 @@ function ContenidoPlantilla({ creando, setCreando, onCerrar, onCreados }: Conten
   const alternarTodos = () => setElegidos(todosElegidos ? new Set() : new Set(disponibles.map((s) => s.i)))
 
   const precioDe = (i: number): number | null => {
-    const raw = (precios[i] ?? "").trim().replace(",", ".")
-    if (raw === "") return null
-    const n = Number(raw)
-    return Number.isFinite(n) && n >= 0 ? n : null
+    const n = parseMonto(precios[i])
+    return n !== null && n >= 0 ? n : null
   }
   const faltanPrecios = [...elegidos].filter((i) => precioDe(i) === null).length
 

@@ -4,7 +4,7 @@ import { useState, useEffect } from "react"
 import { Cookie, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { getCookieConsent, setCookieConsent, type CookieConsentType } from "@/lib/cookies"
+import { avisarEleccionAGoogle, getCookieConsent, setCookieConsent, type CookieConsentType } from "@/lib/cookies"
 
 export function CookieSettings() {
   const [consent, setConsent] = useState<CookieConsentType>(null)
@@ -18,20 +18,7 @@ export function CookieSettings() {
     setCookieConsent(newConsent)
     setConsent(newConsent)
 
-    // Actualizar Google Analytics si está disponible
-    if (typeof window !== "undefined" && window.gtag) {
-      if (newConsent === "all") {
-        window.gtag("consent", "update", {
-          analytics_storage: "granted",
-          ad_storage: "granted",
-        })
-      } else {
-        window.gtag("consent", "update", {
-          analytics_storage: "denied",
-          ad_storage: "denied",
-        })
-      }
-    }
+    avisarEleccionAGoogle(newConsent)
 
     // Mostrar mensaje de guardado
     setShowSaved(true)
@@ -174,7 +161,7 @@ export function CookieSettings() {
 
         {/* Mensaje de guardado */}
         {showSaved && (
-          <div className="fixed bottom-4 right-4 bg-green-600 text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 ease-snappy animate-in slide-in-from-bottom-5 pb-[env(safe-area-inset-bottom,1rem)]">
+          <div className="fixed bottom-4 right-4 bg-success text-success-foreground px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 ease-snappy animate-in slide-in-from-bottom-5 pb-[env(safe-area-inset-bottom,1rem)]">
             <Check className="w-5 h-5" />
             <span className="font-medium">Preferencias guardadas</span>
           </div>

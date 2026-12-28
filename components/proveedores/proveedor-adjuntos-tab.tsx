@@ -15,6 +15,8 @@ import { FieldSectionLabel } from "@/components/ui/field-section-label"
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface Adjunto {
   id: string
@@ -27,14 +29,12 @@ interface Adjunto {
   createdAt: string
 }
 
-const fetcher = (url: string) => fetch(url).then(r => r.json())
-
 function fileIcon(mime: string | null) {
   if (!mime) return <FileIcon className="h-5 w-5" />
   if (mime === "application/pdf") return <FileText className="h-5 w-5 text-destructive-text" />
-  if (mime.startsWith("image/")) return <FileImage className="h-5 w-5 text-info-500" />
+  if (mime.startsWith("image/")) return <FileImage className="h-5 w-5 text-info-text" />
   if (mime.includes("excel") || mime.includes("spreadsheet") || mime === "text/csv")
-    return <FileSpreadsheet className="h-5 w-5 text-success-500" />
+    return <FileSpreadsheet className="h-5 w-5 text-success-text" />
   return <FileIcon className="h-5 w-5" />
 }
 
@@ -64,9 +64,9 @@ function fileToBase64(file: File): Promise<string> {
 export function ProveedorAdjuntosTab({ proveedorId }: { proveedorId: string }) {
   const { confirm } = useModal()
   const { timezone } = useCurrency()
-  const { data: adjuntos = [], mutate } = useSWR<Adjunto[]>(
+  const { data: adjuntos = [], error, mutate } = useSWR<Adjunto[]>(
     `/api/proveedores/${proveedorId}/adjuntos`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
@@ -112,10 +112,16 @@ export function ProveedorAdjuntosTab({ proveedorId }: { proveedorId: string }) {
       variant: "danger",
     })
     if (!ok) return
-    const res = await fetch(`/api/proveedores/${proveedorId}/adjuntos/${a.id}`, { method: "DELETE" })
-    if (res.ok) {
+    try {
+      await pedirApi(
+        `/api/proveedores/${proveedorId}/adjuntos/${a.id}`,
+        { method: "DELETE" },
+        "No se pudo eliminar el archivo."
+      )
       toast.success("Adjunto eliminado")
       mutate()
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo eliminar el archivo."))
     }
   }
 
@@ -126,8 +132,9 @@ export function ProveedorAdjuntosTab({ proveedorId }: { proveedorId: string }) {
           <FieldSectionLabel>Subir archivo</FieldSectionLabel>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <Label>Nombre (opcional)</Label>
+              <Label htmlFor="adjunto-nombre">Nombre (opcional)</Label>
               <Input
+                id="adjunto-nombre"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="Ej: Lista precios abril 2026"
@@ -135,8 +142,9 @@ export function ProveedorAdjuntosTab({ proveedorId }: { proveedorId: string }) {
               />
             </div>
             <div className="space-y-1">
-              <Label>Descripción (opcional)</Label>
+              <Label htmlFor="adjunto-descripcion">Descripción (opcional)</Label>
               <Input
+                id="adjunto-descripcion"
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
                 placeholder="Catálogo / lista / contrato..."
@@ -170,7 +178,9 @@ export function ProveedorAdjuntosTab({ proveedorId }: { proveedorId: string }) {
         </CardContent>
       </Card>
 
-      {adjuntos.length === 0 ? (
+      {adjuntos.length === 0 && error ? (
+        <ErrorDeCarga que="los archivos" error={error} onReintentar={() => mutate()} />
+      ) : adjuntos.length === 0 ? (
         <EmptyState
           icon={Upload}
           title="Sin adjuntos"
@@ -199,11 +209,11 @@ export function ProveedorAdjuntosTab({ proveedorId }: { proveedorId: string }) {
                   </div>
                   <div className="flex gap-1 shrink-0">
                     <Button variant="ghost" size="icon" className="h-8 w-8" asChild title="Descargar">
-                      <a href={a.fileUrl} target="_blank" rel="noopener noreferrer" download>
+                      <a href={a.fileUrl} target="_blank" rel="noopener noreferrer" download aria-label={`Descargar ${a.nombre}`}>
                         <Download className="h-4 w-4" />
                       </a>
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => remove(a)} title="Eliminar">
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => remove(a)} title="Eliminar" aria-label={`Eliminar ${a.nombre}`}>
                       <Trash2 className="h-4 w-4 text-destructive-text" />
                     </Button>
                   </div>

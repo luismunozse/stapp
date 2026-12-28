@@ -240,7 +240,7 @@ export function OrgSubscriptionTab({
 
           {renewSuccess ? (
             <div className="flex flex-col items-center gap-3 py-6">
-              <CheckCircle className="h-12 w-12 text-green-500" />
+              <CheckCircle className="h-12 w-12 text-success-text" />
               <p className="text-center font-medium">{renewSuccess}</p>
             </div>
           ) : (

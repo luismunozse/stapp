@@ -34,6 +34,7 @@ export default async function SubscripcionRequeridaPage({ searchParams }: PagePr
       planNombre={subscription?.planNombre}
       hasAccess={hasAccess}
       daysRemaining={trialInfo.daysRemaining}
+      puedeDescargarTodo={session.user.role === "ADMIN" && !session.user.isSuperadmin && !session.user.isImpersonating}
     />
   )
 }

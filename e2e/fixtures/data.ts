@@ -20,7 +20,7 @@ export function makeOrden(overrides: Partial<OrdenInput> = {}): OrdenInput {
 
 export interface OrdenInput {
   marca: string
-  /** Maps to "Modelo / Dispositivo *". */
+  /** Maps to "Modelo o descripción *". */
   dispositivo: string
   /** Maps to "Problema Reportado *". */
   problema: string

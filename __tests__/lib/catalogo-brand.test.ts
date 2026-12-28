@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { getBrandTheme, brandCssVars } from "@/lib/catalogo/brand"
+import { getBrandTheme, brandCssVars, fondoDeMarca } from "@/lib/catalogo/brand"
 
 describe("getBrandTheme", () => {
   it("dark brand gets white foreground", () => {
@@ -33,5 +33,12 @@ describe("brandCssVars", () => {
       "--brand-tint": "#1d4ed814",
       "--brand-tint-strong": "#1d4ed826",
     })
+  })
+})
+
+describe("fondoDeMarca", () => {
+  it("la letra se lee encima del color que eligió el taller", () => {
+    expect(fondoDeMarca("#2563eb")).toEqual({ backgroundColor: "#2563eb", color: "#ffffff" })
+    expect(fondoDeMarca("#fde047")).toEqual({ backgroundColor: "#fde047", color: "#1a1a1a" })
   })
 })

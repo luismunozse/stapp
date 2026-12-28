@@ -102,7 +102,7 @@ export function PWAInstaller() {
   // iOS Install Banner
   if (installState === "ios") {
     return (
-      <div className="fixed bottom-4 left-4 right-4 lg:left-auto lg:right-4 lg:max-w-sm bg-card border shadow-lg rounded-lg z-50 overflow-hidden">
+      <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:bottom-4 left-4 right-4 lg:left-auto lg:right-4 lg:max-w-sm bg-card border shadow-lg rounded-lg z-50 overflow-hidden">
         <div className="p-4">
           <div className="flex items-start justify-between mb-3">
             <div className="flex items-center gap-3">
@@ -160,7 +160,7 @@ export function PWAInstaller() {
 
   // Android/Chrome Install Banner
   return (
-    <div className="fixed bottom-4 left-4 right-4 lg:left-auto lg:right-4 lg:max-w-sm bg-card border shadow-lg rounded-lg z-50 overflow-hidden">
+    <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:bottom-4 left-4 right-4 lg:left-auto lg:right-4 lg:max-w-sm bg-card border shadow-lg rounded-lg z-50 overflow-hidden">
       <div className="p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">

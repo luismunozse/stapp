@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   // para que Google no lo trunque en el SERP.
   title: "Software de Gestión para Servicio Técnico | STApp",
   description:
-    "STApp ordena tu taller de reparación de celulares y servicio técnico: tus clientes siguen su reparación online y vos tenés todo en un solo lugar. Órdenes de trabajo, caja diaria, inventario, punto de venta, finanzas, cotizaciones, leads, reportes avanzados, asistente IA y notificaciones WhatsApp. Probá 30 días gratis sin tarjeta.",
+    "STApp ordena tu taller de reparación de celulares y servicio técnico: tus clientes siguen su reparación online y vos tenés todo en un solo lugar. Órdenes de trabajo, caja diaria, inventario, punto de venta, finanzas, presupuestos, leads, reportes avanzados, asistente IA y notificaciones WhatsApp. Probá 30 días gratis sin tarjeta.",
   keywords: [
     "software servicio técnico",
     "gestión taller reparación",
@@ -101,7 +101,7 @@ const faqData = [
   {
     question: "\u00bfPuedo cancelar mi suscripci\u00f3n en cualquier momento?",
     answer:
-      "S\u00ed, pod\u00e9s cancelar cuando quieras sin penalidades ni cargos ocultos. Mantendr\u00e1s el acceso a todas las funciones hasta el final del per\u00edodo ya facturado.",
+      "S\u00ed, pod\u00e9s cancelar cuando quieras sin penalidades ni cargos ocultos. Manten\u00e9s todas las funciones hasta el final del per\u00edodo ya facturado y despu\u00e9s tu cuenta pasa al plan Free, con todos tus datos.",
   },
   {
     question: "\u00bfMis datos est\u00e1n seguros?",

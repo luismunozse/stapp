@@ -2,7 +2,7 @@
 
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
-import { useState, useRef, useEffect } from "react"
+import { useCallback, useState, useRef, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
@@ -17,6 +17,8 @@ import { Camera, Trash2, User, Shield, Info, Bell } from "lucide-react"
 import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { pedirApi } from "@/lib/pedir-api"
 
 interface ProfileData {
   nombre: string
@@ -34,19 +36,30 @@ export default function PerfilPage() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [profile, setProfile] = useState<ProfileData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [tab, setTab] = useState("general")
 
-  useEffect(() => {
-    fetch("/api/users/profile", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data) => {
-        setProfile(data)
-        setAvatarUrl(data.avatarUrl)
-      })
-      .catch(() => toast.error("Error al cargar perfil"))
-      .finally(() => setLoading(false))
+  const leerPerfil = useCallback(async (): Promise<ProfileData | null> => {
+    try {
+      const res = await pedirApi("/api/users/profile", { cache: "no-store" }, "No pudimos cargar tu perfil.")
+      const data: ProfileData = await res.json()
+      setProfile(data)
+      setErrorCarga(null)
+      return data
+    } catch (err) {
+      setErrorCarga(err)
+      return null
+    } finally {
+      setLoading(false)
+    }
   }, [])
+
+  useEffect(() => {
+    void leerPerfil().then((data) => {
+      if (data) setAvatarUrl(data.avatarUrl)
+    })
+  }, [leerPerfil])
 
   // Deep link de /legal/eliminar-cuenta: /perfil#eliminar abre la pestaña de seguridad.
   useEffect(() => {
@@ -121,14 +134,12 @@ export default function PerfilPage() {
 
   const handleNameUpdated = async (newName?: string) => {
     // 1. Releer el perfil de la BD sin cache (es la fuente de verdad).
-    const res = await fetch("/api/users/profile", { cache: "no-store" })
-    const data = await res.json()
-    setProfile(data)
+    const data = await leerPerfil()
 
     // 2. Intentar refrescar el JWT del cliente. NextAuth v5 beta no es del
     //    todo confiable acá, así que no dependemos solo de esto.
     try {
-      await update({ name: newName ?? data.nombre })
+      await update({ name: newName ?? data?.nombre })
     } catch {
       // ignore
     }
@@ -232,6 +243,9 @@ export default function PerfilPage() {
           </Card>
 
           {/* Info personal */}
+          {!profile && (
+            <ErrorDeCarga que="tu perfil" error={errorCarga} onReintentar={() => void leerPerfil()} />
+          )}
           {profile && (
             <PersonalInfo
               initialName={profile.nombre}
@@ -244,7 +258,9 @@ export default function PerfilPage() {
 
         <TabsContent value="seguridad" className="space-y-4 mt-4">
           {/* Cambio de contraseña */}
-          {profile?.hasPassword ? (
+          {!profile ? (
+            <ErrorDeCarga que="tu perfil" error={errorCarga} onReintentar={() => void leerPerfil()} />
+          ) : profile.hasPassword ? (
             <ChangePassword />
           ) : (
             <Card>

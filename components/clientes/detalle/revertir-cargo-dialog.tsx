@@ -19,7 +19,8 @@ import { toast } from "sonner"
 interface RevertirCargoDialogProps {
   clienteId: string
   movimientos: Array<{ id: string; monto: number }>
-  saldoActual: number
+  /** null si no se pudo leer: no se anuncia en cuánto queda. */
+  saldoActual: number | null
   open: boolean
   onOpenChange: (open: boolean) => void
   onDone: () => void
@@ -38,7 +39,7 @@ export function RevertirCargoDialog({
   const [loading, setLoading] = useState(false)
 
   const total = movimientos.reduce((sum, m) => sum + Math.abs(m.monto), 0)
-  const saldoResultante = saldoActual + total
+  const saldoResultante = saldoActual === null ? null : saldoActual + total
 
   async function handleRevertir() {
     if (motivo.trim().length < 3) {
@@ -77,7 +78,7 @@ export function RevertirCargoDialog({
           </DialogTitle>
           <DialogDescription>
             Se le va a devolver {formatPrice(total)} a la cuenta corriente del cliente.
-            El saldo queda en {formatPrice(saldoResultante)}. La orden no se modifica.
+            {saldoResultante !== null && <>El saldo queda en {formatPrice(saldoResultante)}. </>}La orden no se modifica.
             Esta acción no se puede deshacer desde la aplicación.
           </DialogDescription>
         </DialogHeader>

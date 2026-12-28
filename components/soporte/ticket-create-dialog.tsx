@@ -128,8 +128,8 @@ export function TicketCreateDialog({ onClose, onSuccess }: TicketCreateDialogPro
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
           {/* Tipo de ticket */}
           <div className="space-y-2">
-            <Label>Tipo de consulta *</Label>
-            <div className="grid grid-cols-3 gap-2">
+            <p id="ticket-tipo" className="text-sm font-medium leading-none">Tipo de consulta *</p>
+            <div role="group" aria-labelledby="ticket-tipo" className="grid grid-cols-3 gap-2">
               {TIPOS.map((t) => {
                 const Icon = t.icon
                 const isSelected = tipo === t.value
@@ -137,6 +137,7 @@ export function TicketCreateDialog({ onClose, onSuccess }: TicketCreateDialogPro
                   <button
                     key={t.value}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setTipo(t.value)}
                     className={`flex flex-col items-center gap-1.5 p-3 rounded-lg border-2 transition-all ${
                       isSelected
@@ -154,9 +155,9 @@ export function TicketCreateDialog({ onClose, onSuccess }: TicketCreateDialogPro
 
           {/* Prioridad */}
           <div className="space-y-2">
-            <Label>Prioridad</Label>
+            <Label htmlFor="ticket-prioridad">Prioridad</Label>
             <Select value={prioridad} onValueChange={setPrioridad}>
-              <SelectTrigger>
+              <SelectTrigger id="ticket-prioridad">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -197,7 +198,7 @@ export function TicketCreateDialog({ onClose, onSuccess }: TicketCreateDialogPro
 
           {/* Imágenes */}
           <div className="space-y-2">
-            <Label>Imágenes adjuntas (máx. 3)</Label>
+            <p className="text-sm font-medium leading-none">Imágenes adjuntas (máx. 3)</p>
             {imagenes.length > 0 && (
               <div className="flex gap-2 flex-wrap">
                 {imagenes.map((img, i) => (
@@ -210,7 +211,7 @@ export function TicketCreateDialog({ onClose, onSuccess }: TicketCreateDialogPro
                     <button aria-label="Quitar imagen"
                       type="button"
                       onClick={() => removeImage(i)}
-                      className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="no-touch-min absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-destructive text-destructive-foreground opacity-0 transition-opacity before:absolute before:-inset-2 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
@@ -219,7 +220,7 @@ export function TicketCreateDialog({ onClose, onSuccess }: TicketCreateDialogPro
               </div>
             )}
             {imagenes.length < 3 && (
-              <label className="flex items-center gap-2 p-3 border-2 border-dashed rounded-lg cursor-pointer hover:border-primary/50 transition-colors">
+              <label className="flex items-center gap-2 p-3 border-2 border-dashed rounded-lg cursor-pointer hover:border-primary/50 focus-within:border-primary focus-within:ring-2 focus-within:ring-ring transition-colors">
                 <ImagePlus className="h-5 w-5 text-muted-foreground" />
                 <span className="text-sm text-muted-foreground">
                   Agregar imagen ({3 - imagenes.length} restantes)
@@ -229,7 +230,7 @@ export function TicketCreateDialog({ onClose, onSuccess }: TicketCreateDialogPro
                   accept="image/jpeg,image/png,image/webp"
                   multiple
                   onChange={handleImageUpload}
-                  className="hidden"
+                  className="sr-only"
                 />
               </label>
             )}

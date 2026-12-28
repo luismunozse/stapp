@@ -19,7 +19,7 @@ function setup(whatsapp: string | null, pais: string | null) {
     catalogo_items: createChainMock([
       { id: "i1", nombre: "Funda", precio: 100, stock: null, inventario_id: null, activo: true, tipo: "PRODUCTO", inventario: null, variantes: [] },
     ]),
-    clientes: createChainMock({ id: "c1", nombre: "Ana", email: null }),
+    clientes: createChainMock([{ id: "c1", nombre: "Ana", email: null }]),
     users: createChainMock([]),
     organizations: createChainMock({ plantillas_whatsapp: null, pais }),
   })

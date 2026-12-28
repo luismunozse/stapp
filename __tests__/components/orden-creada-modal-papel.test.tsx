@@ -9,6 +9,8 @@ import { OrdenCreadaModal } from "@/components/ordenes/orden-creada-modal"
 let orgDefault = "A4"
 
 vi.mock("@/contexts/currency-context", () => ({
+  useTerminologia: () => (k: string) =>
+    ({ equipo: "Equipo", equipoPlural: "Equipos", serie: "Número de serie" } as Record<string, string>)[k] ?? k,
   useCurrency: () => ({
     formatPrice: (n: number) => `$${n}`,
     formatDate: () => "11/10/2026",

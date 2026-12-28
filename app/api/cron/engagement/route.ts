@@ -19,6 +19,7 @@ export async function GET(request: Request) {
       .from("organizations")
       .select("id")
       .eq("activo", true)
+      .is("deleted_at", null)
       .neq("slug", "superadmin")
 
     let processed = 0

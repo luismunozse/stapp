@@ -36,7 +36,7 @@ export async function POST(
         ordenes_servicio!cotizaciones_orden_id_fkey (
           id, numero_orden, dispositivo, problema_reportado, organization_id, sucursal_id, tecnico_id,
           clientes (*),
-          organizations (id, nombre_mostrar, telefono, direccion, logo_url, moneda, zona_horaria)
+          organizations (id, nombre, nombre_mostrar, slug, email, telefono, direccion, logo_url, moneda, zona_horaria)
         ),
         clientes (*),
         sectores_cliente (id, nombre),
@@ -77,7 +77,7 @@ export async function POST(
     if (!org) {
       const { data: orgData } = await supabaseAdmin
         .from("organizations")
-        .select("id, nombre_mostrar, telefono, direccion, logo_url, moneda, zona_horaria")
+        .select("id, nombre, nombre_mostrar, slug, email, telefono, direccion, logo_url, moneda, zona_horaria")
         .eq("id", organizationId!)
         .single()
       org = orgData
@@ -136,7 +136,7 @@ export async function POST(
       descuentoGlobalTipo: cotizacion.descuento_global_tipo,
       descuentoGlobalValor: cotizacion.descuento_global_valor,
       ivaPorcentaje: cotizacion.iva_porcentaje,
-      nombreEmpresa: org?.nombre_mostrar || "STApp",
+      nombreEmpresa: org?.nombre_mostrar || org?.nombre || "STApp",
       telefonoEmpresa: org?.telefono,
       direccionEmpresa: org?.direccion,
       logoUrl: org?.logo_url,
@@ -158,11 +158,20 @@ export async function POST(
       pdfBuffer,
       moneda: org?.moneda || "ARS",
       zonaHoraria: org?.zona_horaria || "America/Argentina/Buenos_Aires",
+      nombreTaller: org?.nombre_mostrar || org?.nombre || "Servicio Técnico",
+      slug: org?.slug,
+      publicToken: cotizacion.public_token,
+      emailTaller: org?.email,
+      telefonoTaller: org?.telefono,
+      esInforme: esInforme({
+        cantidadItems: cotizacion.items_cotizacion?.length || 0,
+        veredicto: cotizacion.veredicto,
+      }),
     })
 
     // Actualizar estado a ENVIADA (y persistir el vencimiento recien asignado,
     // para que la pantalla de seguimiento muestre lo mismo que el PDF enviado).
-    await supabaseAdmin
+    const { error: enviadaError } = await supabaseAdmin
       .from("cotizaciones")
       .update({
         estado: "ENVIADA",
@@ -171,6 +180,16 @@ export async function POST(
           : {}),
       })
       .eq("id", id)
+
+    // El correo ya salió. Sin la marca no se sigue: reemplazar la original o mover la orden
+    // por un presupuesto que figura en borrador dejaría las cuentas cruzadas.
+    if (enviadaError) {
+      console.error("[enviar] el correo salió pero la cotización no quedó ENVIADA", id, enviadaError)
+      return NextResponse.json(
+        { error: "El correo le llegó al cliente, pero el presupuesto no quedó marcado como enviado. Volvé a enviarlo en unos minutos para completarlo." },
+        { status: 500 }
+      )
+    }
 
     // Una revision reemplaza a su original recien cuando se envia. Antes de eso
     // es un borrador que se puede abandonar sin dejar huerfana a la aceptada.
@@ -203,7 +222,7 @@ export async function POST(
       if (ordenActual && validStates.includes(ordenActual.estado)) {
         const estadoAnterior = ordenActual.estado
         const { monto: totalPresupuesto } = await montoCalculadoDeOrden(orden.id)
-        await supabaseAdmin
+        const { error: ordenError } = await supabaseAdmin
           .from("ordenes_servicio")
           .update({
             estado: "PRESUPUESTADO",
@@ -211,6 +230,14 @@ export async function POST(
             costo_final: totalPresupuesto,
           })
           .eq("id", orden.id)
+
+        if (ordenError) {
+          console.error("[enviar] la orden no pasó a PRESUPUESTADO", orden.id, ordenError)
+          return NextResponse.json(
+            { error: "El presupuesto se envió, pero la orden no se actualizó y sigue en el estado anterior. Volvé a enviarlo en unos minutos para completarlo." },
+            { status: 500 }
+          )
+        }
 
         // Registrar evento
         await supabaseAdmin.from("orden_eventos").insert({

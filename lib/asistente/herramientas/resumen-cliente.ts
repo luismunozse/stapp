@@ -51,7 +51,7 @@ async function ordenesRecientes(clienteId: string, ctx: ContextoHerramienta) {
   if (alcance.or) query = query.or(combinarOr(alcance.or))
   const { data, error } = await query.order("fecha_ingreso", { ascending: false }).limit(ORDENES_POR_CLIENTE)
   if (error) throw new Error(`ordenes del cliente: ${error.message}`)
-  return (data ?? []).map((o: any) => ordenResumida(o))
+  return (data ?? []).map((o: any) => ordenResumida(o, ctx.zonaHoraria))
 }
 
 export const resumenCliente: Herramienta = {

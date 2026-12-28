@@ -448,6 +448,34 @@ describe("DELETE /api/facturacion/[id] — calls eliminar_factura_atomica", () =
     expect(eliminarCall![1]).toMatchObject({ p_factura_id: "f1" })
   })
 
+  it("deja registrado quién eliminó el remito, con las columnas que existen en audit_logs", async () => {
+    mockAuthSuccess({ role: "ADMIN" })
+    const auditoria = createChainMock(null)
+    const orden = { ...facturaWithOrden().ordenes_servicio, numero_orden: 7 }
+    mockSupabaseFrom({
+      facturas: createChainMock(facturaWithOrden({ ordenes_servicio: orden })),
+      audit_logs: auditoria,
+    })
+    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: { ok: true }, error: null } as any)
+
+    const res = await DELETE(createDeleteRequest(), params)
+
+    expect(res.status).toBe(200)
+    expect(auditoria.insert).toHaveBeenCalledTimes(1)
+    const fila = auditoria.insert.mock.calls[0][0]
+    expect(fila).toMatchObject({
+      organization_id: "org-1",
+      user_id: "user-1",
+      action: "DELETE",
+      entity: "facturas",
+      entity_id: "f1",
+      changes: { before: { numero_factura: 42, total: 1000, origen: "orden", numero_origen: 7 } },
+    })
+    // Con estas dos, que no existen, el insert fallaba y no quedaba nada.
+    expect(fila).not.toHaveProperty("entity_type")
+    expect(fila).not.toHaveProperty("details")
+  })
+
   it("rpc 'no encontrada' → 404", async () => {
     mockAuthSuccess({ role: "ADMIN" })
 

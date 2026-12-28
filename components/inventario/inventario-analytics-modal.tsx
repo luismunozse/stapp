@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import {
   Dialog,
   DialogContent,
@@ -10,6 +10,8 @@ import {
 import { useCurrency } from "@/contexts/currency-context"
 import { Package, TrendingUp, TrendingDown, Clock, AlertTriangle } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface AnalyticsData {
   ventasUlt30d: number
@@ -39,15 +41,23 @@ export function InventarioAnalyticsModal({ open, onOpenChange, inventarioId, inv
   const [loading, setLoading] = useState(true)
   const { formatPrice, formatDate } = useCurrency()
 
-  useEffect(() => {
-    if (!open) return
+  const [error, setError] = useState<unknown>(null)
+
+  const cargar = useCallback(() => {
     setLoading(true)
-    fetch(`/api/inventario/${inventarioId}/analytics`)
-      .then((r) => r.json())
+    setError(null)
+    leerApi(`/api/inventario/${inventarioId}/analytics`)
       .then((d) => setData(d))
-      .catch(() => setData(null))
+      .catch((err) => {
+        setData(null)
+        setError(err)
+      })
       .finally(() => setLoading(false))
-  }, [open, inventarioId])
+  }, [inventarioId])
+
+  useEffect(() => {
+    if (open) cargar()
+  }, [open, cargar])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -55,7 +65,7 @@ export function InventarioAnalyticsModal({ open, onOpenChange, inventarioId, inv
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <TrendingUp className="h-4 w-4" />
-            Analytics: {inventarioNombre}
+            Análisis de {inventarioNombre}
           </DialogTitle>
         </DialogHeader>
 
@@ -64,22 +74,22 @@ export function InventarioAnalyticsModal({ open, onOpenChange, inventarioId, inv
             <AroCarga className="h-6 w-6 text-primary" />
           </div>
         ) : !data ? (
-          <p className="text-sm text-muted-foreground py-4">No se pudieron cargar los datos.</p>
+          <ErrorDeCarga que="el análisis" error={error} onReintentar={cargar} />
         ) : (
           <div className="space-y-4">
             {/* Ventas */}
             <div className="grid grid-cols-2 gap-3">
               <StatCard
-                label="Ventas 30d"
-                value={`${data.ventasUlt30d} uds`}
+                label="Ventas 30 días"
+                value={`${data.ventasUlt30d} u.`}
                 sub={`~${data.promedioDiario30}/día`}
-                icon={<TrendingUp className="h-4 w-4 text-emerald-500" />}
+                icon={<TrendingUp className="h-4 w-4 text-muted-foreground" />}
               />
               <StatCard
-                label="Ventas 90d"
-                value={`${data.ventasUlt90d} uds`}
+                label="Ventas 90 días"
+                value={`${data.ventasUlt90d} u.`}
                 sub={`~${data.promedioDiario90}/día`}
-                icon={<TrendingUp className="h-4 w-4 text-blue-500" />}
+                icon={<TrendingUp className="h-4 w-4 text-muted-foreground" />}
               />
             </div>
 
@@ -88,15 +98,15 @@ export function InventarioAnalyticsModal({ open, onOpenChange, inventarioId, inv
               <StatCard
                 label="Días de stock"
                 value={data.diasDeStockRestantes >= 999 ? "∞" : `${data.diasDeStockRestantes}d`}
-                sub={data.diasDeStockRestantes < 14 && data.diasDeStockRestantes < 999 ? "⚠ Bajo" : undefined}
-                icon={<Package className="h-4 w-4 text-amber-500" />}
+                sub={data.diasDeStockRestantes < 14 && data.diasDeStockRestantes < 999 ? "Queda poco" : undefined}
+                icon={<Package className="h-4 w-4 text-muted-foreground" />}
                 warn={data.diasDeStockRestantes < 14 && data.diasDeStockRestantes < 999}
               />
               <StatCard
                 label="Disponible"
                 value={`${data.disponible}`}
                 sub={data.stockReservado > 0 ? `${data.stockReservado} reservado` : undefined}
-                icon={<Package className="h-4 w-4 text-violet-500" />}
+                icon={<Package className="h-4 w-4 text-muted-foreground" />}
               />
             </div>
 
@@ -105,12 +115,12 @@ export function InventarioAnalyticsModal({ open, onOpenChange, inventarioId, inv
               <StatCard
                 label="Última venta"
                 value={data.ultimaVenta ? formatDate(data.ultimaVenta) : "Nunca"}
-                icon={<Clock className="h-4 w-4 text-gray-500" />}
+                icon={<Clock className="h-4 w-4 text-muted-foreground" />}
               />
               <StatCard
                 label="Sin movimiento"
                 value={data.sinMovimientoDias >= 999 ? "Nunca vendido" : `${data.sinMovimientoDias}d`}
-                icon={<TrendingDown className="h-4 w-4 text-gray-500" />}
+                icon={<TrendingDown className="h-4 w-4 text-muted-foreground" />}
                 warn={data.sinMovimientoDias >= 90 && data.sinMovimientoDias < 999}
               />
             </div>
@@ -128,9 +138,9 @@ export function InventarioAnalyticsModal({ open, onOpenChange, inventarioId, inv
                   <span className="text-muted-foreground">Punto de reorden</span>
                   <span className="font-medium flex items-center gap-1">
                     {data.disponible <= data.puntoReorden && (
-                      <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                      <AlertTriangle className="h-3.5 w-3.5 text-warning-text" />
                     )}
-                    {data.puntoReorden} uds
+                    {data.puntoReorden} u.
                   </span>
                 </div>
               )}
@@ -150,7 +160,7 @@ function StatCard({ label, value, sub, icon, warn }: {
   warn?: boolean
 }) {
   return (
-    <div className={`rounded-lg border p-3 ${warn ? "border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20" : ""}`}>
+    <div className={`rounded-lg border p-3 ${warn ? "border-warning/40 bg-warning/5" : ""}`}>
       <div className="flex items-center gap-1.5 mb-1">
         {icon}
         <span className="text-xs text-muted-foreground">{label}</span>

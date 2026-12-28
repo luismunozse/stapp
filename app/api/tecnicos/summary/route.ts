@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { reingresosPorTecnicoOriginal } from "@/lib/tecnicos/reingresos"
+import { traerTodasOFallar } from "@/lib/supabase-paginar"
 
 export async function GET(request: Request) {
   try {
@@ -14,16 +15,17 @@ export async function GET(request: Request) {
     desde.setDate(desde.getDate() - dias)
     const desdeISO = desde.toISOString()
 
-    const { data: ordenes, error: dbError } = await supabaseAdmin
-      .from("ordenes_servicio")
-      .select(
-        "id, tecnico_id, estado, fecha_ingreso, fecha_completado, fecha_prometida, costo_final"
-      )
-      .eq("organization_id", organizationId!)
-      .not("tecnico_id", "is", null)
-      .gte("fecha_ingreso", desdeISO)
-
-    if (dbError) throw dbError
+    const ordenes = await traerTodasOFallar(() =>
+      supabaseAdmin
+        .from("ordenes_servicio")
+        .select(
+          "id, tecnico_id, estado, fecha_ingreso, fecha_completado, fecha_prometida, costo_final"
+        )
+        .eq("organization_id", organizationId!)
+        .not("tecnico_id", "is", null)
+        .gte("fecha_ingreso", desdeISO)
+        .order("id")
+    )
 
     // Los re-ingresos cuentan contra el técnico de la orden ORIGINAL, no contra
     // quien atiende el re-ingreso (misma definición que comisiones, ver lib).
@@ -53,7 +55,7 @@ export async function GET(request: Request) {
       tats: [],
     })
 
-    for (const o of ordenes || []) {
+    for (const o of ordenes) {
       const id = (o as any).tecnico_id as string | null
       if (!id) continue
       const acc = map.get(id) || nuevo()

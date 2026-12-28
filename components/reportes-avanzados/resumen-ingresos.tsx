@@ -1,6 +1,8 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { DollarSign, Wrench, ShoppingBag, Smartphone } from "lucide-react"
@@ -29,12 +31,17 @@ import {
 import { ChartTooltipContent } from "@/components/ui/chart-tooltip"
 import { chartSeriesColor } from "@/lib/chart-colors"
 import { formatCompactCurrency } from "@/lib/utils"
+import { SoloServiciosTarjetas, type SoloServiciosData } from "./solo-servicios-tarjetas"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 interface ResumenData {
   resumen: {
     totalIngresos: number
     totalServicios: number
     totalVentas: number
+    /** Notas de crédito de órdenes y devoluciones de ventas, ya restadas del total. */
+    totalNotasCredito?: number
     cantidadServicios: number
     cantidadVentas: number
   }
@@ -62,6 +69,8 @@ interface ResumenData {
     hasta: string
     meses: number
   }
+  /** Solo si la organización cuenta como ingreso los servicios (migración 457). */
+  soloServicios?: SoloServiciosData
 }
 
 const METODO_PAGO_LABELS: Record<string, string> = {
@@ -87,9 +96,12 @@ interface ResumenIngresosProps {
 
 export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
   const { formatPrice, currency } = useCurrency()
+  const te = useTextosEquipo()
   const [data, setData] = useState<ResumenData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  // Al cambiar de filtro, una respuesta vieja que llega tarde se descarta.
+  const pedidoRef = useRef(0)
   const [mesSeleccionado, setMesSeleccionado] = useState<string | null>(null)
 
   useEffect(() => {
@@ -98,21 +110,22 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
   }, [desde, hasta])
 
   const fetchData = async () => {
+    const pedido = ++pedidoRef.current
     try {
       setLoading(true)
+      setError(null)
       const query = desde && hasta ? `desde=${desde}&hasta=${hasta}` : "meses=6"
-      const response = await fetch(`/api/reportes/resumen-ingresos?${query}`)
-      if (!response.ok) throw new Error("Error al cargar datos")
-      const result = await response.json()
+      const result = await leerApi(`/api/reportes/resumen-ingresos?${query}`)
+      if (pedido !== pedidoRef.current) return
       setData(result)
       // Default: mes más reciente con ingresos, o el último del período
       const meses = (result.porMetodoPago || []) as ResumenData["porMetodoPago"]
       const conIngresos = [...meses].reverse().find((m) => m.total > 0)
       setMesSeleccionado((conIngresos || meses[meses.length - 1])?.mesKey ?? null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error desconocido")
+      if (pedido === pedidoRef.current) setError(err)
     } finally {
-      setLoading(false)
+      if (pedido === pedidoRef.current) setLoading(false)
     }
   }
 
@@ -144,8 +157,8 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
   if (error || !data) {
     return (
       <Card>
-        <CardContent className="py-8 text-center text-muted-foreground">
-          {error || "No hay datos disponibles"}
+        <CardContent className="py-4">
+          <ErrorDeCarga que="los ingresos" error={error} onReintentar={() => void fetchData()} />
         </CardContent>
       </Card>
     )
@@ -160,14 +173,30 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
     { name: "Ventas", value: data.resumen.totalVentas },
   ].filter(d => d.value > 0)
 
+  const solo = data.soloServicios
+  const descripcionPeriodo = desde && hasta ? "En el período seleccionado" : `Últimos ${data.periodo.meses} meses`
+  const series = solo
+    ? [
+        { clave: "servicios", nombre: "Servicios" },
+        { clave: "repuestos", nombre: "Repuestos" },
+      ]
+    : [
+        { clave: "servicios", nombre: "Reparaciones" },
+        { clave: "ventas", nombre: "Ventas" },
+      ]
+  const nombreSerie = (clave: string) => series.find((s) => s.clave === clave)?.nombre ?? clave
+
   return (
     <div className="space-y-6">
       {/* Summary Cards */}
+      {solo ? (
+        <SoloServiciosTarjetas data={solo} totalIngresos={data.resumen.totalIngresos} periodo={descripcionPeriodo} />
+      ) : (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           title="Total de ingresos"
           value={formatPrice(data.resumen.totalIngresos)}
-          description={desde && hasta ? "En el período seleccionado" : `Últimos ${data.periodo.meses} meses`}
+          description={descripcionPeriodo}
           icon={DollarSign}
           tone="default"
         />
@@ -181,31 +210,37 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
         <StatCard
           title="Ventas"
           value={formatPrice(data.resumen.totalVentas)}
-          description={`${data.resumen.cantidadVentas} ventas · ${100 - porcentajeServicios}%`}
+          description={`${cuantos(data.resumen.cantidadVentas, "venta", "ventas")} · ${100 - porcentajeServicios}%`}
           icon={ShoppingBag}
           tone="success"
         />
         <StatCard
-          title="Dispositivos"
+          title={te.Equipos}
           value={String(data.porDispositivo.length)}
           description="Tipos atendidos"
           icon={Smartphone}
           tone="default"
         />
       </div>
+      )}
+      {(data.resumen.totalNotasCredito ?? 0) > 0 && (
+        <p className="text-xs text-muted-foreground">
+          El total ya descuenta {formatPrice(data.resumen.totalNotasCredito!)} en notas de crédito y devoluciones del período.
+        </p>
+      )}
 
       {/* Monthly Chart - Stacked by source */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base sm:text-lg">Ingresos por mes</CardTitle>
           <CardDescription className="text-xs sm:text-sm">
-            Desglose por reparaciones y ventas de productos
+            {solo ? "Desglose por servicios y repuestos cobrados" : "Desglose por reparaciones y ventas de productos"}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="h-[250px] sm:h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.porMes}>
+              <BarChart data={solo ? solo.porMes : data.porMes}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="mes" fontSize={12} />
                 <YAxis
@@ -216,7 +251,7 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
                   content={<ChartTooltipContent />}
                   formatter={(value: number, name: string) => [
                     formatPrice(value),
-                    name === "servicios" ? "Reparaciones" : "Ventas",
+                    nombreSerie(name),
                   ]}
                   labelFormatter={(label: any, payload: any) => {
                     const item = payload?.[0]?.payload
@@ -224,11 +259,18 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
                   }}
                 />
                 <Legend
-                  formatter={(value) => (value === "servicios" ? "Reparaciones" : "Ventas")}
+                  formatter={(value) => nombreSerie(String(value))}
                   wrapperStyle={{ fontSize: 12 }}
                 />
-                <Bar dataKey="servicios" stackId="a" fill={chartSeriesColor(0)} radius={[0, 0, 0, 0]} />
-                <Bar dataKey="ventas" stackId="a" fill={chartSeriesColor(1)} radius={[4, 4, 0, 0]} />
+                {series.map((s, i) => (
+                  <Bar
+                    key={s.clave}
+                    dataKey={s.clave}
+                    stackId="a"
+                    fill={chartSeriesColor(i)}
+                    radius={i === series.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
+                  />
+                ))}
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -247,7 +289,7 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
               <div>
                 <CardTitle className="text-base sm:text-lg">Ingresos por método de pago</CardTitle>
                 <CardDescription className="text-xs sm:text-sm">
-                  Cómo cobraste en el mes seleccionado
+                  Cómo cobraste en el mes seleccionado{solo ? ", con los repuestos incluidos" : ""}
                 </CardDescription>
               </div>
               <Select
@@ -367,7 +409,7 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
             <CardHeader>
               <CardTitle className="text-base sm:text-lg">Por fuente de ingreso</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
-                Reparaciones vs. ventas de productos
+                Reparaciones vs. ventas de productos{solo ? ", con los repuestos incluidos" : ""}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -401,9 +443,9 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
         {data.porDispositivo.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-base sm:text-lg">Por tipo de dispositivo</CardTitle>
+              <CardTitle className="text-base sm:text-lg">Por tipo de {te.equipo}</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
-                Ingresos por reparación según tipo de equipo
+                Ingresos por reparación según el tipo{solo ? ", con los repuestos incluidos" : ""}
               </CardDescription>
             </CardHeader>
             <CardContent>

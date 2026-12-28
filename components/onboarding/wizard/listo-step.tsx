@@ -28,7 +28,7 @@ export function ListoStep({ practica, completando, onCompletar }: ListoStepProps
     <>
       <CardHeader className="pb-2 text-center">
         <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-100 dark:bg-green-900">
-          <Rocket className="h-8 w-8 text-green-600 dark:text-green-400" aria-hidden="true" />
+          <Rocket className="h-8 w-8 text-success-text" aria-hidden="true" />
         </div>
         <CardTitle data-paso-titulo tabIndex={-1} className="text-2xl outline-none">
           ¡Listo! Ya viste cómo funciona

@@ -19,6 +19,8 @@ export interface OrganizationListItem {
   telefono: string | null
   activo: boolean
   created_at: string
+  /** Archivada desde. Null = no está archivada. */
+  deleted_at: string | null
   usersCount: number
   last_activity_at: string | null
   subscription: {
@@ -52,6 +54,12 @@ export interface OrganizationDetail {
   suspension_reason: string | null
   suspended_at: string | null
   suspended_by: string | null
+  /** Archivada desde. Null = no está archivada. */
+  deleted_at: string | null
+  deleted_by: string | null
+  archived_reason: string | null
+  /** El taller pidió la baja: se borra sola al vencer la gracia. */
+  deletion_requested_at: string | null
 }
 
 export interface OrganizationUser {
@@ -182,7 +190,7 @@ export interface AuditLogWithRelations {
 // Enums
 export type SubscriptionStatus = "ACTIVE" | "CANCELED" | "PAST_DUE" | "TRIALING"
 export type BillingPeriod = "MONTHLY" | "YEARLY"
-export type PaymentProvider = "MERCADOPAGO" | "REBILL" | "MANUAL"
+export type PaymentProvider = "MERCADOPAGO" | "CREEM" | "REBILL" | "MANUAL"
 export type PaymentStatus = "PENDING" | "SUCCEEDED" | "FAILED" | "REFUNDED"
 export type PlanType = "FREE" | "PREMIUM"
 export type UserRole = "ADMIN" | "TECNICO" | "VENDEDOR"
@@ -215,6 +223,15 @@ export interface OrganizationsKpis {
 }
 
 // Request/Response types
+/** Un taller en un filtro o en un envío (`/organizations/opciones`). */
+export interface OrganizacionOpcion {
+  id: string
+  nombre: string
+  slug: string
+  activo: boolean
+  archivada: boolean
+}
+
 export interface OrganizationsListResponse {
   organizations: OrganizationListItem[]
   total: number

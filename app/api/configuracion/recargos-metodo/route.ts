@@ -17,10 +17,16 @@ export async function GET(_request: Request) {
   const { error, organizationId } = await requireAuth()
   if (error) return error
 
-  const { data } = await supabaseAdmin
+  const { data, error: dbError } = await supabaseAdmin
     .from("recargos_metodo_pago")
     .select("metodo_pago, porcentaje")
     .eq("organization_id", organizationId!)
+
+  // Con todo en 0 la pantalla parecería cargada y el siguiente "Guardar" borraría los recargos.
+  if (dbError) {
+    console.error("Error leyendo los recargos por método:", dbError)
+    return NextResponse.json({ error: "Error al obtener los recargos" }, { status: 500 })
+  }
 
   const porMetodo: Record<string, number> = {}
   for (const row of data || []) {

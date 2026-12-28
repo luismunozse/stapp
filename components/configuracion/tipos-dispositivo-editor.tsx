@@ -19,12 +19,18 @@ import {
 } from "lucide-react"
 import { useModal } from "@/contexts/modal-context"
 import { TipoConfigEditor } from "@/components/configuracion/tipo-config-editor"
+import { confirmarSalida } from "@/lib/cambios-sin-guardar"
 import type { TipoDispositivoCustom, TipoDispositivoConfig } from "@/types"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 export function TiposDispositivoEditor() {
+  const te = useTextosEquipo()
   const { confirm, showError } = useModal()
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
   const [tipos, setTipos] = useState<TipoDispositivoCustom[]>([])
   const [showForm, setShowForm] = useState(false)
@@ -37,12 +43,11 @@ export function TiposDispositivoEditor() {
 
   const fetchTipos = async () => {
     try {
-      const res = await fetch("/api/tipos-dispositivo?soloActivos=false&incluirTodos=true")
-      if (!res.ok) throw new Error("Error fetching tipos")
-      const data = await res.json()
-      setTipos(data)
+      setTipos(await leerApi("/api/tipos-dispositivo?soloActivos=false&incluirTodos=true"))
+      setErrorCarga(null)
     } catch (error) {
       console.error("Error:", error)
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -107,6 +112,7 @@ export function TiposDispositivoEditor() {
       )
     } catch (error) {
       console.error("Error:", error)
+      await showError("Error al actualizar tipo")
     }
   }
 
@@ -144,6 +150,7 @@ export function TiposDispositivoEditor() {
       }
     } catch (error) {
       console.error("Error:", error)
+      await showError("Error al eliminar tipo")
     }
   }
 
@@ -164,19 +171,22 @@ export function TiposDispositivoEditor() {
     setTipos(reordered)
 
     // Update in backend
+    const guardarOrden = (id: string, orden: number) =>
+      pedirApi(
+        `/api/tipos-dispositivo/${id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orden }),
+        },
+        "No se pudo guardar el orden."
+      )
     try {
-      await fetch(`/api/tipos-dispositivo/${tipoId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orden: newIndex }),
-      })
-      await fetch(`/api/tipos-dispositivo/${items[index].id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orden: index }),
-      })
+      await guardarOrden(tipoId, newIndex)
+      await guardarOrden(items[index].id, index)
     } catch (error) {
-      console.error("Error reordering:", error)
+      setTipos(tipos)
+      await showError(mensajeDeError(error, "No se pudo guardar el orden."))
     }
   }
 
@@ -209,6 +219,23 @@ export function TiposDispositivoEditor() {
     )
   }
 
+  if (errorCarga) {
+    return (
+      <Card>
+        <CardContent className="py-4">
+          <ErrorDeCarga
+            que={`los tipos de ${te.equipo}`}
+            error={errorCarga}
+            onReintentar={() => {
+              setLoading(true)
+              void fetchTipos()
+            }}
+          />
+        </CardContent>
+      </Card>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <Card>
@@ -217,10 +244,10 @@ export function TiposDispositivoEditor() {
             <div>
               <CardTitle className="flex items-center gap-2">
                 <Smartphone className="h-5 w-5" />
-                Tipos de dispositivo
+                Tipos de {te.equipo}
               </CardTitle>
               <CardDescription>
-                Administrá los tipos de dispositivo disponibles para tu organización
+                Administrá los tipos de {te.equipo} disponibles para tu organización
               </CardDescription>
             </div>
             <Button onClick={() => setShowForm(!showForm)}>
@@ -295,7 +322,7 @@ export function TiposDispositivoEditor() {
 
           {tipos.length === 0 ? (
             <p className="text-center text-muted-foreground py-8">
-              No hay tipos de dispositivo configurados.
+              No hay tipos de {te.equipo} configurados.
             </p>
           ) : (
             <div className="space-y-2">
@@ -352,8 +379,11 @@ export function TiposDispositivoEditor() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => setEditingConfigId(editingConfigId === tipo.id ? null : tipo.id)}
+                        onClick={async () => {
+                          if (await confirmarSalida()) setEditingConfigId(editingConfigId === tipo.id ? null : tipo.id)
+                        }}
                         title="Configurar campos, accesorios, marcas..."
+                        aria-label={`Configurar ${tipo.nombre}`}
                         className={editingConfigId === tipo.id ? "bg-primary/10" : ""}
                       >
                         <Settings className="h-4 w-4" />
@@ -363,9 +393,10 @@ export function TiposDispositivoEditor() {
                         size="icon"
                         onClick={() => handleToggleActivo(tipo)}
                         title={tipo.activo ? "Desactivar" : "Activar"}
+                        aria-label={`${tipo.activo ? "Desactivar" : "Activar"} ${tipo.nombre}`}
                       >
                         {tipo.activo ? (
-                          <Power className="h-4 w-4 text-success-600" />
+                          <Power className="h-4 w-4 text-success-text" />
                         ) : (
                           <PowerOff className="h-4 w-4 text-muted-foreground" />
                         )}
@@ -376,6 +407,7 @@ export function TiposDispositivoEditor() {
                         onClick={() => handleDelete(tipo)}
                         className="text-destructive-text hover:text-destructive-text hover:bg-destructive/10"
                         title={tipo.esBase ? "Desactivar tipo" : "Eliminar tipo"}
+                        aria-label={`Eliminar ${tipo.nombre}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>

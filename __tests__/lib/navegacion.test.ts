@@ -14,6 +14,7 @@ import { redirigirPorRol } from "@/lib/rutas-por-rol"
 
 const todo: OrgFeatures = {
   moduloAgenda: true,
+  moduloVehiculos: true,
   vendedoresAdministranInventario: true,
   tecnicosOperanPos: true,
   vendedoresManejanCaja: true,
@@ -154,5 +155,15 @@ describe("bottomNavItems con accesos elegidos por el usuario", () => {
     ])
     expect(new Set(hrefsDe(items)).size).toBe(items.length)
     expect(items.length).toBeLessThanOrEqual(5)
+  })
+})
+
+describe("Vehículos en el menú", () => {
+  it("aparece para todos los roles solo si el taller es automotor", () => {
+    for (const rol of ["ADMIN", "VENDEDOR", "TECNICO"]) {
+      const con = itemsVisibles(rol, { ...ORG_FEATURES_APAGADAS, moduloVehiculos: true })
+      expect(con.some((i) => i.href === "/vehiculos")).toBe(true)
+      expect(itemsVisibles(rol, ORG_FEATURES_APAGADAS).some((i) => i.href === "/vehiculos")).toBe(false)
+    }
   })
 })

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { z } from "zod"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 const updateTemplateSchema = z.object({
   nombre: z.string().min(1, "El nombre es requerido").optional(),
@@ -144,12 +145,13 @@ export async function DELETE(
 
     if (count && count > 0) {
       return NextResponse.json(
-        { error: `No se puede eliminar: hay ${count} checklist(s) usando este template` },
+        { error: `No se puede eliminar: ${cuantos(count, "checklist usa", "checklists usan")} esta plantilla` },
         { status: 400 }
       )
     }
 
-    await supabaseAdmin.from("checklist_templates").delete().eq("id", id)
+    const { error: deleteError } = await supabaseAdmin.from("checklist_templates").delete().eq("id", id)
+    if (deleteError) throw deleteError
 
     return NextResponse.json({ message: "Template eliminado" })
   } catch (error) {

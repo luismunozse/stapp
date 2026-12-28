@@ -59,16 +59,6 @@ export function useSubscription(): UseSubscriptionReturn {
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error desconocido")
-      // En caso de error, asumir FREE por seguridad
-      setStatus({
-        isPremium: false,
-        planTipo: "FREE",
-        planNombre: "Free",
-        planSlug: "free",
-        tierOrder: 0,
-        features: [],
-        featureFlags: {},
-      })
     } finally {
       setLoading(false)
     }
@@ -98,14 +88,17 @@ export function useIsPremium(): { isPremium: boolean; loading: boolean } {
 /**
  * Hook para chequear si el plan actual tiene una feature específica.
  * Usado para feature gating granular en el cliente (esconder/bloquear UI).
+ *
+ * Solo un "no" confirmado cierra la función: si no se pudo leer el plan queda
+ * abierta y decide el servidor, que vuelve a comprobarlo.
  */
 export function useHasFeature(featureKey: string): {
   hasFeature: boolean
   loading: boolean
 } {
-  const { featureFlags, loading } = useSubscription()
+  const { featureFlags, loading, error } = useSubscription()
   return {
-    hasFeature: featureFlags?.[featureKey] === true,
+    hasFeature: error !== null || featureFlags?.[featureKey] === true,
     loading,
   }
 }

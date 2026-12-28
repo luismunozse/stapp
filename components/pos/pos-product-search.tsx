@@ -13,6 +13,9 @@ import {
 import { Search, Package, Layers, Plus, Barcode, PenLine, X, ScanLine, MapPin } from "lucide-react"
 import type { InventarioResult } from "./pos-types"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { leerApi, pedirApi } from "@/lib/pedir-api"
 import { agruparResultados } from "@/lib/pos-agrupar"
 import { PosVariantesSheet, type GrupoAbierto } from "./pos-variantes-sheet"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
@@ -39,8 +42,16 @@ export interface VentaSucursalInfo {
   alcanceOrg: boolean
 }
 
+/**
+ * Qué pasó con lo escrito al apretar Enter. En "desconocida" y "error" el aviso ya se mostró;
+ * "varios" lo avisa el buscador, que tiene la lista a la vista.
+ */
+export type ResultadoLectura = "resuelta" | "varios" | "desconocida" | "error"
+
 interface PosProductSearchProps {
   onAddProduct: (product: InventarioResult) => void
+  /** Enter en el buscador: resuelve lo escrito como código (así escribe el lector) y lo agrega. */
+  onEnter?: (texto: string) => Promise<ResultadoLectura>
   onAddManualProduct: (product: ManualProduct) => void
   onOpenScanner?: () => void
   scanSuccess?: { nombre: string } | null
@@ -86,18 +97,18 @@ interface StockOtrasSucursalesProps {
 function StockOtrasSucursales({ inventarioId, productName }: StockOtrasSucursalesProps) {
   const [rows, setRows] = useState<DepositoStockRow[] | null>(null)
   const [loading, setLoading] = useState(false)
+  const [fallo, setFallo] = useState(false)
   const [open, setOpen] = useState(false)
 
   const loadStock = useCallback(async () => {
     if (rows !== null) return // already loaded
     setLoading(true)
+    setFallo(false)
     try {
-      const res = await fetch(`/api/inventario/${inventarioId}/depositos`)
-      if (!res.ok) throw new Error("fetch failed")
-      const json = await res.json()
+      const json = await leerApi(`/api/inventario/${inventarioId}/depositos`)
       setRows((json.data || []) as DepositoStockRow[])
     } catch {
-      setRows([])
+      setFallo(true)
     } finally {
       setLoading(false)
     }
@@ -138,6 +149,8 @@ function StockOtrasSucursales({ inventarioId, productName }: StockOtrasSucursale
               <AroCarga className="h-3.5 w-3.5" />
               Cargando...
             </div>
+          ) : fallo ? (
+            <AvisoFallo onReintentar={loadStock} className="text-xs">No pudimos leer el stock.</AvisoFallo>
           ) : !rows || rows.length === 0 ? (
             <p className="text-xs text-muted-foreground py-2">Sin datos de stock por depósito.</p>
           ) : (
@@ -180,7 +193,7 @@ function StockOtrasSucursales({ inventarioId, productName }: StockOtrasSucursale
 // ─── Main component ──────────────────────────────────────────────────────────
 
 export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearchProps>(
-  function PosProductSearch({ onAddProduct, onAddManualProduct, onOpenScanner, scanSuccess, onVentaSucursal, agruparVariantes = true, noVendible }, ref) {
+  function PosProductSearch({ onAddProduct, onEnter, onAddManualProduct, onOpenScanner, scanSuccess, onVentaSucursal, agruparVariantes = true, noVendible }, ref) {
     const inputRef = useRef<HTMLInputElement>(null)
     const manualNameRef = useRef<HTMLInputElement>(null)
     const manualPriceRef = useRef<HTMLInputElement>(null)
@@ -202,6 +215,11 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
     // lo corrija.
     const pedidoCatalogo = useRef(0)
     const catalogoAplicado = useRef(0)
+    // Sin esto, un error se veía como "Sin productos" o "Sin resultados".
+    const [falloInicial, setFalloInicial] = useState<unknown>(null)
+    const [falloBusqueda, setFalloBusqueda] = useState<unknown>(null)
+    const [intentoInicial, setIntentoInicial] = useState(0)
+    const [intentoBusqueda, setIntentoBusqueda] = useState(0)
     const [showManualForm, setShowManualForm] = useState(false)
     const [grupoAbierto, setGrupoAbierto] = useState<GrupoAbierto | null>(null)
     const [manualNombre, setManualNombre] = useState("")
@@ -224,8 +242,13 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
       const loadInitial = async () => {
         const pedido = ++pedidoCatalogo.current
         try {
-          const res = await fetch("/api/inventario/search?q=&limit=20&scope=venta&ventaInfo=true")
+          const res = await pedirApi(
+            "/api/inventario/search?q=&limit=20&scope=venta&ventaInfo=true",
+            undefined,
+            "No pudimos cargar los productos."
+          )
           const data = await res.json()
+          setFalloInicial(null)
           // Ver `pedidoCatalogo`: una revalidación que ya llegó describe una
           // sucursal más nueva que la de este response.
           if (pedido < catalogoAplicado.current) return
@@ -233,18 +256,16 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
           if (Array.isArray(data)) {
             setRecentProducts(data)
           }
-          if (res.ok) {
-            onVentaSucursal?.(readVentaSucursalHeaders(res))
-          }
-        } catch {
-          // ignore
+          onVentaSucursal?.(readVentaSucursalHeaders(res))
+        } catch (err) {
+          setFalloInicial(err)
         } finally {
           setInitialLoad(false)
         }
       }
       loadInitial()
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
+    }, [intentoInicial])
 
     // Revalidación al volver a la pestaña.
     //
@@ -301,6 +322,7 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
           catalogoAplicado.current = pedido
           if (Array.isArray(data)) {
             setRecentProducts(data)
+            setFalloInicial(null)
           }
           onVentaSucursal?.(readVentaSucursalHeaders(res))
           // Solo con una revalidación que trajo datos: una que falló no tiene
@@ -329,6 +351,7 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
     // el request de la sucursal vieja que quedó en vuelo puede llegar último y
     // pisar el de la nueva.
     useEffect(() => {
+      setFalloBusqueda(null)
       if (!query.trim()) {
         setResults([])
         return
@@ -338,11 +361,13 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
       const timer = setTimeout(async () => {
         setLoading(true)
         try {
-          const res = await fetch(`/api/inventario/search?q=${encodeURIComponent(query)}&limit=20&scope=venta`)
-          const data = await res.json()
+          const data = await leerApi(`/api/inventario/search?q=${encodeURIComponent(query)}&limit=20&scope=venta`)
           if (!cancelado) setResults(Array.isArray(data) ? data : [])
-        } catch {
-          if (!cancelado) setResults([])
+        } catch (err) {
+          if (!cancelado) {
+            setResults([])
+            setFalloBusqueda(err)
+          }
         } finally {
           if (!cancelado) setLoading(false)
         }
@@ -352,9 +377,13 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
         cancelado = true
         clearTimeout(timer)
       }
-    }, [query, revalidacion])
+    }, [query, revalidacion, intentoBusqueda])
+
+    // Cambia con cada tecla: dice si lo que hay escrito sigue siendo lo que se mandó a resolver.
+    const edicion = useRef(0)
 
     const handleAdd = useCallback((product: InventarioResult) => {
+      edicion.current++
       onAddProduct(product)
       setQuery("")
       setResults([])
@@ -395,14 +424,41 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
       openManual: openManualForm,
     }), [openManualForm])
 
-    // Handle barcode scan in the input itself (fast typing + Enter)
-    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Enter" && results.length === 1) {
-        e.preventDefault()
-        handleAdd(results[0])
+    const enCurso = useRef<number | null>(null)
+    const [resolviendo, setResolviendo] = useState(false)
+    const [sinCodigoExacto, setSinCodigoExacto] = useState<string | null>(null)
+
+    // El lector escribe el código y manda Enter antes de que vuelva cualquier búsqueda, así que
+    // se resuelve lo escrito y no los resultados en pantalla (que pueden ser de otro texto).
+    const handleKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key !== "Enter" || !onEnter) return
+      e.preventDefault()
+      const texto = e.currentTarget.value.trim()
+      const pedida = edicion.current
+      // Hay lectores que mandan dos Enter por lectura.
+      if (!texto || enCurso.current === pedida) return
+      enCurso.current = pedida
+      // Queda seleccionado: la próxima lectura lo reemplaza en vez de escribirse atrás.
+      e.currentTarget.select()
+      setSinCodigoExacto(null)
+      setResolviendo(true)
+      const resultado = await onEnter(texto)
+      if (enCurso.current === pedida) {
+        enCurso.current = null
+        setResolviendo(false)
+      }
+      // Ya se está escribiendo otra cosa: no se toca.
+      if (edicion.current !== pedida) return
+      if (resultado === "resuelta") {
+        edicion.current++
+        setQuery("")
+        setResults([])
+      } else if (resultado === "varios") {
+        setSinCodigoExacto(texto)
       }
     }
 
+    const fallo = query.trim() ? falloBusqueda : falloInicial
     const displayProducts = query.trim() ? results : recentProducts
     const tarjetas = useMemo(
       () => agruparResultados(displayProducts, { agrupar: agruparVariantes }),
@@ -420,16 +476,21 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
                 ref={inputRef}
                 type="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  edicion.current++
+                  setSinCodigoExacto(null)
+                  setQuery(e.target.value)
+                }}
                 onKeyDown={handleKeyDown}
+                aria-label="Buscar producto o escanear código"
                 placeholder="Buscar producto o escanear código..."
                 className="pl-10 pr-10 h-12 text-base sm:text-lg"
                 autoFocus
               />
-              {loading && (
+              {(loading || resolviendo) && (
                 <AroCarga className="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
               )}
-              {!loading && query && (
+              {!loading && !resolviendo && query && (
                 <Barcode className="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground/40" />
               )}
             </div>
@@ -474,7 +535,12 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
               Productos disponibles en stock
             </p>
           )}
-          {query.trim() && !loading && !showManualForm && (
+          {sinCodigoExacto !== null && (
+            <p role="status" className="px-1 text-xs font-medium text-warning-text">
+              Ningún producto tiene el código “{sinCodigoExacto}”. Elegí uno de la lista.
+            </p>
+          )}
+          {query.trim() && !loading && !showManualForm && !fallo && (
             <p className="text-xs text-muted-foreground px-1">
               {results.length} resultado{results.length !== 1 ? "s" : ""}
               {results.length === 1 && " — Enter para agregar"}
@@ -503,6 +569,7 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
                     ref={manualNameRef}
                     value={manualNombre}
                     onChange={(e) => setManualNombre(e.target.value)}
+                    aria-label="Descripción del producto"
                     placeholder="Descripción del producto"
                     className="h-11"
                     onKeyDown={(e) => {
@@ -560,6 +627,14 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
                 <div key={i} className="h-24 rounded-lg bg-muted animate-pulse" />
               ))}
             </div>
+          ) : tarjetas.length === 0 && fallo ? (
+            <ErrorDeCarga
+              que="los productos"
+              error={fallo}
+              onReintentar={() =>
+                query.trim() ? setIntentoBusqueda((n) => n + 1) : setIntentoInicial((n) => n + 1)
+              }
+            />
           ) : tarjetas.length === 0 ? (
             <EmptyState
               icon={Package}

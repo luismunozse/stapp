@@ -113,7 +113,7 @@ export async function GET(request: Request) {
           id, organization_id, plan_id, status, trial_end, current_period_start, current_period_end,
           cancel_at_period_end, created_at,
           organizations (nombre, slug),
-          plans (name)
+          plans (nombre)
         `)
         .order("created_at", { ascending: false })
         .limit(10000)
@@ -132,7 +132,7 @@ export async function GET(request: Request) {
             sub.id,
             `"${((org as any)?.nombre || "-").replace(/"/g, '""')}"`,
             (org as any)?.slug || "-",
-            (plan as any)?.name || "-",
+            (plan as any)?.nombre || "-",
             sub.status,
             sub.trial_end || "-",
             sub.current_period_start || "-",

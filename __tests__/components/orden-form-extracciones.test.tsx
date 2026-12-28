@@ -101,7 +101,7 @@ describe("OrdenForm — componentes extraidos se renderizan al avanzar el wizard
       // Completar lo minimo que pide el paso 1 para poder avanzar.
       fireEvent.click(screen.getByRole("button", { name: "Elegir cliente de prueba" }))
       fireEvent.click(screen.getByRole("button", { name: "Celular" }))
-      fireEvent.change(screen.getByPlaceholderText("Modelo o descripción del equipo"), {
+      fireEvent.change(screen.getByLabelText(/^Modelo o descripción/), {
         target: { value: "Notebook X" },
       })
       fireEvent.change(screen.getByPlaceholderText("Describí el problema del equipo..."), {

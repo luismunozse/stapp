@@ -26,7 +26,7 @@ export function CombinacionCard({ estado, fila, dispatch, alAjustarStock, deshab
 
   if (fila.archivar) {
     return (
-      <article className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3 sm:hidden dark:border-amber-900 dark:bg-amber-950/20">
+      <article className="space-y-2 rounded-lg border border-warning/40 bg-warning/5 p-3 sm:hidden">
         <h3 className="text-sm font-semibold text-muted-foreground line-through">{etiqueta}</h3>
         <BloqueDeArchivo {...comunes} efecto={efectos?.get(fila.id)} />
       </article>
@@ -97,7 +97,7 @@ export function CombinacionesCards({ estado, dispatch, alAjustarStock, deshabili
       ))}
       {porArchivar.length > 0 && (
         <div role="group" aria-label="Se archivarán al guardar" className="space-y-2">
-          <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">Se archivarán al guardar ({porArchivar.length})</p>
+          <p className="text-xs font-semibold text-warning-text">Se archivarán al guardar ({porArchivar.length})</p>
           {porArchivar.map((fila) => (
             <CombinacionCard key={fila.id} fila={fila} {...comunes} />
           ))}

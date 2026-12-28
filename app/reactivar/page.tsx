@@ -56,7 +56,7 @@ export default function ReactivarPage() {
           {state === "success" && (
             <>
               <div className="inline-flex p-4 rounded-full bg-green-100 dark:bg-green-950 mx-auto">
-                <CheckCircle2 className="h-12 w-12 text-green-600" />
+                <CheckCircle2 className="h-12 w-12 text-success-text" />
               </div>
               <h2 className="text-xl font-bold">¡Tu cuenta fue reactivada!</h2>
               <p className="text-muted-foreground">
@@ -86,7 +86,7 @@ export default function ReactivarPage() {
           {state === "max_reached" && (
             <>
               <div className="inline-flex p-4 rounded-full bg-amber-100 dark:bg-amber-950 mx-auto">
-                <AlertTriangle className="h-12 w-12 text-amber-600" />
+                <AlertTriangle className="h-12 w-12 text-warning-text" />
               </div>
               <h2 className="text-xl font-bold">Ya usaste tus extensiones</h2>
               <p className="text-muted-foreground">
@@ -102,7 +102,7 @@ export default function ReactivarPage() {
           {state === "error" && (
             <>
               <div className="inline-flex p-4 rounded-full bg-red-100 dark:bg-red-950 mx-auto">
-                <AlertTriangle className="h-12 w-12 text-red-600" />
+                <AlertTriangle className="h-12 w-12 text-destructive-text" />
               </div>
               <h2 className="text-xl font-bold">Algo salió mal</h2>
               <p className="text-muted-foreground">

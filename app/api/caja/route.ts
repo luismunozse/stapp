@@ -157,37 +157,34 @@ export async function GET(request: Request) {
       console.error("Error fetching caja sinCobrar:", sinCobrarError)
     }
 
-    // Sesión actual
+    // Cajas abiertas: una por sucursal, así que en "todas las sucursales" puede haber varias.
     let sesionQuery = supabaseAdmin
       .from("sesiones_caja")
-      .select("id, saldo_inicial, opened_at, estado, usuario_apertura_id")
+      .select("id, saldo_inicial, opened_at, usuario:users!sesiones_caja_usuario_apertura_id_fkey(id, nombre), sucursales(nombre)")
       .eq("organization_id", organizationId!)
       .eq("estado", "ABIERTA")
     if (sid) sesionQuery = sesionQuery.eq("sucursal_id", sid)
-    const { data: sesionActual } = await sesionQuery.maybeSingle()
-
-    let sesionConUsuario = null
-    if (sesionActual) {
-      const { data: usuario } = await supabaseAdmin
-        .from("users")
-        .select("id, nombre")
-        .eq("id", sesionActual.usuario_apertura_id)
-        .single()
-
-      sesionConUsuario = {
-        id: sesionActual.id,
-        saldoInicial: parseFloat(sesionActual.saldo_inicial || "0"),
-        openedAt: sesionActual.opened_at,
-        usuarioApertura: usuario ? { id: usuario.id, nombre: usuario.nombre } : null,
-      }
-    }
+    const { data: abiertas, error: sesionError } = await sesionQuery.order("opened_at", { ascending: true })
+    // Igual que arriba: si no se pudo leer va null, que no es "caja cerrada".
+    if (sesionError) console.error("Error fetching caja sesiones:", sesionError)
+    const sesionesAbiertas = sesionError
+      ? null
+      : (abiertas ?? []).map((s: Fila) => ({
+          id: s.id,
+          sucursal: s.sucursales?.nombre ?? null,
+          saldoInicial: parseFloat(s.saldo_inicial || "0"),
+          openedAt: s.opened_at,
+          usuarioApertura: s.usuario ? { id: s.usuario.id, nombre: s.usuario.nombre } : null,
+        }))
 
     return NextResponse.json({
       fecha,
       ...totales,
       movimientos,
       sinCobrar,
-      sesionActual: sesionConUsuario,
+      sesionesAbiertas,
+      // Para las pestañas que quedaron abiertas con la versión anterior de la pantalla.
+      sesionActual: sesionesAbiertas?.[0] ?? null,
     })
   } catch (err) {
     console.error("Error fetching caja:", err)

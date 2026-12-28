@@ -27,7 +27,8 @@ const config: CapacitorConfig = {
     },
     StatusBar: {
       backgroundColor: '#ffffff',
-      style: 'DARK',
+      // Dark icons for the white background (the plugin names the background).
+      style: 'LIGHT',
       overlaysWebView: false,
     },
     Camera: {

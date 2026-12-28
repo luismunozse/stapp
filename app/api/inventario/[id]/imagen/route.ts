@@ -71,7 +71,9 @@ export async function POST(
       .maybeSingle()
 
     if (prevPrincipal) {
-      await supabaseAdmin.from("inventario_imagenes").delete().eq("id", prevPrincipal.id)
+      const { error: prevError } = await supabaseAdmin.from("inventario_imagenes").delete().eq("id", prevPrincipal.id)
+      // Antes de borrar el archivo: si la fila sigue, el producto quedaba con la foto rota.
+      if (prevError) throw prevError
       if (prevPrincipal.path) {
         await deleteInventarioImage(prevPrincipal.path)
       }
@@ -147,11 +149,12 @@ export async function DELETE(
 
     // Legacy fallback si no había filas en la galería
     if ((imgs?.length ?? 0) === 0 && item.imagen_path) {
-      await deleteInventarioImage(item.imagen_path)
-      await supabaseAdmin
+      const { error: limpiarError } = await supabaseAdmin
         .from("inventario")
         .update({ imagen_url: null, imagen_path: null })
         .eq("id", id)
+      if (limpiarError) throw limpiarError
+      await deleteInventarioImage(item.imagen_path)
     }
 
     return NextResponse.json({ success: true })

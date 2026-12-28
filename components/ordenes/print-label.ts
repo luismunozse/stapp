@@ -24,6 +24,8 @@ export interface LabelData {
   logoDataUrl?: string | null
   /** URL original del logo; printDeviceLabel la binariza a `logoDataUrl` antes de imprimir. */
   logoUrl?: string | null
+  /** Cómo se llama `imei` en este negocio: "IMEI", "Patente", "S/N" (default). */
+  identificadorLabel?: string
   /** "ingreso" (default): intake label with reported problem. "reparado": ready-for-pickup tag. */
   variant?: "ingreso" | "reparado"
   /** Repair completion date shown on the "reparado" variant (falls back to fechaIngreso). */
@@ -159,7 +161,7 @@ function dataLines(
   return [
     line("Cliente", truncate(data.clienteNombre, max.cliente)),
     tel ? line("Tel", truncate(tel, max.tel)) : "",
-    imei ? line("IMEI/S/N", truncate(imei, max.imei)) : "",
+    imei ? line(data.identificadorLabel || "S/N", truncate(imei, max.imei)) : "",
   ]
     .filter(Boolean)
     .join("\n      ")

@@ -64,9 +64,15 @@ const nextConfig = {
       },
     ]
   },
-  // EN → ES redirects para rutas intuitivas del superadmin
+  // Páginas quitadas y rutas EN → ES intuitivas del superadmin
   async redirects() {
     return [
+      // La página de búsquedas laborales se quitó (no hay puestos abiertos). Temporal: puede volver.
+      {
+        source: "/empresa/trabaja-con-nosotros",
+        destination: "/empresa/sobre-nosotros",
+        permanent: false,
+      },
       {
         source: "/superadmin/organizations/:path*",
         destination: "/superadmin/organizaciones/:path*",

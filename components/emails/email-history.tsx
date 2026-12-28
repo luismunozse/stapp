@@ -26,6 +26,7 @@ export function EmailHistory() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [fallo, setFallo] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
 
   useEffect(() => {
@@ -34,15 +35,16 @@ export function EmailHistory() {
 
   const fetchEmails = async () => {
     setLoading(true)
+    setFallo(false)
     try {
       const res = await fetch(`/api/emails/history?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`)
-      if (res.ok) {
-        const data = await res.json()
-        setEmails(data.emails)
-        setTotal(data.total)
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json()
+      setEmails(data.emails)
+      setTotal(data.total)
     } catch {
-      // silently fail
+      // Un historial que no cargó no es un historial vacío.
+      setFallo(true)
     } finally {
       setLoading(false)
     }
@@ -94,6 +96,12 @@ export function EmailHistory() {
               <div key={i} className="h-16 bg-muted animate-pulse rounded-md" />
             ))}
           </div>
+        ) : fallo ? (
+          <div role="alert" className="text-center py-12">
+            <AlertCircle className="h-12 w-12 mx-auto text-destructive-text mb-3" />
+            <p className="text-muted-foreground mb-4">No pudimos cargar el historial de emails.</p>
+            <Button variant="outline" onClick={fetchEmails}>Reintentar</Button>
+          </div>
         ) : emails.length === 0 ? (
           <div className="text-center py-12">
             <Mail className="h-12 w-12 mx-auto text-muted-foreground/40 mb-3" />
@@ -112,9 +120,9 @@ export function EmailHistory() {
                     onClick={() => setExpanded(expanded === email.id ? null : email.id)}
                   >
                     {email.estado === "ENVIADO" ? (
-                      <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
+                      <CheckCircle2 className="h-4 w-4 text-success-text shrink-0" />
                     ) : (
-                      <AlertCircle className="h-4 w-4 text-red-500 shrink-0" />
+                      <AlertCircle className="h-4 w-4 text-destructive-text shrink-0" />
                     )}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
@@ -149,7 +157,7 @@ export function EmailHistory() {
                           {email.contenido}
                         </div>
                         {email.estado === "ERROR" && email.error_message && (
-                          <div className="p-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-sm text-red-600 dark:text-red-400">
+                          <div className="p-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-sm text-destructive-text">
                             Error: {email.error_message}
                           </div>
                         )}

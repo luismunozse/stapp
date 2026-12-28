@@ -1,4 +1,5 @@
 import type { AtributoVariante } from "@/types"
+import type { PedidoEnCobro } from "./pos-pedido"
 import {
   calcularTotalesVenta,
   type DescuentoConfig,
@@ -64,11 +65,23 @@ export interface CobroMostrador {
   vuelto: number
 }
 
+/** Clave de idempotencia de un cobro que se mandó, con la firma de lo que se cobraba (firmaVenta). */
+export interface ClaveCobro {
+  firma: string
+  clave: string
+}
+
 export interface PosCliente {
   id: string | null
   nombre: string
   telefono: string
 }
+
+/**
+ * Descuento sobre el total. `origen: "CLIENTE"` = lo puso el % del cliente
+ * mayorista y nadie lo cambió: se va o se reemplaza al cambiar de cliente.
+ */
+export type DescuentoVenta = DescuentoConfig & { origen?: "CLIENTE" }
 
 export interface HeldSale {
   id: string
@@ -77,8 +90,12 @@ export interface HeldSale {
   items: PosCartItem[]
   nota: string
   /** Descuento sobre el total (antes se perdía al apartar). */
-  descuentoGlobal?: DescuentoConfig | null
+  descuentoGlobal?: DescuentoVenta | null
   descuentoMotivo?: string
+  /** Pedido del catálogo que se estaba cobrando (sin esto se cobraba suelta y el pedido quedaba pendiente). */
+  pedido?: PedidoEnCobro | null
+  /** Se intentó cobrar y no hubo respuesta: al volver a cobrarla va con la misma clave. */
+  claveCobro?: ClaveCobro | null
 }
 
 export interface InventarioResult {

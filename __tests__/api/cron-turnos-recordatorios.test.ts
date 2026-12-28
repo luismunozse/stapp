@@ -21,7 +21,7 @@ function montar(recordatorios: string[]) {
   vi.mocked(supabaseAdmin.from).mockImplementation((table: string) => {
     let desde: string | null = null
     const chain: any = {}
-    for (const m of ["select", "eq", "in", "lte", "limit"]) chain[m] = vi.fn(() => chain)
+    for (const m of ["select", "eq", "is", "in", "lte", "limit"]) chain[m] = vi.fn(() => chain)
     chain.gte = vi.fn((col: string, valor: string) => {
       if (col === "created_at") desde = valor
       return chain

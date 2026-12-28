@@ -38,6 +38,13 @@ describe("normalizeOrdenPapel: anything that is not a known size is A4", () => {
     expect(normalizeOrdenPapel(" a6 ")).toBe("A6")
   })
 
+  it("knows the two-sheet A4", () => {
+    expect(normalizeOrdenPapel("A4X2")).toBe("A4X2")
+    expect(parseOrdenPapel(" a4x2 ")).toBe("A4X2")
+    expect(ORDEN_PAGE_POINTS.A4X2).toEqual(ORDEN_PAGE_POINTS.A4)
+    expect(ordenPdfUrl("ord-1", "A4X2")).toBe("/api/ordenes/ord-1/pdf?papel=A4X2")
+  })
+
   it("falls back to A4 for a missing column, null, an unknown size and non strings", () => {
     for (const bad of [undefined, null, "", "A3", "LEGAL", "A 6", 6, {}, ["A6"], false]) {
       expect(normalizeOrdenPapel(bad)).toBe("A4")
@@ -82,10 +89,10 @@ describe("page sizes in PDF points", () => {
   })
 
   it("every option offered to the user has a size and a Spanish label", () => {
-    expect(ORDEN_PAPEL_OPCIONES.map((o) => o.value)).toEqual(["A4", "A5", "A6"])
+    expect(ORDEN_PAPEL_OPCIONES.map((o) => o.value)).toEqual(["A4", "A4X2", "A5", "A6"])
     for (const o of ORDEN_PAPEL_OPCIONES) {
       expect(ORDEN_PAGE_POINTS[o.value]).toBeDefined()
-      expect(o.label).toContain(o.value)
+      expect(o.label).toContain(o.value.slice(0, 2))
     }
   })
 })

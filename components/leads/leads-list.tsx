@@ -11,6 +11,8 @@ import { Search, Eye, Mail, Phone, Calendar } from "lucide-react"
 import { LeadDetailDialog } from "./lead-detail-dialog"
 import { useCurrency } from "@/contexts/currency-context"
 import type { Lead } from "@/types/database"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 const ESTADOS_LEAD = [
   { value: "TODOS", label: "Todos" },
@@ -39,7 +41,6 @@ export function LeadsList() {
     return () => { if (debounceTimer.current) clearTimeout(debounceTimer.current) }
   }, [])
 
-  const fetcher = (url: string) => fetch(url).then(res => res.json())
   const apiUrl = useMemo(() => {
     const params = new URLSearchParams()
     if (estadoFilter !== "TODOS") params.append("estado", estadoFilter)
@@ -47,7 +48,7 @@ export function LeadsList() {
     return `/api/leads?${params}`
   }, [estadoFilter, debouncedSearch])
 
-  const { data, isLoading: loading, mutate } = useSWR(apiUrl, fetcher, {
+  const { data, error, isLoading: loading, mutate } = useSWR(apiUrl, leerApi, {
     revalidateOnFocus: false, dedupingInterval: 5000,
   })
 
@@ -71,6 +72,7 @@ export function LeadsList() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             placeholder="Buscar por nombre, email, teléfono..."
+            aria-label="Buscar contactos"
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
             className="pl-10"
@@ -79,6 +81,7 @@ export function LeadsList() {
         <select
           value={estadoFilter}
           onChange={(e) => setEstadoFilter(e.target.value)}
+          aria-label="Filtrar por estado"
           className="px-4 py-2 rounded-md border border-input bg-background"
         >
           {ESTADOS_LEAD.map((estado) => (
@@ -90,17 +93,25 @@ export function LeadsList() {
       </div>
 
       {/* Estadísticas */}
-      <div className="bg-muted p-3 sm:p-4 rounded-lg">
-        <p className="text-xs sm:text-sm text-muted-foreground">
-          Total de leads: <span className="font-bold text-foreground">{total}</span>
-        </p>
-      </div>
+      {data && (
+        <div className="bg-muted p-3 sm:p-4 rounded-lg">
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            Total de contactos: <span className="font-bold text-foreground">{total}</span>
+          </p>
+        </div>
+      )}
+
+      {!!error && data && (
+        <ErrorDeCarga que="los contactos" error={error} conDatos onReintentar={() => mutate()} />
+      )}
 
       {/* Lista */}
       {loading ? (
         <div className="text-center py-12">
           <p className="text-muted-foreground text-sm">Cargando contactos...</p>
         </div>
+      ) : error && !data ? (
+        <ErrorDeCarga que="los contactos" error={error} onReintentar={() => mutate()} />
       ) : leads.length === 0 ? (
         <div className="text-center py-12 border border-dashed rounded-lg">
           <p className="text-muted-foreground text-sm">No se encontraron contactos</p>

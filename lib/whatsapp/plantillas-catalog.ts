@@ -825,7 +825,7 @@ Recordá que ofrecemos diagnóstico sin cargo. Traé tu equipo y lo revisamos si
       VAR_CLIENTE,
       VAR_ITEMS,
       VAR_TOTAL,
-      { key: "link_catalogo", label: "Link al catálogo", example: "https://miempresa.stapp.com.ar/catalogo/equipos" },
+      { key: "link_catalogo", label: "Link al catálogo", example: "https://stapp.com.ar/catalogo/miempresa" },
       VAR_EMPRESA,
     ],
     defaultText: `¡Hola {cliente}! Te escribo de parte del catálogo. Vi que dejaste estos items pendientes:

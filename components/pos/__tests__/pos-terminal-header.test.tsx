@@ -147,3 +147,23 @@ describe("PosTerminal — Salir", () => {
     expect(push).toHaveBeenCalledWith("/dashboard")
   })
 })
+
+describe("PosTerminal — apartar venta", () => {
+  beforeEach(() => {
+    stubFetch()
+  })
+
+  it("es un diálogo con nombre, enfoca la nota, y Escape lo cierra sin apartar", async () => {
+    render(<PosTerminal />)
+    fireEvent.click(screen.getAllByRole("button", { name: "mock-add-product" })[0])
+    fireEvent.keyDown(document.body, { key: "F5" })
+
+    const dialogo = await screen.findByRole("dialog", { name: "Apartar venta" })
+    const nota = screen.getByLabelText("Nota (opcional)")
+    await waitFor(() => expect(nota).toHaveFocus())
+
+    fireEvent.keyDown(nota, { key: "Escape" })
+    await waitFor(() => expect(dialogo).not.toBeInTheDocument())
+    expect(screen.getAllByTestId("mock-cart")[0]).toHaveTextContent("items:1")
+  })
+})

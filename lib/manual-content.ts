@@ -57,7 +57,7 @@ export const manualSections: ManualSection[] = [
       {
         subtitle: "Rubro de tu negocio",
         body: "El rubro que elegís al registrarte prepara tus tipos de equipo, el checklist de recepción y el vocabulario del sistema. Los rubros son: Electrónica y computación; Electrodomésticos y refrigeración; Taller mecánico / Automotor; Motos y bicicleterías; Relojería y joyería; y Otro servicio técnico (donde contás qué reparás).",
-        tip: "Podés cambiar el rubro desde el asistente de bienvenida (\"Tu rubro · Cambiar\") mientras no hayas cargado órdenes reales; si hiciste la práctica, se borra. Después podés ajustar todo a mano en Tipos de dispositivo, Checklist y Configuración > Vocabulario.",
+        tip: "Podés cambiar el rubro desde el asistente de bienvenida (\"Tu rubro · Cambiar\") mientras no hayas cargado órdenes reales; si hiciste la práctica, se borra. Después podés ajustar todo a mano en Tipos de equipo, Checklist y Configuración > Vocabulario.",
         roles: ["ADMIN"],
         seeAlso: ["configuracion"],
       },
@@ -101,9 +101,9 @@ export const manualSections: ManualSection[] = [
           "Andá a Perfil > pestaña Seguridad y tocá \"Activar 2FA\"",
           "Escaneá el código QR con Google Authenticator, Authy o una app similar",
           "Ingresá el código de 6 dígitos que muestra la app",
-          "Guardá los códigos de respaldo (podés copiarlos con \"Copiar codigos\")",
+          "Guardá los códigos de respaldo (podés copiarlos con \"Copiar códigos\")",
         ],
-        tip: "Si no tenés el celular a mano al iniciar sesión, tocá \"Usar codigo de respaldo\". Guardá esos códigos en un lugar seguro.",
+        tip: "Si no tenés el celular a mano al iniciar sesión, tocá \"Usar código de respaldo\". Guardá esos códigos en un lugar seguro.",
       },
     ],
   },
@@ -151,7 +151,7 @@ export const manualSections: ManualSection[] = [
         body: "Las órdenes de servicio son el corazón de STApp. Para crear una nueva orden, andá a la sección \"Órdenes\" y hacé clic en \"Nueva\".",
         steps: [
           "Seleccioná o creá un cliente (podés buscarlo por nombre, teléfono o DNI)",
-          "Completá los datos del equipo: tipo de dispositivo, marca, modelo y número de serie",
+          "Completá los datos del equipo: tipo de equipo, marca, modelo y número de serie",
           "Describí el problema reportado por el cliente",
           "Asigná un técnico responsable (solo aparecen los técnicos de la sucursal de la orden)",
           "Opcionalmente: establecé una fecha estimada de entrega, definí un presupuesto y completá el checklist de recepción y la firma del cliente",
@@ -182,7 +182,7 @@ export const manualSections: ManualSection[] = [
       },
       {
         subtitle: "Gestión de repuestos en la orden",
-        body: "Desde el detalle de una orden podés agregar repuestos del inventario. El sistema descuenta automáticamente el stock y registra el movimiento. El costo del repuesto se toma del precio de compra para calcular correctamente la ganancia.",
+        body: "Desde el detalle de una orden podés agregar repuestos del inventario. El sistema descuenta automáticamente el stock y registra el movimiento. El costo del repuesto se toma del precio de compra para calcular correctamente la ganancia. El precio de venta de un repuesto en la orden solo lo puede cambiar un administrador.",
         steps: [
           "Abrí el detalle de la orden",
           "En la sección \"Repuestos\", hacé clic en \"Agregar repuesto\"",
@@ -251,7 +251,7 @@ export const manualSections: ManualSection[] = [
       },
       {
         subtitle: "Cobrar una orden",
-        body: "En el detalle, la tarjeta de costos tiene el botón \"Cobrar\" (\"Ver Cobros\" si ya está cobrada). También se puede cobrar desde el listado de órdenes y desde Clientes. Podés repartir el pago entre varios métodos.",
+        body: "En el detalle, la tarjeta de costos tiene el botón \"Cobrar\" (\"Ver cobros\" si ya está cobrada). También se puede cobrar desde el listado de órdenes y desde Clientes. Podés repartir el pago entre varios métodos.",
         steps: [
           "Administrador: puede cobrar siempre y aplicar descuentos",
           "Vendedor: puede cobrar si el taller activó \"Abrir y cerrar la caja\" en Configuración > Secciones > Roles y permisos. Solo cobra órdenes de su sucursal y no puede aplicar descuentos",
@@ -288,9 +288,21 @@ export const manualSections: ManualSection[] = [
         body: "Podés crear clientes de dos formas: desde la sección \"Clientes\" con el botón \"Nuevo cliente\", o directamente al crear una orden de servicio o venta si el cliente no existe aún.",
         steps: [
           "Completá el nombre y el teléfono (obligatorio, mínimo 7 dígitos). El email es opcional",
-          "El teléfono no se puede repetir dentro del taller: si usás uno que ya tiene otro cliente, vas a ver el aviso \"Ya existe un cliente con ese teléfono\"",
+          "Si el teléfono ya lo tiene otro cliente, te avisamos de quién es antes de guardar. Podés volver a corregirlo o tocar \"Agregar igual\" (por ejemplo, para una familia que comparte número)",
           "Opcionalmente agregá dirección, DNI, razón social y CUIT",
         ],
+      },
+      {
+        subtitle: "Clientes mayoristas",
+        body: "En la ficha del cliente, al editarlo, un administrador puede elegir \"Mayorista\" y cargar su descuento en porcentaje. Desde ahí se completa solo cuando trabajás con ese cliente, y siempre lo podés cambiar.",
+        steps: [
+          "Punto de venta: al elegir el cliente se completa el \"Descuento global\". Si cambiás o quitás el cliente, se va con él",
+          "Presupuesto nuevo: se completa el \"Descuento global\"",
+          "Orden: los servicios del catálogo y los productos del inventario que agregues entran con el precio ya rebajado",
+          "Orden nueva: si escribís el presupuesto a mano no cambia solo. Debajo aparece el precio con descuento y el botón \"Usar\"",
+        ],
+        tip: "Un cupón o un descuento cargado a mano no se tocan, y lo que ya estaba creado queda como estaba. En un lote de equipos, tené en cuenta que el \"Descuento del lote\" se suma al que ya traen los servicios y repuestos.",
+        roles: ["ADMIN", "VENDEDOR"],
       },
       {
         subtitle: "Historial del cliente",
@@ -451,7 +463,7 @@ export const manualSections: ManualSection[] = [
     content: [
       {
         subtitle: "Control de stock",
-        body: "El módulo de inventario te permite gestionar todos tus repuestos y productos. Cada item tiene: código único, nombre, descripción, categoría, tipo de dispositivo compatible, precio de compra, precio de venta, stock actual y stock mínimo.",
+        body: "El módulo de inventario te permite gestionar todos tus repuestos y productos. Cada item tiene: código único, nombre, descripción, categoría, tipo de equipo compatible, precio de compra, precio de venta, stock actual y stock mínimo.",
       },
       {
         subtitle: "Agregar productos",
@@ -459,7 +471,7 @@ export const manualSections: ManualSection[] = [
         steps: [
           "Andá a \"Inventario\" y hacé clic en \"Nuevo Item\"",
           "Completá el código (único por organización), nombre y descripción",
-          "Seleccioná categoría y tipo de dispositivo",
+          "Seleccioná categoría y tipo de equipo",
           "Ingresá precio de compra y precio de venta a técnicos",
           "Definí el stock inicial y el stock mínimo para alertas",
           "Si tenés 2 o más depósitos activos, elegí el \"Depósito del stock inicial\" (se habilita cuando el stock es mayor a 0; por defecto se usa el principal)",
@@ -642,6 +654,18 @@ export const manualSections: ManualSection[] = [
         subtitle: "Pantalla de venta registrada",
         body: "Al cobrar se abre \"Venta registrada\". Si pagaron en efectivo y cargaste el monto recibido, se destaca el Vuelto con lo recibido y el total; si no, se destaca el Total. Desde ahí podés \"Imprimir\" (o \"Reimprimir\"), compartir el ticket, emitir la \"Factura\" electrónica (administradores con la facturación activada) y pasar a \"Nueva venta\" con el botón o con Enter.",
         seeAlso: ["facturacion-electronica"],
+      },
+      {
+        subtitle: "Vender y cobrar después",
+        body: "Si el cliente se lleva el producto y paga más adelante, la venta queda con saldo pendiente a su nombre y no entra plata a la caja hasta que registres el pago.",
+        steps: [
+          "Con los productos en el carrito, tocá \"Cobrar\"",
+          "Elegí \"Dejar pendiente\". Si no habías elegido un cliente, buscalo o crealo ahí mismo",
+          "Si deja una parte, tocá \"El cliente deja una entrega a cuenta\" y cargá el monto",
+          "Tocá \"Confirmar venta con saldo\". El administrador puede imprimir el remito con el saldo pendiente desde \"Venta registrada\"",
+          "Cuando el cliente pague, un administrador abre la venta en \"Ventas\" y toca \"Registrar pago\": recién ahí la plata entra en la caja",
+        ],
+        seeAlso: ["ventas", "facturacion"],
       },
       {
         subtitle: "Productos con variantes en el POS",
@@ -982,12 +1006,12 @@ export const manualSections: ManualSection[] = [
       },
       {
         subtitle: "Reportes avanzados",
-        body: "Los reportes avanzados permiten análisis más detallados con filtros personalizados, cruces de datos y exportación a Excel y PDF.",
+        body: "Los reportes avanzados permiten análisis más detallados con filtros personalizados, cruces de datos y exportación a una planilla que se abre con Excel.",
         roles: ["ADMIN"],
       },
       {
         subtitle: "Exportación de datos",
-        body: "Todos los reportes se pueden exportar en formato Excel o PDF para compartir con socios, contadores o para tu archivo.",
+        body: "Tiempos de reparación, tasa de retorno, fallas comunes, rentabilidad y predicción de repuestos se exportan con el botón \"Exportar CSV\", que baja una planilla para abrir con Excel.",
       },
     ],
   },
@@ -1064,17 +1088,19 @@ export const manualSections: ManualSection[] = [
       },
       {
         subtitle: "Checklist de recepción",
-        body: "Configurá plantillas de checklist personalizadas para la recepción de equipos. Podés definir los puntos a verificar según el tipo de dispositivo (celular, computadora, tablet, etc.).",
+        body: "Configurá plantillas de checklist personalizadas para la recepción de equipos. Podés definir los puntos a verificar según el tipo de equipo (celular, computadora, tablet, etc.).",
         steps: [
           "Andá a Configuración > Checklist",
           "Creá una nueva plantilla o editá una existente",
           "Agregá los items a verificar (pantalla, batería, botones, etc.)",
-          "Asigná la plantilla a un tipo de dispositivo",
+          "Con el interruptor de cada ítem elegí si es obligatorio u opcional: los obligatorios hay que completarlos para poder crear la orden",
+          "Asigná la plantilla a un tipo de equipo",
         ],
+        tip: "Si recibís equipos muy distintos entre sí (por ejemplo celulares y herramientas), creá una plantilla para cada tipo: así cada uno pide solo lo que corresponde.",
       },
       {
-        subtitle: "Tipos de dispositivo",
-        body: "Personalizá los tipos de equipo que manejás en tu taller. Los tipos iniciales dependen del rubro que elegiste al registrarte (por ejemplo Celular y Computadora en electrónica, o Auto y Camioneta en automotor). Podés agregar o editar los que quieras.",
+        subtitle: "Tipos de equipo",
+        body: "Personalizá los tipos de equipo que manejás en tu taller. El título de la pantalla usa tu vocabulario: en un taller mecánico dice \"Tipos de vehículo\". Si trabajás con un solo tipo, queda elegido solo al cargar una orden. Los tipos iniciales dependen del rubro que elegiste al registrarte (por ejemplo Celular y Computadora en electrónica, o Auto y Camioneta en automotor). Podés agregar o editar los que quieras.",
       },
       {
         subtitle: "Integración WhatsApp",
@@ -1191,6 +1217,15 @@ export const manualSections: ManualSection[] = [
         body: "Tus datos y los de tus clientes son tuyos. STApp no comparte ni vende información a terceros. Podés exportar todos tus datos en cualquier momento y solicitar la eliminación de tu cuenta si lo deseás.",
       },
       {
+        subtitle: "Descargar mis datos",
+        body: "En Configuración, tocá Descargar mis datos para llevarte una copia de tu taller. Funciona en cualquier plan, también con la suscripción vencida. No incluye los PDF de cada orden ni las imágenes propias del catálogo público.",
+        steps: [
+          "Datos del taller: un ZIP con planillas de clientes, órdenes con su historial, presupuestos, garantías, inventario, ventas, facturas, caja y proveedores",
+          "Fotos y archivos: una carpeta por orden con sus fotos y firmas. Si pesan mucho se dividen en partes y se baja cada una por separado",
+        ],
+        roles: ["ADMIN"],
+      },
+      {
         subtitle: "Multi-tenancy",
         body: "Cada organización opera en un entorno completamente aislado. Los datos de un taller nunca se mezclan con los de otro, garantizando total privacidad.",
         roles: ["ADMIN"],
@@ -1287,7 +1322,7 @@ export const manualSections: ManualSection[] = [
       },
       {
         subtitle: "Cancelación",
-        body: "Podés cancelar tu suscripción en cualquier momento sin penalidades. Mantendrás el acceso hasta el final del período ya facturado.",
+        body: "Podés cancelar tu suscripción en cualquier momento sin penalidades. Mantenés el plan Profesional hasta el final del período ya facturado y después tu cuenta pasa al plan Free, con todos tus datos.",
       },
       {
         subtitle: "Gestión de suscripción",

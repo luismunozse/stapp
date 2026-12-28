@@ -554,6 +554,10 @@ export interface TipoDetalle {
   items: Array<{ referenciaId: string; referenciaNumero?: string | null; monto: number }>
 }
 
+/**
+ * Pagar con cuenta corriente no mueve plata: ya entró con el depósito. Va en
+ * `porMetodo` y `porTipo`, pero no en los totales, que la contaban dos veces.
+ */
 export function computeTotales(movimientos: MovimientoUnificado[]) {
   const porMetodo: Record<string, number> = {}
   const porTipo: Record<string, TipoDetalle> = {}
@@ -576,11 +580,12 @@ export function computeTotales(movimientos: MovimientoUnificado[]) {
       monto: m.monto,
     })
 
+    const mueveCaja = m.metodoPago !== "CUENTA_CORRIENTE"
     if (m.esEgreso) {
-      totalEgresos += m.monto
+      if (mueveCaja) totalEgresos += m.monto
       if (m.metodoPago === "EFECTIVO") totalEgresosEfectivo += m.monto
     } else {
-      totalIngresos += m.monto
+      if (mueveCaja) totalIngresos += m.monto
       if (m.metodoPago === "EFECTIVO") totalIngresosEfectivo += m.monto
     }
 

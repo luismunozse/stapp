@@ -84,7 +84,7 @@ export function ZonaDePeligro() {
                 </p>
                 {info.isLastAdmin && (
                   <div className="space-y-2">
-                    <p className="text-sm text-amber-600">
+                    <p className="text-sm text-warning-text">
                       Sos el único administrador del taller. Para eliminar tu usuario, eliminá el taller o pasale el rol de
                       administrador a otra persona desde la gestión de usuarios.
                     </p>

@@ -15,12 +15,11 @@ import {
 import { generateWhatsAppUrl } from "@/lib/notifications/whatsapp-templates"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { cn } from "@/lib/utils"
-import { METODO_LABELS } from "./metodo-pago-labels"
-import { lineasIva } from "@/lib/ventas/lineas-iva"
-import type { IvaPorTasa } from "@/lib/ventas/totales"
+import { cierreComprobante, type FilaCierre, type VentaParaCierre } from "@/lib/ventas/cierre-comprobante"
 
 interface TicketShareProps {
-  ventaData: {
+  /** La venta como la devuelve POST /api/ventas (`formatVenta`). */
+  ventaData: Omit<VentaParaCierre, "subtotal" | "descuento"> & {
     id: string
     numeroVenta: number
     clienteNombre: string
@@ -33,16 +32,8 @@ interface TicketShareProps {
     }>
     subtotal?: number
     descuento?: number
-    total: number
-    metodoPago: string
     organizationName?: string
     garantias?: Array<{ numeroGarantia: string | number; diasValidez: number }>
-    // IVA snapshot fields from server (migration 229)
-    iva_neto?: number | null
-    iva_monto?: number | null
-    iva_tasa?: number | null
-    redondeo_monto?: number | null
-    ivaPorTasa?: IvaPorTasa[] | null
   }
   plantillaCorta?: string | null
   countryCode?: string | null
@@ -52,6 +43,15 @@ interface TicketShareProps {
    */
   buildManualWhatsAppUrl?: (phone: string) => string
   className?: string
+}
+
+function FilaTicket({ fila, formatPrice }: { fila: FilaCierre; formatPrice: (n: number) => string }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "2px" }}>
+      <span style={{ color: "#666" }}>{fila.label}:</span>
+      <span>{fila.monto < 0 ? `-${formatPrice(-fila.monto)}` : formatPrice(fila.monto)}</span>
+    </div>
+  )
 }
 
 export function PosTicketShare({
@@ -68,27 +68,7 @@ export function PosTicketShare({
 
   const subtotal = ventaData.subtotal ?? ventaData.items.reduce((s, i) => s + i.cantidad * i.precioUnitario, 0)
   const descuento = ventaData.descuento ?? 0
-  const metodo = METODO_LABELS[ventaData.metodoPago] || ventaData.metodoPago
-
-  // IVA breakdown: prefer server snapshot (iva_neto/iva_monto), fall back to derived.
-  // Using snapshot branch when iva_monto is present and > 0.
-  const hasIvaSnapshot = typeof ventaData.iva_monto === "number" && ventaData.iva_monto > 0
-  const ticketNeto = hasIvaSnapshot ? (ventaData.iva_neto ?? null) : null
-  const ticketIva = hasIvaSnapshot ? (ventaData.iva_monto ?? null) : null
-  // Con un solo grupo de IVA, el rótulo sale de la tasa del grupo (la que va a ARCA).
-  const tasaUnica = ventaData.ivaPorTasa?.length === 1 ? ventaData.ivaPorTasa[0].tasa : null
-  const ticketIvaTasa = hasIvaSnapshot
-    ? tasaUnica != null
-      ? String(tasaUnica).replace(".", ",")
-      : (ventaData.iva_tasa ?? null)
-    : null
-  const lineasPorTasa =
-    (ventaData.ivaPorTasa?.length ?? 0) > 1 ? lineasIva(ventaData.ivaPorTasa!) : null
-  const ticketRedondeo = (typeof ventaData.redondeo_monto === "number" && ventaData.redondeo_monto !== 0)
-    ? ventaData.redondeo_monto
-    : null
-  // IVA source: "snapshot" if we read from server fields, "none" if no IVA applies
-  // (derived path would require fiscal config which is not passed here)
+  const cierre = cierreComprobante({ ...ventaData, subtotal, descuento })
   const fecha = new Date().toLocaleString("es-AR", {
     timeZone: timezone,
     day: "2-digit",
@@ -242,42 +222,10 @@ export function PosTicketShare({
 
           <div style={{ borderTop: "2px solid #000", margin: "8px 0" }} />
 
-          {/* Totals */}
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "2px" }}>
-            <span style={{ color: "#666" }}>Subtotal:</span>
-            <span>{formatPrice(subtotal)}</span>
-          </div>
-          {descuento > 0 && (
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "2px", color: "#c00" }}>
-              <span>Descuento:</span>
-              <span>-{formatPrice(descuento)}</span>
-            </div>
-          )}
-          {/* IVA breakdown — reads from server snapshot when available */}
-          {ticketNeto !== null && (
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "2px", color: "#555" }}>
-              <span>Neto:</span>
-              <span>{formatPrice(ticketNeto)}</span>
-            </div>
-          )}
-          {lineasPorTasa?.map((l) => (
-            <div key={l.label} style={{ display: "flex", justifyContent: "space-between", marginBottom: "2px", color: "#555" }}>
-              <span>{l.label}:</span>
-              <span>{formatPrice(l.monto)}</span>
-            </div>
+          {/* Totales */}
+          {cierre.sumas.map((fila) => (
+            <FilaTicket key={fila.label} fila={fila} formatPrice={formatPrice} />
           ))}
-          {ticketIva !== null && !lineasPorTasa && (
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "2px", color: "#555" }}>
-              <span>IVA{ticketIvaTasa ? ` (${ticketIvaTasa}%)` : ""}:</span>
-              <span>{formatPrice(ticketIva)}</span>
-            </div>
-          )}
-          {ticketRedondeo !== null && (
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "2px", color: "#555" }}>
-              <span>Redondeo:</span>
-              <span>{ticketRedondeo >= 0 ? "+" : ""}{formatPrice(ticketRedondeo)}</span>
-            </div>
-          )}
           <div
             style={{
               display: "flex",
@@ -292,11 +240,23 @@ export function PosTicketShare({
             <span>TOTAL:</span>
             <span>{formatPrice(ventaData.total)}</span>
           </div>
+          {cierre.ivaIncluido.map((fila) => (
+            <FilaTicket key={fila.label} fila={fila} formatPrice={formatPrice} />
+          ))}
 
           <div style={{ display: "flex", justifyContent: "space-between", marginTop: "4px", fontSize: "12px" }}>
             <span style={{ color: "#666" }}>Pago:</span>
-            <span style={{ fontWeight: "bold" }}>{metodo}</span>
+            <span style={{ fontWeight: "bold" }}>{cierre.pago}</span>
           </div>
+          {cierre.pagos.map((fila, i) => (
+            <FilaTicket key={i} fila={fila} formatPrice={formatPrice} />
+          ))}
+          {cierre.saldo !== null && (
+            <div style={{ display: "flex", justifyContent: "space-between", fontWeight: "bold" }}>
+              <span>Saldo pendiente:</span>
+              <span>{formatPrice(cierre.saldo)}</span>
+            </div>
+          )}
 
           {/* Garantías */}
           {ventaData.garantias && ventaData.garantias.length > 0 && (

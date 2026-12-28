@@ -1,6 +1,8 @@
 import { supabaseAdmin } from "@/lib/supabase"
 import { periodoPagoVigente, venceLaGracia } from "@/lib/subscriptions/sweep-rules"
+import { camposDeBajaAFree, idDelPlanFree } from "@/lib/subscriptions/baja-a-free"
 import { FREE_PLAN_LIMITS_FALLBACK } from "@/lib/plan-copy"
+import { usoDelMes } from "@/lib/uso-del-mes"
 
 export type PlanSlug = "free" | "profesional" | string
 
@@ -51,7 +53,12 @@ export interface UsageInfo {
   storageMb: number
 }
 
-// Obtener información de suscripción de una organización
+/**
+ * Suscripción de la organización, o null si no tiene ninguna.
+ *
+ * Si la consulta falla, lanza: null quiere decir "sin suscripción", y quien
+ * llama lo lee como prueba vencida, límites Free y funciones apagadas.
+ */
 export async function getSubscriptionInfo(
   organizationId: string
 ): Promise<SubscriptionInfo | null> {
@@ -85,9 +92,11 @@ export async function getSubscriptionInfo(
     .eq("organization_id", organizationId)
     .single()
 
-  if (error || !data) {
-    return null
+  // PGRST116 = no hay fila.
+  if (error && error.code !== "PGRST116") {
+    throw new Error(`No se pudo leer la suscripción: ${error.message}`, { cause: error })
   }
+  if (!data) return null
 
   const plan = data.plans as any
 
@@ -157,7 +166,7 @@ export async function getUsageInfo(organizationId: string): Promise<UsageInfo> {
   }
 
   return {
-    ordenesMesActual: data.ordenes_mes_actual || 0,
+    ordenesMesActual: usoDelMes(data).ordenes_mes_actual || 0,
     ordenesTotal: data.ordenes_count || 0,
     tecnicos,
     vendedores,
@@ -519,7 +528,8 @@ export async function hasValidAccess(organizationId: string): Promise<{
     return { hasAccess: true, trialInfo }
   }
 
-  // Si el status es CANCELED = bloqueado
+  // CANCELED = bloqueado. Solo lo pone la cancelación inmediata del superadmin:
+  // quien cancela su plan pasa a Free (más abajo).
   if (subscription.status === "CANCELED") {
     return { hasAccess: false, reason: "canceled", trialInfo }
   }
@@ -527,6 +537,18 @@ export async function hasValidAccess(organizationId: string): Promise<{
   // Si el pago falló = bloqueado
   if (subscription.status === "PAST_DUE") {
     return { hasAccess: false, reason: "past_due", trialInfo }
+  }
+
+  // Cancelada por el taller: usado lo que pagó, sigue en el plan Free. Sin fecha
+  // de fin canceló antes del primer cobro: no hay nada pago que esperar.
+  if (
+    subscription.status === "ACTIVE" &&
+    subscription.planTipo === "PREMIUM" &&
+    subscription.cancelAtPeriodEnd &&
+    (!subscription.currentPeriodEnd || new Date(subscription.currentPeriodEnd) <= new Date())
+  ) {
+    await pasarCanceladaAFree(organizationId, subscription.currentPeriodEnd)
+    return { hasAccess: true, trialInfo }
   }
 
   // ACTIVE con período vencido: la sub no se renovó. Sin esto, una sub MANUAL
@@ -541,11 +563,6 @@ export async function hasValidAccess(organizationId: string): Promise<{
     subscription.currentPeriodEnd &&
     new Date(subscription.currentPeriodEnd) <= new Date()
   ) {
-    // Cancelada por el taller: lo pagado ya se uso, termina aca.
-    if (subscription.cancelAtPeriodEnd) {
-      await markCanceled(organizationId)
-      return { hasAccess: false, reason: "canceled", trialInfo }
-    }
     if (subscription.paymentProvider === "MANUAL") {
       await downgradeToFree(organizationId, "MANUAL_VENCIDO")
       return { hasAccess: true, trialInfo }
@@ -627,21 +644,25 @@ async function downgradeToFree(
   }
 }
 
-/** Cierra una sub ACTIVE que el taller cancelo, al vencer su periodo. */
-async function markCanceled(organizationId: string): Promise<void> {
+/** Pasa al plan Free una sub ACTIVE que el taller canceló, al terminar lo pagado. */
+async function pasarCanceladaAFree(organizationId: string, periodoFin: string | null): Promise<void> {
   try {
     if (await isSuperadminOrg(organizationId)) return
-    await supabaseAdmin
+    const nowIso = new Date().toISOString()
+    const update = supabaseAdmin
       .from("subscriptions")
-      .update({ status: "CANCELED", cancel_at_period_end: false, updated_at: new Date().toISOString() })
+      .update(camposDeBajaAFree(await idDelPlanFree(), nowIso))
       .eq("organization_id", organizationId)
       .eq("status", "ACTIVE")
       // Si entre la lectura y este UPDATE entró un pago, ya no está cancelada
       // ni vencida: no se pisa.
       .eq("cancel_at_period_end", true)
-      .lte("current_period_end", new Date().toISOString())
+    const { error } = await (periodoFin
+      ? update.lte("current_period_end", nowIso)
+      : update.is("current_period_end", null))
+    if (error) throw error
   } catch (error) {
-    console.error("[Subscriptions] Error marking canceled:", error)
+    console.error("[Subscriptions] Error al pasar a Free una suscripción cancelada:", error)
   }
 }
 

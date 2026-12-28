@@ -14,8 +14,9 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { Search, Filter, X, Wrench, Calendar } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { cn } from "@/lib/utils"
-
-const fetcher = (url: string) => fetch(url).then(res => res.json())
+import { ListaAnimada } from "@/components/ui/lista-animada"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface CobroReparacion {
   id: string
@@ -98,7 +99,7 @@ export function CobrosReparacionesList() {
     return `/api/ventas/cobros-reparaciones?${params.toString()}`
   }, [debouncedSearch, metodo, fechaDesde, fechaHasta, page, pageSize])
 
-  const { data, isLoading } = useSWR(apiUrl, fetcher, {
+  const { data, error, isLoading, mutate } = useSWR(apiUrl, leerApi, {
     revalidateOnFocus: false,
     dedupingInterval: 5000,
     keepPreviousData: true,
@@ -200,6 +201,7 @@ export function CobrosReparacionesList() {
         <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            aria-label="Buscar cobros"
             placeholder="Buscar por cliente o nro de orden..."
             className="pl-9"
             value={search}
@@ -281,102 +283,110 @@ export function CobrosReparacionesList() {
         </div>
       )}
 
-      {/* Desktop */}
-      <div className="hidden sm:block">
-        <DataTable
-          data={cobros}
-          columns={columns}
-          loading={isLoading}
-          emptyMessage={hasActiveFilters ? "Ningún cobro coincide con los filtros" : "Todavía no hay cobros de reparaciones"}
-          keyExtractor={(cobro) => cobro.id}
-          onRowClick={irALaOrden}
-          pagination={{
-            page,
-            pageSize,
-            total,
-            onPageChange: setPage,
-            onPageSizeChange: setPageSize,
-          }}
-        />
-      </div>
+      {error && !isLoading && (
+        <ErrorDeCarga que="los cobros de reparaciones" error={error} conDatos={!!data} onReintentar={() => mutate()} />
+      )}
 
-      {/* Mobile */}
-      <div className="sm:hidden">
-        {isLoading ? (
-          <div className="space-y-2">
-            {[...Array(3)].map((_, i) => (
-              <Card key={`skeleton-${i}`}>
-                <CardContent className="p-3">
-                  <div className="h-4 bg-muted animate-pulse rounded w-1/3 mb-3" />
-                  <div className="h-3 bg-muted animate-pulse rounded w-2/3 mb-2" />
-                  <div className="h-3 bg-muted animate-pulse rounded w-1/2" />
-                </CardContent>
-              </Card>
-            ))}
+      {!(error && !data && !isLoading) && (
+        <>
+          {/* Desktop */}
+          <div className="hidden sm:block">
+            <DataTable
+              data={cobros}
+              columns={columns}
+              loading={isLoading}
+              emptyMessage={hasActiveFilters ? "Ningún cobro coincide con los filtros" : "Todavía no hay cobros de reparaciones"}
+              keyExtractor={(cobro) => cobro.id}
+              onRowClick={irALaOrden}
+              pagination={{
+                page,
+                pageSize,
+                total,
+                onPageChange: setPage,
+                onPageSizeChange: setPageSize,
+              }}
+            />
           </div>
-        ) : cobros.length === 0 ? (
-          <EmptyState
-            icon={Wrench}
-            title="Sin cobros"
-            description={hasActiveFilters ? "Ningún cobro coincide con los filtros" : "Todavía no hay cobros de reparaciones"}
-            variant="search"
-          />
-        ) : (
-          <>
-            <div className="space-y-2">
-              {cobros.map((cobro) => (
-                <Card
-                  key={cobro.id}
-                  className="cursor-pointer active:bg-muted/50 transition-colors"
-                  onClick={() => irALaOrden(cobro)}
-                >
-                  <CardContent className="p-3">
-                    {/* Row 1: order · client  |  amount */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="shrink-0 font-mono text-sm font-semibold text-primary">
-                          {etiquetaOrden(cobro.orden)}
-                        </span>
-                        <span className="truncate text-sm font-medium">
-                          {cobro.orden.clienteNombre || "Sin cliente"}
-                        </span>
-                      </div>
-                      <span className={cobro.anulado ? "shrink-0 font-semibold tabular-nums line-through text-muted-foreground" : "shrink-0 font-semibold tabular-nums"}>
-                        {formatPrice(cobro.monto)}
-                      </span>
-                    </div>
-                    {/* Row 2: date · method · device  |  status */}
-                    <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <span className="flex min-w-0 items-center gap-1">
-                        <Calendar className="h-3 w-3 shrink-0" />
-                        <span className="truncate">
-                          {formatDateTime(cobro.fecha)} · {metodoPagoLabels[cobro.metodoPago] || cobro.metodoPago}
-                          {cobro.orden.equipo ? ` · ${cobro.orden.equipo}` : ""}
-                        </span>
-                      </span>
-                      {cobro.anulado
-                        ? <Badge variant="destructive" className="shrink-0 text-xs">Anulado</Badge>
-                        : <Badge variant="success" className="shrink-0 text-xs">Cobrado</Badge>}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-            {total > pageSize && (
-              <div className="mt-4">
-                <DataTablePagination
-                  page={page}
-                  pageSize={pageSize}
-                  total={total}
-                  dataLength={cobros.length}
-                  onPageChange={setPage}
-                  onPageSizeChange={setPageSize}
-                />
+
+          {/* Mobile */}
+          <div className="sm:hidden">
+            {isLoading ? (
+              <div className="space-y-2">
+                {[...Array(3)].map((_, i) => (
+                  <Card key={`skeleton-${i}`}>
+                    <CardContent className="p-3">
+                      <div className="h-4 bg-muted animate-pulse rounded w-1/3 mb-3" />
+                      <div className="h-3 bg-muted animate-pulse rounded w-2/3 mb-2" />
+                      <div className="h-3 bg-muted animate-pulse rounded w-1/2" />
+                    </CardContent>
+                  </Card>
+                ))}
               </div>
+            ) : cobros.length === 0 ? (
+              <EmptyState
+                icon={Wrench}
+                title="Sin cobros"
+                description={hasActiveFilters ? "Ningún cobro coincide con los filtros" : "Todavía no hay cobros de reparaciones"}
+                variant="search"
+              />
+            ) : (
+              <>
+                <ListaAnimada ids={cobros.map((x) => x.id)} className="space-y-2">
+                  {cobros.map((cobro) => (
+                    <Card
+                      key={cobro.id}
+                      className="cursor-pointer active:bg-muted/50 active:scale-[0.99] active:duration-0 transition-[background-color,transform]"
+                      onClick={() => irALaOrden(cobro)}
+                    >
+                      <CardContent className="p-3">
+                        {/* Row 1: order · client  |  amount */}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="shrink-0 font-mono text-sm font-semibold text-primary">
+                              {etiquetaOrden(cobro.orden)}
+                            </span>
+                            <span className="truncate text-sm font-medium">
+                              {cobro.orden.clienteNombre || "Sin cliente"}
+                            </span>
+                          </div>
+                          <span className={cobro.anulado ? "shrink-0 font-semibold tabular-nums line-through text-muted-foreground" : "shrink-0 font-semibold tabular-nums"}>
+                            {formatPrice(cobro.monto)}
+                          </span>
+                        </div>
+                        {/* Row 2: date · method · device  |  status */}
+                        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                          <span className="flex min-w-0 items-center gap-1">
+                            <Calendar className="h-3 w-3 shrink-0" />
+                            <span className="truncate">
+                              {formatDateTime(cobro.fecha)} · {metodoPagoLabels[cobro.metodoPago] || cobro.metodoPago}
+                              {cobro.orden.equipo ? ` · ${cobro.orden.equipo}` : ""}
+                            </span>
+                          </span>
+                          {cobro.anulado
+                            ? <Badge variant="destructive" className="shrink-0 text-xs">Anulado</Badge>
+                            : <Badge variant="success" className="shrink-0 text-xs">Cobrado</Badge>}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </ListaAnimada>
+                {total > pageSize && (
+                  <div className="mt-4">
+                    <DataTablePagination
+                      page={page}
+                      pageSize={pageSize}
+                      total={total}
+                      dataLength={cobros.length}
+                      onPageChange={setPage}
+                      onPageSizeChange={setPageSize}
+                    />
+                  </div>
+                )}
+              </>
             )}
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
     </div>
   )
 }

@@ -182,7 +182,7 @@ describe("GET /api/cotizaciones/[id]/pdf", () => {
     mockAuthSuccess({ role: "VENDEDOR", userId: U1, sucursalId: S1 })
     const { status, body } = await parseResponse(await pdfCotizacion(createGetRequest(), ctx))
     expect(status).toBe(404)
-    expect(body.error).toBe("Cotizacion no encontrada")
+    expect(body.error).toBe("Cotización no encontrada")
   })
 })
 

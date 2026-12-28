@@ -256,7 +256,7 @@ function Contenido({ alcance, cargar, aplicando, setAplicando, onCerrar, onAplic
                   : `Cambian ${cambios.length} ${cambios.length === 1 ? "precio" : "precios"}`}
               </p>
               {bajoCosto > 0 && (
-                <p className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+                <p className="flex items-center gap-1.5 text-xs text-warning-text">
                   <AlertTriangle className="h-3.5 w-3.5" />
                   {bajoCosto} {bajoCosto === 1 ? "ítem quedaría" : "ítems quedarían"} con el precio de venta por
                   debajo del costo.

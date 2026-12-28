@@ -80,23 +80,40 @@ export function OrgUsersTab({ users: initialUsers, onUpdated }: OrgUsersTabProps
     )
   }
 
-  function handleResetPassword(userId: string) {
+  async function handleResetPassword(user: OrganizationUser) {
+    const ok = await confirm({
+      title: `¿Enviarle un correo a ${user.nombre}?`,
+      description: `A ${user.email} le llega un enlace para elegir otra contraseña. La actual sirve hasta que la cambie.`,
+      confirmText: "Enviar correo",
+      variant: "warning",
+    })
+    if (!ok) return
     handleAction(
-      userId,
-      `/api/superadmin/users/${userId}/reset-password`,
+      user.id,
+      `/api/superadmin/users/${user.id}/reset-password`,
       {},
       () => {} // No state change needed
     )
   }
 
-  function handleChangeRole(userId: string, rol: UserRole) {
+  async function handleChangeRole(user: OrganizationUser, rol: UserRole) {
+    const ok = await confirm({
+      title: `¿Cambiar el rol de ${user.nombre}?`,
+      description:
+        rol === "ADMIN"
+          ? `Pasa de ${user.rol} a ADMIN: va a ver y cambiar todo en el taller, incluso la configuración y la plata.`
+          : `Pasa de ${user.rol} a ${rol}: va a ver solo lo que permite ese rol.`,
+      confirmText: "Cambiar rol",
+      variant: "warning",
+    })
+    if (!ok) return
     handleAction(
-      userId,
-      `/api/superadmin/users/${userId}/change-role`,
+      user.id,
+      `/api/superadmin/users/${user.id}/change-role`,
       { rol },
       () => {
         setUsers((prev) =>
-          prev.map((u) => (u.id === userId ? { ...u, rol } : u))
+          prev.map((u) => (u.id === user.id ? { ...u, rol } : u))
         )
         onUpdated?.()
       }
@@ -165,7 +182,7 @@ export function OrgUsersTab({ users: initialUsers, onUpdated }: OrgUsersTabProps
                     <td className="p-3">
                       <Select
                         value={user.rol}
-                        onValueChange={(v) => handleChangeRole(user.id, v as UserRole)}
+                        onValueChange={(v) => handleChangeRole(user, v as UserRole)}
                         disabled={isLoading}
                       >
                         <SelectTrigger className="h-8 w-[130px]">
@@ -196,7 +213,7 @@ export function OrgUsersTab({ users: initialUsers, onUpdated }: OrgUsersTabProps
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => handleResetPassword(user.id)}
+                          onClick={() => handleResetPassword(user)}
                           disabled={isLoading}
                           title="Enviar email para restablecer la contraseña"
                         >
@@ -235,7 +252,7 @@ export function OrgUsersTab({ users: initialUsers, onUpdated }: OrgUsersTabProps
                             title="Bloquear acceso"
                             aria-label={`Bloquear acceso de ${user.nombre}`}
                           >
-                            <UserX className="h-4 w-4 text-red-500" />
+                            <UserX className="h-4 w-4 text-destructive-text" />
                           </Button>
                         ) : (
                           <Button
@@ -246,7 +263,7 @@ export function OrgUsersTab({ users: initialUsers, onUpdated }: OrgUsersTabProps
                             title="Habilitar acceso"
                             aria-label={`Habilitar acceso de ${user.nombre}`}
                           >
-                            <UserCheck className="h-4 w-4 text-green-500" />
+                            <UserCheck className="h-4 w-4 text-success-text" />
                           </Button>
                         )}
                       </div>

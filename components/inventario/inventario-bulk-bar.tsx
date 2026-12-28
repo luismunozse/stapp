@@ -69,7 +69,7 @@ export function InventarioBulkBar({
         await showError(json.error || "Error al ejecutar la acción")
         return
       }
-      await showSuccess(`${json.updated} item${json.updated === 1 ? "" : "s"} actualizados`)
+      await showSuccess(`${json.updated} ítem${json.updated === 1 ? "" : "s"} actualizado${json.updated === 1 ? "" : "s"}`)
       onClear()
       onSuccess()
     } catch {
@@ -81,8 +81,8 @@ export function InventarioBulkBar({
 
   const handleDelete = async () => {
     const ok = await confirm({
-      title: "Eliminar items",
-      description: `¿Eliminar permanentemente ${selectedCount} item${selectedCount === 1 ? "" : "s"}? Los que estén en uso en órdenes, compras o devoluciones no se eliminarán.`,
+      title: "Eliminar ítems",
+      description: `¿Eliminar permanentemente ${selectedCount} ítem${selectedCount === 1 ? "" : "s"}? Los que estén en uso en órdenes, compras o devoluciones no se eliminarán.`,
       confirmText: "Eliminar",
       cancelText: "Cancelar",
       variant: "danger",
@@ -104,7 +104,7 @@ export function InventarioBulkBar({
       const blocked: Array<{ id: string; codigo: string | null; nombre: string | null }> = json.blocked ?? []
 
       if (blocked.length === 0) {
-        await showSuccess(`${deleted} item${deleted === 1 ? "" : "s"} eliminados`)
+        await showSuccess(`${deleted} ítem${deleted === 1 ? "" : "s"} eliminado${deleted === 1 ? "" : "s"}`)
         onClear()
         onSuccess()
         return
@@ -120,10 +120,10 @@ export function InventarioBulkBar({
       const more = blocked.length > 3 ? ` y ${blocked.length - 3} más` : ""
       const headTitle = deleted > 0
         ? `${deleted} eliminado${deleted === 1 ? "" : "s"}, ${blocked.length} en uso`
-        : `${blocked.length} item${blocked.length === 1 ? "" : "s"} en uso`
+        : `${blocked.length} ítem${blocked.length === 1 ? "" : "s"} en uso`
       const wantArchive = await confirm({
         title: headTitle,
-        description: `${blocked.length === 1 ? "Este item no se puede eliminar" : "Estos items no se pueden eliminar"} porque ${blocked.length === 1 ? "está" : "están"} en uso (${preview}${more}). ¿Archivar${blocked.length === 1 ? "lo" : "los"} en su lugar?`,
+        description: `${blocked.length === 1 ? "Este ítem no se puede eliminar" : "Estos ítems no se pueden eliminar"} porque ${blocked.length === 1 ? "está" : "están"} en uso (${preview}${more}). ¿Archivar${blocked.length === 1 ? "lo" : "los"} en su lugar?`,
         confirmText: "Archivar",
         cancelText: "Mantener",
         variant: "info",
@@ -143,7 +143,7 @@ export function InventarioBulkBar({
         await showError(arcJson.error || "Error al archivar")
         return
       }
-      await showSuccess(`${arcJson.updated} item${arcJson.updated === 1 ? "" : "s"} archivados`)
+      await showSuccess(`${arcJson.updated} ítem${arcJson.updated === 1 ? "" : "s"} archivado${arcJson.updated === 1 ? "" : "s"}`)
       onClear()
       onSuccess()
     } catch {
@@ -155,8 +155,8 @@ export function InventarioBulkBar({
 
   const handleArchive = async () => {
     const ok = await confirm({
-      title: "Archivar items",
-      description: `¿Archivar ${selectedCount} item${selectedCount === 1 ? "" : "s"}? No aparecerán en búsquedas ni ventas, pero se conservan los movimientos.`,
+      title: "Archivar ítems",
+      description: `¿Archivar ${selectedCount} ítem${selectedCount === 1 ? "" : "s"}? No aparecerán en búsquedas ni ventas, pero se conservan los movimientos.`,
       confirmText: "Archivar",
       cancelText: "Cancelar",
       variant: "danger",
@@ -185,7 +185,7 @@ export function InventarioBulkBar({
       : "Sin proveedor"
     const ok = await confirm({
       title: "Cambiar proveedor",
-      description: `¿Asignar "${nombre}" a ${selectedCount} item${selectedCount === 1 ? "" : "s"}?`,
+      description: `¿Asignar "${nombre}" a ${selectedCount} ítem${selectedCount === 1 ? "" : "s"}?`,
       confirmText: "Aplicar",
       cancelText: "Cancelar",
       variant: "info",
@@ -231,7 +231,7 @@ export function InventarioBulkBar({
           <PopoverContent className="w-64 space-y-2">
             <div className="text-sm font-medium">Cambiar categoría</div>
             <Select value={categoria} onValueChange={setCategoria}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Categoría">
                 <SelectValue placeholder="Seleccionar..." />
               </SelectTrigger>
               <SelectContent>
@@ -265,7 +265,7 @@ export function InventarioBulkBar({
           <PopoverContent className="w-64 space-y-2">
             <div className="text-sm font-medium">Cambiar proveedor</div>
             <Select value={proveedorSel} onValueChange={setProveedorSel}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Proveedor">
                 <SelectValue placeholder="Seleccionar..." />
               </SelectTrigger>
               <SelectContent>

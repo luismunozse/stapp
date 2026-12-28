@@ -92,9 +92,7 @@ describe("OrdenDetail — practice order", () => {
 
     expect(await screen.findByRole("heading", { name: "Orden de práctica" })).toBeInTheDocument()
     for (const id of ACCIONES) expect(screen.queryByTestId(id)).not.toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /^PDF$/ })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /Imprimir/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /Etiqueta/ })).not.toBeInTheDocument()
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument()
     expect(screen.queryByText(/Generar Remito/i)).not.toBeInTheDocument()
   })
@@ -105,7 +103,7 @@ describe("OrdenDetail — practice order", () => {
 
     expect((await screen.findAllByTestId("costos-card")).length).toBeGreaterThan(0)
     expect(screen.getAllByTestId("estado-card").length).toBeGreaterThan(0)
-    expect(screen.getByRole("button", { name: /PDF/ })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Imprimir" })).toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Orden de práctica" })).not.toBeInTheDocument()
   })
 })

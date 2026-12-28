@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAdminOrSelf } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { ESTADOS_ACTIVOS, ESTADOS_COMPLETADOS } from "@/lib/order-states"
+import { escapeOrIlikeTerm } from "@/lib/pg-search"
 
 type EstadoFiltro = "activas" | "completadas" | "todas" | string
 
@@ -20,7 +21,7 @@ export async function GET(
       Math.max(1, parseInt(searchParams.get("limit") || "10", 10))
     )
     const estado = (searchParams.get("estado") || "todas") as EstadoFiltro
-    const q = (searchParams.get("q") || "").trim()
+    const q = escapeOrIlikeTerm(searchParams.get("q") || "")
 
     const { data: tecnico } = await supabaseAdmin
       .from("users")
@@ -62,8 +63,7 @@ export async function GET(
     }
 
     if (q) {
-      const safe = q.replace(/[%,]/g, " ")
-      query = query.or(`dispositivo.ilike.%${safe}%,codigo_orden.ilike.%${safe}%`)
+      query = query.or(`dispositivo.ilike.%${q}%,codigo_orden.ilike.%${q}%`)
     }
 
     const from = (page - 1) * limit

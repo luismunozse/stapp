@@ -102,8 +102,8 @@ describe("InventarioBulkForm — borrador local", () => {
     await screen.findByText(/se restauró un borrador no guardado/i)
 
     expect(screen.getByLabelText("Stock por defecto")).toHaveValue(5)
-    expect(screen.getByLabelText("Precio compra por defecto")).toHaveValue(100)
-    expect(screen.getByLabelText("Precio venta por defecto")).toHaveValue(250)
+    expect(screen.getByLabelText("Precio compra por defecto")).toHaveValue("100")
+    expect(screen.getByLabelText("Precio venta por defecto")).toHaveValue("250")
   })
 
   it("le da a cada fila restaurada un id propio", async () => {
@@ -360,7 +360,7 @@ describe("InventarioBulkForm — borrador local (lo que se escribe)", () => {
     // control de esta pantalla y no se graba nada.
     renderBulk()
 
-    const nombres = screen.getAllByPlaceholderText("Ej: Funda iPhone 15 Pro")
+    const nombres = screen.getAllByPlaceholderText("Nombre del producto")
     fireEvent.change(nombres[0], { target: { value: "Funda A" } })
     fireEvent.change(screen.getByLabelText("Stock por defecto"), { target: { value: "9" } })
     await act(async () => {

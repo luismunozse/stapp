@@ -6,14 +6,13 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useCurrency } from "@/contexts/currency-context"
 import type { NotaCreditoFila } from "@/lib/notas-credito/listado"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { esFalla } from "@/components/ventas/use-saldo-cuenta"
+import { leerApi } from "@/lib/pedir-api"
 import { NotaCreditoAcciones } from "./nota-credito-acciones"
 
-// Un error (orden que el usuario no ve, red) deja el bloque vacío: el detalle
-// de la orden no puede romperse por un bloque secundario.
 const fetcher = async (url: string): Promise<NotaCreditoFila[]> => {
-  const res = await fetch(url)
-  if (!res.ok) return []
-  const body = await res.json()
+  const body = await leerApi(url)
   return Array.isArray(body) ? body : []
 }
 
@@ -33,8 +32,19 @@ export function useNotasCreditoOrden(ordenId: string) {
  */
 export function NotasCreditoOrden({ ordenId }: { ordenId: string }) {
   const { formatPrice, formatDate } = useCurrency()
-  const { data } = useNotasCreditoOrden(ordenId)
+  const { data, error, mutate } = useNotasCreditoOrden(ordenId)
   const notas = data ?? []
+  // Si la orden no es de este usuario el bloque no aparece; si se cayó, se dice: una nota de
+  // crédito que no se ve parece plata que nunca se devolvió.
+  if (error && !data && esFalla(error)) {
+    return (
+      <Card>
+        <CardContent className="p-4">
+          <AvisoFallo onReintentar={() => mutate()}>No pudimos cargar las notas de crédito de esta orden.</AvisoFallo>
+        </CardContent>
+      </Card>
+    )
+  }
   if (notas.length === 0) return null
 
   return (

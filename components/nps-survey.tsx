@@ -11,6 +11,8 @@ import {
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
+import { toast } from "sonner"
 
 export function NpsSurvey() {
   const [show, setShow] = useState(false)
@@ -39,15 +41,19 @@ export function NpsSurvey() {
     if (score === null) return
     setSubmitting(true)
     try {
-      await fetch("/api/nps", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ score, comentario: comentario.trim() || null }),
-      })
+      await pedirApi(
+        "/api/nps",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ score, comentario: comentario.trim() || null }),
+        },
+        "No pudimos guardar tu respuesta. Probá de nuevo."
+      )
       setStep("thanks")
       setTimeout(() => setShow(false), 2000)
-    } catch {
-      // silenciar
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No pudimos guardar tu respuesta. Probá de nuevo."))
     } finally {
       setSubmitting(false)
     }
@@ -86,10 +92,10 @@ export function NpsSurvey() {
                       "hover:scale-110 focus:outline-none focus:ring-2 focus:ring-primary",
                       score === i
                         ? i <= 6
-                          ? "bg-red-500 text-white shadow-lg"
+                          ? "bg-destructive text-destructive-foreground shadow-lg"
                           : i <= 8
-                            ? "bg-amber-500 text-white shadow-lg"
-                            : "bg-green-500 text-white shadow-lg"
+                            ? "bg-warning text-warning-foreground shadow-lg"
+                            : "bg-success text-success-foreground shadow-lg"
                         : "bg-muted hover:bg-muted/80 text-foreground"
                     )}
                   >

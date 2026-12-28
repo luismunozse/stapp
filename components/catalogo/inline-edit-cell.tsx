@@ -1,7 +1,9 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 import { Input } from "@/components/ui/input"
+import { formatMontoInput } from "@/lib/parse-money"
 import type { ParseResult } from "@/lib/catalogo/inline-edit"
 
 interface InlineEditCellProps {
@@ -12,6 +14,8 @@ interface InlineEditCellProps {
   ariaLabel: string
   placeholder?: React.ReactNode
   align?: "left" | "right"
+  /** Es plata: se escribe con punto de miles, algo que un campo numérico lee como decimal. */
+  importe?: boolean
 }
 
 export function InlineEditCell({
@@ -22,6 +26,7 @@ export function InlineEditCell({
   ariaLabel,
   placeholder,
   align = "right",
+  importe = false,
 }: InlineEditCellProps) {
   const [editing, setEditing] = useState(false)
   const [raw, setRaw] = useState("")
@@ -37,7 +42,7 @@ export function InlineEditCell({
   }, [editing])
 
   const open = () => {
-    setRaw(value == null ? "" : String(value))
+    setRaw(value == null ? "" : importe ? formatMontoInput(value) : String(value))
     editingRef.current = true
     setEditing(true)
   }
@@ -52,6 +57,7 @@ export function InlineEditCell({
     if (saving || !editingRef.current) return
     const parsed = parse(raw)
     if (!parsed.ok) {
+      toast.error("No se entiende lo que escribiste. Quedó el valor anterior.")
       cancel()
       return
     }
@@ -74,7 +80,7 @@ export function InlineEditCell({
     return (
       <Input
         ref={inputRef}
-        type="number"
+        type={importe ? "text" : "number"}
         inputMode="decimal"
         value={raw}
         disabled={saving}

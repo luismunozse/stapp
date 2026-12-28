@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { OG_IMAGES } from "@/lib/og/metadata"
 
 export const metadata: Metadata = {
-  title: "Manual de Uso - STApp",
+  title: "Manual de uso - STApp",
   description:
     "Manual completo de uso de STApp. Aprendé a gestionar órdenes, inventario, clientes, facturación y más en tu taller de servicio técnico.",
   keywords: [
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   ],
   openGraph: {
     images: OG_IMAGES,
-    title: "Manual de Uso - STApp",
+    title: "Manual de uso - STApp",
     description:
       "Manual completo de uso de STApp para gestionar tu taller de servicio técnico.",
     url: "https://stapp.com.ar/ayuda/manual",

@@ -15,6 +15,9 @@ import {
   type CommissionConfig,
 } from "@/lib/commissions/config"
 import type { CommissionBaseKind } from "@/lib/commissions/types"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
+import { useCambiosSinGuardar } from "@/hooks/use-cambios-sin-guardar"
 
 const CONFIG_URL = "/api/comisiones/config"
 const SAVE_ERROR = "No se pudieron guardar las reglas"
@@ -32,11 +35,9 @@ const OPTION_CLASS =
 const OPTION_ENABLED_CLASS = "cursor-pointer hover:bg-accent/40"
 const INPUT_CLASS = "mt-1 h-4 w-4 border-border text-primary focus:ring-primary"
 
-// Resolves to the parsed rule set, or null when the route answered an error or an unexpected shape.
+// Resolves to the parsed rule set, or null when the route answered an unexpected shape.
 async function fetchConfig(url: string): Promise<CommissionConfig | null> {
-  const res = await fetch(url)
-  if (!res.ok) return null
-  const parsed = commissionConfigSchema.safeParse(await res.json())
+  const parsed = commissionConfigSchema.safeParse(await leerApi(url))
   return parsed.success ? parsed.data : null
 }
 
@@ -101,7 +102,7 @@ function Flag({ label, help, checked, disabled, onChange }: FlagProps) {
 }
 
 export function ComisionesConfig({ allowEdit }: { allowEdit: boolean }) {
-  const { data, isLoading, mutate } = useSWR(CONFIG_URL, fetchConfig, { revalidateOnFocus: false })
+  const { data, error, isLoading, mutate } = useSWR(CONFIG_URL, fetchConfig, { revalidateOnFocus: false })
   const [draft, setDraft] = useState<CommissionConfig | null>(null)
   // Raw text of the number input, so a half-typed value ("", "1.") is not rewritten under the cursor.
   const [rateText, setRateText] = useState("")
@@ -114,6 +115,13 @@ export function ComisionesConfig({ allowEdit }: { allowEdit: boolean }) {
       setRateText(String(data.recepcionPorcentajeDefault))
     }
   }, [data, draft])
+
+  useCambiosSinGuardar(
+    allowEdit &&
+      !!data &&
+      !!draft &&
+      (JSON.stringify(draft) !== JSON.stringify(data) || rateText !== String(data.recepcionPorcentajeDefault))
+  )
 
   if (isLoading || (data && !draft)) {
     return (
@@ -128,8 +136,8 @@ export function ComisionesConfig({ allowEdit }: { allowEdit: boolean }) {
   if (!data || !draft) {
     return (
       <Card>
-        <CardContent className="p-4 sm:p-6 text-sm text-destructive-text" role="alert">
-          No se pudieron cargar las reglas de comisiones.
+        <CardContent className="p-2">
+          <ErrorDeCarga que="las reglas de comisiones" error={error} onReintentar={() => mutate()} />
         </CardContent>
       </Card>
     )
@@ -173,7 +181,7 @@ export function ComisionesConfig({ allowEdit }: { allowEdit: boolean }) {
       <CardHeader className="p-4 sm:p-6">
         <CardTitle className="text-base sm:text-lg">Comisiones de reparaciones</CardTitle>
         <CardDescription className="text-xs sm:text-sm">
-          Estas reglas definen cuándo y sobre qué monto ganan comisión el técnico y la persona que recibió el equipo. Un
+          Estas reglas definen cuándo y sobre qué monto ganan comisión el técnico y la persona que recibió la orden. Un
           cambio recalcula las comisiones pendientes; las ya pagadas no cambian.
         </CardDescription>
       </CardHeader>
@@ -248,9 +256,9 @@ export function ComisionesConfig({ allowEdit }: { allowEdit: boolean }) {
             </p>
           )}
           <p id="comision-recepcion-ayuda" className="text-xs text-muted-foreground">
-            Se aplica a quien recibe un equipo y no tiene un porcentaje de recepción propio. Con 0, la recepción no
+            Se aplica a quien recibe una orden y no tiene un porcentaje de recepción propio. Con 0, la recepción no
             genera comisión. Cada orden guarda el porcentaje vigente al recibirla: un cambio no modifica órdenes ya
-            recibidas. También se aplica a los administradores que reciben equipos.
+            recibidas. También se aplica a los administradores que reciben órdenes.
           </p>
         </div>
 
@@ -264,7 +272,7 @@ export function ComisionesConfig({ allowEdit }: { allowEdit: boolean }) {
           />
           <Flag
             label="Las órdenes entregadas sin reparar generan comisión"
-            help="Vale para el técnico y para la persona que recibió el equipo."
+            help="Vale para el técnico y para la persona que recibió la orden."
             checked={draft.sinReparacionComisiona}
             disabled={disabled}
             onChange={(sinReparacionComisiona) => patch({ sinReparacionComisiona })}

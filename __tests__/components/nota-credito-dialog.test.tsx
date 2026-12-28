@@ -43,15 +43,15 @@ describe("NotaCreditoDialog — tope y idempotencia", () => {
   it("el máximo descuenta las NC previas no anuladas de la orden", async () => {
     stubFetch([fila(300, false), fila(200, true)], [])
     renderDialog()
-    expect(await screen.findByText(/Máximo: \$700\.00/)).toBeInTheDocument()
+    expect(await screen.findByText(/Máximo: \$700/)).toBeInTheDocument()
   })
 
   it("no deja emitir por encima de lo disponible", async () => {
     const fn = stubFetch([fila(300, false)], [])
     renderDialog()
-    await screen.findByText(/Máximo: \$700\.00/)
+    await screen.findByText(/Máximo: \$700/)
 
-    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "800" } })
+    fireEvent.change(screen.getByLabelText("Monto"), { target: { value: "800" } })
     fireEvent.click(screen.getByRole("button", { name: /Emitir NC/ }))
 
     await waitFor(() => expect(showError).toHaveBeenCalled())
@@ -61,9 +61,9 @@ describe("NotaCreditoDialog — tope y idempotencia", () => {
   it("un reintento tras un error de red manda la misma clave de idempotencia", async () => {
     const fn = stubFetch([], ["red", { ok: true, body: { id: "nc1", numero: "NC-1" } }])
     renderDialog()
-    await screen.findByText(/Máximo: \$1000\.00/)
+    await screen.findByText(/Máximo: \$1\.000/)
 
-    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "100" } })
+    fireEvent.change(screen.getByLabelText("Monto"), { target: { value: "100" } })
     fireEvent.click(screen.getByRole("button", { name: /Emitir NC/ }))
     await waitFor(() => expect(showError).toHaveBeenCalledWith("Error de red"))
     fireEvent.click(screen.getByRole("button", { name: /Emitir NC/ }))

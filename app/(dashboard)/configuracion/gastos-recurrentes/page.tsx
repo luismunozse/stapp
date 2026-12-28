@@ -19,6 +19,9 @@ import { useCurrency } from "@/contexts/currency-context"
 import { todayInTimeZone } from "@/lib/timezone"
 import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { MoneyInput } from "@/components/ui/money-input"
+import { leerApi, pedirApi, mensajeDeError } from "@/lib/pedir-api"
 
 interface Categoria {
   id: string
@@ -62,6 +65,7 @@ export default function GastosRecurrentesPage() {
   const [gastos, setGastos] = useState<Gasto[]>([])
   const [categorias, setCategorias] = useState<Categoria[]>([])
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Gasto | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
@@ -72,7 +76,7 @@ export default function GastosRecurrentesPage() {
   // form state
   const [categoriaId, setCategoriaId] = useState<string>("")
   const [concepto, setConcepto] = useState("")
-  const [monto, setMonto] = useState("")
+  const [monto, setMonto] = useState<number | null>(null)
   const [metodoPago, setMetodoPago] = useState("EFECTIVO")
   const [frecuencia, setFrecuencia] = useState<"SEMANAL" | "MENSUAL" | "ANUAL">("MENSUAL")
   const [diaDelMes, setDiaDelMes] = useState<string>("1")
@@ -84,11 +88,14 @@ export default function GastosRecurrentesPage() {
     setLoading(true)
     try {
       const [gRes, cRes] = await Promise.all([
-        fetch("/api/gastos-recurrentes").then((r) => r.json()),
-        fetch("/api/categorias-gasto").then((r) => r.json()),
+        leerApi("/api/gastos-recurrentes"),
+        leerApi("/api/categorias-gasto"),
       ])
       setGastos(gRes.gastos || [])
       setCategorias(cRes.categorias || [])
+      setErrorCarga(null)
+    } catch (err) {
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -100,7 +107,7 @@ export default function GastosRecurrentesPage() {
     setEditing(null)
     setCategoriaId("")
     setConcepto("")
-    setMonto("")
+    setMonto(null)
     setMetodoPago("EFECTIVO")
     setFrecuencia("MENSUAL")
     setDiaDelMes("1")
@@ -114,7 +121,7 @@ export default function GastosRecurrentesPage() {
     setEditing(g)
     setCategoriaId(g.categoriaGastoId || "")
     setConcepto(g.concepto)
-    setMonto(g.monto.toString())
+    setMonto(Number(g.monto))
     setMetodoPago(g.metodoPago)
     setFrecuencia(g.frecuencia)
     setDiaDelMes(g.diaDelMes?.toString() || "1")
@@ -126,9 +133,8 @@ export default function GastosRecurrentesPage() {
 
   const handleSave = async () => {
     setError("")
-    const m = parseFloat(monto)
     if (!concepto.trim()) return setError("El concepto es requerido")
-    if (!m || m <= 0) return setError("El monto debe ser mayor a 0")
+    if (!monto || monto <= 0) return setError("El monto debe ser mayor a 0")
     if (!proximoVencimiento) return setError("La próxima fecha es requerida")
 
     setSaving(true)
@@ -136,7 +142,7 @@ export default function GastosRecurrentesPage() {
       const body = {
         categoriaGastoId: categoriaId || null,
         concepto: concepto.trim(),
-        monto: m,
+        monto,
         metodoPago,
         frecuencia,
         diaDelMes: frecuencia === "MENSUAL" ? parseInt(diaDelMes) : null,
@@ -208,23 +214,25 @@ export default function GastosRecurrentesPage() {
     setMaterializing(true)
     setMaterializeMsg("")
     try {
-      const res = await fetch("/api/gastos-recurrentes/materializar", { method: "POST" })
+      const res = await pedirApi(
+        "/api/gastos-recurrentes/materializar",
+        { method: "POST" },
+        "No pudimos generar los gastos vencidos."
+      )
       const data = await res.json()
-      if (res.ok) {
-        const fallidos = Array.isArray(data.fallidos) ? data.fallidos.length : 0
-        if (fallidos > 0) {
-          setMaterializeMsg(
-            `Se generaron ${data.generados} gastos; ${fallidos} no se pudieron generar. Probá de nuevo.`
-          )
-        } else if (data.generados === 0) {
-          setMaterializeMsg("No hay gastos vencidos para generar")
-        } else {
-          setMaterializeMsg(`✓ Se generaron ${data.generados} gastos vencidos`)
-        }
-        fetchAll()
+      const fallidos = Array.isArray(data.fallidos) ? data.fallidos.length : 0
+      if (fallidos > 0) {
+        setMaterializeMsg(
+          `Se generaron ${data.generados} gastos; ${fallidos} no se pudieron generar. Probá de nuevo.`
+        )
+      } else if (data.generados === 0) {
+        setMaterializeMsg("No hay gastos vencidos para generar")
       } else {
-        setMaterializeMsg(`Error: ${data.error}`)
+        setMaterializeMsg(`Se generaron ${data.generados} gastos vencidos`)
       }
+      fetchAll()
+    } catch (err) {
+      setMaterializeMsg(mensajeDeError(err, "No pudimos generar los gastos vencidos."))
     } finally {
       setMaterializing(false)
       setTimeout(() => setMaterializeMsg(""), 5000)
@@ -263,13 +271,23 @@ export default function GastosRecurrentesPage() {
     >
 
       {materializeMsg && (
-        <div className="text-sm bg-muted/50 border rounded-lg p-3">{materializeMsg}</div>
+        <div role="status" className="text-sm bg-muted/50 border rounded-lg p-3">{materializeMsg}</div>
+      )}
+
+      {!!errorCarga && gastos.length > 0 && (
+        <ErrorDeCarga que="los gastos recurrentes" error={errorCarga} conDatos onReintentar={fetchAll} />
       )}
 
       {loading ? (
         <div className="flex items-center justify-center py-12">
           <AroCarga className="h-6 w-6 text-muted-foreground" />
         </div>
+      ) : errorCarga && gastos.length === 0 ? (
+        <Card>
+          <CardContent className="p-2">
+            <ErrorDeCarga que="los gastos recurrentes" error={errorCarga} onReintentar={fetchAll} />
+          </CardContent>
+        </Card>
       ) : gastos.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-muted-foreground space-y-2">
@@ -294,7 +312,7 @@ export default function GastosRecurrentesPage() {
                     key={g.id}
                     className={`flex items-center justify-between p-3 rounded-lg border ${
                       g.activo ? "" : "opacity-50"
-                    } ${vencido ? "border-amber-400 bg-amber-50/50 dark:bg-amber-950/20" : ""}`}
+                    } ${vencido ? "border-warning/40 bg-warning/10" : ""}`}
                   >
                     <div className="flex-1 min-w-0 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -316,7 +334,7 @@ export default function GastosRecurrentesPage() {
                           </Badge>
                         )}
                         {vencido && (
-                          <Badge className="text-xs bg-amber-500">Vencido</Badge>
+                          <Badge variant="outline" className="text-xs border-warning/40 text-warning-text">Vencido</Badge>
                         )}
                         {!g.activo && (
                           <Badge variant="outline" className="text-xs">Pausado</Badge>
@@ -333,6 +351,7 @@ export default function GastosRecurrentesPage() {
                       <Switch
                         checked={g.activo}
                         onCheckedChange={() => handleToggleActivo(g)}
+                        aria-label={`${g.activo ? "Pausar" : "Activar"} ${g.concepto}`}
                         className="mr-1"
                       />
                       <IconButton label="Editar gasto recurrente" variant="ghost" onClick={() => openEdit(g)}>
@@ -362,8 +381,9 @@ export default function GastosRecurrentesPage() {
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div>
-              <label className="text-sm font-medium">Concepto</label>
+              <label htmlFor="gr-concepto" className="text-sm font-medium">Concepto</label>
               <Input
+                id="gr-concepto"
                 value={concepto}
                 onChange={(e) => setConcepto(e.target.value)}
                 placeholder="Ej: Alquiler local"
@@ -372,21 +392,18 @@ export default function GastosRecurrentesPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-sm font-medium">Monto</label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
+                <label htmlFor="gr-monto" className="text-sm font-medium">Monto</label>
+                <MoneyInput
+                  id="gr-monto"
                   value={monto}
-                  onChange={(e) => setMonto(e.target.value)}
-                  placeholder="0.00"
+                  onValueChange={setMonto}
                   className="mt-1"
                 />
               </div>
               <div>
-                <label className="text-sm font-medium">Método</label>
+                <label htmlFor="gr-metodo" className="text-sm font-medium">Método</label>
                 <Select value={metodoPago} onValueChange={setMetodoPago}>
-                  <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="gr-metodo" className="mt-1"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {METODOS.map((m) => (
                       <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
@@ -396,9 +413,9 @@ export default function GastosRecurrentesPage() {
               </div>
             </div>
             <div>
-              <label className="text-sm font-medium">Categoría</label>
+              <label htmlFor="gr-categoria" className="text-sm font-medium">Categoría</label>
               <Select value={categoriaId || "_none"} onValueChange={(v) => setCategoriaId(v === "_none" ? "" : v)}>
-                <SelectTrigger className="mt-1"><SelectValue placeholder="Sin categoría" /></SelectTrigger>
+                <SelectTrigger id="gr-categoria" className="mt-1"><SelectValue placeholder="Sin categoría" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="_none">Sin categoría</SelectItem>
                   {categorias.map((c) => (
@@ -409,9 +426,9 @@ export default function GastosRecurrentesPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-sm font-medium">Frecuencia</label>
+                <label htmlFor="gr-frecuencia" className="text-sm font-medium">Frecuencia</label>
                 <Select value={frecuencia} onValueChange={(v) => setFrecuencia(v as any)}>
-                  <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="gr-frecuencia" className="mt-1"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {FRECUENCIAS.map((f) => (
                       <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>
@@ -421,8 +438,9 @@ export default function GastosRecurrentesPage() {
               </div>
               {frecuencia === "MENSUAL" && (
                 <div>
-                  <label className="text-sm font-medium">Día del mes</label>
+                  <label htmlFor="gr-dia" className="text-sm font-medium">Día del mes</label>
                   <Input
+                    id="gr-dia"
                     type="number"
                     min="1"
                     max="31"
@@ -434,8 +452,9 @@ export default function GastosRecurrentesPage() {
               )}
             </div>
             <div>
-              <label className="text-sm font-medium">Próximo vencimiento</label>
+              <label htmlFor="gr-proximo" className="text-sm font-medium">Próximo vencimiento</label>
               <Input
+                id="gr-proximo"
                 type="date"
                 value={proximoVencimiento}
                 onChange={(e) => setProximoVencimiento(e.target.value)}
@@ -443,15 +462,16 @@ export default function GastosRecurrentesPage() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium">Observaciones (opcional)</label>
+              <label htmlFor="gr-observaciones" className="text-sm font-medium">Observaciones (opcional)</label>
               <Textarea
+                id="gr-observaciones"
                 value={observaciones}
                 onChange={(e) => setObservaciones(e.target.value)}
                 rows={2}
                 className="mt-1"
               />
             </div>
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>

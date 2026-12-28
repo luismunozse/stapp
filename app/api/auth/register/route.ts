@@ -26,7 +26,7 @@ const registerSchema = z.object({
       .string()
       .optional()
       .refine((v) => v === undefined || v === "" || isRubroId(v), {
-        message: "Rubro invalido",
+        message: "Rubro inválido",
       }),
     // Texto libre para el rubro generico ("maquinas de cafe"). De aca sale el
     // nombre del tipo de equipo y el vocabulario, que es lo que cubre el long

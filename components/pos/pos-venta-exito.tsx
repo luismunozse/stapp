@@ -10,6 +10,7 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useCurrency } from "@/contexts/currency-context"
+import { useFocusTrap } from "@/hooks/use-focus-trap"
 import { cn } from "@/lib/utils"
 import { PosTicketShare } from "./pos-ticket-share"
 import { METODO_LABELS } from "./metodo-pago-labels"
@@ -17,7 +18,9 @@ import type { CobroMostrador } from "./pos-types"
 import { lineasIva } from "@/lib/ventas/lineas-iva"
 import type { IvaPorTasa } from "@/lib/ventas/totales"
 import { AroCarga } from "@/components/ui/spinner"
+import { ConfirmarEmisionDialog } from "@/components/ventas/confirmar-emision-dialog"
 import { TildeAnimado } from "@/components/ui/tilde-animado"
+import { vibrarConfirmacion } from "@/lib/vibrar"
 
 /** Cuántos ítems se ven antes de colapsar el resto detrás de "y N más". */
 const ITEMS_VISIBLES = 3
@@ -74,7 +77,8 @@ interface PosVentaExitoProps {
   onClose: () => void
   /** Imprime por la térmica si está conectada; si no, por el diálogo del navegador. */
   onPrint: () => void
-  printer: { connected: boolean; printing: boolean }
+  /** `impreso`: cómo salió la última impresión en la térmica (null = todavía no se imprimió). */
+  printer: { connected: boolean; printing: boolean; impreso: boolean | null }
   facturacion: {
     disponible: boolean
     emitiendo: boolean
@@ -107,6 +111,7 @@ export function PosVentaExito({
   const { formatPrice } = useCurrency()
   const dialogRef = useRef<HTMLDivElement>(null)
   const [expandido, setExpandido] = useState(false)
+  const [confirmandoFactura, setConfirmandoFactura] = useState(false)
   const [remito, setRemito] = useState<{ id: string | null; generando: boolean; error: string | null }>({
     id: null,
     generando: false,
@@ -174,10 +179,14 @@ export function PosVentaExito({
   const cantGarantias = venta.garantias?.length ?? 0
   const comprobante = facturacion.comprobante
 
+  // Antes del foco de abajo: la trampa enfoca el primer botón y tiene que ganar el diálogo.
+  useFocusTrap(dialogRef, true)
+
   // El foco entra al diálogo (no al botón primario: si el Enter del cobro
   // llegara repetido, activaría "Nueva venta" sin querer).
   useEffect(() => {
     dialogRef.current?.focus()
+    vibrarConfirmacion()
   }, [])
 
   // Enter no cierra durante los primeros instantes: el segundo Enter de un
@@ -204,7 +213,8 @@ export function PosVentaExito({
   const ofrecerRemito = saldoPendiente > 0
   const hayEstados =
     cantGarantias > 0 ||
-    printer.connected ||
+    printer.printing ||
+    printer.impreso !== null ||
     !!comprobante ||
     !!facturacion.error ||
     !!remito.error ||
@@ -357,13 +367,23 @@ export function PosVentaExito({
                 {cantGarantias > 0 && (
                   <EstadoItem tono="ok">{textoGarantias(cantGarantias)}</EstadoItem>
                 )}
-                {printer.connected && (
-                  printer.printing ? (
-                    <EstadoItem tono="pendiente">Imprimiendo ticket…</EstadoItem>
-                  ) : (
-                    <EstadoItem tono="ok">Ticket impreso automáticamente</EstadoItem>
-                  )
-                )}
+                {printer.printing ? (
+                  <EstadoItem tono="pendiente">Imprimiendo ticket…</EstadoItem>
+                ) : printer.impreso === true ? (
+                  <EstadoItem tono="ok">Ticket impreso</EstadoItem>
+                ) : printer.impreso === false ? (
+                  <EstadoItem tono="error">
+                    No se pudo imprimir el ticket. La venta quedó registrada: revisá que la impresora esté encendida y
+                    conectada.{" "}
+                    <button
+                      type="button"
+                      onClick={onPrint}
+                      className="inline-flex min-h-11 items-center font-medium underline underline-offset-2 md:min-h-0"
+                    >
+                      Reintentar
+                    </button>
+                  </EstadoItem>
+                ) : null}
                 {comprobante && (
                   <EstadoItem tono="ok">
                     Factura {comprobante.tipo} #{comprobante.numero}{" "}
@@ -412,7 +432,7 @@ export function PosVentaExito({
                   <Button
                     variant="outline"
                     className="h-11"
-                    onClick={facturacion.onEmitir}
+                    onClick={() => setConfirmandoFactura(true)}
                     disabled={!!comprobante}
                     loading={facturacion.emitiendo}
                   >
@@ -441,6 +461,17 @@ export function PosVentaExito({
           </div>
         </div>
       </div>
+      <ConfirmarEmisionDialog
+        open={confirmandoFactura}
+        onOpenChange={setConfirmandoFactura}
+        tipo={null}
+        clienteNombre={venta.clienteNombre ?? null}
+        total={venta.total}
+        onConfirm={() => {
+          setConfirmandoFactura(false)
+          facturacion.onEmitir()
+        }}
+      />
     </div>
   )
 }

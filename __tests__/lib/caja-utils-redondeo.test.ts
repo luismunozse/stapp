@@ -43,3 +43,29 @@ describe("computeTotales: redondeo a centavos (arqueo)", () => {
     expect(t.ingresoReal).toBe(299.4)
   })
 })
+
+describe("computeTotales: cuenta corriente", () => {
+  it("un depósito que paga una orden fiada cuenta una sola vez", () => {
+    const t = computeTotales([
+      mov(10000, { fuente: "cuenta_corriente", tipo: "DEPOSITO_CUENTA" }),
+      mov(10000, { fuente: "cobros_orden", tipo: "COBRO_ORDEN", metodoPago: "CUENTA_CORRIENTE" }),
+    ])
+    expect(t.totalIngresos).toBe(10000)
+    expect(t.totalDia).toBe(10000)
+    expect(t.ingresoReal).toBe(10000)
+    expect(t.totalIngresosEfectivo).toBe(10000)
+    // El detalle lo sigue mostrando.
+    expect(t.porMetodo).toEqual({ EFECTIVO: 10000, CUENTA_CORRIENTE: 10000 })
+    expect(t.porTipo.COBRO_ORDEN).toMatchObject({ count: 1, total: 10000 })
+  })
+
+  it("anular un cobro hecho con cuenta corriente tampoco resta", () => {
+    const t = computeTotales([
+      mov(500),
+      mov(300, { tipo: "ANULACION_VENTA", metodoPago: "CUENTA_CORRIENTE", esEgreso: true, esAnulacion: true }),
+    ])
+    expect(t.totalEgresos).toBe(0)
+    expect(t.totalDia).toBe(500)
+    expect(t.porMetodo.CUENTA_CORRIENTE).toBe(-300)
+  })
+})

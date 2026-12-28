@@ -160,8 +160,8 @@ describe("PosProductSearch — scope=venta", () => {
       />
     )
 
-    // La carga inicial ya termino (el skeleton dio paso al empty state).
-    await waitFor(() => expect(screen.getByText("Sin productos")).toBeInTheDocument())
+    // La carga inicial ya termino (el skeleton dio paso al aviso de falla).
+    await waitFor(() => expect(screen.getByText("No pudimos cargar los productos")).toBeInTheDocument())
     expect(onVentaSucursal).not.toHaveBeenCalled()
   })
 

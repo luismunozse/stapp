@@ -10,6 +10,7 @@ import { SOLO_PC, useZonaArchivos } from "@/components/fotos/use-zona-archivos"
 import { FotoCelularDialog } from "@/components/fotos/foto-celular-dialog"
 import { isNativePlatform } from "@/lib/capacitor"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 export interface FotoPreview {
   id: string
@@ -29,6 +30,9 @@ interface FotosIngresoProps {
   onDescripcionChange: (id: string, value: string) => void
 }
 
+/** En pantallas táctiles no hay hover que lo muestre: queda siempre a la vista y con 44 px. */
+const VISIBLE_EN_TACTIL = "[@media(hover:none)]:opacity-100 [@media(hover:none)]:h-11 [@media(hover:none)]:w-11"
+
 const SOLO_PC_PADDING = "[@media(hover:hover)_and_(pointer:fine)]:py-8"
 
 export function FotosIngreso({
@@ -39,6 +43,7 @@ export function FotosIngreso({
   onRemove,
   onDescripcionChange,
 }: FotosIngresoProps) {
+  const te = useTextosEquipo()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const cameraInputRef = useRef<HTMLInputElement>(null)
   const { arrastrando, zonaProps } = useZonaArchivos({ onFiles, deshabilitada: comprimiendo })
@@ -142,11 +147,15 @@ export function FotosIngreso({
                 <button aria-label="Eliminar foto"
                   type="button"
                   onClick={() => onRemove(foto.id)}
-                  className="absolute top-1 right-1 p-1 bg-destructive text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                  className={cn(
+                    "absolute top-1 right-1 flex h-7 w-7 items-center justify-center bg-destructive text-white rounded-full opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity",
+                    VISIBLE_EN_TACTIL
+                  )}
                 >
-                  <Trash2 className="h-3 w-3" />
+                  <Trash2 className="h-3.5 w-3.5" />
                 </button>
                 <Input
+                  aria-label="Descripción de la foto"
                   value={foto.descripcion}
                   onChange={(e) => onDescripcionChange(foto.id, e.target.value)}
                   placeholder="Descripción..."
@@ -166,7 +175,7 @@ export function FotosIngreso({
             )}
           >
             <ImagePlus className={cn("h-6 w-6 mb-1", SOLO_PC)} aria-hidden="true" />
-            <p>Agregar fotos del estado inicial del equipo</p>
+            <p>Agregar fotos del estado inicial {te.del}</p>
             <p className={cn("text-xs", SOLO_PC)}>
               {arrastrando
                 ? "Soltá las imágenes para agregarlas"

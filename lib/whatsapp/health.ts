@@ -63,6 +63,9 @@ interface FilaInstancia {
  *  - los rechazados antes de enviar (teléfono inválido, config incompleta):
  *    tres clientes mal cargados apagaban el WhatsApp de un taller sano;
  *  - los que salieron por la instancia de una sucursal;
+ *  - los dirigidos a un número sin WhatsApp: para contestar eso la sesión tuvo
+ *    que estar viva. Tres avisos a un teléfono fijo apagaban el WhatsApp de un
+ *    taller sano y le pedían reescanear el QR (visto en prod en 12/2026);
  *  - los logs sin esa metadata (otros flujos, o anteriores a este campo).
  * `metadata` es el JSON que escribe lib/notifications/send-direct.ts.
  */
@@ -76,8 +79,8 @@ export function esIntentoDeInstanciaCentral(metadata: unknown): boolean {
     }
   }
   if (!meta || typeof meta !== "object") return false
-  const m = meta as { senderScope?: unknown; llegoAlProveedor?: unknown }
-  return m.llegoAlProveedor === true && m.senderScope !== "sucursal"
+  const m = meta as { senderScope?: unknown; llegoAlProveedor?: unknown; numeroSinWhatsapp?: unknown }
+  return m.llegoAlProveedor === true && m.senderScope !== "sucursal" && m.numeroSinWhatsapp !== true
 }
 
 /**

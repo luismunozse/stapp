@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { lineasPedidoACarrito, type LineaPedido } from "../pos-pedido"
 import { buildVentaPayload } from "../pos-payload"
+import { computeVentaTotals } from "../pos-types"
 
 const linea = (over: Partial<LineaPedido> = {}): LineaPedido => ({
   inventarioId: "inv1",
@@ -32,6 +33,47 @@ describe("lineasPedidoACarrito", () => {
     const { items, avisos } = lineasPedidoACarrito([linea({ moneda: "USD", precioListaDivisa: 10 })], sinDivisa, 0)
     expect(items).toHaveLength(0)
     expect(avisos[0]).toMatch(/USD/)
+  })
+})
+
+describe("descuentos de la línea", () => {
+  const conUSD = { config: { habilitada: true, monedaExtranjera: "USD", monedaLocal: "ARS" }, tipoCambio: { disponible: true, valor: 1500 }, tc: 1500, unidad: 0 } as any
+
+  it("pasan al carrito y el total es el del pedido", () => {
+    const { items } = lineasPedidoACarrito(
+      [
+        linea({ cantidad: 1, precioUnitario: 1000, descuento: { tipo: "PORCENTAJE", valor: 15 } }),
+        linea({ cantidad: 1, precioUnitario: 1000, descuento: { tipo: "MONTO", valor: 200 } }),
+        linea({ cantidad: 1, precioUnitario: 1000, descuento: null }),
+      ],
+      sinDivisa,
+      0,
+    )
+    expect(items[0]).toMatchObject({ tipoDescuento: "PORCENTAJE", porcentajeDescuento: 15, descuento: 0 })
+    expect(items[1]).toMatchObject({ tipoDescuento: "MONTO", descuento: 200, porcentajeDescuento: 0 })
+    expect(items[2].tipoDescuento).toBeUndefined()
+    // 850 + 800 + 1000, menos un cupón de $150
+    expect(computeVentaTotals(items, { tipo: "MONTO", valor: 150 }).total).toBe(2500)
+  })
+
+  it("si la línea se recalcula en divisa, conserva el porcentaje y no avisa por él", () => {
+    const { items, avisos } = lineasPedidoACarrito(
+      [linea({ precioUnitario: 15000, moneda: "USD", precioListaDivisa: 10, descuento: { tipo: "PORCENTAJE", valor: 10 } })],
+      conUSD,
+      0,
+    )
+    expect(items[0]).toMatchObject({ moneda: "USD", precioUnitario: 15000, tipoDescuento: "PORCENTAJE", porcentajeDescuento: 10 })
+    expect(avisos).toEqual([])
+  })
+
+  it("si la línea se recalcula en divisa, el monto fijo no se traslada y se avisa", () => {
+    const { items, avisos } = lineasPedidoACarrito(
+      [linea({ precioUnitario: 15000, moneda: "USD", precioListaDivisa: 10, descuento: { tipo: "MONTO", valor: 500 } })],
+      conUSD,
+      0,
+    )
+    expect(items[0].descuento ?? 0).toBe(0)
+    expect(avisos).toEqual([expect.stringMatching(/Funda roja: el pedido tenía un descuento de monto fijo/)])
   })
 })
 

@@ -25,7 +25,7 @@ export default function WaitlistPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false)
 
-  const { loading, fetchData } = useSuperadminFetch<{ entries: WaitlistEntry[] }>()
+  const { data: leido, error, loading, fetchData } = useSuperadminFetch<{ entries: WaitlistEntry[] }>()
   const { mutate, loading: deleting } = useSuperadminMutation()
   const { mutate: bulkMutate, loading: bulkDeleting } = useSuperadminMutation()
 
@@ -105,6 +105,7 @@ export default function WaitlistPage() {
   return (
     <PageShell
       title="Lista de espera de iOS"
+      carga={{ que: "la lista de espera", error, conDatos: !!leido, onReintentar: fetchEntries }}
       description="Emails registrados para la app de iOS"
       icon={Smartphone}
     >
@@ -160,7 +161,7 @@ export default function WaitlistPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="text-red-600 border-red-600 hover:bg-red-50"
+                  className="text-destructive-text border-red-600 hover:bg-red-50"
                   onClick={() => setShowBulkDeleteConfirm(true)}
                   disabled={bulkDeleting}
                 >

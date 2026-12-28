@@ -97,7 +97,7 @@ export function SignaturePad({
           Limpiar
         </Button>
         {!isEmpty && (
-          <span className="flex items-center text-sm text-green-600 dark:text-green-400">
+          <span className="flex items-center text-sm text-success-text">
             <Check className="mr-1 h-4 w-4" />
             Firma capturada
           </span>

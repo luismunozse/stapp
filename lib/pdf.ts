@@ -19,6 +19,10 @@ import { textoCobertura } from "@/lib/garantias/cobertura"
 import { fetchLogo, marcoLogo } from "@/lib/pdf-logo"
 import { dibujarEstadoFisico, hayEstadoFisico, medirEstadoFisico, type EstadoFisicoPDF } from "@/lib/pdf-estado-fisico"
 import { detallePresupuesto } from "@/lib/ordenes/trabajo-a-realizar"
+import { cierreComprobante, type FilaCierre, type VentaParaCierre } from "@/lib/ventas/cierre-comprobante"
+import { pendienteOrden } from "@/lib/ordenes/pendiente"
+import { montosCopiaLocal, montosIngreso } from "@/lib/ordenes/montos-ingreso"
+import { redondearMonto } from "@/lib/ordenes/pagos-informados"
 
 /** Renglones que puede ocupar la sección de avances en la hoja de entrega A4. */
 const AVANCES_MAX_LINEAS_A4 = 6
@@ -1078,6 +1082,8 @@ interface OrdenPDFData {
   totalCobrado?: number | null
   estadoCobro?: string | null
   descuentoCobro?: number | null
+  /** Lo que bajaron la deuda las notas de crédito activas (aplicadoNotasCreditoDeOrden). */
+  aplicadoNotasCredito?: number | null
   motivoSinCobro?: string | null
   telefonoContacto?: string | null
   /** Flattened from `metadata` JSONB via the tipo de dispositivo's `config.camposExtra`. */
@@ -1101,8 +1107,9 @@ interface OrdenPDFData {
   /** Diagrama de daños de la recepción. El bloque solo se dibuja si hay pins o "sin daños". */
   estadoFisico?: EstadoFisicoPDF | null
   /**
-   * Hoja de impresion. Sin valor (o cualquier cosa que no sea A5/A6) es A4: el dibujo de
-   * siempre, abajo. A5 y A6 usan el layout de una columna de lib/pdf-orden-compact.ts.
+   * Hoja de impresion. Sin valor (o con uno desconocido) es A4: el dibujo de siempre, abajo.
+   * A5 y A6 usan el layout de una columna de lib/pdf-orden-compact.ts; A4X2, el ingreso en
+   * dos hojas de lib/pdf-orden-dos-hojas.ts.
    */
   paperSize?: OrdenPapel | null
 }
@@ -1112,9 +1119,16 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   // Import dinamico porque ese modulo importa embedExpedienteFonts de este archivo; A4 no
   // pasa por aca y su camino queda sin tocar.
   const papel = normalizeOrdenPapel(data.paperSize)
-  if (papel !== "A4") {
+  if (papel === "A5" || papel === "A6") {
     const { generateOrdenCompactPDF } = await import("@/lib/pdf-orden-compact")
     return generateOrdenCompactPDF(data, papel)
+  }
+  // A4 en 2 hojas: solo la orden de ingreso que imprime el taller. La hoja de entrega ya ocupa
+  // la A4 entera y no lleva talón, y la versión para compartir no es una impresión.
+  const entregada = ESTADOS_COMPLETADOS.has(String(data.estado ?? "").trim().toUpperCase())
+  if (papel === "A4X2" && !data.soloCliente && !entregada) {
+    const { generateOrdenDosHojasPDF } = await import("@/lib/pdf-orden-dos-hojas")
+    return generateOrdenDosHojasPDF(data)
   }
 
   const term = resolveTerminologia(data.terminologia ?? null)
@@ -1179,7 +1193,6 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   const identificadorLabel = isTipoDispositivoTelefono ? "IMEI" : t(term, "serie")
   const accesorios = safe(data.accesorios)
   const codigoAccesoDispositivo = safe(data.codigoAccesoDispositivo)
-  const presupuesto = data.presupuesto ? formatCurrencyPDF(data.presupuesto) : ""
 
   // Crear documento PDF — hoja RECEPCIÓN (expediente): parte cliente arriba,
   // línea de corte, talón interno del negocio abajo — todo en UNA página A4.
@@ -1409,6 +1422,27 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   // Estado físico al ingreso: la hoja ENTREGA es una página fija, así que siempre lo lleva aparte.
   const estadoFisico = hayEstadoFisico(data.estadoFisico) ? data.estadoFisico : null
   let estadoFisicoEnPaginaAparte = !!estadoFisico && isEntregaSheet
+  const dibujarEstadoFisicoAparte = () => {
+    if (!estadoFisico || !estadoFisicoEnPaginaAparte) return
+    const pageEf = pdfDoc.addPage([595, 842])
+    const efFonts = { regular: archivoRegular, bold: archivoBold }
+    pageEf.drawText(`Orden ${numeroOrdenPadded}`, { x: rxMargin, y: height - rxMargin - 8, size: 8, font: archivoBold, color: MONO.label })
+    dibujarEstadoFisico(pageEf, estadoFisico, { x: rxMargin, y: height - rxMargin - 24, w: rxContentW }, efFonts)
+  }
+
+  // ---- Términos: el PDF para compartir los lleva enteros y en letra grande (se mira en el
+  // celular, sumar páginas no gasta papel); la hoja impresa los muestra en letra chica, hasta 6
+  // renglones, y avisa cuando no entraron todos. ----
+  const terminosList = parseRecepcionTerminos(data.recepcionTerminos)
+  const conSeguimiento = !!(data.publicToken && data.baseUrl)
+  const AVISO_TERMINOS_CORTADOS = conSeguimiento
+    ? "Hay más términos: leelos completos escaneando el código QR o pedilos en el local."
+    : "Hay más términos: pedilos completos en el local."
+  const terminosParaCompartir = async (pg: typeof page | null, y: number): Promise<number> => {
+    // Import dinámico por lo mismo que las otras hojas: ese módulo termina importando a este.
+    const { dibujarTerminosCompletos } = await import("@/lib/pdf-terminos")
+    return dibujarTerminosCompletos(pdfDoc, { page: pg, y, terminos: terminosList, numero: numeroOrdenPadded, regular: archivoRegular, bold: archivoBold })
+  }
 
   if (isEntregaSheet) {
     // ============================================================
@@ -1653,12 +1687,25 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
     // ---- Términos (mismo criterio que la hoja RECEPCIÓN) — computados acá
     // (no donde se dibujan, más abajo) porque su alto entra en la medición
     // del pie que ancla todo el bloque al margen inferior.
-    const terminosListEn = parseRecepcionTerminos(data.recepcionTerminos)
-    const terminosFlatEn: string[] = []
-    for (const raw of terminosListEn) {
-      terminosFlatEn.push(...rxWrap(raw, archivoRegular, 6, rxContentW))
-    }
+    //
+    // Quien imprime en A4X2 ya le dio al cliente los términos enteros y en
+    // grande al recibir el equipo: acá, en vez de repetirlos en letra 6, un
+    // renglón legible dice dónde leerlos. En el PDF para compartir van en la
+    // página que sigue.
+    const terminosAparteEn = terminosList.length > 0 && (data.soloCliente || papel === "A4X2")
+    const terminosFlatEn = terminosAparteEn ? [] : terminosList.flatMap((raw) => rxWrap(raw, archivoRegular, 6, rxContentW))
     const shownTerminosEn = terminosFlatEn.slice(0, 6)
+    const avisoTerminosEn = terminosAparteEn
+      ? {
+          text: data.soloCliente
+            ? "Los términos y condiciones completos están en la página siguiente."
+            : `Términos y condiciones completos: ${conSeguimiento ? "escaneá el código QR" : "pedilos en el local"}.`,
+          size: 9.5,
+          alto: 14,
+        }
+      : terminosFlatEn.length > shownTerminosEn.length
+        ? { text: AVISO_TERMINOS_CORTADOS, size: 6.5, alto: 8 }
+        : null
 
     // Alto total del pie, de su propia regla superior hasta el margen
     // inferior de la página — misma cuenta que antes armaba `contentBottomEn`
@@ -1666,7 +1713,7 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
     // firmas + términos + 10 de respiro final), solo que ahora fija DÓNDE
     // debe empezar el pie en vez de recortar la página a su tamaño real.
     const notasBlockHEn = notasEntregaEn ? (9 + notasEntregaLinesEn.length * 9 + 3) : 0
-    const footerBodyHEn = 12 + 20 + notasBlockHEn + 55 + shownTerminosEn.length * 8 + 10
+    const footerBodyHEn = 12 + 20 + notasBlockHEn + 55 + shownTerminosEn.length * 8 + (avisoTerminosEn?.alto ?? 0) + 10
     const footerTopTargetEn = rxMargin + footerBodyHEn
     // Alto disponible para el mid split: hasta la garantía (4 + caja + 8) y
     // el piso de 4pt antes de la regla del pie.
@@ -1724,11 +1771,18 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
     if (manoDeObraEn != null) totalsRowsEn.push({ label: "Mano de obra y otros", value: formatCurrencyPDF(manoDeObraEn) })
     if (totalFinalValueEn != null) totalsRowsEn.push({ label: totalFinalLabelEn, value: formatCurrencyPDF(totalFinalValueEn), big: true })
     if (data.descuentoCobro) totalsRowsEn.push({ label: "Descuento", value: `-${formatCurrencyPDF(data.descuentoCobro)}`, neg: true })
+    if (data.aplicadoNotasCredito) totalsRowsEn.push({ label: "Nota de crédito", value: `-${formatCurrencyPDF(data.aplicadoNotasCredito)}`, neg: true })
+    // La hoja impresa lista los pagos al costado; la copia para compartir solo recibe el total
+    // cobrado, así que va acá para que la cuenta hasta el SALDO cierre a la vista.
+    if (data.soloCliente && data.totalCobrado) totalsRowsEn.push({ label: "Pagado", value: `-${formatCurrencyPDF(data.totalCobrado)}`, neg: true })
     const showSaldoBandEn = totalFinalValueEn != null || !!data.motivoSinCobro
     // Alto de la columna sin las filas de trabajos (misma cuenta que el dibujo
     // de abajo): encabezado, cabecera DETALLE, avisos, totales y banda SALDO.
-    const leftFijoEn = 12
-      + (trabajosRawEn.length > 0 ? 15 + (omittedCountEn > 0 ? 10 : 0) : 12)
+    // La copia para compartir no recibe el detalle de trabajos: sin él no hay sección que
+    // titular, y "Sin trabajos registrados" sería falso para el cliente.
+    const sinDetalleEn = !!data.soloCliente && trabajosRawEn.length === 0
+    const leftFijoEn = (sinDetalleEn ? 8 : 12)
+      + (trabajosRawEn.length > 0 ? 15 + (omittedCountEn > 0 ? 10 : 0) : sinDetalleEn ? 0 : 12)
       + 4 + totalsRowsEn.reduce((h, r) => h + (r.big ? 27 : 11), 0)
       + (showSaldoBandEn ? 21 : 0)
     const filasTrabajoQueEntranEn = (() => {
@@ -1744,8 +1798,12 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
     // (ver construirTrabajos). El encabezado se mantiene corto a proposito —
     // enumerar las tres clases desborda el ancho de la columna a 8.5pt.
     const trabajoHeadingEn = manoDeObraEn != null ? "Trabajo realizado — detalle y mano de obra" : "Trabajo realizado — detalle"
-    drawSectionLabel(page, archivoBold, trabajoHeadingEn, midLeftXEn, ly)
-    ly -= 12
+    if (sinDetalleEn) {
+      ly -= 8
+    } else {
+      drawSectionLabel(page, archivoBold, trabajoHeadingEn, midLeftXEn, ly)
+      ly -= 12
+    }
 
     const qtyColRightEn = midLeftXEn + midLeftWEn * 0.62
     const amtColRightEn = midLeftXEn + midLeftWEn
@@ -1782,7 +1840,7 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
         page.drawText(`${omittedCountEn} ítem${omittedCountEn === 1 ? "" : "s"} sin precio de venta cargado`, { x: midLeftXEn, y: ly, size: 6.5, font: archivoRegular, color: MONO.faint })
         ly -= 10
       }
-    } else {
+    } else if (!sinDetalleEn) {
       page.drawText("Sin trabajos registrados.", { x: midLeftXEn, y: ly, size: 8.5, font: archivoRegular, color: MONO.faint })
       ly -= 12
     }
@@ -1805,7 +1863,8 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
       // cuando no hay costoFinal todavía, el monto sale de `presupuesto`
       // (una estimación), así que la banda debe decir "SALDO ESTIMADO" — la
       // app no considera nada adeudado hasta que exista costo_final.
-      const saldoLabelEn = data.costoFinal != null ? "SALDO" : "SALDO ESTIMADO"
+      const sinCobroCompartidoEn = !!data.soloCliente && !!data.motivoSinCobro
+      const saldoLabelEn = data.costoFinal != null || sinCobroCompartidoEn ? "SALDO" : "SALDO ESTIMADO"
       let saldoTextEn: string
       if (data.motivoSinCobro) {
         const motivoLabel = MOTIVO_SIN_COBRO_LABELS[data.motivoSinCobro as MotivoSinCobro] || data.motivoSinCobro
@@ -1816,9 +1875,13 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
         // restar el descuento acá el SALDO sobreestima lo que el cliente
         // debe (el descuento ya se muestra como su propia línea "-$X"
         // arriba, pero no queda reflejado en el total final dibujado).
-        const totalCobradoEn = data.totalCobrado ?? 0
-        const descuentoCobroEn = data.descuentoCobro ?? 0
-        const saldoEn = Math.max((totalFinalValueEn as number) - descuentoCobroEn - totalCobradoEn, 0)
+        // Las notas de crédito bajan la deuda igual que en el seguimiento.
+        const saldoEn = Math.max(redondearMonto(pendienteOrden({
+          costoFinal: totalFinalValueEn as number,
+          descuentoCobro: data.descuentoCobro ?? 0,
+          totalCobrado: data.totalCobrado ?? 0,
+          aplicadoNotasCredito: data.aplicadoNotasCredito ?? 0,
+        })), 0)
         saldoTextEn = saldoEn <= 0 ? `${formatCurrencyPDF(0)} — PAGADO` : formatCurrencyPDF(saldoEn)
       }
       ly -= 3
@@ -2068,6 +2131,11 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
       page.drawText(l, { x: rxMargin, y: ey, size: 6, font: archivoRegular, color: MONO.faint })
       ey -= 8
     }
+    if (avisoTerminosEn) {
+      page.drawText(avisoTerminosEn.text, { x: rxMargin, y: ey - (terminosAparteEn ? 3 : 0), size: avisoTerminosEn.size, font: archivoBold, color: MONO.ink })
+      ey -= avisoTerminosEn.alto
+    }
+    if (data.soloCliente) await terminosParaCompartir(null, 0)
 
     // Fixed A4 (fix: orden-a4-fijo) — sin recorte dinámico. El pie ya quedó
     // anclado al margen inferior más arriba, así que la hoja se imprime
@@ -2121,10 +2189,12 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
     const obsLineText = rxTruncate(`OBS: ${safe(data.observaciones)}`, archivoRegular, 7, rxContentW * 0.5 - rxCellPadX * 2)
     notasLines.push({ text: obsLineText, font: archivoRegular, size: 7, color: MONO.label })
   }
-  const presupSenaText = `${presupuesto || formatCurrencyPDF(0)} / ${data.sena ? formatCurrencyPDF(data.sena) : "—"}`
+  const local = montosCopiaLocal(data)
+  const localLabel = `${local.titulo} / ${local.tituloCobrado}`
+  const localText = `${formatCurrencyPDF(local.total)} / ${local.cobrado ? formatCurrencyPDF(local.cobrado) : "—"}`
   const row3H = rxGridRowHeight([
     { x: rxMargin, width: rxContentW * 0.5, label: "Falla / notas de mostrador", lines: notasLines },
-    { x: rxMargin + rxContentW * 0.5, width: rxContentW * 0.25, label: "Presupuesto / Seña", lines: [{ text: presupSenaText, font: archivoBold, size: 8, color: MONO.ink }] },
+    { x: rxMargin + rxContentW * 0.5, width: rxContentW * 0.25, label: localLabel, lines: [{ text: localText, font: archivoBold, size: 8, color: MONO.ink }] },
     { x: rxMargin + rxContentW * 0.75, width: rxContentW * 0.25, label: "Prometida", lines: [{ text: fechaPrometida || "—", font: archivoBold, size: 8, color: MONO.ink }] },
   ])
 
@@ -2138,12 +2208,14 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   // Términos del pie de la parte cliente — igual que en la hoja ENTREGA,
   // se calculan acá (no donde se dibujan, más abajo) porque su alto entra
   // en la cuenta que empuja QR/firma/términos hacia la línea de corte.
-  const terminosList = parseRecepcionTerminos(data.recepcionTerminos)
+  // En el PDF para compartir van enteros y en letra grande, sin este tope (ver más abajo).
   const terminosFlat: string[] = []
   for (const raw of terminosList) {
     terminosFlat.push(...rxWrap(raw, archivoRegular, 6, rxContentW))
   }
   const shownTerminos = terminosFlat.slice(0, 6)
+  // Lo que no entra se avisa en un renglón más: los términos no pueden pasar por completos.
+  const avisoTerminos = terminosFlat.length > shownTerminos.length ? AVISO_TERMINOS_CORTADOS : ""
 
   let ry = height - rxMargin
 
@@ -2314,7 +2386,8 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   // soloCliente conserva el flujo pre-diff, ajustado (money3 pegado a
   // accesorios, retiro con su gap fijo original).
   // ============================================================
-  const moneyPresent = !!(data.presupuesto || data.sena)
+  const montos = montosIngreso(data)
+  const moneyPresent = montos.hay
   const retiroPresent = !!fechaPrometida
   const isPrintSheet = !data.soloCliente
   // "Trabajo a realizar": renglón propio arriba de los montos (hasta 2 líneas).
@@ -2330,14 +2403,16 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   const zoneBContentH = trabajoH + (moneyPresent ? 34 : 0) + (moneyPresent && retiroPresent ? 8 : 0) + (retiroPresent ? 9 : 0)
   // Alto fijo de la zona QR/firma/términos, de su propio arranque (el hueco
   // de 4pt previo a la fila QR) hasta la línea de corte (6pt de respiro).
-  const zoneCH = 4 + 55 + shownTerminos.length * 8 + 6
+  const zoneCH = 4 + 55 + (shownTerminos.length + (avisoTerminos ? 1 : 0)) * 8 + 6
   const zoneCTopTarget = cutYTarget + zoneCH
   const MIN_GAP = 8
   // Estado físico al ingreso (diagrama de daños): va en la hoja si cabe en el hueco que
   // reparte esta zona (la hoja es una página fija); si no, en una página aparte al final.
   if (estadoFisico) {
     const efFonts = { regular: archivoRegular, bold: archivoBold }
-    const hueco = isPrintSheet ? ry - zoneBContentH - zoneCTopTarget - MIN_GAP * 2 : Infinity
+    // En el PDF para compartir no hay talón, pero la firma y el QR tienen que entrar en la página
+    // (59 de esa fila, 20 de aire entre bloques).
+    const hueco = isPrintSheet ? ry - zoneBContentH - zoneCTopTarget - MIN_GAP * 2 : ry - zoneBContentH - 20 - 59 - rxMargin
     // Primero a tamaño completo; si no entra, compacto (antes de la firma); si tampoco, página aparte.
     const efH = medirEstadoFisico(pdfDoc, estadoFisico, rxContentW, efFonts)
     if (efH + 8 <= hueco) {
@@ -2368,15 +2443,17 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   }
 
   // ---- money3: presupuesto | seña | saldo (última celda ink-fill) ----
-  if (data.presupuesto || data.sena) {
-    const presupNum = Number(data.presupuesto) || 0
-    const senaNum = Number(data.sena) || 0
-    const saldoNum = Math.max(presupNum - senaNum, 0)
+  if (moneyPresent) {
+    const m = montos
     const money3Cells = [
-      // Con el trabajo escrito arriba, el monto ya no es una estimación suelta: es el precio de ese trabajo.
-      { label: trabajoTexto ? "Presupuesto" : "Presupuesto estimado", amt: formatCurrencyPDF(presupNum) },
-      { label: `Seña abonada${data.metodoPagoSena ? " · " + data.metodoPagoSena : ""}`, amt: formatCurrencyPDF(senaNum) },
-      { label: "Saldo estimado", amt: formatCurrencyPDF(saldoNum) },
+      m.final
+        ? { label: "Total final", amt: formatCurrencyPDF(m.total) }
+        // Con el trabajo escrito arriba, el monto ya no es una estimación suelta: es el precio de ese trabajo.
+        : { label: trabajoTexto ? "Presupuesto" : "Presupuesto estimado", amt: formatCurrencyPDF(m.total) },
+      { label: m.etiquetaCobrado, amt: formatCurrencyPDF(m.cobrado) },
+      m.final
+        ? { label: "Saldo", amt: m.saldo <= 0 ? `${formatCurrencyPDF(0)} — PAGADO` : formatCurrencyPDF(m.saldo) }
+        : { label: "Saldo estimado", amt: formatCurrencyPDF(m.saldo) },
     ]
     const mcW = rxContentW / 3
     const money3H = 34
@@ -2479,10 +2556,17 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   }
   ry = sigRowTop - sigBlockH
 
-  // ---- Términos (compacto) — usa `shownTerminos`, ya medido más arriba ----
-  if (shownTerminos.length > 0) {
+  // ---- Términos: enteros en el PDF para compartir; en la hoja impresa, `shownTerminos`
+  // (compacto), ya medido más arriba ----
+  if (data.soloCliente) {
+    ry = await terminosParaCompartir(page, ry)
+  } else {
     for (const l of shownTerminos) {
       page.drawText(l, { x: rxMargin, y: ry, size: 6, font: archivoRegular, color: MONO.faint })
+      ry -= 8
+    }
+    if (avisoTerminos) {
+      page.drawText(avisoTerminos, { x: rxMargin, y: ry, size: 6.5, font: archivoBold, color: MONO.ink })
       ry -= 8
     }
   }
@@ -2509,6 +2593,7 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
       page.setCropBox(0, boxBottom, width, dynamicHeight)
       page.setTrimBox(0, boxBottom, width, dynamicHeight)
     }
+    dibujarEstadoFisicoAparte()
     const pdfBytes = await pdfDoc.save()
     return Buffer.from(pdfBytes)
   }
@@ -2572,10 +2657,10 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   sy -= row2H
 
   // ---- Fila 3: Falla / notas de mostrador (+ técnico) | Presupuesto/Seña |
-  // Prometida — usa notasLines/presupSenaText/row3H, ya medidos arriba ----
+  // Prometida — usa notasLines/localText/row3H, ya medidos arriba ----
   rxDrawGridRow([
     { x: rxMargin, width: rxContentW * 0.5, label: "Falla / notas de mostrador", lines: notasLines },
-    { x: rxMargin + rxContentW * 0.5, width: rxContentW * 0.25, label: "Presupuesto / Seña", lines: [{ text: presupSenaText, font: archivoBold, size: 8, color: MONO.ink }] },
+    { x: rxMargin + rxContentW * 0.5, width: rxContentW * 0.25, label: localLabel, lines: [{ text: localText, font: archivoBold, size: 8, color: MONO.ink }] },
     { x: rxMargin + rxContentW * 0.75, width: rxContentW * 0.25, label: "Prometida", lines: [{ text: fechaPrometida || "—", font: archivoBold, size: 8, color: MONO.ink }] },
   ], sy)
   sy -= row3H
@@ -2603,12 +2688,7 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   // "ENTREGADO"`, que ahora siempre cae en la rama isEntregaSheet — así que
   // era código inalcanzable en la rama RECEPCIÓN de todas formas.
 
-  if (estadoFisico && estadoFisicoEnPaginaAparte) {
-    const pageEf = pdfDoc.addPage([595, 842])
-    const efFonts = { regular: archivoRegular, bold: archivoBold }
-    pageEf.drawText(`Orden ${numeroOrdenPadded}`, { x: rxMargin, y: height - rxMargin - 8, size: 8, font: archivoBold, color: MONO.label })
-    dibujarEstadoFisico(pageEf, estadoFisico, { x: rxMargin, y: height - rxMargin - 24, w: rxContentW }, efFonts)
-  }
+  dibujarEstadoFisicoAparte()
 
   const pdfBytes = await pdfDoc.save()
   return Buffer.from(pdfBytes)
@@ -2626,7 +2706,8 @@ interface VentaItem {
   diasGarantia: number
 }
 
-interface VentaPDFData {
+/** Los montos, pagos y estado son los de `formatVenta`: ver `cierreComprobante`. */
+interface VentaPDFData extends VentaParaCierre {
   numeroVenta: number
   fecha: Date
   cliente: {
@@ -2635,22 +2716,12 @@ interface VentaPDFData {
   }
   vendedor: string
   items: VentaItem[]
-  subtotal: number
-  descuento: number
-  total: number
-  metodoPago: string
   nombreEmpresa?: string
   telefonoEmpresa?: string | null
   direccionEmpresa?: string | null
   logoUrl?: string | null
   moneda?: string
   zonaHoraria?: string
-}
-
-const metodoPagoLabels: Record<string, string> = {
-  EFECTIVO: "Efectivo",
-  TRANSFERENCIA: "Transferencia",
-  TARJETA: "Tarjeta",
 }
 
 export async function generateVentaPDF(data: VentaPDFData): Promise<Buffer> {
@@ -2678,7 +2749,7 @@ export async function generateVentaPDF(data: VentaPDFData): Promise<Buffer> {
   const clienteNombre = safe(data.cliente?.nombre) || "Consumidor Final"
   const clienteTelefono = safe(data.cliente?.telefono)
   const vendedor = safe(data.vendedor)
-  const metodoPago = metodoPagoLabels[data.metodoPago] || data.metodoPago
+  const cierre = cierreComprobante(data)
 
   // Crear documento PDF
   const pdfDoc = await PDFLib.create()
@@ -2767,7 +2838,7 @@ export async function generateVentaPDF(data: VentaPDFData): Promise<Buffer> {
   y -= 20
 
   // === TITULO ===
-  const titleText = "COMPROBANTE DE VENTA"
+  const titleText = cierre.anulada ? "COMPROBANTE DE VENTA ANULADA" : "COMPROBANTE DE VENTA"
   const titleWidth = helveticaBold.widthOfTextAtSize(titleText, TYPE.docTitle)
   page.drawText(titleText, { x: (width - titleWidth) / 2, y, size: TYPE.docTitle, font: helveticaBold, color: MONO.ink })
   y -= 30
@@ -2783,7 +2854,9 @@ export async function generateVentaPDF(data: VentaPDFData): Promise<Buffer> {
   const vendedorX = margin + contentWidth / 2 + 20
   drawSectionLabel(page, helveticaBold, "VENDEDOR", vendedorX, clientBlockTop - 5)
   page.drawText(vendedor, { x: vendedorX, y: clientBlockTop - 20, size: TYPE.body, font: helvetica, color: MONO.ink })
-  page.drawText(`Pago: ${metodoPago}`, { x: vendedorX, y: clientBlockTop - 33, size: TYPE.small, font: helvetica, color: MONO.label })
+  if (cierre.pago) {
+    page.drawText(`Pago: ${cierre.pago}`, { x: vendedorX, y: clientBlockTop - 33, size: TYPE.small, font: helvetica, color: MONO.label })
+  }
 
   const clientBoxHeight = 50
   drawRule(page, margin, width - margin, clientBlockTop - clientBoxHeight, { dotted: true })
@@ -2819,33 +2892,44 @@ export async function generateVentaPDF(data: VentaPDFData): Promise<Buffer> {
   y -= 20
 
   // === TOTALES ===
-  page.drawText("Subtotal:", { x: margin + 10, y, size: TYPE.body, font: helvetica, color: MONO.label })
-  page.drawText(formatCurrencyPDF(data.subtotal), { x: width - margin - 100, y, size: TYPE.body, font: helvetica, color: MONO.ink })
-  y -= 18
-  drawRule(page, margin, width - margin, y + 10)
-
-  if (data.descuento > 0) {
-    page.drawText("Descuento:", { x: margin + 10, y, size: TYPE.body, font: helvetica, color: MONO.label })
-    page.drawText(`-${formatCurrencyPDF(data.descuento)}`, { x: width - margin - 100, y, size: TYPE.body, font: helvetica, color: MONO.ink })
+  // Montos contra el borde derecho de la barra del total, para que se lean en columna.
+  const drawMonto = (monto: number, size: number, font: typeof helvetica) => {
+    const texto = formatCurrencyPDF(monto)
+    page.drawText(texto, { x: width - margin - 10 - font.widthOfTextAtSize(texto, size), y, size, font, color: MONO.ink })
+  }
+  const drawFila = (fila: FilaCierre) => {
+    page.drawText(`${fila.label}:`, { x: margin + 10, y, size: TYPE.body, font: helvetica, color: MONO.label })
+    drawMonto(fila.monto, TYPE.body, helvetica)
     y -= 18
     drawRule(page, margin, width - margin, y + 10)
   }
 
+  cierre.sumas.forEach(drawFila)
   y -= 5
 
   // Total (barra MONO.totalBg)
   page.drawRectangle({ x: margin, y: y - 8, width: contentWidth, height: 28, color: MONO.totalBg })
   page.drawText("TOTAL:", { x: margin + 10, y, size: TYPE.total, font: helveticaBold, color: MONO.ink })
-  page.drawText(formatCurrencyPDF(data.total), { x: width - margin - 100, y, size: TYPE.total, font: helveticaBold, color: MONO.ink })
+  drawMonto(data.total, TYPE.total, helveticaBold)
+  y -= 26
+
+  cierre.ivaIncluido.forEach(drawFila)
+  cierre.pagos.forEach(drawFila)
+  if (cierre.saldo !== null) {
+    page.drawText("Saldo pendiente:", { x: margin + 10, y, size: TYPE.body, font: helveticaBold, color: MONO.ink })
+    drawMonto(cierre.saldo, TYPE.body, helveticaBold)
+  }
 
   // === FOOTER ===
   const footerY = margin + 60
 
   drawRule(page, margin, width - margin, footerY)
 
-  page.drawText("Conserve este comprobante como prueba de compra.", { x: margin, y: footerY - 15, size: TYPE.fine, font: helvetica, color: MONO.faint })
+  page.drawText(cierre.anulada ? "Esta venta fue anulada: el comprobante no es válido." : "Conserve este comprobante como prueba de compra.", { x: margin, y: footerY - 15, size: TYPE.fine, font: helvetica, color: MONO.faint })
   page.drawText("Los productos con garantía incluyen certificado por separado.", { x: margin, y: footerY - 27, size: TYPE.fine, font: helvetica, color: MONO.faint })
-  page.drawText("¡Gracias por tu compra!", { x: margin, y: footerY - 42, size: 9, font: helveticaBold, color: MONO.ink })
+  if (!cierre.anulada) {
+    page.drawText("¡Gracias por tu compra!", { x: margin, y: footerY - 42, size: 9, font: helveticaBold, color: MONO.ink })
+  }
 
   const fechaImpresion = formatDateTimeValue(new Date(), data.zonaHoraria || DEFAULT_TIMEZONE)
   page.drawText(`Impreso: ${fechaImpresion}`, { x: width - margin - 110, y: footerY - 42, size: 7, font: helvetica, color: MONO.faint })
@@ -2889,7 +2973,7 @@ export async function generateVentaTicketPDF(data: VentaPDFData, paperWidth: 58 
   const clienteTelefono = safe(data.cliente?.telefono)
   const vendedor = safe(data.vendedor)
   const fecha = formatDatePDF(data.fecha)
-  const metodoPago = metodoPagoLabels[data.metodoPago] || data.metodoPago
+  const cierre = cierreComprobante(data)
 
   let estimatedHeight = 0
   estimatedHeight += 60 // header (empresa + venta number)
@@ -2901,8 +2985,11 @@ export async function generateVentaTicketPDF(data: VentaPDFData, paperWidth: 58 
   estimatedHeight += data.items.length * (lineHeight + smallLine + 4) // items (name + detail line)
   estimatedHeight += 15 // separator
   estimatedHeight += 20 // subtotal
-  if (data.descuento > 0) estimatedHeight += lineHeight
+  estimatedHeight += (cierre.sumas.length - 1) * lineHeight // descuento, IVA, redondeo
   estimatedHeight += 20 // total
+  estimatedHeight += (cierre.ivaIncluido.length + cierre.pagos.length) * lineHeight
+  if (cierre.saldo !== null) estimatedHeight += lineHeight
+  if (cierre.anulada) estimatedHeight += 12
   estimatedHeight += 15 // metodo pago
   estimatedHeight += 40 // footer
   estimatedHeight += 20 // bottom margin
@@ -2962,6 +3049,10 @@ export async function generateVentaTicketPDF(data: VentaPDFData, paperWidth: 58 
   // === VENTA NUMBER + FECHA ===
   drawCenter(`VENTA #${String(data.numeroVenta).padStart(4, "0")}`, y, 10, fontBold)
   y -= 12
+  if (cierre.anulada) {
+    drawCenter("VENTA ANULADA", y, 9, fontBold)
+    y -= 12
+  }
   drawCenter(fecha, y, 7, font, gray)
   y -= 12
 
@@ -3016,15 +3107,13 @@ export async function generateVentaTicketPDF(data: VentaPDFData, paperWidth: 58 
   y -= 10
 
   // === TOTALES ===
-  page.drawText("Subtotal:", { x: margin, y, size: 7, font, color: gray })
-  drawRight(formatCurrencyPDF(data.subtotal), y, 7, font, black)
-  y -= lineHeight
-
-  if (data.descuento > 0) {
-    page.drawText("Descuento:", { x: margin, y, size: 7, font, color: gray })
-    drawRight(`-${formatCurrencyPDF(data.descuento)}`, y, 7, font, black)
+  const drawFila = (label: string, monto: number, negrita = false) => {
+    page.drawText(`${label}:`, { x: margin, y, size: 7, font: negrita ? fontBold : font, color: negrita ? black : gray })
+    drawRight(formatCurrencyPDF(monto), y, 7, negrita ? fontBold : font, black)
     y -= lineHeight
   }
+
+  for (const fila of cierre.sumas) drawFila(fila.label, fila.monto)
 
   // Total line (bigger, bold)
   y -= 2
@@ -3033,20 +3122,30 @@ export async function generateVentaTicketPDF(data: VentaPDFData, paperWidth: 58 
   drawRight(formatCurrencyPDF(data.total), y, 9, fontBold, black)
   y -= 18
 
-  // Metodo de pago
-  page.drawText("Pago:", { x: margin, y, size: 7, font, color: gray })
-  page.drawText(metodoPago, { x: margin + 22, y, size: 7, font: fontBold, color: black })
-  y -= 14
+  for (const fila of cierre.ivaIncluido) drawFila(fila.label, fila.monto)
+
+  if (cierre.pago) {
+    page.drawText("Pago:", { x: margin, y, size: 7, font, color: gray })
+    page.drawText(cierre.pago, { x: margin + 22, y, size: 7, font: fontBold, color: black })
+    y -= lineHeight
+  }
+  for (const fila of cierre.pagos) drawFila(fila.label, fila.monto)
+  if (cierre.saldo !== null) drawFila("Saldo pendiente", cierre.saldo, true)
+  y -= 3
 
   drawDash(y)
   y -= 10
 
   // === FOOTER ===
-  drawCenter("¡Gracias por tu compra!", y, 8, fontBold)
-  y -= 10
-  drawCenter("Conserve este ticket", y, 6, font, gray)
-  y -= 8
-  drawCenter("como comprobante", y, 6, font, gray)
+  if (cierre.anulada) {
+    drawCenter("Este comprobante no es válido", y, 7, fontBold)
+  } else {
+    drawCenter("¡Gracias por tu compra!", y, 8, fontBold)
+    y -= 10
+    drawCenter("Conserve este ticket", y, 6, font, gray)
+    y -= 8
+    drawCenter("como comprobante", y, 6, font, gray)
+  }
 
   const pdfBytes = await pdfDoc.save()
   return Buffer.from(pdfBytes)
@@ -3396,7 +3495,7 @@ export async function generateGarantiaVentaPDF(data: GarantiaVentaPDFData): Prom
   } else {
     const condiciones = [
       "Esta garantía cubre defectos de fabricación del producto.",
-      "No cubre danos por mal uso, caidas, liquidos o manipulacion inadecuada.",
+      "No cubre daños por mal uso, caídas, líquidos o manipulación inadecuada.",
       "Para hacer efectiva la garantía, presentá este certificado y el producto.",
       "La garantía no es transferible. El producto será reparado o reemplazado según disponibilidad.",
     ]

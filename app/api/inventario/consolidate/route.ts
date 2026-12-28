@@ -46,7 +46,7 @@ export async function POST(request: Request) {
 
     if (checkErr) throw checkErr
     if (!checkRows || checkRows.length !== 2) {
-      return NextResponse.json({ error: "Items no encontrados" }, { status: 404 })
+      return NextResponse.json({ error: "Ítems no encontrados" }, { status: 404 })
     }
 
     // Consolidar pasa el stock de un item a otro y archiva el origen: con las variantes de un grupo

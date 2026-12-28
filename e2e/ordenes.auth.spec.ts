@@ -70,7 +70,7 @@ test.describe("Órdenes — crear (flujo completo)", () => {
     }
 
     await page.getByLabel(/^Marca$/i).fill(data.marca)
-    await page.getByLabel(/Modelo \/ Dispositivo/i).fill(data.dispositivo)
+    await page.getByLabel(/Modelo o descripción/i).fill(data.dispositivo)
     await page.getByLabel(/Problema Reportado/i).fill(data.problema)
     await page.getByRole("button", { name: /agregar detalles/i }).click()
 
@@ -102,7 +102,7 @@ test.describe("Órdenes — crear (flujo completo)", () => {
     }
 
     await page.getByLabel(/^Marca$/i).fill(data.marca)
-    await page.getByLabel(/Modelo \/ Dispositivo/i).fill(data.dispositivo)
+    await page.getByLabel(/Modelo o descripción/i).fill(data.dispositivo)
     await page.getByLabel(/Problema Reportado/i).fill(data.problema)
     // Telefono de contacto vive en el paso 1.
     await page.getByLabel(/Teléfono de contacto/i).fill("1155550000")

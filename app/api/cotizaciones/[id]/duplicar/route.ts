@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { fotoDivisa } from "@/lib/currency/presupuesto-divisa"
 import { requireAuth } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { cotizacionEnAlcance, resolverAlcanceOrdenesPorId } from "@/lib/ordenes/alcance-lectura"
@@ -46,7 +47,7 @@ export async function POST(
 
     if (fetchError || !source || !cotizacionEnAlcance(alcance, source)) {
       return NextResponse.json(
-        { error: "Cotizacion no encontrada" },
+        { error: "Cotización no encontrada" },
         { status: 404 }
       )
     }
@@ -74,6 +75,10 @@ export async function POST(
     const numeroCotizacion = await getNextQuoteNumber(organizationId!)
     const publicToken = randomBytes(16).toString("hex")
 
+    // Multimoneda S7: con líneas en divisa, la copia conserva la cotización y los importes del
+    // original (la foto va línea por línea, más abajo).
+    const enDivisa = (source.items_cotizacion || []).some((i: any) => i.moneda_origen)
+
     // Create the duplicate cotizacion
     const { data: newCotizacion, error: createError } = await supabaseAdmin
       .from("cotizaciones")
@@ -82,6 +87,11 @@ export async function POST(
         cliente_id: source.cliente_id,
         sector_id: source.sector_id,
         orden_id: null, // duplicates are standalone
+        // Un pedido del catálogo es PRESUPUESTO sin equipo y la copia pierde su
+        // origen: queda como ORDEN para poder convertirla en venta.
+        tipo: source.tipo === "PRESUPUESTO" && source.equipo_snapshot ? "PRESUPUESTO" : "ORDEN",
+        equipo_snapshot: source.equipo_snapshot ?? null,
+        checklist_snapshot: source.checklist_snapshot ?? null,
         numero_cotizacion: numeroCotizacion,
         public_token: publicToken,
         estado: "BORRADOR",
@@ -103,6 +113,13 @@ export async function POST(
         subtotal: source.subtotal,
         iva: source.iva,
         total: source.total,
+        ...(enDivisa
+          ? {
+              tipo_cambio: source.tipo_cambio,
+              tipo_cambio_fuente: source.tipo_cambio_fuente ?? null,
+              tipo_cambio_en: source.tipo_cambio_en ?? null,
+            }
+          : {}),
         created_by: userId,
       })
       .select()
@@ -132,6 +149,9 @@ export async function POST(
             costo_unitario: item.costo_unitario ?? null,
             tipo_repuesto: item.tipo_repuesto || "NO_APLICA",
             catalogo_item_id: item.catalogo_item_id ?? null,
+            ...(item.clase ? { clase: item.clase } : {}),
+            servicio_id: item.servicio_id ?? null,
+            ...(item.moneda_origen ? fotoDivisa(item) : {}),
           }))
         )
 
@@ -149,7 +169,7 @@ export async function POST(
   } catch (error) {
     console.error("Error duplicating cotizacion:", error)
     return NextResponse.json(
-      { error: "Error al duplicar cotizacion" },
+      { error: "Error al duplicar cotización" },
       { status: 500 }
     )
   }

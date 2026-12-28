@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
+import { BuscadorAjustes } from "@/components/configuracion/buscador-ajustes"
 import { ConfiguracionForm } from "@/components/configuracion/configuracion-form"
 import { CookieSettings } from "@/components/cookie-settings"
 import { canEditConfiguration } from "@/lib/auth-utils"
@@ -8,6 +9,9 @@ import { SettingsNav } from "@/components/configuracion/settings-nav"
 import { parseConfigTab } from "@/components/configuracion/config-tabs"
 import { supabaseAdmin } from "@/lib/supabase"
 import { PageShell } from "@/components/ui/page-shell"
+import { getTerminologia } from "@/lib/terminologia-server"
+import { t } from "@/lib/terminologia"
+import { textosEquipo } from "@/lib/textos-equipo"
 
 interface ConfiguracionPageProps {
   searchParams: Promise<{ tab?: string | string[] }>
@@ -36,6 +40,7 @@ export default async function ConfiguracionPage({ searchParams }: ConfiguracionP
   const totpEnabled = userData?.totp_enabled || false
 
   const { tab } = await searchParams
+  const term = await getTerminologia(session.user.organizationId)
 
   return (
     <PageShell
@@ -48,10 +53,12 @@ export default async function ConfiguracionPage({ searchParams }: ConfiguracionP
         </div>
       )}
 
+      <BuscadorAjustes />
+
       <ConfiguracionForm
         allowEdit={allowEdit}
         initialTab={parseConfigTab(tab)}
-        secciones={<SettingsNav />}
+        secciones={<SettingsNav equipo={textosEquipo((k) => t(term, k)).equipo} />}
         seguridad={
           <>
             <SecuritySettings totpEnabled={totpEnabled} />

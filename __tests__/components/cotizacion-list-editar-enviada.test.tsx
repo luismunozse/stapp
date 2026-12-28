@@ -4,7 +4,7 @@
 // orden vinculada cuando cambian los items. La UI era mas estricta que la regla
 // real: una cotizacion ENVIADA que el cliente pide corregir no se podia tocar.
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, fireEvent } from "@testing-library/react"
 import { ModalProvider } from "@/contexts/modal-context"
 import { CotizacionList } from "@/components/cotizaciones/cotizacion-list"
 
@@ -12,6 +12,7 @@ const cotizaciones = { value: [] as any[] }
 
 vi.mock("swr", () => ({
   default: () => ({ data: cotizaciones.value, isLoading: false, mutate: vi.fn() }),
+  useSWRConfig: () => ({ mutate: vi.fn() }),
 }))
 
 vi.mock("@/hooks/use-subscription", () => ({
@@ -44,6 +45,8 @@ const renderEnEstado = (estado: string) => {
       <CotizacionList ordenId="orden-1" />
     </ModalProvider>
   )
+  // "Editar" está a la vista o en el menú "⋯", según el estado.
+  fireEvent.click(screen.getByRole("button", { name: /Más acciones de/ }))
   return screen.queryByRole("button", { name: /Editar/ })
 }
 
@@ -71,6 +74,7 @@ describe("CotizacionList — quien puede editarse", () => {
         <CotizacionList ordenId="orden-1" />
       </ModalProvider>
     )
+    fireEvent.click(screen.getByRole("button", { name: /Más acciones de/ }))
     expect(screen.queryByRole("button", { name: /Editar/ })).not.toBeInTheDocument()
   })
 

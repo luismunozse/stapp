@@ -302,14 +302,40 @@ describe("GET /api/ordenes/[id]/pdf — data layer del expediente (Task D2)", ()
   })
 })
 
-describe("GET /api/public/ordenes/[token]/pdf — solo diagnostico + codigoOrden + timeline (Task D2)", () => {
+describe("GET /api/public/ordenes/[token]/pdf — solo diagnostico + codigoOrden + timeline + saldo (Task D2)", () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
   const publicToken = "a".repeat(32)
 
-  it("agrega diagnostico, codigoOrden y timeline; nada mas del expediente se filtra", async () => {
+  it("lleva la dirección y el teléfono de la sucursal de la orden, no los de la organización", async () => {
+    mockSupabaseFrom({
+      ordenes_servicio: createChainMock(
+        {
+          ...ordenCompleta,
+          public_token: publicToken,
+          public_token_expires_at: null,
+          organizations: { nombre: "Taller", telefono: "1100000000", direccion: "Central 1" },
+          sucursales: { telefono: null, direccion: "Sucursal Norte 200", deleted_at: null },
+        },
+        null
+      ),
+      checklist_recepcion: createChainMock(null, null),
+      fotos_orden: createChainMock([], null),
+      orden_tiempos_estado: createChainMock([], null),
+    })
+
+    const res = await GET_PUBLIC_PDF(createGetRequest(), { params: Promise.resolve({ token: publicToken }) })
+    expect(res.status).toBe(200)
+
+    const pdfData: any = vi.mocked(generateOrdenPDF).mock.calls[0][0]
+    expect(pdfData.direccionEmpresa).toBe("Sucursal Norte 200")
+    // La sucursal no cargó teléfono: queda el de la organización.
+    expect(pdfData.telefonoEmpresa).toBe("1100000000")
+  })
+
+  it("agrega diagnostico, codigoOrden, timeline y saldo; nada mas del expediente se filtra", async () => {
     mockSupabaseFrom({
       ordenes_servicio: createChainMock(
         { ...ordenCompleta, public_token: publicToken, public_token_expires_at: null },
@@ -333,12 +359,14 @@ describe("GET /api/public/ordenes/[token]/pdf — solo diagnostico + codigoOrden
       { estado: "REPARADO", fecha: new Date("2026-01-04T00:00:00.000Z") },
     ])
 
+    // El total y lo cobrado van para que el saldo sea el real (ver orden-pdf-publico-saldo.test.ts).
+    expect(pdfData.costoFinal).toBe(50000)
+    expect(pdfData.totalCobrado).toBe(20000)
+    expect(pdfData.descuentoCobro).toBe(1000)
+    expect(pdfData.motivoSinCobro).toBeNull()
+
     // Nada mas del expediente debe filtrarse a la copia publica/cliente.
-    expect(pdfData.costoFinal).toBeUndefined()
-    expect(pdfData.totalCobrado).toBeUndefined()
     expect(pdfData.estadoCobro).toBeUndefined()
-    expect(pdfData.descuentoCobro).toBeUndefined()
-    expect(pdfData.motivoSinCobro).toBeUndefined()
     expect(pdfData.telefonoContacto).toBeUndefined()
     expect(pdfData.metadataCampos).toBeUndefined()
     expect(pdfData.sucursal).toBeUndefined()

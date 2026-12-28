@@ -3,8 +3,10 @@ import { requireApiKey } from "@/lib/api-auth"
 import { supabaseAdmin } from "@/lib/supabase"
 import { assertSucursalEnOrg } from "@/lib/sucursal"
 
+// ordenes_servicio no tiene created_at: el contrato publicado lo promete y sale
+// de fecha_ingreso, que es la fecha de alta.
 const COLUMNS =
-  "id, numero_orden, codigo_orden, estado, dispositivo, tipo_dispositivo, marca, problema_reportado, presupuesto, costo_final, cliente_id, tecnico_id, fecha_ingreso, fecha_prometida, fecha_completado, created_at"
+  "id, numero_orden, codigo_orden, estado, dispositivo, tipo_dispositivo, marca, problema_reportado, presupuesto, costo_final, cliente_id, tecnico_id, fecha_ingreso, fecha_prometida, fecha_completado, created_at:fecha_ingreso"
 
 export async function GET(request: Request) {
   const { error, organizationId } = await requireApiKey(request)

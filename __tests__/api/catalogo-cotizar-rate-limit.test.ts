@@ -27,14 +27,14 @@ function call(headers: Record<string, string> = { "x-forwarded-for": "1.2.3.4, 9
 
 let cotizacionesChain: ReturnType<typeof createChainMock>
 
-function mockTables(openOrders: number) {
+function mockTables(openOrders: number, clientes: unknown = [{ id: "cli-1", nombre: "Ana", email: null }], clientesError: unknown = null) {
   cotizacionesChain = createChainMock(null, null, openOrders)
   mockSupabaseFrom({
     catalogo_config: createChainMock({ organization_id: "org-1", activo: true, whatsapp: null, titulo: "X" }),
     catalogo_items: createChainMock([
       { id: "i1", nombre: "Funda", precio: 100, stock: null, inventario_id: null, activo: true, inventario: null, variantes: [] },
     ]),
-    clientes: createChainMock({ id: "cli-1", nombre: "Ana", email: null }),
+    clientes: createChainMock(clientes, clientesError),
     cotizaciones: cotizacionesChain,
     users: createChainMock([]),
   })
@@ -164,5 +164,33 @@ describe("POST /api/public/catalogo/[slug]/cotizar — rate limit", () => {
     const horas = (Date.now() - new Date(iso as string).getTime()) / 3_600_000
     expect(horas).toBeGreaterThan(47.9)
     expect(horas).toBeLessThan(48.1)
+  })
+
+  // Desde la migración 468 varios clientes pueden tener el mismo teléfono.
+  it("with a shared phone, the order goes to the client with the same name and the cap counts them all", async () => {
+    mockTables(0, [
+      { id: "cli-juan", nombre: "Juan", email: null },
+      { id: "cli-ana", nombre: " ANA ", email: null },
+    ])
+    expect((await call()).status).toBe(201)
+    expect(cotizacionesChain.in).toHaveBeenCalledWith("cliente_id", ["cli-juan", "cli-ana"])
+    expect(JSON.stringify(vi.mocked(supabaseAdmin.rpc).mock.calls[0][1])).toContain("cli-ana")
+  })
+
+  it("with a shared phone and no matching name, the order goes to the oldest client", async () => {
+    mockTables(0, [
+      { id: "cli-juan", nombre: "Juan", email: null },
+      { id: "cli-luis", nombre: "Luis", email: null },
+    ])
+    expect((await call()).status).toBe(201)
+    expect(JSON.stringify(vi.mocked(supabaseAdmin.rpc).mock.calls[0][1])).toContain("cli-juan")
+  })
+
+  it("a failed client lookup does not create another client", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    mockTables(0, null, { message: "timeout" })
+    expect((await call()).status).toBe(500)
+    expect(supabaseAdmin.rpc).not.toHaveBeenCalled()
+    log.mockRestore()
   })
 })

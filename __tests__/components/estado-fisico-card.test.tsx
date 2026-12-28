@@ -33,10 +33,10 @@ function respuesta(body: unknown, status = 200) {
   return Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) })
 }
 
-function montar(get: { danos: DanoOrden[]; sinDanos?: boolean }, puedeAgregar = true) {
+function montar(get: { danos: DanoOrden[]; sinDanos?: boolean; firmado?: boolean }, puedeAgregar = true) {
   fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
     if (!init || !init.method || init.method === "GET") {
-      return respuesta({ danos: get.danos, sinDanos: get.sinDanos ?? false, diagrama: "celular", puedeAgregar })
+      return respuesta({ danos: get.danos, sinDanos: get.sinDanos ?? false, diagrama: "celular", firmado: get.firmado, puedeAgregar })
     }
     return respuesta({}, 201)
   })
@@ -56,8 +56,14 @@ afterEach(() => {
 })
 
 describe("EstadoFisicoCard", () => {
+  it("sin firma del cliente no dice que firmó", async () => {
+    montar({ danos: [recepcion], firmado: false })
+    expect(await screen.findByText("Registrado al recibir")).toBeInTheDocument()
+    expect(screen.queryByText("Firmado por el cliente")).toBeNull()
+  })
+
   it("muestra los grupos Al recibir (con candado) y Detectados en diagnóstico (con autor y fecha)", async () => {
-    montar({ danos: [recepcion, diag()] })
+    montar({ danos: [recepcion, diag()], firmado: true })
     expect(await screen.findByText("Al recibir")).toBeInTheDocument()
     expect(screen.getByText("Detectados en diagnóstico")).toBeInTheDocument()
     expect(screen.getByText("Firmado por el cliente")).toBeInTheDocument()

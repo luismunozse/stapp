@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useMemo } from "react"
 import useSWR from "swr"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
 import {
   Dialog,
   DialogContent,
@@ -21,13 +23,12 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ClienteSelector } from "@/components/cotizaciones/cliente-selector"
+import { VehiculoSelector } from "@/components/vehiculos/vehiculo-selector"
 import { AlertTriangle, AlertCircle } from "lucide-react"
 import type { TipoTurno, TurnoConRelaciones } from "@/types"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
-
-const fetcher = (u: string) => fetch(u).then(r => r.json())
 
 /** Datos con los que arranca un turno nuevo (por ejemplo, desde un presupuesto). */
 export interface TurnoPrefill {
@@ -58,8 +59,8 @@ interface TecnicoOpt {
 const TIPO_LABELS: Record<TipoTurno, string> = {
   visita_diagnostico: "Visita de diagnóstico",
   reparacion_onsite: "Reparación en sitio",
-  retiro: "Retiro de equipo",
-  entrega: "Entrega de equipo",
+  retiro: "Retiro",
+  entrega: "Entrega",
   mantenimiento: "Mantenimiento",
 }
 
@@ -123,7 +124,7 @@ export function TurnoFormDialog({
   const urlTecnicos = turno?.sucursalId
     ? `/api/tecnicos?sucursalId=${encodeURIComponent(turno.sucursalId)}`
     : "/api/tecnicos?alcance=escritura"
-  const { data: tecnicosData } = useSWR<TecnicoOpt[] | { tecnicos?: TecnicoOpt[] }>(open ? urlTecnicos : null, fetcher)
+  const { data: tecnicosData, error: errorTecnicos, mutate: mutateTecnicos } = useSWR<TecnicoOpt[] | { tecnicos?: TecnicoOpt[] }>(open ? urlTecnicos : null, leerApi)
   const tecnicosCargados = Array.isArray(tecnicosData) || Array.isArray(tecnicosData?.tecnicos)
   const tecnicosDeLaLista: TecnicoOpt[] = Array.isArray(tecnicosData)
     ? tecnicosData
@@ -323,12 +324,14 @@ export function TurnoFormDialog({
             {usarSnapshot ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <Input
+                  aria-label="Nombre o razón social"
                   placeholder="Nombre / Razón social"
                   value={snapNombre}
                   onChange={(e) => setSnapNombre(e.target.value)}
                   required
                 />
                 <Input
+                  aria-label="Teléfono"
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel"
@@ -339,6 +342,7 @@ export function TurnoFormDialog({
                   placeholder={snapTelefonoOculto ? "Teléfono oculto por el administrador" : "Teléfono"}
                 />
                 <Input
+                  aria-label="Email (opcional)"
                   placeholder="Email (opcional)"
                   type="email"
                   inputMode="email"
@@ -359,9 +363,9 @@ export function TurnoFormDialog({
           {/* Tipo */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label className="text-sm">Tipo de turno</Label>
+              <Label htmlFor="turno-tipo" className="text-sm">Tipo de turno</Label>
               <Select value={tipo} onValueChange={(v) => setTipo(v as TipoTurno)}>
-                <SelectTrigger>
+                <SelectTrigger id="turno-tipo">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -372,9 +376,9 @@ export function TurnoFormDialog({
               </Select>
             </div>
             <div>
-              <Label className="text-sm">Técnico asignado</Label>
+              <Label htmlFor="turno-tecnico" className="text-sm">Técnico asignado</Label>
               <Select value={tecnicoId || "_none_"} onValueChange={(v) => setTecnicoId(v === "_none_" ? "" : v)}>
-                <SelectTrigger>
+                <SelectTrigger id="turno-tecnico">
                   <SelectValue placeholder="Sin asignar" />
                 </SelectTrigger>
                 <SelectContent>
@@ -384,14 +388,20 @@ export function TurnoFormDialog({
                   ))}
                 </SelectContent>
               </Select>
+              {!!errorTecnicos && !tecnicosCargados && (
+                <div className="mt-2">
+                  <AvisoNoCargo que="los técnicos" onReintentar={() => void mutateTecnicos()} />
+                </div>
+              )}
             </div>
           </div>
 
           {/* Fechas */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label className="text-sm">Inicio *</Label>
+              <Label htmlFor="turno-inicio" className="text-sm">Inicio *</Label>
               <Input
+                id="turno-inicio"
                 type="datetime-local"
                 value={inicio}
                 onChange={(e) => setInicio(e.target.value)}
@@ -399,8 +409,9 @@ export function TurnoFormDialog({
               />
             </div>
             <div>
-              <Label className="text-sm">Fin estimado</Label>
+              <Label htmlFor="turno-fin" className="text-sm">Fin estimado</Label>
               <Input
+                id="turno-fin"
                 type="datetime-local"
                 value={fin}
                 onChange={(e) => setFin(e.target.value)}
@@ -410,8 +421,9 @@ export function TurnoFormDialog({
 
           {/* Dirección */}
           <div>
-            <Label className="text-sm">Dirección de la visita</Label>
+            <Label htmlFor="turno-direccion" className="text-sm">Dirección de la visita</Label>
             <Input
+              id="turno-direccion"
               value={direccion}
               onChange={(e) => setDireccion(e.target.value)}
               placeholder="Av. Corrientes 1234, CABA"
@@ -419,33 +431,48 @@ export function TurnoFormDialog({
           </div>
 
           {/* Equipo */}
+          <VehiculoSelector
+            clienteId={usarSnapshot ? null : clienteId}
+            onSelect={(v) => {
+              setTipoDispositivo(v.tipo || "")
+              setMarca(v.marca || "")
+              setModelo(v.modelo || "")
+              setNumeroSerie(v.patente)
+              if (v.clienteId && !clienteId && !(usarSnapshot && snapNombre.trim())) {
+                setUsarSnapshot(false)
+                setClienteId(v.clienteId)
+              }
+            }}
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label className="text-sm">Tipo de {t("equipo").toLowerCase()}</Label>
+              <Label htmlFor="turno-equipo" className="text-sm">Tipo de {t("equipo").toLowerCase()}</Label>
               <Input
+                id="turno-equipo"
                 value={tipoDispositivo}
                 onChange={(e) => setTipoDispositivo(e.target.value)}
                 placeholder="Heladera industrial"
               />
             </div>
             <div>
-              <Label className="text-sm">{t("marca")}</Label>
-              <Input value={marca} onChange={(e) => setMarca(e.target.value)} />
+              <Label htmlFor="turno-marca" className="text-sm">{t("marca")}</Label>
+              <Input id="turno-marca" value={marca} onChange={(e) => setMarca(e.target.value)} />
             </div>
             <div>
-              <Label className="text-sm">{t("modelo")}</Label>
-              <Input value={modelo} onChange={(e) => setModelo(e.target.value)} />
+              <Label htmlFor="turno-modelo" className="text-sm">{t("modelo")}</Label>
+              <Input id="turno-modelo" value={modelo} onChange={(e) => setModelo(e.target.value)} />
             </div>
             <div>
-              <Label className="text-sm">{t("serie")}</Label>
-              <Input value={numeroSerie} maxLength={60} onChange={(e) => setNumeroSerie(e.target.value)} />
+              <Label htmlFor="turno-serie" className="text-sm">{t("serie")}</Label>
+              <Input id="turno-serie" value={numeroSerie} maxLength={60} onChange={(e) => setNumeroSerie(e.target.value)} />
             </div>
           </div>
 
           {/* Problema */}
           <div>
-            <Label className="text-sm">Problema reportado</Label>
+            <Label htmlFor="turno-problema" className="text-sm">Problema reportado</Label>
             <Textarea
+              id="turno-problema"
               value={problemaReportado}
               onChange={(e) => setProblemaReportado(e.target.value)}
               rows={2}
@@ -455,8 +482,9 @@ export function TurnoFormDialog({
 
           {/* Notas */}
           <div>
-            <Label className="text-sm">Notas internas</Label>
+            <Label htmlFor="turno-notas" className="text-sm">Notas internas</Label>
             <Textarea
+              id="turno-notas"
               value={notas}
               onChange={(e) => setNotas(e.target.value)}
               rows={2}
@@ -478,9 +506,9 @@ export function TurnoFormDialog({
               {recurrente && (
                 <div className="mt-2 grid grid-cols-3 gap-2">
                   <div>
-                    <Label className="text-xs">Frecuencia</Label>
+                    <Label htmlFor="turno-frecuencia" className="text-xs">Frecuencia</Label>
                     <Select value={recFrecuencia} onValueChange={(v) => setRecFrecuencia(v as any)}>
-                      <SelectTrigger className="h-9">
+                      <SelectTrigger id="turno-frecuencia" className="h-9">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -491,8 +519,9 @@ export function TurnoFormDialog({
                     </Select>
                   </div>
                   <div>
-                    <Label className="text-xs">Cada</Label>
+                    <Label htmlFor="turno-cada" className="text-xs">Cada</Label>
                     <Input
+                      id="turno-cada"
                       type="number"
                       min="1"
                       max="12"
@@ -501,8 +530,9 @@ export function TurnoFormDialog({
                     />
                   </div>
                   <div>
-                    <Label className="text-xs">Total ocurrencias</Label>
+                    <Label htmlFor="turno-ocurrencias" className="text-xs">Total ocurrencias</Label>
                     <Input
+                      id="turno-ocurrencias"
                       type="number"
                       min="2"
                       max="52"

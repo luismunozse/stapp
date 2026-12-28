@@ -75,6 +75,15 @@ const TIPO_TO_CATALOG_KEY: Record<string, string> = {
   SEGUIMIENTO_PRESUPUESTO_RECHAZADO: "orden_seguimiento_rechazado",
 }
 
+/** Página donde el cliente sigue su orden y aprueba el presupuesto. null si la orden no tiene enlace. */
+export function enlaceSeguimiento(context: {
+  organizationSlug?: string | null
+  orden?: { publicToken?: string | null } | null
+}): string | null {
+  const token = context.orden?.publicToken
+  return token ? `${getBaseUrl(context.organizationSlug)}/seguimiento/${token}` : null
+}
+
 function buildVarsForContext(context: any): Record<string, string | number> {
   const currency: CurrencyCode = (context.moneda as CurrencyCode) || DEFAULT_CURRENCY
   const formatCurrency = (amount: number | null | undefined) =>
@@ -96,7 +105,7 @@ function buildVarsForContext(context: any): Record<string, string | number> {
     vars.presupuesto = context.orden.presupuesto != null
       ? formatCurrency(context.orden.presupuesto)
       : ""
-    vars.link_seguimiento = publicToken ? `${baseUrl}/seguimiento/${publicToken}` : ""
+    vars.link_seguimiento = enlaceSeguimiento(context) ?? ""
     vars.link_pdf = publicToken ? `${baseUrl}/api/public/ordenes/${publicToken}/pdf` : ""
   }
 
@@ -175,8 +184,8 @@ export function generateWhatsAppMessage(tipo: string, context: WaMessageContext)
   const nombre = context.cliente.nombre
   const empresa = context.organizationName
   const o = context.orden
-  const baseUrl = getBaseUrl(context.organizationSlug)
-  const link = o?.publicToken ? `\n\nSeguimiento: ${baseUrl}/seguimiento/${o.publicToken}` : ""
+  const enlace = enlaceSeguimiento(context)
+  const link = enlace ? `\n\nSeguimiento: ${enlace}` : ""
   const ref = o?.numeroOrden ? ` (Orden #${o.numeroOrden})` : ""
   return `Hola ${nombre}, tiene una actualización${ref} de ${empresa}.${link}\n\n${empresa}`
 }

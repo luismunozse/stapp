@@ -51,4 +51,13 @@ describe("PUT /api/checklist-templates/[id]/items", () => {
     expect(status).toBe(200)
     expect(body.id).toBe("item-1")
   })
+
+  it("changing only `requerido` leaves the rest of the item alone", async () => {
+    const items = createChainMock({ id: "item-1", requerido: false })
+    mockSupabaseFrom({ checklist_templates: createChainMock({ id: "tpl-1" }), checklist_template_items: items })
+    mockAuthSuccess({ role: "ADMIN" })
+    const res = await PUT(put({ itemId: "item-1", requerido: false }), ctx)
+    expect(res.status).toBe(200)
+    expect(items.update).toHaveBeenCalledWith({ requerido: false })
+  })
 })

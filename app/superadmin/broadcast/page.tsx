@@ -25,17 +25,12 @@ import {
   ExternalLink,
 } from "lucide-react"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { formatDateTime } from "@/lib/utils"
+import type { OrganizacionOpcion } from "@/types/superadmin"
 import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { AroCarga } from "@/components/ui/spinner"
-
-interface Organization {
-  id: string
-  nombre: string
-  slug: string
-  activo: boolean
-}
 
 interface BroadcastHistory {
   title: string
@@ -43,6 +38,8 @@ interface BroadcastHistory {
   created_at: string
   count: number
 }
+
+const sinTildes = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
 
 const ROLES = [
   { value: "ADMIN", label: "Administradores" },
@@ -57,23 +54,24 @@ export default function BroadcastPage() {
   const [selectedOrgs, setSelectedOrgs] = useState<string[]>([])
   const [selectedRoles, setSelectedRoles] = useState<string[]>([])
   const [actionUrl, setActionUrl] = useState("")
-  const [orgs, setOrgs] = useState<Organization[]>([])
+  const [orgs, setOrgs] = useState<OrganizacionOpcion[] | null>(null)
+  const [buscar, setBuscar] = useState("")
   const [history, setHistory] = useState<BroadcastHistory[]>([])
   const [sent, setSent] = useState(false)
   const [lastResult, setLastResult] = useState<string>("")
   const [confirmOpen, setConfirmOpen] = useState(false)
 
-  const { fetchData: fetchOrgs } = useSuperadminFetch<{ organizations: Organization[] }>()
-  const { fetchData: fetchHistory } = useSuperadminFetch<{ broadcasts: BroadcastHistory[] }>()
+  const { error: errorOrgs, fetchData: fetchOrgs } = useSuperadminFetch<{ organizations: OrganizacionOpcion[] }>()
+  const { error: errorHistorial, fetchData: fetchHistory } = useSuperadminFetch<{ broadcasts: BroadcastHistory[] }>()
   const { mutate, loading: sending } = useSuperadminMutation<{ message: string; totalUsers: number }>()
 
   const loadData = useCallback(async () => {
     const [orgsResult, historyResult] = await Promise.all([
-      fetchOrgs("/api/superadmin/organizations?limit=500"),
+      fetchOrgs("/api/superadmin/organizations/opciones"),
       fetchHistory("/api/superadmin/broadcast"),
     ])
     if (orgsResult?.organizations) {
-      setOrgs(orgsResult.organizations.filter((o) => o.activo))
+      setOrgs(orgsResult.organizations.filter((o) => o.activo && !o.archivada))
     }
     if (historyResult?.broadcasts) {
       setHistory(historyResult.broadcasts)
@@ -125,6 +123,9 @@ export default function BroadcastPage() {
       },
     })
   }
+
+  const buscado = sinTildes(buscar.trim())
+  const orgsVisibles = (orgs ?? []).filter((org) => sinTildes(`${org.nombre} ${org.slug}`).includes(buscado))
 
   const toggleOrg = (orgId: string) => {
     setSelectedOrgs((prev) =>
@@ -261,9 +262,15 @@ export default function BroadcastPage() {
 
               {target === "specific" && (
                 <div className="space-y-2">
-                  <Label>Organizaciones</Label>
+                  <Label htmlFor="buscar-taller">Organizaciones</Label>
+                  <Input
+                    id="buscar-taller"
+                    placeholder="Buscar taller..."
+                    value={buscar}
+                    onChange={(e) => setBuscar(e.target.value)}
+                  />
                   <div className="max-h-48 overflow-y-auto border rounded-md p-2 space-y-1">
-                    {orgs.map((org) => (
+                    {orgsVisibles.map((org) => (
                       <label
                         key={org.id}
                         className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-accent cursor-pointer text-sm"
@@ -279,15 +286,23 @@ export default function BroadcastPage() {
                         <span className="text-xs text-muted-foreground ml-auto">{org.slug}</span>
                       </label>
                     ))}
-                    {orgs.length === 0 && (
+                    {!orgs && errorOrgs && (
+                      <ErrorDeCarga que="las organizaciones" error={errorOrgs} onReintentar={loadData} />
+                    )}
+                    {!orgs && !errorOrgs && (
                       <p className="text-sm text-muted-foreground text-center py-4">
                         Cargando organizaciones...
+                      </p>
+                    )}
+                    {orgs && orgsVisibles.length === 0 && (
+                      <p className="text-sm text-muted-foreground text-center py-4">
+                        Ningún taller coincide con la búsqueda.
                       </p>
                     )}
                   </div>
                   {selectedOrgs.length > 0 && (
                     <p className="text-xs text-muted-foreground">
-                      {selectedOrgs.length} organizacion(es) seleccionada(s)
+                      {selectedOrgs.length} {selectedOrgs.length === 1 ? "organización seleccionada" : "organizaciones seleccionadas"}
                     </p>
                   )}
                 </div>
@@ -357,7 +372,10 @@ export default function BroadcastPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {history.length === 0 ? (
+              {errorHistorial && (
+                <ErrorDeCarga que="el historial" error={errorHistorial} conDatos={history.length > 0} onReintentar={loadData} />
+              )}
+              {history.length === 0 ? errorHistorial ? null : (
                 <p className="text-sm text-muted-foreground text-center py-6">
                   No hay notificaciones masivas enviadas
                 </p>
@@ -389,7 +407,7 @@ export default function BroadcastPage() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Enviar notificación masiva"
-        description={`Se va a enviar "${title}" a ${target === "all" ? "todas las organizaciones activas" : `${selectedOrgs.length} organizacion(es)`}${selectedRoles.length > 0 ? ` (roles: ${selectedRoles.join(", ")})` : ""}. Esta acción no se puede deshacer.`}
+        description={`Se va a enviar "${title}" a ${target === "all" ? "todas las organizaciones activas" : `${selectedOrgs.length} ${selectedOrgs.length === 1 ? "organización" : "organizaciones"}`}${selectedRoles.length > 0 ? ` (roles: ${selectedRoles.join(", ")})` : ""}. Esta acción no se puede deshacer.`}
         confirmText="Enviar"
         variant="warning"
         loading={sending}

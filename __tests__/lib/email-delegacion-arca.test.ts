@@ -5,7 +5,7 @@ vi.mock("@/lib/email/index", () => ({
 }))
 
 import { sendPlatform } from "@/lib/email/index"
-import { sendDelegacionArcaPendienteNotification } from "@/lib/email"
+import { sendDelegacionArcaAprobadaEmail, sendDelegacionArcaPendienteNotification } from "@/lib/email"
 import { CONTACT_EMAIL } from "@/lib/contact"
 
 const params = {
@@ -54,5 +54,28 @@ describe("sendDelegacionArcaPendienteNotification", () => {
     expect(warn).toHaveBeenCalledTimes(1)
     expect(String(warn.mock.calls[0][0])).toContain("PLATFORM_NOTIFICATION_EMAIL")
     warn.mockRestore()
+  })
+})
+
+describe("sendDelegacionArcaAprobadaEmail", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it("le dice al taller qué CUIT quedó verificado y cuál es el paso que falta", async () => {
+    await sendDelegacionArcaAprobadaEmail({
+      email: "ana@example.com",
+      nombre: "Ana <b>A</b>",
+      organizationName: "Taller <i>Uno</i>",
+      slug: "uno",
+      cuit: "30710955057",
+    })
+
+    const msg = vi.mocked(sendPlatform).mock.calls[0][0]
+    expect(msg.to).toBe("ana@example.com")
+    expect(msg.html).toContain("30710955057")
+    expect(msg.html).toContain("Probar conexión")
+    expect(msg.html).toMatch(/https:\/\/uno\.[^"]+\/configuracion\?tab=facturacion#ajuste-arca/)
+    // Los dos nombres los escribe el taller: no pueden inyectar HTML en el mail.
+    expect(msg.html).not.toContain("<b>A</b>")
+    expect(msg.html).not.toContain("<i>Uno</i>")
   })
 })

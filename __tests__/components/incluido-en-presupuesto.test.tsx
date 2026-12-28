@@ -29,7 +29,7 @@ function setupFetch() {
 function cargarManual() {
   fireEvent.click(screen.getByRole("button", { name: "Agregar" }))
   fireEvent.click(screen.getByRole("button", { name: "Manual" }))
-  fireEvent.change(screen.getByPlaceholderText("Ej: Flex de carga iPhone 12"), { target: { value: "Pin" } })
+  fireEvent.change(screen.getByPlaceholderText("Nombre del repuesto"), { target: { value: "Pin" } })
   fireEvent.change(screen.getByLabelText("Costo unitario"), { target: { value: "7000" } })
 }
 

@@ -3,7 +3,7 @@
 import Link from "next/link"
 import Image from "next/image"
 import { useState, useRef, type CSSProperties } from "react"
-import { brandCssVars } from "@/lib/catalogo/brand"
+import { brandCssVars, fondoDeMarca } from "@/lib/catalogo/brand"
 import { CatalogoImagePlaceholder } from "./catalogo-image-placeholder"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -162,7 +162,7 @@ export function CatalogoItemView({ data }: { data: Data }) {
           </Link>
           <div className="flex-1" />
           {cart.count > 0 && (
-            <Button size="sm" onClick={() => setCartOpen(true)} className="gap-1.5" style={{ backgroundColor: config.color_primary }}>
+            <Button size="sm" onClick={() => setCartOpen(true)} className="gap-1.5" style={fondoDeMarca(config.color_primary)}>
               <ShoppingCart className="h-4 w-4" />
               {cart.count}
             </Button>
@@ -226,7 +226,7 @@ export function CatalogoItemView({ data }: { data: Data }) {
                     rel="noreferrer"
                     className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-sm hover:bg-muted transition-colors"
                   >
-                    <WhatsAppIcon className="h-4 w-4 text-green-600" />
+                    <WhatsAppIcon className="h-4 w-4 text-success-text" />
                     WhatsApp
                   </a>
                   <button
@@ -280,7 +280,7 @@ export function CatalogoItemView({ data }: { data: Data }) {
                 {item.tipo === "PRODUCTO" ? "Producto" : "Servicio"}
               </Badge>
               {item.destacado && (
-                <Badge className="gap-1 border-0 text-white" style={{ backgroundColor: config.color_primary }}>
+                <Badge className="gap-1 border-0" style={fondoDeMarca(config.color_primary)}>
                   <Star className="h-3 w-3 fill-current" />
                   Destacado
                 </Badge>
@@ -302,7 +302,7 @@ export function CatalogoItemView({ data }: { data: Data }) {
                       <span className="text-base text-muted-foreground line-through">
                         {formatPrecio(Number(item.precio_lista))}
                       </span>
-                      <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded">
+                      <span className="text-xs font-semibold text-success-text bg-success-50 px-2 py-0.5 rounded">
                         -{Math.round((1 - precioEfectivo! / Number(item.precio_lista)) * 100)}%
                       </span>
                     </>
@@ -341,9 +341,9 @@ export function CatalogoItemView({ data }: { data: Data }) {
                 {agotado ? (
                   <Badge variant="secondary">Sin stock</Badge>
                 ) : stockEfectivo != null && stockEfectivo <= 5 ? (
-                  <span className="text-orange-600 font-medium">Quedan {stockEfectivo} unidades</span>
+                  <span className="text-warning-text font-medium">Quedan {stockEfectivo} unidades</span>
                 ) : (
-                  <span className="text-green-600 font-medium">Stock disponible</span>
+                  <span className="text-success-text font-medium">Stock disponible</span>
                 )}
               </div>
             )}
@@ -369,13 +369,13 @@ export function CatalogoItemView({ data }: { data: Data }) {
                     <Plus className="h-4 w-4" />
                   </IconButton>
                 </div>
-                <Button onClick={handleAdd} disabled={debeElegirVariante} className="flex-1 gap-2 h-11" style={{ backgroundColor: config.color_primary }}>
+                <Button onClick={handleAdd} disabled={debeElegirVariante} className="flex-1 gap-2 h-11" style={fondoDeMarca(config.color_primary)}>
                   <ShoppingCart className="h-4 w-4" />
                   Agregar
                 </Button>
               </div>
             ) : whatsappLink ? (
-              <Button asChild className="gap-2 w-full h-11" style={{ backgroundColor: config.color_primary }}>
+              <Button asChild className="gap-2 w-full h-11" style={fondoDeMarca(config.color_primary)}>
                 <a href={whatsappLink} target="_blank" rel="noreferrer">
                   <WhatsAppIcon className="h-4 w-4" />
                   Consultar por WhatsApp
@@ -449,8 +449,8 @@ export function CatalogoItemView({ data }: { data: Data }) {
                     )}
                     {rel.destacado && (
                       <Badge
-                        className="absolute top-2 left-2 gap-1 border-0 text-white text-xs"
-                        style={{ backgroundColor: config.color_primary }}
+                        className="absolute top-2 left-2 gap-1 border-0 text-xs"
+                        style={fondoDeMarca(config.color_primary)}
                       >
                         <Star className="h-3 w-3 fill-current" />
                       </Badge>

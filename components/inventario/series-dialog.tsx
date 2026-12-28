@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useState } from "react"
 import {
   Dialog,
   DialogContent,
@@ -31,6 +31,9 @@ import {
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
+import { MoneyInput } from "@/components/ui/money-input"
 
 interface Serie {
   id: string
@@ -78,6 +81,7 @@ export function SeriesDialog({
   onSuccess,
 }: Props) {
   const { formatDate } = useCurrency()
+  const id = useId()
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [series, setSeries] = useState<Serie[]>([])
@@ -86,6 +90,9 @@ export function SeriesDialog({
   const [search, setSearch] = useState("")
   const [estadoFilter, setEstadoFilter] = useState<string>("__all__")
   const [error, setError] = useState("")
+  const [errorSeries, setErrorSeries] = useState<unknown>(null)
+  const [errorLotes, setErrorLotes] = useState<unknown>(null)
+  const [errorDepositos, setErrorDepositos] = useState<unknown>(null)
   const [okMsg, setOkMsg] = useState("")
 
   // form
@@ -94,39 +101,40 @@ export function SeriesDialog({
   const [scanInput, setScanInput] = useState("")
   const [scanQueue, setScanQueue] = useState<string[]>([])
   const [loteId, setLoteId] = useState<string>("__none__")
-  const [costo, setCosto] = useState("")
+  const [costo, setCosto] = useState<number | null>(null)
+  const [costoInvalido, setCostoInvalido] = useState(false)
   const [garantiaDias, setGarantiaDias] = useState("")
   const [depositoId, setDepositoId] = useState<string>("__default__")
 
   const loadAll = async () => {
     setLoading(true)
-    setError("")
-    try {
-      const params = new URLSearchParams()
-      if (search.trim()) params.set("q", search.trim())
-      if (estadoFilter !== "__all__") params.set("estado", estadoFilter)
-      const [seriesRes, lotesRes, depRes] = await Promise.all([
-        fetch(`/api/inventario/${inventarioId}/series?${params.toString()}`).then((r) => r.json()),
-        fetch(`/api/inventario/${inventarioId}/lotes?estado=ACTIVO`).then((r) => r.json()),
-        fetch(`/api/depositos`).then((r) => r.json()),
-      ])
-      setSeries(seriesRes.data ?? [])
-      setLotes(lotesRes.data ?? [])
-      setDepositos(depRes.data ?? [])
-    } catch {
-      setError("Error al cargar series")
-    } finally {
-      setLoading(false)
-    }
+    const params = new URLSearchParams()
+    if (search.trim()) params.set("q", search.trim())
+    if (estadoFilter !== "__all__") params.set("estado", estadoFilter)
+    // Por separado: sin los lotes o los depósitos igual se pueden ver y cargar series.
+    const [resSeries, resLotes, resDepositos] = await Promise.allSettled([
+      leerApi(`/api/inventario/${inventarioId}/series?${params.toString()}`),
+      leerApi(`/api/inventario/${inventarioId}/lotes?estado=ACTIVO`),
+      leerApi(`/api/depositos`),
+    ])
+    if (resSeries.status === "fulfilled") setSeries(resSeries.value.data ?? [])
+    if (resLotes.status === "fulfilled") setLotes(resLotes.value.data ?? [])
+    if (resDepositos.status === "fulfilled") setDepositos(resDepositos.value.data ?? [])
+    setErrorSeries(resSeries.status === "rejected" ? resSeries.reason : null)
+    setErrorLotes(resLotes.status === "rejected" ? resLotes.reason : null)
+    setErrorDepositos(resDepositos.status === "rejected" ? resDepositos.reason : null)
+    setLoading(false)
   }
 
   useEffect(() => {
     if (!open) return
+    setSeries([])
     setBulkText("")
     setScanInput("")
     setScanQueue([])
     setLoteId("__none__")
-    setCosto("")
+    setCosto(null)
+    setCostoInvalido(false)
     setGarantiaDias("")
     setDepositoId("__default__")
     setError("")
@@ -177,12 +185,16 @@ export function SeriesDialog({
       setError("Ingresá al menos 1 número de serie")
       return
     }
+    if (costoInvalido) {
+      setError("Revisá el costo unitario: no se entiende el importe")
+      return
+    }
     setSubmitting(true)
     try {
       const body = {
         numerosSerie: candidatos,
         loteId: loteId === "__none__" ? null : loteId,
-        costoUnitario: costo.trim() ? Number(costo) : null,
+        costoUnitario: costo,
         depositoId: depositoId === "__default__" ? null : depositoId,
         garantiaDias: garantiaDias.trim() ? Number(garantiaDias) : null,
       }
@@ -193,7 +205,7 @@ export function SeriesDialog({
       })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || "Error al guardar series")
-      setOkMsg(`${json.cantidad} serie(s) registradas`)
+      setOkMsg(json.cantidad === 1 ? "Se registró 1 serie" : `Se registraron ${json.cantidad} series`)
       setBulkText("")
       setScanQueue([])
       onSuccess?.()
@@ -246,10 +258,11 @@ export function SeriesDialog({
 
             {mode === "bulk" ? (
               <div>
-                <Label className="text-xs">
-                  Uno por línea (también acepta , ; tabs)
+                <Label htmlFor={`${id}-numeros`} className="text-xs">
+                  Uno por línea, o separados por coma
                 </Label>
                 <Textarea
+                  id={`${id}-numeros`}
                   value={bulkText}
                   onChange={(e) => setBulkText(e.target.value)}
                   placeholder={"SN001\nSN002\nSN003"}
@@ -261,8 +274,9 @@ export function SeriesDialog({
               </div>
             ) : (
               <div className="space-y-2">
-                <Label className="text-xs">Escaneá o tipeá y Enter</Label>
+                <Label htmlFor={`${id}-escanear`} className="text-xs">Escaneá, o escribí y tocá Enter</Label>
                 <Input
+                  id={`${id}-escanear`}
                   autoFocus
                   value={scanInput}
                   onChange={(e) => setScanInput(e.target.value)}
@@ -277,43 +291,44 @@ export function SeriesDialog({
                 />
                 <div className="border rounded-md p-2 min-h-[80px] max-h-[140px] overflow-y-auto flex flex-wrap gap-1">
                   {scanQueue.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">Cola vacía</p>
+                    <p className="text-xs text-muted-foreground">Todavía no escaneaste ninguna</p>
                   ) : (
                     scanQueue.map((s) => (
-                      <Badge
+                      <button
                         key={s}
-                        variant="secondary"
-                        className="text-xs cursor-pointer"
+                        type="button"
+                        className="rounded-full border bg-secondary px-2 py-1 text-xs font-semibold text-secondary-foreground hover:bg-secondary/80"
                         onClick={() => removeScan(s)}
-                        title="Click para quitar"
+                        aria-label={`Quitar ${s}`}
                       >
-                        {s} ×
-                      </Badge>
+                        {s} <span aria-hidden>×</span>
+                      </button>
                     ))
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {scanQueue.length} encolado(s)
+                  {scanQueue.length} {scanQueue.length === 1 ? "lista" : "listas"} para registrar
                 </p>
               </div>
             )}
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <Label className="text-xs">Costo unitario</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step={0.01}
+                <Label htmlFor={`${id}-costo`} className="text-xs">Costo unitario</Label>
+                <MoneyInput
+                  id={`${id}-costo`}
                   value={costo}
-                  onChange={(e) => setCosto(e.target.value)}
-                  placeholder="0.00"
+                  onValueChange={(monto, { invalido }) => {
+                    setCosto(monto)
+                    setCostoInvalido(invalido)
+                  }}
                   className="mt-1"
                 />
               </div>
               <div>
-                <Label className="text-xs">Garantía (días)</Label>
+                <Label htmlFor={`${id}-garantia`} className="text-xs">Garantía (días)</Label>
                 <Input
+                  id={`${id}-garantia`}
                   type="number"
                   min={0}
                   max={3650}
@@ -327,9 +342,9 @@ export function SeriesDialog({
             </div>
 
             <div>
-              <Label className="text-xs">Lote (opcional)</Label>
+              <Label htmlFor={`${id}-lote`} className="text-xs">Lote (opcional)</Label>
               <Select value={loteId} onValueChange={setLoteId}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger id={`${id}-lote`} className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -341,12 +356,15 @@ export function SeriesDialog({
                   ))}
                 </SelectContent>
               </Select>
+              {errorLotes != null && (
+                <p role="alert" className="mt-1 text-xs text-destructive-text">No pudimos cargar los lotes.</p>
+              )}
             </div>
 
             <div>
-              <Label className="text-xs">Depósito</Label>
+              <Label htmlFor={`${id}-deposito`} className="text-xs">Depósito</Label>
               <Select value={depositoId} onValueChange={setDepositoId}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger id={`${id}-deposito`} className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -354,17 +372,22 @@ export function SeriesDialog({
                   {depositos.map((d) => (
                     <SelectItem key={d.id} value={d.id}>
                       <span className="flex items-center gap-1">
-                        {d.principal && <Star className="h-3 w-3 text-amber-500" />}
+                        {d.principal && <Star className="h-3 w-3 text-warning" />}
                         {d.nombre}
                       </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {errorDepositos != null && (
+                <p role="alert" className="mt-1 text-xs text-destructive-text">
+                  No pudimos cargar los depósitos: las series van al principal.
+                </p>
+              )}
             </div>
 
-            {error && <p className="text-xs text-destructive-text">{error}</p>}
-            {okMsg && <p className="text-xs text-emerald-600">{okMsg}</p>}
+            {error && <p role="alert" className="text-xs text-destructive-text">{error}</p>}
+            {okMsg && <p role="status" className="text-xs text-success-text">{okMsg}</p>}
 
             <Button
               onClick={handleSubmit}
@@ -388,11 +411,12 @@ export function SeriesDialog({
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar S/N..."
+                placeholder="Buscar número de serie..."
+                aria-label="Buscar número de serie"
                 className="h-8 text-xs"
               />
               <Select value={estadoFilter} onValueChange={setEstadoFilter}>
-                <SelectTrigger className="h-8 text-xs w-[130px]">
+                <SelectTrigger className="h-8 text-xs w-[130px]" aria-label="Estado">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -410,12 +434,15 @@ export function SeriesDialog({
               <div className="flex items-center justify-center py-6">
                 <AroCarga className="h-4 w-4 text-muted-foreground" />
               </div>
+            ) : errorSeries != null && series.length === 0 ? (
+              <ErrorDeCarga que="las series" error={errorSeries} onReintentar={loadAll} />
             ) : series.length === 0 ? (
               <p className="text-xs text-muted-foreground py-4 text-center">
                 Sin series cargadas
               </p>
             ) : (
               <div className="space-y-1.5 max-h-[420px] overflow-y-auto pr-1">
+                {errorSeries != null && <ErrorDeCarga que="las series" error={errorSeries} conDatos onReintentar={loadAll} />}
                 {series.map((s) => (
                   <div
                     key={s.id}

@@ -33,6 +33,13 @@ import { PUT as putCotizacion } from "@/app/api/cotizaciones/[id]/route"
 const usd = { id: "x-1", nombre: "Pantalla OLED", moneda: "USD" }
 const local = { id: "x-2", nombre: "Cable", moneda: null }
 
+/** La próxima lectura de la configuración devuelve la moneda extranjera apagada. */
+const apagada = () =>
+  vi.mocked(cargarConfigMoneda).mockResolvedValueOnce({
+    config: { habilitada: false, monedaExtranjera: "USD", monedaLocal: "ARS", redondeoConversion: 0, fuente: "MANUAL" },
+    fila: null,
+  } as any)
+
 beforeEach(() => {
   vi.clearAllMocks()
   mockAuthSuccess()
@@ -150,7 +157,10 @@ describe("rutas: ítems en divisa", () => {
     expect(supabaseAdmin.rpc).not.toHaveBeenCalled()
   })
 
-  it("POST /api/cotizaciones con servicio en USD: 409 sin insertar", async () => {
+  // Desde S7 (455) los presupuestos aceptan ítems en divisa (ver cotizaciones-divisa.test.ts); con
+  // la moneda extranjera apagada se siguen rechazando igual.
+  it("POST /api/cotizaciones con servicio en USD y la moneda extranjera apagada: 409 sin insertar", async () => {
+    apagada()
     const cot = createChainMock({ id: "cot-1" })
     mockSupabaseFrom({
       clientes: createChainMock({ id: "cli-1" }),
@@ -171,7 +181,7 @@ describe("rutas: ítems en divisa", () => {
   })
 })
 
-describe("PUT /api/cotizaciones/[id]: solo líneas nuevas", () => {
+describe("PUT /api/cotizaciones/[id] con la moneda extranjera apagada: solo líneas nuevas", () => {
   const params = { params: Promise.resolve({ id: "cot-1" }) }
   function montar() {
     const items = createChainMock([{ id: "it-1", descripcion: "Pantalla", costo_unitario: 1, inventario_id: "x-1", servicio_id: null }])
@@ -195,6 +205,7 @@ describe("PUT /api/cotizaciones/[id]: solo líneas nuevas", () => {
   })
 
   it("agregar una segunda línea de un ítem ya guardado que pasó a USD: 409", async () => {
+    apagada()
     const { inv } = montar()
     const res = await putCotizacion(
       createPostRequest({ items: [linea("x-1", { id: "it-1" }), linea("x-1", { descripcion: "Pantalla 2" })] }),
@@ -207,6 +218,7 @@ describe("PUT /api/cotizaciones/[id]: solo líneas nuevas", () => {
   })
 
   it("agregar una línea nueva en USD: 409", async () => {
+    apagada()
     montar()
     const res = await putCotizacion(
       createPostRequest({ items: [linea("x-1", { id: "it-1" }), linea("x-9", { descripcion: "Otra" })] }),

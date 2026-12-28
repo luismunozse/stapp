@@ -9,6 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Plus, Paperclip, X, FileText } from "lucide-react"
 import { MoneyInput } from "@/components/ui/money-input"
+import { AvisoFallo } from "@/components/ventas/aviso-fallo"
+import { leerApi } from "@/lib/pedir-api"
 import { AroCarga } from "@/components/ui/spinner"
 
 const CONCEPTOS_INGRESO = [
@@ -57,6 +59,8 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
   const [observaciones, setObservaciones] = useState("")
   const [categoriaId, setCategoriaId] = useState<string>("")
   const [categorias, setCategorias] = useState<CategoriaGasto[]>([])
+  const [categoriasFallo, setCategoriasFallo] = useState(false)
+  const [categoriasIntento, setCategoriasIntento] = useState(0)
   const [comprobanteUrl, setComprobanteUrl] = useState<string>("")
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null)
   const [uploadingComprobante, setUploadingComprobante] = useState(false)
@@ -68,11 +72,13 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
 
   // Cargar categorías al montar
   useEffect(() => {
-    fetch("/api/categorias-gasto")
-      .then((r) => (r.ok ? r.json() : { categorias: [] }))
-      .then((d) => setCategorias(d.categorias || []))
-      .catch(() => setCategorias([]))
-  }, [])
+    leerApi("/api/categorias-gasto")
+      .then((d) => {
+        setCategorias(d.categorias || [])
+        setCategoriasFallo(false)
+      })
+      .catch(() => setCategoriasFallo(true))
+  }, [categoriasIntento])
 
   // Agrupar categorías por tipo para el select
   const categoriasFijas = categorias.filter((c) => c.tipo === "FIJO")
@@ -206,9 +212,9 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
 
             {/* Método de pago */}
             <div>
-              <label className="text-sm font-medium">Método de pago</label>
+              <label htmlFor="movimiento-metodo" className="text-sm font-medium">Método de pago</label>
               <Select value={metodoPago} onValueChange={setMetodoPago}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger id="movimiento-metodo" className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -221,9 +227,9 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
 
             {/* Concepto */}
             <div>
-              <label className="text-sm font-medium">Concepto</label>
+              <label htmlFor="movimiento-concepto" className="text-sm font-medium">Concepto</label>
               <Select value={concepto} onValueChange={setConcepto}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger id="movimiento-concepto" className="mt-1">
                   <SelectValue placeholder="Seleccionar concepto" />
                 </SelectTrigger>
                 <SelectContent>
@@ -235,6 +241,7 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
               </Select>
               {concepto === "_custom" && (
                 <Input
+                  aria-label="Descripción del concepto"
                   placeholder="Describir concepto..."
                   value={conceptoCustom}
                   onChange={(e) => setConceptoCustom(e.target.value)}
@@ -247,12 +254,12 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
           {/* Categoría de gasto - solo para EGRESO */}
           {tipo === "EGRESO" && (
             <div>
-              <label className="text-sm font-medium">
+              <label htmlFor="movimiento-categoria" className="text-sm font-medium">
                 Categoría de gasto
                 <span className="text-muted-foreground font-normal ml-1">(opcional, recomendado)</span>
               </label>
               <Select value={categoriaId || "_none"} onValueChange={(v) => setCategoriaId(v === "_none" ? "" : v)}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger id="movimiento-categoria" className="mt-1">
                   <SelectValue placeholder="Sin categorizar" />
                 </SelectTrigger>
                 <SelectContent>
@@ -301,6 +308,11 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
                   )}
                 </SelectContent>
               </Select>
+              {categoriasFallo && (
+                <AvisoFallo onReintentar={() => setCategoriasIntento((n) => n + 1)} className="mt-1 text-xs">
+                  No pudimos cargar las categorías.
+                </AvisoFallo>
+              )}
               {categoriaSeleccionada && !categoriaSeleccionada.afectaRentabilidad && (
                 <p className="text-xs text-muted-foreground mt-1">
                   Este movimiento sale de caja pero no se descuenta de la ganancia neta (ej: retiro del dueño).
@@ -363,8 +375,9 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
 
           {/* Observaciones */}
           <div>
-            <label className="text-sm font-medium">Observaciones (opcional)</label>
+            <label htmlFor="movimiento-observaciones" className="text-sm font-medium">Observaciones (opcional)</label>
             <Textarea
+              id="movimiento-observaciones"
               placeholder="Notas adicionales..."
               value={observaciones}
               onChange={(e) => setObservaciones(e.target.value)}
@@ -373,7 +386,7 @@ export function MovimientoManualForm({ onCreated }: MovimientoManualFormProps) {
             />
           </div>
 
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-sm text-destructive-text">{error}</p>}
 
           <Button type="submit" className="w-full sm:w-auto" loading={loading}>
             <Plus className="mr-2 h-4 w-4" />

@@ -26,6 +26,7 @@ import { useCurrency } from "@/contexts/currency-context"
 import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
 import type { MonedaCatalogo } from "@/lib/currency/catalogo"
 import { AroCarga } from "@/components/ui/spinner"
+import { cuantos } from "@/lib/ordenes/cuantos"
 
 type Cell = string | number | null
 
@@ -209,6 +210,8 @@ export default function ImportarPreciosPage() {
   /** Productos cuyo stock no se pudo cambiar al aplicar. Con esto la pantalla
    *  queda en el resultado en vez de volver al inventario. */
   const [resultadoErrores, setResultadoErrores] = useState<StockError[] | null>(null)
+  /** Se cortó mientras se sumaba stock: puede haberse aplicado, y repetirlo lo suma dos veces. */
+  const [sumaSinConfirmar, setSumaSinConfirmar] = useState(false)
   const [loading, setLoading] = useState(false)
 
   const sheetData = useMemo(
@@ -299,6 +302,7 @@ export default function ImportarPreciosPage() {
     setPreview(null)
     setExcludedIds(new Set())
     setResultadoErrores(null)
+    setSumaSinConfirmar(false)
     setStep("upload")
   }
 
@@ -465,6 +469,7 @@ export default function ImportarPreciosPage() {
       setPreview(data)
       setExcludedIds(new Set())
       setResultadoErrores(null)
+      setSumaSinConfirmar(false)
       setStep("preview")
     } catch (e) {
       console.error(e)
@@ -540,7 +545,10 @@ export default function ImportarPreciosPage() {
       router.push("/inventario")
     } catch (e) {
       console.error(e)
-      toast.error("Error al aplicar cambios")
+      // Sin respuesta legible no se sabe si el servidor llegó a aplicar. Reemplazar
+      // stock o precios da lo mismo dos veces; sumar no.
+      if (stockModo === "sumar" && updates.some((u) => u.stockValor != null)) setSumaSinConfirmar(true)
+      else toast.error("Error al aplicar cambios")
     } finally {
       setLoading(false)
     }
@@ -616,7 +624,7 @@ export default function ImportarPreciosPage() {
                 active
                   ? "border-primary bg-primary/10 text-primary font-medium"
                   : done
-                    ? "border-green-500/40 bg-green-500/10 text-green-700 dark:text-green-400"
+                    ? "border-success/40 bg-success/10 text-success-text"
                     : "border-muted text-muted-foreground"
               }`}
             >
@@ -634,12 +642,19 @@ export default function ImportarPreciosPage() {
           <CardContent className="space-y-4">
             <div
               className="border-2 border-dashed border-muted rounded-lg p-8 text-center cursor-pointer hover:border-primary transition"
+              role="button"
+              tabIndex={0}
               onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" && e.key !== " ") return
+                e.preventDefault()
+                fileInputRef.current?.click()
+              }}
             >
               <Upload className="h-10 w-10 mx-auto text-muted-foreground mb-2" />
-              <p className="font-medium">Hacé click o arrastrá un archivo</p>
+              <p className="font-medium">Tocá para elegir el archivo</p>
               <p className="text-sm text-muted-foreground mt-1">
-                Formato .xlsx — máximo 6MB
+                Excel (.xlsx) de hasta 6 MB
               </p>
               <input
                 ref={fileInputRef}
@@ -664,7 +679,7 @@ export default function ImportarPreciosPage() {
             <div className="rounded-md bg-muted/50 p-3 text-sm">
               <p className="font-medium mb-1">Cómo funciona</p>
               <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
-                <li>Solo se actualizan productos existentes (match por <strong>código interno</strong>)</li>
+                <li>Solo se actualizan productos que ya existen: se buscan por <strong>código interno</strong></li>
                 <li>Productos no encontrados se listan, no se crean</li>
                 <li>Los precios quedan en el historial de precios</li>
                 <li>
@@ -689,18 +704,18 @@ export default function ImportarPreciosPage() {
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <Label>Hoja</Label>
+                <Label htmlFor="imp-hoja">Hoja</Label>
                 <Select
                   value={selectedSheet}
                   onValueChange={ignoreSelectEcho(elegirHoja)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="imp-hoja">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {sheets.map((s) => (
                       <SelectItem key={s.name} value={s.name}>
-                        {s.name} ({s.totalRows} filas)
+                        {s.name} ({cuantos(s.totalRows, "fila", "filas")})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -709,7 +724,7 @@ export default function ImportarPreciosPage() {
               <div>
                 <Label>Fila de encabezados</Label>
                 <p className="text-xs text-muted-foreground mb-1">
-                  Hacé click en la fila que contiene los nombres de columnas
+                  Tocá la fila que tiene los nombres de las columnas
                 </p>
               </div>
             </div>
@@ -766,12 +781,12 @@ export default function ImportarPreciosPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <Label>Código <span className="text-red-500">*</span></Label>
+                <Label htmlFor="imp-codigo">Código <span className="text-destructive-text">*</span></Label>
                 <Select
                   value={mapping.codigo != null ? String(mapping.codigo) : NONE_VALUE}
                   onValueChange={ignoreSelectEcho((v) => elegirColumna("codigo", v))}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="imp-codigo">
                     <SelectValue placeholder="Elegí columna..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -786,12 +801,12 @@ export default function ImportarPreciosPage() {
               </div>
 
               <div>
-                <Label>Nombre (informativo)</Label>
+                <Label htmlFor="imp-nombre">Nombre (informativo)</Label>
                 <Select
                   value={mapping.nombre != null ? String(mapping.nombre) : NONE_VALUE}
                   onValueChange={ignoreSelectEcho((v) => elegirColumna("nombre", v))}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="imp-nombre">
                     <SelectValue placeholder="Elegí columna..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -806,12 +821,12 @@ export default function ImportarPreciosPage() {
               </div>
 
               <div>
-                <Label>Precio compra / costo</Label>
+                <Label htmlFor="imp-precioCompra">Precio compra / costo</Label>
                 <Select
                   value={mapping.precioCompra != null ? String(mapping.precioCompra) : NONE_VALUE}
                   onValueChange={ignoreSelectEcho((v) => elegirColumna("precioCompra", v))}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="imp-precioCompra">
                     <SelectValue placeholder="Elegí columna..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -826,12 +841,12 @@ export default function ImportarPreciosPage() {
               </div>
 
               <div>
-                <Label>Precio venta</Label>
+                <Label htmlFor="imp-precioVenta">Precio venta</Label>
                 <Select
                   value={mapping.precioVenta != null ? String(mapping.precioVenta) : NONE_VALUE}
                   onValueChange={ignoreSelectEcho((v) => elegirColumna("precioVenta", v))}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="imp-precioVenta">
                     <SelectValue placeholder="Elegí columna..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -848,12 +863,12 @@ export default function ImportarPreciosPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <Label>Stock</Label>
+                <Label htmlFor="imp-stock">Stock</Label>
                 <Select
                   value={mapping.stock != null ? String(mapping.stock) : NONE_VALUE}
                   onValueChange={ignoreSelectEcho((v) => elegirColumna("stock", v))}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="imp-stock">
                     <SelectValue placeholder="Elegí columna..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -874,12 +889,12 @@ export default function ImportarPreciosPage() {
             {ivaPorProductoVisible && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <Label>IVA</Label>
+                  <Label htmlFor="imp-ivaTasa">IVA</Label>
                   <Select
                     value={mapping.ivaTasa != null ? String(mapping.ivaTasa) : NONE_VALUE}
                     onValueChange={ignoreSelectEcho((v) => elegirColumna("ivaTasa", v))}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="imp-ivaTasa">
                       <SelectValue placeholder="Elegí columna..." />
                     </SelectTrigger>
                     <SelectContent>
@@ -901,7 +916,7 @@ export default function ImportarPreciosPage() {
             {mapping.stock != null && (
               <fieldset className="space-y-2 rounded-md border p-3">
                 <legend className="px-1 text-sm font-medium">
-                  ¿Qué significa el número de stock? <span className="text-red-500">*</span>
+                  ¿Qué significa el número de stock? <span className="text-destructive-text">*</span>
                 </legend>
                 <label className="flex items-start gap-2 text-sm cursor-pointer">
                   <input
@@ -968,19 +983,19 @@ export default function ImportarPreciosPage() {
             <Card>
               <CardContent className="p-4">
                 <p className="text-xs text-muted-foreground">Cambios</p>
-                <p className="text-2xl font-bold text-green-600">{preview.summary.matched}</p>
+                <p className="text-2xl font-bold text-success-text">{preview.summary.matched}</p>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
                 <p className="text-xs text-muted-foreground">No encontrados</p>
-                <p className="text-2xl font-bold text-orange-500">{preview.summary.unmatched}</p>
+                <p className="text-2xl font-bold text-warning-text">{preview.summary.unmatched}</p>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
                 <p className="text-xs text-muted-foreground">Errores</p>
-                <p className="text-2xl font-bold text-red-500">{preview.summary.errors}</p>
+                <p className="text-2xl font-bold text-destructive-text">{preview.summary.errors}</p>
               </CardContent>
             </Card>
           </div>
@@ -1027,6 +1042,7 @@ export default function ImportarPreciosPage() {
                               <td className="px-3 py-2">
                                 <input
                                   type="checkbox"
+                                  aria-label={`Aplicar el cambio de ${u.nombre}`}
                                   checked={!excluded}
                                   onChange={() => toggleRow(u.id)}
                                 />
@@ -1105,10 +1121,10 @@ export default function ImportarPreciosPage() {
           )}
 
           {resultadoErrores && resultadoErrores.length > 0 && (
-            <Card className="border-orange-500/40">
+            <Card className="border-warning/40">
               <CardHeader>
                 <CardTitle className="text-base flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-orange-500" />
+                  <AlertTriangle className="h-4 w-4 text-warning-text" />
                   Cambios aplicados, salvo el stock de {resultadoErrores.length} producto
                   {resultadoErrores.length === 1 ? "" : "s"}
                 </CardTitle>
@@ -1133,7 +1149,7 @@ export default function ImportarPreciosPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-orange-500" />
+                  <AlertTriangle className="h-4 w-4 text-warning-text" />
                   Stock que no se cambia ({stockBloqueados.length})
                 </CardTitle>
               </CardHeader>
@@ -1161,7 +1177,7 @@ export default function ImportarPreciosPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-orange-500" />
+                  <AlertTriangle className="h-4 w-4 text-warning-text" />
                   No encontrados ({preview.unmatched.length})
                 </CardTitle>
               </CardHeader>
@@ -1188,7 +1204,7 @@ export default function ImportarPreciosPage() {
           {preview.errors.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2 text-red-500">
+                <CardTitle className="text-base flex items-center gap-2 text-destructive-text">
                   <X className="h-4 w-4" />
                   Errores ({preview.errors.length})
                 </CardTitle>
@@ -1199,7 +1215,7 @@ export default function ImportarPreciosPage() {
                     <li key={i}>
                       <span className="font-mono text-xs">Fila {e.rowIndex + headerRow + 2}</span>
                       {e.codigo ? <span className="ml-1 font-mono text-xs">[{e.codigo}]</span> : null}
-                      <span className="ml-2 text-red-600 dark:text-red-400">{e.message}</span>
+                      <span className="ml-2 text-destructive-text">{e.message}</span>
                     </li>
                   ))}
                   {preview.errors.length > 50 && (
@@ -1212,6 +1228,25 @@ export default function ImportarPreciosPage() {
             </Card>
           )}
 
+          {sumaSinConfirmar && (
+            <Card className="border-warning/40" role="alert">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-warning-text" />
+                  No sabemos si el stock llegó a sumarse
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Se cortó la conexión mientras se aplicaban los cambios. Revisá el stock de algunos productos de la
+                  planilla antes de volver a subirla: si ya se sumó, aplicarla otra vez lo suma dos veces.
+                </p>
+                <Button type="button" onClick={() => router.push("/inventario")}>
+                  Volver al inventario
+                </Button>
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardContent className="p-4 space-y-3">
               <div>
@@ -1231,7 +1266,7 @@ export default function ImportarPreciosPage() {
                 <Button
                   type="button"
                   onClick={applyChanges}
-                  disabled={loading || cambiosCount === 0 || resultadoErrores !== null}
+                  disabled={loading || cambiosCount === 0 || resultadoErrores !== null || sumaSinConfirmar}
                 >
                   {loading ? <AroCarga className="h-4 w-4 mr-2" /> : <Check className="h-4 w-4 mr-2" />}
                   Aplicar {cambiosCount} cambio{cambiosCount === 1 ? "" : "s"}

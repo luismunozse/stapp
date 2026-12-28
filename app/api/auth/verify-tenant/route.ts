@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           valid: false,
-          error: "No tienes acceso a esta organización",
+          error: "No tenés acceso a esta organización",
         },
         { status: 403 }
       )

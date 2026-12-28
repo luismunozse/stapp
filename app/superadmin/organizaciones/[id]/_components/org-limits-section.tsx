@@ -276,7 +276,7 @@ export function OrgLimitsSection({
               <CardDescription>
                 Consumo actual vs. límites del plan
                 {limitOverrides !== null && (
-                  <span className="ml-1 text-amber-600 font-medium">
+                  <span className="ml-1 text-warning-text font-medium">
                     · Con overrides activos
                   </span>
                 )}
@@ -288,7 +288,7 @@ export function OrgLimitsSection({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="text-amber-600 hover:text-amber-700 hover:bg-amber-50 border-amber-200"
+                  className="text-warning-text hover:text-amber-700 hover:bg-amber-50 border-amber-200"
                   onClick={() => setRestoreOpen(true)}
                   disabled={loading}
                 >

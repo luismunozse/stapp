@@ -115,6 +115,37 @@ describe("POST /api/inventario/precios/execute — stock", () => {
     }
   })
 
+  it("si no puede leer los productos del stock, no llega a cambiar ningún precio", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.mocked(supabaseAdmin.from).mockImplementation(() => createChainMock(null, { message: "URI too long" }) as any)
+    const res = await POST(
+      createPostRequest({ updates: [{ id: "inv-1", precioVentaNuevo: 1500, stockValor: 2 }], stockModo: "sumar" }, URL)
+    )
+    expect(res.status).toBe(500)
+    expect(supabaseAdmin.rpc).not.toHaveBeenCalled()
+  })
+
+  it("si no puede resolver el depósito, tampoco cambia precios", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.mocked(depositoPorDefecto).mockRejectedValue(new Error("sin conexión"))
+    const res = await POST(
+      createPostRequest({ updates: [{ id: "inv-1", precioVentaNuevo: 1500, stockValor: 2 }], stockModo: "sumar" }, URL)
+    )
+    expect(res.status).toBe(500)
+    expect(supabaseAdmin.rpc).not.toHaveBeenCalled()
+  })
+
+  it("lee los productos y guarda el IVA de a 200 ids como mucho", async () => {
+    const inventario = createChainMock([])
+    vi.mocked(supabaseAdmin.from).mockImplementation(((table: string) =>
+      table === "organizations" ? createChainMock({ pais: "AR" }) : inventario) as any)
+    const updates = Array.from({ length: 450 }, (_, i) => ({ id: `inv-${i}`, stockValor: 1, ivaTasa: 21 }))
+    const res = await POST(createPostRequest({ updates, stockModo: "sumar" }, URL))
+    expect(res.status).toBe(200)
+    // 200 + 200 + 50, una vez para el stock y otra para el IVA.
+    expect(inventario.in.mock.calls.map(([, ids]) => ids.length)).toEqual([200, 200, 50, 200, 200, 50])
+  })
+
   describe("IVA column", () => {
     function chains() {
       const inventario = createChainMock([{ id: "inv-1" }, { id: "inv-3" }])

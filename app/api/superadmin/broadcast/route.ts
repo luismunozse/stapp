@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       const activas = new Set(activeOrgIds)
       targetOrgIds = [...new Set(organizationIds ?? [])].filter((id) => activas.has(id))
       if (targetOrgIds.length === 0) {
-        return NextResponse.json({ error: "Ninguna organizacion seleccionada esta activa" }, { status: 400 })
+        return NextResponse.json({ error: "Ninguna organización seleccionada está activa" }, { status: 400 })
       }
     }
 
@@ -179,7 +179,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: `Notificacion enviada a ${totalInserted} usuarios`,
+      message: `Notificación enviada a ${totalInserted} usuarios`,
       totalUsers: totalInserted,
     })
   } catch (err) {

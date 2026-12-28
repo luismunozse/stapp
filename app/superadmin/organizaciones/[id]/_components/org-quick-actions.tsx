@@ -35,6 +35,7 @@ import {
   useSuperadminMutation,
   useSuperadminFetch,
 } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import type { OrganizationDetail, SubscriptionWithPlan, PlanWithUsage } from "@/types/superadmin"
 import { AroCarga } from "@/components/ui/spinner"
 
@@ -280,7 +281,7 @@ export function OrgQuickActions({
         <Button
           variant="outline"
           size="sm"
-          className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+          className="text-destructive-text hover:text-red-700 hover:bg-red-50 border-red-200"
           onClick={() => {
             setArchivarSlugInput("")
             setArchivarOpen(true)
@@ -390,6 +391,12 @@ export function OrgQuickActions({
                   <AroCarga className="h-4 w-4" />
                   Cargando planes…
                 </div>
+              ) : plansFetch.error && !plansFetch.data ? (
+                <ErrorDeCarga
+                  que="los planes"
+                  error={plansFetch.error}
+                  onReintentar={() => void plansFetch.fetchData("/api/superadmin/plans")}
+                />
               ) : (
                 <Select value={planSlug} onValueChange={setPlanSlug}>
                   <SelectTrigger>
@@ -424,7 +431,7 @@ export function OrgQuickActions({
               </Select>
             </div>
 
-            <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+            <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-warning-text">
               Al confirmar se <strong>activa</strong> el plan (estado ACTIVO), se
               finaliza cualquier trial en curso y se registra un{" "}
               <strong>pago MANUAL</strong> para el período elegido.
@@ -470,7 +477,7 @@ export function OrgQuickActions({
           <DialogHeader>
             <div className="flex items-center gap-4">
               <div className="p-3 rounded-full bg-red-100">
-                <XCircle className="h-6 w-6 text-red-500" />
+                <XCircle className="h-6 w-6 text-destructive-text" />
               </div>
               <div>
                 <DialogTitle>Cancelar suscripción</DialogTitle>
@@ -619,12 +626,13 @@ export function OrgQuickActions({
           <DialogHeader>
             <div className="flex items-center gap-4">
               <div className="p-3 rounded-full bg-red-100">
-                <Trash2 className="h-6 w-6 text-red-500" />
+                <Trash2 className="h-6 w-6 text-destructive-text" />
               </div>
               <div>
                 <DialogTitle>Archivar organización</DialogTitle>
                 <DialogDescription className="mt-1">
-                  Esta acción no se puede deshacer. Escribí el slug{" "}
+                  Sus usuarios pierden el acceso y se cancela su débito automático. Los datos se
+                  conservan y la podés restaurar desde esta misma pantalla. Escribí el slug{" "}
                   <code className="bg-muted px-1 rounded text-xs font-mono">
                     {organization.slug}
                   </code>{" "}

@@ -1,11 +1,11 @@
 /**
  * ¿El catálogo registra pedidos (feature `cotizaciones_online`)?
  *
- * `hasPlanFeature` devuelve false tanto con un "no" real como ante un error
- * transitorio de Supabase, y ese false se cachea 60s en la página. Acá se falla
- * ABIERTO: solo un "no" confirmado da false. `/cotizar` sigue siendo la
- * autoridad (responde 403 y el carrito cae a WhatsApp), así que equivocarse
- * hacia true es inocuo y equivocarse hacia false le quita pedidos a un taller pago.
+ * La respuesta se cachea 60s en la página, así que ante un error transitorio de
+ * Supabase (`hasPlanFeature` lanza) se falla ABIERTO: solo un "no" confirmado da
+ * false. `/cotizar` sigue siendo la autoridad (responde 403 y el carrito cae a
+ * WhatsApp), así que equivocarse hacia true es inocuo y equivocarse hacia false
+ * le quita pedidos a un taller pago.
  */
 import { supabaseAdmin } from "@/lib/supabase"
 import { hasPlanFeature } from "@/lib/subscriptions"

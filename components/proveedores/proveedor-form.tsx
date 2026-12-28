@@ -7,6 +7,7 @@ import { z } from "zod"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -25,6 +26,7 @@ import { useModal } from "@/contexts/modal-context"
 import { useCurrency } from "@/contexts/currency-context"
 import { getTaxIdLabel } from "@/lib/countries"
 import { AroCarga } from "@/components/ui/spinner"
+import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 const CONDICION_IVA_OPTIONS = [
   { value: "RESPONSABLE_INSCRIPTO", label: "Responsable Inscripto" },
@@ -68,7 +70,7 @@ const proveedorSchema = z.object({
   condicionPago: z.string().optional(),
   diasPago: z.union([z.number(), z.nan()]).optional(),
   leadTimeDias: z.union([z.number(), z.nan()]).optional(),
-  pedidoMinimo: z.union([z.number(), z.nan()]).optional(),
+  pedidoMinimo: z.number({ error: "El monto está mal escrito" }).nullable().optional(),
   rating: z.number().int().min(1).max(5).nullable().optional(),
   tags: z.array(z.string()).optional(),
 })
@@ -165,10 +167,12 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
       variant: "danger",
     })
     if (!ok) return
-    const res = await fetch(`/api/proveedores/${proveedor.id}/logo`, { method: "DELETE" })
-    if (res.ok) {
+    try {
+      await pedirApi(`/api/proveedores/${proveedor.id}/logo`, { method: "DELETE" }, "No se pudo eliminar el logo.")
       setLogoUrl(null)
       toast.success("Logo eliminado")
+    } catch (err) {
+      toast.error(mensajeDeError(err, "No se pudo eliminar el logo."))
     }
   }
 
@@ -210,6 +214,7 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
 
   const condicionIva = watch("condicionIva") || ""
   const condicionPago = watch("condicionPago") || ""
+  const pedidoMinimo = watch("pedidoMinimo")
 
   const onSubmit = async (data: ProveedorFormData) => {
     setLoading(true)
@@ -221,7 +226,7 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
         ...data,
         diasPago: typeof data.diasPago === "number" && !isNaN(data.diasPago) ? data.diasPago : null,
         leadTimeDias: typeof data.leadTimeDias === "number" && !isNaN(data.leadTimeDias) ? data.leadTimeDias : null,
-        pedidoMinimo: typeof data.pedidoMinimo === "number" && !isNaN(data.pedidoMinimo) ? data.pedidoMinimo : null,
+        pedidoMinimo: data.pedidoMinimo ?? null,
         rating,
         tags,
       }
@@ -409,12 +414,12 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
                 />
               </div>
               <div className="space-y-2">
-                <Label>Condición IVA</Label>
+                <Label htmlFor="condicionIva">Condición IVA</Label>
                 <Select
                   value={condicionIva || NONE}
                   onValueChange={(v) => setValue("condicionIva", v === NONE ? "" : v)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="condicionIva">
                     <SelectValue placeholder="Sin especificar" />
                   </SelectTrigger>
                   <SelectContent>
@@ -434,12 +439,12 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
                 />
               </div>
               <div className="space-y-2">
-                <Label>Condición de pago</Label>
+                <Label htmlFor="condicionPago">Condición de pago</Label>
                 <Select
                   value={condicionPago || NONE}
                   onValueChange={(v) => setValue("condicionPago", v === NONE ? "" : v)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="condicionPago">
                     <SelectValue placeholder="Sin especificar" />
                   </SelectTrigger>
                   <SelectContent>
@@ -487,19 +492,20 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
               </div>
               <div className="space-y-2">
                 <Label htmlFor="pedidoMinimo">Pedido mínimo ($)</Label>
-                <Input
+                <MoneyInput
                   id="pedidoMinimo"
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  {...register("pedidoMinimo", { valueAsNumber: true })}
-                  placeholder="Ej: 10000"
+                  value={Number.isFinite(pedidoMinimo) ? (pedidoMinimo as number) : null}
+                  onValueChange={(v, info) => setValue("pedidoMinimo", info.invalido ? NaN : v)}
+                  placeholder="Ej: 10.000"
                 />
+                {errors.pedidoMinimo && (
+                  <p className="text-sm text-destructive-text">{errors.pedidoMinimo.message}</p>
+                )}
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label>Rating interno</Label>
+              <Label>Calificación interna</Label>
               <div className="flex items-center gap-1">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
@@ -508,6 +514,8 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
                     onClick={() => setRating(rating === n ? null : n)}
                     className="p-0.5"
                     title={`${n} estrella${n === 1 ? "" : "s"}`}
+                    aria-label={`${n} estrella${n === 1 ? "" : "s"}`}
+                    aria-pressed={rating === n}
                   >
                     <Star
                       className={`h-6 w-6 transition-colors ${
@@ -531,7 +539,7 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
             </div>
 
             <div className="space-y-2">
-              <Label>Tags / etiquetas</Label>
+              <Label htmlFor="proveedor-etiquetas">Etiquetas</Label>
               <div className="flex flex-wrap gap-1.5">
                 {tags.map((t) => (
                   <Badge key={t} variant="secondary" className="gap-1 pr-1">
@@ -548,6 +556,7 @@ export function ProveedorForm({ proveedor, onClose, onSuccess }: ProveedorFormPr
                 ))}
               </div>
               <Input
+                id="proveedor-etiquetas"
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 onKeyDown={(e) => {

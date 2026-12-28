@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
 import { IconButton } from "@/components/ui/icon-button"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
@@ -52,14 +53,15 @@ interface ChangelogEntry {
 
 const tipoConfig: Record<string, { icon: typeof Sparkles; label: string; color: string }> = {
   NUEVA_FUNCION: { icon: Sparkles, label: "Nueva función", color: "text-blue-600" },
-  MEJORA: { icon: Zap, label: "Mejora", color: "text-amber-600" },
-  CORRECCION: { icon: Wrench, label: "Corrección", color: "text-green-600" },
+  MEJORA: { icon: Zap, label: "Mejora", color: "text-warning-text" },
+  CORRECCION: { icon: Wrench, label: "Corrección", color: "text-success-text" },
 }
 
 export function ChangelogContent() {
-  const { data, loading, fetchData } = useSuperadminFetch<ChangelogEntry[]>({ showErrorToast: true })
+  const { data, error, loading, fetchData } = useSuperadminFetch<ChangelogEntry[]>({ showErrorToast: true })
   const { mutate, loading: mutating } = useSuperadminMutation()
   const [showForm, setShowForm] = useState(false)
+  const [porBorrar, setPorBorrar] = useState<ChangelogEntry | null>(null)
   const [form, setForm] = useState({ titulo: "", descripcion: "", tipo: "MEJORA", importante: false })
 
   const loadData = useCallback(async () => {
@@ -93,17 +95,22 @@ export function ChangelogContent() {
     })
   }
 
-  const handleDelete = async (id: string) => {
-    await mutate(`/api/superadmin/changelog?id=${id}`, {
+  const handleDelete = async () => {
+    if (!porBorrar) return
+    await mutate(`/api/superadmin/changelog?id=${porBorrar.id}`, {
       method: "DELETE",
       successMessage: "Eliminado",
-      onSuccess: loadData,
+      onSuccess: () => {
+        setPorBorrar(null)
+        loadData()
+      },
     })
   }
 
   return (
     <PageShell
       title="Novedades"
+      carga={{ que: "las novedades", error, conDatos: !!data, onReintentar: loadData }}
       description="Gestioná las novedades que ven los usuarios"
       actions={
         <>
@@ -134,7 +141,7 @@ export function ChangelogContent() {
             <CardTitle className="text-sm text-muted-foreground">Publicadas</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">{data?.filter(e => e.publicado).length || 0}</div>
+            <div className="text-2xl font-bold text-success-text">{data?.filter(e => e.publicado).length || 0}</div>
           </CardContent>
         </Card>
         <Card>
@@ -142,7 +149,7 @@ export function ChangelogContent() {
             <CardTitle className="text-sm text-muted-foreground">Borradores</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-amber-600">{data?.filter(e => !e.publicado).length || 0}</div>
+            <div className="text-2xl font-bold text-warning-text">{data?.filter(e => !e.publicado).length || 0}</div>
           </CardContent>
         </Card>
       </div>
@@ -201,7 +208,7 @@ export function ChangelogContent() {
                       <IconButton
                         label="Eliminar entrada"
                         variant="ghost"
-                        onClick={() => handleDelete(entry.id)}
+                        onClick={() => setPorBorrar(entry)}
                         disabled={mutating}
                         className="text-destructive-text hover:text-destructive-text"
                       >
@@ -219,6 +226,16 @@ export function ChangelogContent() {
           </div>
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={!!porBorrar}
+        onOpenChange={(open) => !open && setPorBorrar(null)}
+        title="Eliminar novedad"
+        description={`Se borra "${porBorrar?.titulo ?? ""}"${porBorrar?.publicado ? " y los talleres dejan de verla" : ""}. No se puede deshacer.`}
+        confirmText="Eliminar"
+        loading={mutating}
+        onConfirm={handleDelete}
+      />
 
       {/* Create Dialog */}
       <Dialog open={showForm} onOpenChange={setShowForm}>

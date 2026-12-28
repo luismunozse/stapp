@@ -11,7 +11,7 @@ import { sucursalParaLectura } from "@/lib/sucursal"
 import { traerTodasOFallar } from "@/lib/supabase-paginar"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { rangoReporte } from "@/lib/reportes/periodo"
-import { contextoCostoInventario, costoCotizacionesAceptadas, inventariosDeRespaldo } from "@/lib/reportes/costo-inventario"
+import { contextoCostoInventario, costoRepuestosDeOrden, inventariosDeRespaldo, SELECT_COSTO_REPUESTOS } from "@/lib/reportes/costo-inventario"
 
 interface TecnicoRentabilidad {
   tecnicoId: string
@@ -74,11 +74,7 @@ export async function GET(request: Request) {
           id, tecnico_id, costo_final, porcentaje_comision, estado,
           horas_trabajadas, costo_mano_obra,
           tecnico:users!tecnico_id(nombre),
-          repuestos_orden (cantidad, precio_unitario),
-          cotizaciones!cotizaciones_orden_id_fkey (
-            estado, deleted_at,
-            items_cotizacion (cantidad, costo_unitario, inventario:inventario_id(precio_compra, moneda))
-          )
+          ${SELECT_COSTO_REPUESTOS}
         `)
         .eq("organization_id", organizationId!)
         .not("costo_final", "is", null)
@@ -140,11 +136,7 @@ export async function GET(request: Request) {
       const nombre = orden.tecnico?.nombre || "Sin nombre"
       const ingreso = parseFloat(orden.costo_final || "0")
 
-      let costoRepuestos = 0
-      for (const r of (orden.repuestos_orden || [])) {
-        costoRepuestos += (r.cantidad || 0) * parseFloat(r.precio_unitario || "0")
-      }
-      costoRepuestos += costoCotizacionesAceptadas(orden.cotizaciones, ctxCosto)
+      const costoRepuestos = costoRepuestosDeOrden(orden, ctxCosto)
 
       let comision = 0
       const pct = parseFloat(orden.porcentaje_comision || "0")

@@ -18,6 +18,10 @@ import { useCurrency } from "@/contexts/currency-context"
 import { formatDateValue } from "@/lib/timezone"
 import { cuponDiaAFin, cuponDiaAInicio, cuponFechaADia } from "@/lib/catalogo/cupon-fechas"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
+import { MoneyInput } from "@/components/ui/money-input"
+import { parseMonto } from "@/lib/parse-money"
 
 interface Cupon {
   id: string
@@ -38,6 +42,7 @@ export function CatalogoCuponesTab() {
   const { timezone } = useCurrency()
   const [cupones, setCupones] = useState<Cupon[]>([])
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [editing, setEditing] = useState<Cupon | null>(null)
   const [creating, setCreating] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
@@ -45,12 +50,11 @@ export function CatalogoCuponesTab() {
   const load = async () => {
     setLoading(true)
     try {
-      const res = await fetch("/api/catalogo/cupones")
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
+      const data = await leerApi("/api/catalogo/cupones")
       setCupones(data.cupones ?? [])
+      setErrorCarga(null)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error cargando cupones")
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -96,7 +100,7 @@ export function CatalogoCuponesTab() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm text-muted-foreground">
-            Cupones de descuento que tus clientes aplican en el checkout del catálogo.
+            Cupones de descuento que tus clientes usan al hacer un pedido en el catálogo.
           </p>
         </div>
         <Button onClick={() => setCreating(true)} className="gap-1.5">
@@ -104,6 +108,10 @@ export function CatalogoCuponesTab() {
           Nuevo cupón
         </Button>
       </div>
+
+      {!loading && errorCarga != null && cupones.length > 0 && (
+        <ErrorDeCarga que="los cupones" error={errorCarga} conDatos onReintentar={load} />
+      )}
 
       {loading ? (
         <div className="grid gap-3 sm:grid-cols-2">
@@ -116,11 +124,13 @@ export function CatalogoCuponesTab() {
             </Card>
           ))}
         </div>
+      ) : errorCarga != null && cupones.length === 0 ? (
+        <ErrorDeCarga que="los cupones" error={errorCarga} onReintentar={load} />
       ) : cupones.length === 0 ? (
         <EmptyState
           icon={Ticket}
           title="Sin cupones"
-          description="Creá descuentos para aumentar conversión."
+          description="Creá un descuento para que más clientes te hagan pedidos."
           action={{ label: "Crear cupón", onClick: () => setCreating(true) }}
         />
       ) : (
@@ -136,6 +146,7 @@ export function CatalogoCuponesTab() {
                     <div className="min-w-0 flex-1">
                       <button
                         onClick={() => copyCode(c.codigo)}
+                        aria-label={`Copiar código ${c.codigo}`}
                         className="inline-flex items-center gap-1.5 font-mono font-bold text-lg hover:text-primary transition-colors"
                       >
                         {c.codigo}
@@ -145,7 +156,7 @@ export function CatalogoCuponesTab() {
                         <p className="text-xs text-muted-foreground line-clamp-2">{c.descripcion}</p>
                       )}
                     </div>
-                    <Switch checked={c.activo} onCheckedChange={() => toggleActivo(c)} />
+                    <Switch checked={c.activo} onCheckedChange={() => toggleActivo(c)} aria-label={`Cupón ${c.codigo} activo`} />
                   </div>
 
                   <div className="flex items-center gap-2 text-sm">
@@ -168,7 +179,7 @@ export function CatalogoCuponesTab() {
                     {c.min_compra != null && (
                       <div className="flex items-center gap-1">
                         <DollarSign className="h-3 w-3" />
-                        Min: ${Number(c.min_compra).toLocaleString("es-AR")}
+                        Mínimo: ${Number(c.min_compra).toLocaleString("es-AR")}
                       </div>
                     )}
                     <div className="flex items-center gap-1">
@@ -190,7 +201,7 @@ export function CatalogoCuponesTab() {
                       <Pencil className="h-3 w-3" />
                       Editar
                     </Button>
-                    <Button aria-label="Eliminar cupón" variant="outline" size="sm" onClick={() => setDeleteId(c.id)}>
+                    <Button aria-label={`Eliminar cupón ${c.codigo}`} variant="outline" size="sm" onClick={() => setDeleteId(c.id)}>
                       <Trash2 className="h-3 w-3 text-destructive-text" />
                     </Button>
                   </div>
@@ -278,13 +289,18 @@ function CuponDialog({
       toast.error("Código: 3-32 caracteres, solo A-Z, 0-9, guion y guion bajo")
       return
     }
-    const valorNum = Number(valor)
+    const valorNum = tipo === "monto" ? parseMonto(valor) : Number(valor)
     if (!valorNum || valorNum <= 0) {
-      toast.error("Valor inválido")
+      toast.error(tipo === "monto" ? "Revisá el monto del descuento" : "Revisá el porcentaje del descuento")
       return
     }
     if (tipo === "porcentaje" && valorNum > 100) {
-      toast.error("Porcentaje no puede superar 100")
+      toast.error("El porcentaje no puede superar 100")
+      return
+    }
+    const minCompraNum = parseMonto(minCompra)
+    if (minCompra.trim() && minCompraNum === null) {
+      toast.error("No se entiende la compra mínima. Revisala.")
       return
     }
 
@@ -294,7 +310,7 @@ function CuponDialog({
         descripcion: descripcion.trim() || null,
         tipo,
         valor: valorNum,
-        min_compra: minCompra ? Number(minCompra) : null,
+        min_compra: minCompraNum,
         max_usos: maxUsos ? Number(maxUsos) : null,
         fecha_inicio: cuponDiaAInicio(fechaInicio, timezone),
         fecha_fin: cuponDiaAFin(fechaFin, timezone),
@@ -331,7 +347,7 @@ function CuponDialog({
         <DialogHeader>
           <DialogTitle>{cupon ? "Editar cupón" : "Nuevo cupón"}</DialogTitle>
           <DialogDescription>
-            Los clientes ingresan este código en el checkout del catálogo.
+            Los clientes escriben este código al hacer un pedido en el catálogo.
           </DialogDescription>
         </DialogHeader>
 
@@ -369,7 +385,12 @@ function CuponDialog({
               <select
                 id="tipo"
                 value={tipo}
-                onChange={(e) => setTipo(e.target.value as "porcentaje" | "monto")}
+                onChange={(e) => {
+                  const nuevo = e.target.value as "porcentaje" | "monto"
+                  // En un porcentaje el punto es decimal: "5.000" pasaría de cinco mil a 5.
+                  if (nuevo === "porcentaje") setValor(String(parseMonto(valor) ?? ""))
+                  setTipo(nuevo)
+                }}
                 className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm"
               >
                 <option value="porcentaje">Porcentaje (%)</option>
@@ -378,28 +399,33 @@ function CuponDialog({
             </div>
             <div>
               <Label htmlFor="valor">Valor *</Label>
-              <Input
-                id="valor"
-                type="number"
-                min="0"
-                step={tipo === "porcentaje" ? "1" : "0.01"}
-                max={tipo === "porcentaje" ? 100 : undefined}
-                value={valor}
-                onChange={(e) => setValor(e.target.value)}
-              />
+              {tipo === "monto" ? (
+                <MoneyInput
+                  id="valor"
+                  value={parseMonto(valor)}
+                  onValueChange={(_, { texto }) => setValor(texto)}
+                />
+              ) : (
+                <Input
+                  id="valor"
+                  type="number"
+                  min="0"
+                  step="1"
+                  max={100}
+                  value={valor}
+                  onChange={(e) => setValor(e.target.value)}
+                />
+              )}
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label htmlFor="min">Compra mínima ($)</Label>
-              <Input
+              <MoneyInput
                 id="min"
-                type="number"
-                min="0"
-                step="0.01"
-                value={minCompra}
-                onChange={(e) => setMinCompra(e.target.value)}
+                value={parseMonto(minCompra)}
+                onValueChange={(_, { texto }) => setMinCompra(texto)}
                 placeholder="Opcional"
               />
             </div>

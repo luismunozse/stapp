@@ -37,7 +37,7 @@ export function FeatureLockedView({
       <Card className="border-amber-200 dark:border-amber-800 overflow-hidden">
         <div className="bg-gradient-to-r from-amber-100 to-yellow-50 dark:from-amber-950/40 dark:to-yellow-950/30 px-6 py-8 text-center border-b border-amber-200 dark:border-amber-800">
           <div className="inline-flex items-center justify-center h-14 w-14 rounded-full bg-amber-200 dark:bg-amber-900/60 mb-3">
-            <Lock className="h-7 w-7 text-amber-700 dark:text-amber-300" />
+            <Lock className="h-7 w-7 text-warning-text" />
           </div>
           <h2 className="text-xl sm:text-2xl font-bold text-amber-900 dark:text-amber-100">
             {featureName} es una función Profesional
@@ -55,7 +55,7 @@ export function FeatureLockedView({
             <ul className="space-y-2">
               {benefits.map((b) => (
                 <li key={b} className="flex items-start gap-2 text-sm">
-                  <Check className="h-4 w-4 text-green-600 dark:text-green-500 shrink-0 mt-0.5" />
+                  <Check className="h-4 w-4 text-success-text shrink-0 mt-0.5" />
                   <span>{b}</span>
                 </li>
               ))}

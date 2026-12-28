@@ -3,6 +3,8 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { transicionarOrden } from "@/lib/orden-transicion"
 import { restaurarOriginalDeRevision } from "@/lib/cotizacion-revision"
 import { montoCalculadoDeOrden } from "@/lib/cotizacion-presupuesto"
+import { avisarRespuestaPresupuesto } from "@/lib/cotizaciones/avisar-respuesta"
+import { despuesDeResponder } from "@/lib/despues-de-responder"
 
 export async function POST(
   request: Request,
@@ -13,7 +15,7 @@ export async function POST(
 
     if (!token || token.length !== 32) {
       return NextResponse.json(
-        { error: "Token invalido" },
+        { error: "Token inválido" },
         { status: 400 }
       )
     }
@@ -21,7 +23,8 @@ export async function POST(
     let motivo: string | null = null
     try {
       const body = await request.json()
-      motivo = body.motivo || null
+      // Ruta sin sesión: mismo tope que el rechazo desde el seguimiento.
+      if (typeof body?.motivo === "string") motivo = body.motivo.trim().slice(0, 500) || null
     } catch {
       // Body is optional
     }
@@ -39,7 +42,7 @@ export async function POST(
 
     if (fetchError || !cotizacion) {
       return NextResponse.json(
-        { error: "Cotizacion no encontrada" },
+        { error: "Cotización no encontrada" },
         { status: 404 }
       )
     }
@@ -57,6 +60,7 @@ export async function POST(
       .update({
         estado: "RECHAZADA",
         motivo_rechazo: motivo,
+        fecha_rechazo: new Date().toISOString(),
       })
       .eq("id", cotizacion.id)
 
@@ -81,10 +85,14 @@ export async function POST(
       // antes. Por eso acá se recalcula en vez de revertir el estado de la
       // orden como en el rechazo de una cotización común.
       const { monto: total } = await montoCalculadoDeOrden(cotizacion.orden_id)
-      await supabaseAdmin
+      const { error: montoError } = await supabaseAdmin
         .from("ordenes_servicio")
         .update({ presupuesto: total, costo_final: total })
         .eq("id", cotizacion.orden_id)
+      // El rechazo ya quedó: un 500 haría reintentar al cliente y recibiría "ya fue rechazada".
+      if (montoError) {
+        console.error("[rechazar] la orden quedó sin el monto de la cotización restaurada", cotizacion.orden_id, montoError)
+      }
     }
 
     // If linked to an order in PRESUPUESTADO, revert
@@ -118,11 +126,13 @@ export async function POST(
       }
     }
 
-    return NextResponse.json({ message: "Cotizacion rechazada" })
+    despuesDeResponder(avisarRespuestaPresupuesto(cotizacion.id, "rechazado", motivo))
+
+    return NextResponse.json({ message: "Cotización rechazada" })
   } catch (error) {
     console.error("Error rejecting cotizacion:", error)
     return NextResponse.json(
-      { error: "Error al rechazar cotizacion" },
+      { error: "Error al rechazar cotización" },
       { status: 500 }
     )
   }

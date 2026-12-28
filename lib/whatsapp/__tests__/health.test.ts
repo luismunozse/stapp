@@ -358,6 +358,7 @@ describe('runWhatsAppHealthCheck', () => {
       ['de la instancia de una sucursal', JSON.stringify({ viaApi: true, senderScope: 'sucursal', llegoAlProveedor: true })],
       ['sin metadata de origen', null],
       ['con metadata ilegible', '{no es json'],
+      ['a números sin WhatsApp', JSON.stringify({ viaApi: true, senderScope: 'central', llegoAlProveedor: true, numeroSinWhatsapp: true })],
     ])('no declara zombi por fallos %s', async (_caso, metadata) => {
       vi.mocked(fetchInstances).mockResolvedValue({ ok: true, instances: [inst('i1', 'open')] })
       const { updates, inserts } = mockTablas({

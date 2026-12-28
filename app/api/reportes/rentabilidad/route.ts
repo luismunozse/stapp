@@ -9,7 +9,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { sucursalParaLectura } from "@/lib/sucursal"
 import { traerTodasOFallar } from "@/lib/supabase-paginar"
-import { contextoCostoInventario, costoCotizacionesAceptadas, inventariosDeRespaldo } from "@/lib/reportes/costo-inventario"
+import { contextoCostoInventario, costoRepuestosDeOrden, inventariosDeRespaldo, SELECT_COSTO_REPUESTOS } from "@/lib/reportes/costo-inventario"
 
 export async function GET() {
   try {
@@ -43,11 +43,7 @@ export async function GET() {
         .select(`
           id, tipo_dispositivo, costo_final, estado,
           porcentaje_comision, tecnico_id, costo_mano_obra,
-          repuestos_orden (cantidad, precio_unitario),
-          cotizaciones!cotizaciones_orden_id_fkey (
-            estado, deleted_at,
-            items_cotizacion (cantidad, costo_unitario, inventario:inventario_id(precio_compra, moneda))
-          )
+          ${SELECT_COSTO_REPUESTOS}
         `)
         .eq("organization_id", organizationId!)
         .not("costo_final", "is", null)
@@ -104,11 +100,7 @@ export async function GET() {
       const tipo = orden.tipo_dispositivo || "OTRO"
       const ingreso = parseFloat(orden.costo_final || "0")
 
-      let costoRepuestos = 0
-      for (const r of (orden.repuestos_orden || [])) {
-        costoRepuestos += (r.cantidad || 0) * parseFloat(r.precio_unitario || "0")
-      }
-      costoRepuestos += costoCotizacionesAceptadas(orden.cotizaciones, ctxCosto)
+      const costoRepuestos = costoRepuestosDeOrden(orden, ctxCosto)
 
       let comision = 0
       const sinReparacionBloqueado = orden.estado === "ENTREGADO_SIN_REPARACION" && !comisionAplicaSinReparacion

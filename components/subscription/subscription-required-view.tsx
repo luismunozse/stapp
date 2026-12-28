@@ -1,6 +1,8 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useCallback, useState, useEffect } from "react"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import Link from "next/link"
 import { signOut } from "next-auth/react"
 
@@ -9,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { BusinessLogo } from "@/components/shared/business-logo"
 import { UpgradeModal } from "@/components/billing/upgrade-modal"
+import { DescargarMisDatos } from "@/components/configuracion/descargar-mis-datos"
 import { cn } from "@/lib/utils"
 
 interface SubscriptionRequiredViewProps {
@@ -16,6 +19,8 @@ interface SubscriptionRequiredViewProps {
   planNombre?: string
   hasAccess?: boolean
   daysRemaining?: number
+  /** Administrador del taller en su propia sesión: puede bajar todo, no solo las planillas sueltas. */
+  puedeDescargarTodo?: boolean
 }
 
 const reasonMessages = {
@@ -29,7 +34,7 @@ const reasonMessages = {
     icon: AlertTriangle,
     title: "Tu suscripción fue cancelada",
     description: "Tu suscripción ha sido cancelada. Para volver a acceder a STApp, elegí un plan.",
-    color: "text-red-500",
+    color: "text-destructive-text",
   },
   past_due: {
     icon: CreditCard,
@@ -83,6 +88,7 @@ export function SubscriptionRequiredView({
   reason = "trial_expired",
   hasAccess = false,
   daysRemaining = 0,
+  puedeDescargarTodo = false,
 }: SubscriptionRequiredViewProps) {
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false)
   const [selectedPlanSlug, setSelectedPlanSlug] = useState<string>("profesional")
@@ -91,13 +97,15 @@ export function SubscriptionRequiredView({
   // Base: precio Profesional (para fallback con multiplier)
   const [baseProfesionalPrice, setBaseProfesionalPrice] = useState({ monthly: 19999, yearly: 149999 })
 
+  const [errorPrecios, setErrorPrecios] = useState<unknown>(null)
+
   const message = hasAccess ? null : reasonMessages[reason]
   const Icon = message?.icon || CheckCircle2
 
-  useEffect(() => {
-    fetch("/api/subscriptions")
-      .then((res) => res.json())
+  const leerPrecios = useCallback(() => {
+    return leerApi("/api/subscriptions")
       .then((data) => {
+        setErrorPrecios(null)
         const plansList: any[] = data.plans || []
         const prices: Record<string, { monthly: number; yearly: number }> = {}
         for (const p of plansList) {
@@ -118,8 +126,12 @@ export function SubscriptionRequiredView({
           })
         }
       })
-      .catch(() => {})
+      .catch(setErrorPrecios)
   }, [])
+
+  useEffect(() => {
+    void leerPrecios()
+  }, [leerPrecios])
 
   const getPlanPrice = (card: PlanCardData): number => {
     if (allPrices[card.slug]) {
@@ -168,7 +180,7 @@ export function SubscriptionRequiredView({
       <main className="flex-1 container max-w-6xl mx-auto py-8 px-4">
         {hasAccess ? (
           <div className="text-center mb-8">
-            <div className="inline-flex p-4 rounded-full bg-green-100 dark:bg-green-950 mb-4 text-green-600">
+            <div className="inline-flex p-4 rounded-full bg-green-100 dark:bg-green-950 mb-4 text-success-text">
               <CheckCircle2 className="h-12 w-12" />
             </div>
             <h1 className="text-3xl font-bold mb-2">¡Tu cuenta está activa!</h1>
@@ -193,9 +205,13 @@ export function SubscriptionRequiredView({
           </div>
         )}
 
+        {!!errorPrecios && (
+          <ErrorDeCarga que="los precios" error={errorPrecios} onReintentar={() => void leerPrecios()} />
+        )}
+
         {/* 3-tier plan grid */}
         <div className="grid grid-cols-1 gap-6 max-w-md mx-auto items-start">
-          {planCards.map((card) => {
+          {!errorPrecios && planCards.map((card) => {
             const priceArs = getPlanPrice(card)
             return (
               <Card
@@ -256,7 +272,7 @@ export function SubscriptionRequiredView({
                         )}
                       >
                         {feature.included ? (
-                          <Check className="w-4 h-4 flex-shrink-0 text-green-500 mt-0.5" />
+                          <Check className="w-4 h-4 flex-shrink-0 text-success-text mt-0.5" />
                         ) : (
                           <X className="w-4 h-4 flex-shrink-0 text-muted-foreground/40 mt-0.5" />
                         )}
@@ -273,30 +289,42 @@ export function SubscriptionRequiredView({
         </div>
 
         {/* Portabilidad: exportar datos propios incluso con la cuenta bloqueada */}
-        <div className="mt-10 max-w-md mx-auto rounded-lg border bg-card p-5">
-          <h2 className="text-sm font-semibold mb-1">Exportá tus datos</h2>
-          <p className="text-sm text-muted-foreground mb-4">
-            Tus datos son tuyos. Descargalos cuando quieras, incluso con la
-            suscripción pausada.
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { entity: "clientes", label: "Clientes" },
-              { entity: "ordenes", label: "Órdenes" },
-              { entity: "ventas", label: "Ventas" },
-              { entity: "inventario", label: "Inventario" },
-            ].map((it) => (
-              <a
-                key={it.entity}
-                href={`/api/export/${it.entity}?format=xlsx`}
-                className="inline-flex items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted transition-colors"
-              >
-                <Download className="h-4 w-4" />
-                {it.label}
-              </a>
-            ))}
+        {puedeDescargarTodo ? (
+          <div className="mt-10 max-w-2xl mx-auto space-y-4">
+            <div>
+              <h2 className="text-sm font-semibold mb-1">Descargá tus datos</h2>
+              <p className="text-sm text-muted-foreground">
+                Tus datos son tuyos. Descargalos cuando quieras, incluso con la suscripción pausada.
+              </p>
+            </div>
+            <DescargarMisDatos />
           </div>
-        </div>
+        ) : (
+          <div className="mt-10 max-w-md mx-auto rounded-lg border bg-card p-5">
+            <h2 className="text-sm font-semibold mb-1">Exportá tus datos</h2>
+            <p className="text-sm text-muted-foreground mb-4">
+              Tus datos son tuyos. Descargalos cuando quieras, incluso con la
+              suscripción pausada.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { entity: "clientes", label: "Clientes" },
+                { entity: "ordenes", label: "Órdenes" },
+                { entity: "ventas", label: "Ventas" },
+                { entity: "inventario", label: "Inventario" },
+              ].map((it) => (
+                <a
+                  key={it.entity}
+                  href={`/api/export/${it.entity}?format=xlsx`}
+                  className="inline-flex items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted transition-colors"
+                >
+                  <Download className="h-4 w-4" />
+                  {it.label}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="text-center text-sm text-muted-foreground mt-8 space-y-1">
           <p>Tus datos están seguros — no los perdés al cambiar de plan.</p>

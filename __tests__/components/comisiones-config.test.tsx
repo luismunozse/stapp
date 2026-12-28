@@ -43,7 +43,7 @@ describe("ComisionesConfig", () => {
     ).toBeInTheDocument()
     expect(screen.getByRole("radio", { name: /Al entregar la orden y tenerla cobrada por completo/ })).toBeChecked()
     expect(screen.getByText(/un cambio no modifica órdenes ya recibidas/)).toBeInTheDocument()
-    expect(screen.getByText(/También se aplica a los administradores que reciben equipos\./)).toBeInTheDocument()
+    expect(screen.getByText(/También se aplica a los administradores que reciben órdenes\./)).toBeInTheDocument()
     expect(screen.getByLabelText("Porcentaje de recepción por defecto")).toHaveValue(0)
     expect(screen.getByRole("checkbox", { name: /Los reingresos por garantía generan comisión/ })).not.toBeChecked()
     expect(
@@ -107,7 +107,7 @@ describe("ComisionesConfig", () => {
     mockFetch.mockResolvedValue(respond({ error: "Prohibido" }, false, 403))
     await renderScreen()
 
-    expect(await screen.findByText("No se pudieron cargar las reglas de comisiones.")).toBeInTheDocument()
+    expect(await screen.findByText("No pudimos cargar las reglas de comisiones")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Guardar reglas" })).not.toBeInTheDocument()
   })
 

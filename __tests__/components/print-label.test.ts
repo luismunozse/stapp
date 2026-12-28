@@ -129,13 +129,13 @@ const ingresoCompleto: LabelData = {
 }
 
 describe("buildLabelHtml — datos de la etiqueta", () => {
-  it.each(ALL_SIZES)("%s ingreso: Cliente, Tel, IMEI/S/N y Problema", (size) => {
+  it.each(ALL_SIZES)("%s ingreso: Cliente, Tel, S/N y Problema", (size) => {
     const html = buildLabelHtml(ingresoCompleto, size)
     expect(html).toContain("Cliente:")
     expect(html).toContain("María Gutiérrez")
     expect(html).toContain("Tel:")
     expect(html).toContain("+54 9 351 555-1234")
-    expect(html).toContain("IMEI/S/N:")
+    expect(html).toContain("S/N:")
     expect(html).toContain("356938035643809")
     expect(html).toContain("Problema:")
     expect(html).toContain("No enciende")
@@ -146,16 +146,16 @@ describe("buildLabelHtml — datos de la etiqueta", () => {
     expect(buildLabelHtml({ ...ingresoCompleto, variant: "reparado" }, size)).not.toContain("Equipo:")
   })
 
-  it.each(ALL_SIZES)("%s: el orden es Cliente, Tel, IMEI/S/N, Problema", (size) => {
+  it.each(ALL_SIZES)("%s: el orden es Cliente, Tel, S/N, Problema", (size) => {
     const html = buildLabelHtml(ingresoCompleto, size)
-    const idx = ["Cliente:", "Tel:", "IMEI/S/N:", "Problema:"].map((t) => html.indexOf(t))
+    const idx = ["Cliente:", "Tel:", "S/N:", "Problema:"].map((t) => html.indexOf(t))
     expect(idx.every((i) => i > 0)).toBe(true)
     expect([...idx].sort((a, b) => a - b)).toEqual(idx)
   })
 
   it.each(ALL_SIZES)("%s: sin IMEI (null, vacío o espacios) no muestra la línea", (size) => {
     for (const imei of [null, undefined, "", "   "]) {
-      expect(buildLabelHtml({ ...ingresoCompleto, imei }, size)).not.toContain("IMEI/S/N:")
+      expect(buildLabelHtml({ ...ingresoCompleto, imei }, size)).not.toContain("S/N:")
     }
   })
 

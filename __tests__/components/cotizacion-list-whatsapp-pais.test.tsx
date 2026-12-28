@@ -22,6 +22,7 @@ const cotizacionChilena = {
 
 vi.mock("swr", () => ({
   default: () => ({ data: [cotizacionChilena], isLoading: false, mutate: vi.fn() }),
+  useSWRConfig: () => ({ mutate: vi.fn() }),
 }))
 
 vi.mock("@/hooks/use-subscription", () => ({

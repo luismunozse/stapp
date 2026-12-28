@@ -29,11 +29,23 @@ const schema = z.object({
 // Si el batch supera este tamaño, partimos en RPCs separadas (cada una atómica
 // dentro de sí misma, no entre sí).
 const RPC_BATCH_SIZE = 500
+/** Ids por consulta: una lista larga en `.in()` no entra en la URL. */
+const IDS_POR_CONSULTA = 200
 // El stock va de a un producto (adjust_stock_atomic bloquea la fila y registra el
 // movimiento): unos pocos a la vez para no tardar con planillas largas.
 const STOCK_EN_PARALELO = 6
 
 type StockError = { id: string; codigo: string | null; message: string }
+
+type ItemStock = {
+  id: string
+  codigo: string | null
+  stock: number | null
+  trackea_series: boolean | null
+  trackea_lotes: boolean | null
+  es_kit: boolean | null
+  tipo_kit: string | null
+}
 
 function mensajeErrorStock(err: { code?: string; message?: string }): string {
   if (err.code === "P0002") return "Producto no encontrado"
@@ -70,6 +82,31 @@ export async function POST(request: Request) {
         if (mensaje) ivaErrores.push({ id: u.id, codigo: null, message: "IVA no admitido" })
         else ivaValidos.push({ id: u.id, tasa: u.ivaTasa! })
       }
+    }
+
+    // --- Lecturas del stock: antes de escribir nada, para que un error acá no deje
+    // los precios cambiados y el stock sin tocar ------------------------------
+    // Se vuelve a leer cada producto: el bloqueo (series, lotes, kit virtual) lo
+    // decide el servidor, no la vista previa que mandó el navegador.
+    const itemsStock = new Map<string, ItemStock>()
+    let depositoId: string | null = null
+    if (conStock.length > 0) {
+      const ids = conStock.map((u) => u.id)
+      for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA) {
+        const { data, error: dbError } = await supabaseAdmin
+          .from("inventario")
+          .select("id, codigo, stock, trackea_series, trackea_lotes, es_kit, tipo_kit")
+          .eq("organization_id", organizationId!)
+          .is("deleted_at", null)
+          .in("id", ids.slice(i, i + IDS_POR_CONSULTA))
+        if (dbError) throw dbError
+        for (const row of (data ?? []) as ItemStock[]) itemsStock.set(row.id, row)
+      }
+      depositoId = await depositoPorDefecto({
+        organizationId: organizationId!,
+        role,
+        userSucursalId: session?.user?.sucursalId ?? null,
+      })
     }
 
     const conPrecio = updates.filter((u) => u.precioCompraNuevo != null || u.precioVentaNuevo != null)
@@ -114,13 +151,13 @@ export async function POST(request: Request) {
     const porTasa = new Map<number, string[]>()
     for (const v of ivaValidos) porTasa.set(v.tasa, [...(porTasa.get(v.tasa) ?? []), v.id])
     for (const [tasa, ids] of porTasa) {
-      for (let i = 0; i < ids.length; i += RPC_BATCH_SIZE) {
+      for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA) {
         const { data, error: dbError } = await supabaseAdmin
           .from("inventario")
           .update({ iva_tasa: tasa })
           .eq("organization_id", organizationId!)
           .is("deleted_at", null)
-          .in("id", ids.slice(i, i + RPC_BATCH_SIZE))
+          .in("id", ids.slice(i, i + IDS_POR_CONSULTA))
           .select("id")
         if (dbError) throw dbError
         ivaActualizados += (data ?? []).length
@@ -133,39 +170,10 @@ export async function POST(request: Request) {
     const stockSaltados: StockError[] = []
 
     if (conStock.length > 0 && stockModo) {
-      // Se vuelve a leer cada producto: el bloqueo (series, lotes, kit virtual) lo
-      // decide el servidor, no la vista previa que mandó el navegador.
-      type ItemRow = {
-        id: string
-        codigo: string | null
-        stock: number | null
-        trackea_series: boolean | null
-        trackea_lotes: boolean | null
-        es_kit: boolean | null
-        tipo_kit: string | null
-      }
-      const items = new Map<string, ItemRow>()
-      const ids = conStock.map((u) => u.id)
-      for (let i = 0; i < ids.length; i += RPC_BATCH_SIZE) {
-        const { data, error: dbError } = await supabaseAdmin
-          .from("inventario")
-          .select("id, codigo, stock, trackea_series, trackea_lotes, es_kit, tipo_kit")
-          .eq("organization_id", organizationId!)
-          .is("deleted_at", null)
-          .in("id", ids.slice(i, i + RPC_BATCH_SIZE))
-        if (dbError) throw dbError
-        for (const row of (data ?? []) as ItemRow[]) items.set(row.id, row)
-      }
-
-      const depositoId = await depositoPorDefecto({
-        organizationId: organizationId!,
-        role,
-        userSucursalId: session?.user?.sucursalId ?? null,
-      })
       const observacion = motivo ? `Importación desde Excel: ${motivo}` : "Importación desde Excel"
 
       const tareas = conStock.map((u) => async () => {
-        const item = items.get(u.id)
+        const item = itemsStock.get(u.id)
         if (!item) {
           stockErrores.push({ id: u.id, codigo: null, message: "Producto no encontrado" })
           return

@@ -17,7 +17,7 @@ import type { Cliente } from "@/types"
 
 const TONE_CLASS = {
   destructive: "text-destructive-text",
-  info: "text-info-600",
+  info: "text-info-text",
   muted: "text-muted-foreground",
 } as const
 
@@ -26,19 +26,24 @@ interface ClienteDetalleHeaderProps {
   resumen: ResumenDeudaCliente
   // The debt request failed (not just loading)
   deudaError?: boolean
+  /** Llegó el saldo de la cuenta corriente. Sin él no se muestra $0. */
+  saldoConocido?: boolean
+  /** Falló el pedido del saldo (no es que esté cargando). */
+  saldoError?: boolean
   // Debt is scoped to the active sucursal while the balance below is org-wide
   porSucursal?: boolean
   /** Sin permiso para ver la deuda de clientes (TECNICO sin `tecnicos_ven_deuda_clientes`). */
   deudaOculta?: boolean
   /** Teléfono oculto para este usuario (TECNICO sin `tecnicos_ven_telefono_clientes`). */
   telefonoOculto?: boolean
-  totalOrdenes: number
+  /** null mientras no se sabe. */
+  totalOrdenes: number | null
   onEdit: () => void
   onWhatsApp: () => void
 }
 
 export function ClienteDetalleHeader({
-  cliente, resumen, deudaError = false, porSucursal = false, deudaOculta = false, telefonoOculto = false, totalOrdenes, onEdit, onWhatsApp,
+  cliente, resumen, deudaError = false, saldoConocido = true, saldoError = false, porSucursal = false, deudaOculta = false, telefonoOculto = false, totalOrdenes, onEdit, onWhatsApp,
 }: ClienteDetalleHeaderProps) {
   const { formatPrice, pais } = useCurrency()
   const router = useRouter()
@@ -57,7 +62,7 @@ export function ClienteDetalleHeader({
             <ArrowLeft className="h-5 w-5 text-muted-foreground" />
           </Link>
           <div className={`h-11 w-11 rounded-full flex items-center justify-center shrink-0 ${esEmpresa ? "bg-warning/10" : "bg-primary/10"}`}>
-            {esEmpresa ? <Building2 className="h-5 w-5 text-warning-600" /> : <User className="h-5 w-5 text-primary" />}
+            {esEmpresa ? <Building2 className="h-5 w-5 text-warning-text" /> : <User className="h-5 w-5 text-primary" />}
           </div>
           <div className="flex-1 min-w-0 basis-40">
             <div className="flex items-center gap-2 flex-wrap">
@@ -105,15 +110,16 @@ export function ClienteDetalleHeader({
             </Button>
             {!telefonoOculto && (
               <Button variant="outline" size="sm" onClick={onWhatsApp} className="h-9 flex-1 gap-1.5 sm:flex-none">
-                <WhatsAppIcon className="h-4 w-4 text-success-600" /> WhatsApp
+                <WhatsAppIcon className="h-4 w-4 text-success-text" /> WhatsApp
               </Button>
             )}
           </div>
         </div>
       </div>
 
-      <div className={`grid ${deudaOculta ? "grid-cols-2" : "grid-cols-3"} gap-2 sm:gap-3 mt-1 lg:mt-4`}>
-        {!deudaOculta && <Card><CardContent className="p-3 text-center">
+      {/* En el celular los montos se llevan el ancho: en tres columnas iguales se salían del recuadro. */}
+      <div className={`grid ${deudaOculta ? "grid-cols-2" : "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:grid-cols-3"} gap-2 sm:gap-3 mt-1 lg:mt-4`}>
+        {!deudaOculta && <Card><CardContent className="px-2 py-3 sm:p-3 text-center">
           <div className="text-xs text-muted-foreground">Debe</div>
           {resumen.debe === null && deudaError ? (
             <div
@@ -123,7 +129,7 @@ export function ClienteDetalleHeader({
               No disponible
             </div>
           ) : (
-            <div className={`text-base sm:text-lg font-bold tabular-nums ${TONE_CLASS[resumen.debeTone]}`}>
+            <div className={`text-sm sm:text-lg font-bold tabular-nums break-words ${TONE_CLASS[resumen.debeTone]}`}>
               {resumen.debe === null ? "—" : formatPrice(resumen.debe)}
             </div>
           )}
@@ -131,15 +137,24 @@ export function ClienteDetalleHeader({
             <div className="text-xs text-muted-foreground">en esta sucursal</div>
           )}
         </CardContent></Card>}
-        <Card><CardContent className="p-3 text-center">
+        <Card><CardContent className="px-2 py-3 sm:p-3 text-center">
           <div className="text-xs text-muted-foreground">A favor</div>
-          <div className={`text-base sm:text-lg font-bold tabular-nums ${TONE_CLASS[resumen.aFavorTone]}`}>
-            {formatPrice(resumen.aFavor)}
-          </div>
+          {saldoError ? (
+            <div
+              className="text-sm sm:text-base font-medium text-muted-foreground"
+              title="No se pudo cargar el saldo. Recargá la página para reintentar."
+            >
+              No disponible
+            </div>
+          ) : (
+            <div className={`text-sm sm:text-lg font-bold tabular-nums break-words ${TONE_CLASS[resumen.aFavorTone]}`}>
+              {saldoConocido ? formatPrice(resumen.aFavor) : "—"}
+            </div>
+          )}
         </CardContent></Card>
-        <Card><CardContent className="p-3 text-center">
+        <Card><CardContent className="px-2 py-3 sm:p-3 text-center">
           <div className="text-xs text-muted-foreground"># Órdenes</div>
-          <div className="text-base sm:text-lg font-bold tabular-nums">{totalOrdenes}</div>
+          <div className="text-sm sm:text-lg font-bold tabular-nums">{totalOrdenes ?? "—"}</div>
         </CardContent></Card>
       </div>
     </div>

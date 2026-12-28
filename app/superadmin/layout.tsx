@@ -3,7 +3,7 @@ import { getSuperadminSession } from "@/lib/superadmin-auth"
 import { NavbarSuperadmin } from "@/components/superadmin/navbar-superadmin"
 import { Breadcrumbs } from "@/components/superadmin/breadcrumbs"
 import { SkipLinks } from "@/components/shared/skip-links"
-import { Toaster } from "sonner"
+import { Avisos } from "@/components/shared/avisos"
 
 // Forzar renderizado dinámico para verificar auth en cada navegación
 export const dynamic = "force-dynamic"
@@ -29,7 +29,7 @@ export default async function SuperadminLayout({
           {children}
         </div>
       </main>
-      <Toaster richColors position="top-right" />
+      <Avisos />
     </div>
   )
 }

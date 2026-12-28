@@ -16,6 +16,9 @@ const registroSchema = z.object({
   motivoFueraDeVigencia: z.string().trim().max(1000).optional().nullable(),
   // Obligatoria: sin ella registrarReclamo responde CAUSA_REQUERIDA (444).
   causa: z.enum(CAUSAS_RECLAMO, { message: "La causa del reclamo no existe." }).optional().nullable(),
+  // Venta: la unidad que falló (445).
+  serieId: ID.optional().nullable(),
+  cantidad: z.number().int().min(1, "Indicá cuántas unidades fallaron.").max(100000).optional().nullable(),
 })
 
 /**
@@ -59,7 +62,9 @@ export async function GET(request: Request) {
 /**
  * POST /api/garantias/reclamos — registrar un reclamo (cualquier rol, sobre
  * una garantía de su alcance). Body: { origen, garantiaId, descripcion,
- * motivoFueraDeVigencia? }. Una garantía vencida solo la reclama el ADMIN con
+ * causa, motivoFueraDeVigencia?, serieId?, cantidad? }. En una venta se indica la
+ * unidad que falló: la serie si la línea la lleva; si no, la cantidad (1 por
+ * defecto). Una garantía vencida solo la reclama el ADMIN con
  * motivo (400 GARANTIA_VENCIDA con requiereMotivo).
  */
 export async function POST(request: Request) {
@@ -82,6 +87,8 @@ export async function POST(request: Request) {
       descripcion: data.descripcion,
       causa: data.causa ?? null,
       motivoFueraDeVigencia: data.motivoFueraDeVigencia ?? null,
+      serieId: data.serieId ?? null,
+      cantidad: data.cantidad ?? null,
     })
     return NextResponse.json(formatReclamo(reclamo), { status: 201 })
   } catch (err) {

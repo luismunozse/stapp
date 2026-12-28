@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react"
 import useSWR from "swr"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -23,6 +25,7 @@ import {
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 interface Orden {
   id: string
@@ -45,8 +48,6 @@ interface Response {
   totalPages: number
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 function useDebounced<T>(value: T, delay = 300): T {
   const [v, setV] = useState(value)
   useEffect(() => {
@@ -58,6 +59,7 @@ function useDebounced<T>(value: T, delay = 300): T {
 
 export function TecnicoHistorial({ tecnicoId }: { tecnicoId: string }) {
   const { formatPrice, formatDate } = useCurrency()
+  const te = useTextosEquipo()
   const [page, setPage] = useState(1)
   const [estado, setEstado] = useState<string>("todas")
   const [q, setQ] = useState("")
@@ -74,9 +76,9 @@ export function TecnicoHistorial({ tecnicoId }: { tecnicoId: string }) {
   })
   if (qDebounced.trim()) qs.set("q", qDebounced.trim())
 
-  const { data, isLoading } = useSWR<Response>(
+  const { data, error, isLoading, mutate } = useSWR<Response>(
     `/api/tecnicos/${tecnicoId}/ordenes?${qs.toString()}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false, keepPreviousData: true }
   )
 
@@ -90,21 +92,22 @@ export function TecnicoHistorial({ tecnicoId }: { tecnicoId: string }) {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <CardTitle className="text-base sm:text-lg">Historial de órdenes</CardTitle>
           <div className="text-xs text-muted-foreground">
-            {isLoading ? "…" : `${total} orden(es)`}
+            {!data ? (error ? "" : "…") : `${total} ${total === 1 ? "orden" : "órdenes"}`}
           </div>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 mt-3">
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Buscar en el historial"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar por dispositivo o código…"
+              placeholder={`Buscar por ${te.equipo} o código…`}
               className="pl-8 h-9"
             />
           </div>
           <Select value={estado} onValueChange={setEstado}>
-            <SelectTrigger className="h-9 w-full sm:w-[180px] text-xs">
+            <SelectTrigger aria-label="Filtrar por estado" className="h-9 w-full sm:w-[180px] text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -126,7 +129,14 @@ export function TecnicoHistorial({ tecnicoId }: { tecnicoId: string }) {
         </div>
       </CardHeader>
       <CardContent className="p-4 sm:p-6 pt-0">
-        {isLoading && !data ? (
+        {!!error && !!data && (
+          <div className="mb-3">
+            <ErrorDeCarga que="las órdenes" error={error} conDatos onReintentar={() => void mutate()} />
+          </div>
+        )}
+        {error && !data ? (
+          <ErrorDeCarga que="las órdenes" error={error} onReintentar={() => void mutate()} />
+        ) : isLoading && !data ? (
           <div className="py-8 text-center text-muted-foreground flex items-center justify-center gap-2 text-sm">
             <AroCarga className="h-4 w-4" /> Cargando…
           </div>

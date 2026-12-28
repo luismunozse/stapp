@@ -23,6 +23,8 @@ vi.mock("swr", () => ({
 }))
 vi.mock("@/contexts/modal-context", () => ({ useModal: () => ({ confirm }) }))
 vi.mock("@/contexts/currency-context", () => ({
+  useTerminologia: () => (k: string) =>
+    ({ equipo: "Equipo", equipoPlural: "Equipos", serie: "Número de serie" } as Record<string, string>)[k] ?? k,
   useCurrency: () => ({
     formatPrice: (n: number) => `$${n}`,
     formatDate: (d: string) => `fmt(${d})`,
@@ -127,8 +129,7 @@ describe("TecnicoComisiones paying and annulling", () => {
     renderScreen()
     expect(screen.getByText("z")).toBeInTheDocument()
     expect(screen.getByLabelText("Seleccionar comisión z")).toBeDisabled()
-    // The header select-all is the only checkbox without an aria-label
-    const selectAll = screen.getAllByRole("checkbox").find((c) => !c.getAttribute("aria-label"))!
+    const selectAll = screen.getByRole("checkbox", { name: "Seleccionar todas las pendientes" })
     fireEvent.click(selectAll)
     fireEvent.click(screen.getByRole("button", { name: /Liquidar seleccionadas/ }))
     await waitFor(() => expect(global.fetch).toHaveBeenCalled())
@@ -184,7 +185,7 @@ describe("TecnicoComisiones order roles", () => {
     data.value = { items: pair(), resumen: [] }
     global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ pagoId: "p1" }) }) as any
     renderScreen()
-    const selectAll = screen.getAllByRole("checkbox").find((c) => !c.getAttribute("aria-label"))!
+    const selectAll = screen.getByRole("checkbox", { name: "Seleccionar todas las pendientes" })
     fireEvent.click(selectAll)
     fireEvent.click(screen.getByRole("button", { name: /Liquidar seleccionadas/ }))
     await waitFor(() => expect(global.fetch).toHaveBeenCalled())
@@ -236,7 +237,7 @@ describe("TecnicoComisiones order roles", () => {
     })
     const [head, ...rows] = text.split(/\r?\n/)
     expect(head).toBe(
-      '"Orden","Rol","Dispositivo","Fecha completado","Costo final","Desc./NC","Repuestos","Base","% Comisión","Comisión","Estado pago","Fecha pago"'
+      '"Orden","Rol","Equipo","Fecha completado","Costo final","Desc./NC","Repuestos","Base","% Comisión","Comisión","Estado pago","Fecha pago"'
     )
     expect(rows[0]).toContain('"Técnico"')
     expect(rows[1]).toContain('"Recepción"')
@@ -288,7 +289,7 @@ describe("TecnicoComisiones order roles", () => {
     })
     const [head, tec, rec] = text.split(/\r?\n/)
     expect(head).toBe(
-      '"Orden","Rol","Dispositivo","Fecha completado","Costo final","Desc./NC","Repuestos","Base","% Comisión","Comisión","Estado pago","Fecha pago"'
+      '"Orden","Rol","Equipo","Fecha completado","Costo final","Desc./NC","Repuestos","Base","% Comisión","Comisión","Estado pago","Fecha pago"'
     )
     expect(tec).toContain('"1000","150","200","650"')
     expect(rec).toContain('"1000","150","","850"')
@@ -297,13 +298,13 @@ describe("TecnicoComisiones order roles", () => {
   it("counts an order once even when the technician and reception rows both appear", () => {
     data.value = { items: discounted(), resumen: [] }
     renderScreen()
-    expect(screen.getByText("1 orden(es)")).toBeInTheDocument()
+    expect(screen.getByText("1 orden")).toBeInTheDocument()
   })
 
   it("counts paid orders and payout orders by distinct order", () => {
     const paid = (clave: string, rol: string) => item({ clave, rol, codigoOrden: "OR-1", comisionPagada: true, pagoId: "p9", fechaPagoComision: "2026-10-20T12:00:00Z", montoComision: 10 })
     data.value = { items: [paid("a", "TECNICO"), paid("b", "RECEPCION")], resumen: [] }
     renderScreen()
-    expect(screen.getAllByText("1 orden(es)")).toHaveLength(2)
+    expect(screen.getAllByText("1 orden")).toHaveLength(2)
   })
 })

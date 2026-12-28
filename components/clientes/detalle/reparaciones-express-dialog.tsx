@@ -2,8 +2,11 @@
 
 import { useState, useMemo, useRef } from "react"
 import useSWR from "swr"
+import { AvisoNoCargo } from "@/components/ordenes/aviso-no-cargo"
+import { leerApi } from "@/lib/pedir-api"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -12,15 +15,16 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
 import { Plus, Trash2, Wrench } from "lucide-react"
-import { useCurrency } from "@/contexts/currency-context"
+import { useCurrency, useTerminologia } from "@/contexts/currency-context"
+import { ejemplosTextos } from "@/lib/rubros/ejemplos-textos"
+import { ejemplosEquipo } from "@/lib/rubros/ejemplos-equipo"
 import { toast } from "sonner"
-import type { Cliente } from "@/types"
+import type { Cliente, TipoDispositivoConfig } from "@/types"
 import { RevertirCargoDialog } from "./revertir-cargo-dialog"
 import { AroCarga } from "@/components/ui/spinner"
-
-// This app has no global SWR fetcher: every component declares its own
-// (see cliente-detalle.tsx). useSWR(key) with no fetcher would throw.
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
+import { tipoUnico } from "@/lib/tipo-unico"
+import { configDeTipo } from "@/lib/rubros/config-tipo"
 
 interface OrdenCreada {
   id: string
@@ -44,14 +48,15 @@ interface Fila {
   marca: string
   imei: string
   trabajoRealizado: string
-  precio: string
+  /** null = vacío o algo que no es un monto. */
+  precio: number | null
   diasGarantia: string
 }
 
 function filaVacia(key: string): Fila {
   return {
     key, dispositivo: "", tipoDispositivo: "", marca: "", imei: "",
-    trabajoRealizado: "", precio: "", diasGarantia: "0",
+    trabajoRealizado: "", precio: null, diasGarantia: "0",
   }
 }
 
@@ -71,7 +76,8 @@ interface ReparacionesExpressDialogProps {
   // only revalidates that cuenta-corriente key, so cliente.saldoCuenta can be
   // stale while this number stays correct. This is the number the user reads
   // before confirming a charge with no undo but the reversal flow.
-  saldoActual: number
+  // null: that fetch failed, so no balance is announced.
+  saldoActual: number | null
   open: boolean
   onOpenChange: (open: boolean) => void
   onDone: () => void
@@ -80,7 +86,9 @@ interface ReparacionesExpressDialogProps {
 export function ReparacionesExpressDialog({
   cliente, saldoActual, open, onOpenChange, onDone,
 }: ReparacionesExpressDialogProps) {
-  const { formatPrice } = useCurrency()
+  const { formatPrice, rubro } = useCurrency()
+  const te = useTextosEquipo()
+  const term = useTerminologia()
   const [filas, setFilas] = useState<Fila[]>([filaVacia("f0")])
   const [loading, setLoading] = useState(false)
   // Success state: the batch just landed. Keeping it on screen is what makes
@@ -102,18 +110,24 @@ export function ReparacionesExpressDialog({
   // retry after a dropped response mint a fresh key, miss the barrier, and
   // create a real duplicate charge instead.
   const idempotencyKeyRef = useRef<string | null>(null)
-  const { data: tipos } = useSWR<Array<{ codigo: string; nombre: string }>>(
+  const { data: tipos, error: errorTipos, mutate: mutateTipos } = useSWR<Array<{ codigo: string; nombre: string; config?: TipoDispositivoConfig | null }>>(
     open ? "/api/tipos-dispositivo" : null,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
 
+  // A shop with a single type has nothing to choose. Derived instead of written
+  // into the row, so it cannot trip the Radix gotcha noted at the Select below
+  // nor touch the idempotency key.
+  const unico = tipoUnico(tipos)
+  const tipoDe = (fila: Fila) => fila.tipoDispositivo || unico?.codigo || ""
+
   const total = useMemo(
-    () => filas.reduce((sum, f) => sum + (parseFloat(f.precio) || 0), 0),
+    () => filas.reduce((sum, f) => sum + (f.precio ?? 0), 0),
     [filas]
   )
 
-  function actualizar(key: string, campo: keyof Fila, valor: string) {
+  function actualizar<C extends keyof Fila>(key: string, campo: C, valor: Fila[C]) {
     // The batch just changed: a stale key here would let a resubmit replay
     // as attempt #1's response instead of actually charging the new data.
     idempotencyKeyRef.current = null
@@ -133,11 +147,11 @@ export function ReparacionesExpressDialog({
   async function handleGuardar() {
     const reparaciones = filas.map((f) => ({
       dispositivo: f.dispositivo.trim(),
-      tipoDispositivo: f.tipoDispositivo,
+      tipoDispositivo: tipoDe(f),
       marca: f.marca.trim() || undefined,
       imei: f.imei.trim() || undefined,
       trabajoRealizado: f.trabajoRealizado.trim(),
-      precio: parseFloat(f.precio) || 0,
+      precio: f.precio ?? 0,
       diasGarantia: parseInt(f.diasGarantia, 10) || 0,
     }))
 
@@ -147,7 +161,7 @@ export function ReparacionesExpressDialog({
     if (filaIncompletaIndex !== -1) {
       const r = reparaciones[filaIncompletaIndex]
       const faltantes: string[] = []
-      if (!r.dispositivo) faltantes.push("equipo")
+      if (!r.dispositivo) faltantes.push(te.equipo)
       if (!r.tipoDispositivo) faltantes.push("tipo")
       if (!r.trabajoRealizado) faltantes.push("trabajo realizado")
       if (r.precio <= 0) faltantes.push("precio")
@@ -256,28 +270,35 @@ export function ReparacionesExpressDialog({
           </DialogDescription>
         </DialogHeader>
 
+        {!!errorTipos && !tipos && (
+          <AvisoNoCargo que={`los tipos de ${te.equipo}`} onReintentar={() => void mutateTipos()} />
+        )}
+
         <div className="space-y-3 max-h-[50vh] overflow-y-auto">
           {filas.map((fila) => (
-            <div key={fila.key} className="grid grid-cols-12 gap-2 items-end border-b pb-3">
-              <div className="col-span-3 space-y-1">
-                <Label className="text-xs">Equipo</Label>
+            <div key={fila.key} className="grid grid-cols-6 sm:grid-cols-12 gap-2 items-end border-b pb-3">
+              <div className="col-span-6 sm:col-span-3 space-y-1">
+                <Label htmlFor={`${fila.key}-equipo`} className="text-xs">{te.Equipo}</Label>
                 <Input
+                  id={`${fila.key}-equipo`}
                   value={fila.dispositivo}
                   onChange={(e) => actualizar(fila.key, "dispositivo", e.target.value)}
-                  placeholder="iPhone 11 Pro"
+                  placeholder={ejemplosEquipo(tipoDe(fila), rubro).modelo}
                   disabled={loading}
                 />
               </div>
-              <div className="col-span-2 space-y-1">
-                <Label className="text-xs">Tipo</Label>
+              <div className="col-span-6 sm:col-span-2 space-y-1">
+                <Label htmlFor={`${fila.key}-tipo`} className="text-xs">Tipo</Label>
                 {/* Radix Select set only by user interaction: setting it from
                     outside while the dropdown is closed wipes the value. */}
                 <Select
-                  value={fila.tipoDispositivo}
-                  onValueChange={(v) => actualizar(fila.key, "tipoDispositivo", v)}
+                  value={tipoDe(fila)}
+                  onValueChange={(v) => {
+                    if (v) actualizar(fila.key, "tipoDispositivo", v)
+                  }}
                   disabled={loading}
                 >
-                  <SelectTrigger><SelectValue placeholder="Tipo" /></SelectTrigger>
+                  <SelectTrigger id={`${fila.key}-tipo`}><SelectValue placeholder="Tipo" /></SelectTrigger>
                   <SelectContent>
                     {(tipos || []).map((t) => (
                       <SelectItem key={t.codigo} value={t.codigo}>{t.nombre}</SelectItem>
@@ -285,28 +306,33 @@ export function ReparacionesExpressDialog({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="col-span-3 space-y-1">
-                <Label className="text-xs">Trabajo realizado</Label>
+              <div className="col-span-6 sm:col-span-3 space-y-1">
+                <Label htmlFor={`${fila.key}-trabajo`} className="text-xs">Trabajo realizado</Label>
                 <Input
+                  id={`${fila.key}-trabajo`}
                   value={fila.trabajoRealizado}
                   onChange={(e) => actualizar(fila.key, "trabajoRealizado", e.target.value)}
-                  placeholder="Cambio de pantalla"
+                  placeholder={ejemplosTextos(rubro).trabajo}
                   disabled={loading}
                 />
               </div>
-              <div className="col-span-2 space-y-1">
-                <Label className="text-xs">Precio</Label>
-                <Input
-                  inputMode="decimal"
+              <div className="col-span-3 sm:col-span-2 space-y-1">
+                <Label htmlFor={`${fila.key}-precio`} className="text-xs">Precio</Label>
+                <MoneyInput
+                  id={`${fila.key}-precio`}
                   value={fila.precio}
-                  onChange={(e) => actualizar(fila.key, "precio", e.target.value)}
-                  placeholder="0"
+                  onValueChange={(precio) => actualizar(fila.key, "precio", precio)}
                   disabled={loading}
                 />
               </div>
-              <div className="col-span-1 space-y-1">
-                <Label className="text-xs">Gar.</Label>
+              <div className="col-span-2 sm:col-span-1 space-y-1">
+                <Label htmlFor={`${fila.key}-garantia`} className="text-xs">
+                  <span className="sm:hidden">Garantía (días)</span>
+                  <span className="hidden sm:inline">Gar.</span>
+                </Label>
                 <Input
+                  id={`${fila.key}-garantia`}
+                  aria-label="Días de garantía"
                   inputMode="numeric"
                   value={fila.diasGarantia}
                   onChange={(e) => actualizar(fila.key, "diasGarantia", e.target.value)}
@@ -324,18 +350,20 @@ export function ReparacionesExpressDialog({
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
-              <div className="col-span-6 space-y-1">
-                <Label className="text-xs">Marca</Label>
+              <div className="col-span-3 sm:col-span-6 space-y-1">
+                <Label htmlFor={`${fila.key}-marca`} className="text-xs">Marca</Label>
                 <Input
+                  id={`${fila.key}-marca`}
                   value={fila.marca}
                   onChange={(e) => actualizar(fila.key, "marca", e.target.value)}
-                  placeholder="Apple"
+                  placeholder={ejemplosEquipo(tipoDe(fila), rubro).marca}
                   disabled={loading}
                 />
               </div>
-              <div className="col-span-6 space-y-1">
-                <Label className="text-xs">IMEI / N° de serie</Label>
+              <div className="col-span-3 sm:col-span-6 space-y-1">
+                <Label htmlFor={`${fila.key}-serie`} className="text-xs">{configDeTipo(tipoDe(fila), tipos ?? []).campos?.imei?.label || term("serie")}</Label>
                 <Input
+                  id={`${fila.key}-serie`}
                   value={fila.imei}
                   onChange={(e) => actualizar(fila.key, "imei", e.target.value)}
                   disabled={loading}
@@ -354,11 +382,13 @@ export function ReparacionesExpressDialog({
           </Button>
         </div>
 
-        <div className="flex items-center justify-between rounded-lg bg-muted/50 p-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-muted/50 p-3 text-sm">
           <span>Total a cargar: <strong>{formatPrice(total)}</strong></span>
-          <span className="text-muted-foreground">
-            Saldo del cliente: {formatPrice(saldoActual)} → {formatPrice(saldoActual - total)}
-          </span>
+          {saldoActual !== null && (
+            <span className="text-muted-foreground">
+              Saldo del cliente: {formatPrice(saldoActual)} → {formatPrice(saldoActual - total)}
+            </span>
+          )}
         </div>
 
         <DialogFooter>

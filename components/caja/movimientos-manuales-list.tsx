@@ -11,6 +11,9 @@ import { Trash2, TrendingUp, TrendingDown, Paperclip, Repeat } from "lucide-reac
 import { useCurrency } from "@/contexts/currency-context"
 import { useModal } from "@/contexts/modal-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ListaAnimada } from "@/components/ui/lista-animada"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 const METODO_LABELS: Record<string, string> = {
   EFECTIVO: "Efectivo",
@@ -35,14 +38,12 @@ const ORIGEN_BADGE: Record<string, string> = {
 }
 const ORIGENES_SISTEMA = new Set(["DEVOLUCION", "NOTA_CREDITO", "COGS"])
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
-
 export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManualesListProps) {
   const { formatPrice, timezone } = useCurrency()
   const { showError } = useModal()
-  const { data, isLoading, mutate } = useSWR(
+  const { data, error, isLoading, mutate } = useSWR(
     `/api/caja/movimientos?fecha=${fecha}&_=${refreshKey || 0}`,
-    fetcher,
+    leerApi,
     { revalidateOnFocus: false }
   )
   const [deleteId, setDeleteId] = useState<string | null>(null)
@@ -77,6 +78,16 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
     )
   }
 
+  if (error && !data) {
+    return (
+      <Card>
+        <CardContent>
+          <ErrorDeCarga que="los movimientos" error={error} onReintentar={() => mutate()} />
+        </CardContent>
+      </Card>
+    )
+  }
+
   if (movimientos.length === 0) {
     return (
       <Card>
@@ -94,6 +105,7 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
 
   return (
     <>
+      {error && <ErrorDeCarga que="los movimientos" error={error} conDatos onReintentar={() => mutate()} />}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">
@@ -101,7 +113,7 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="space-y-2">
+          <ListaAnimada ids={movimientos.map((x: any) => x.id)} className="space-y-2">
             {movimientos.map((m: any) => (
               <div
                 key={m.id}
@@ -109,7 +121,7 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
               >
                 <div className="flex items-start gap-2">
                   {m.tipo === "INGRESO" ? (
-                    <TrendingUp className="h-4 w-4 mt-0.5 text-success-600" />
+                    <TrendingUp className="h-4 w-4 mt-0.5 text-success-text" />
                   ) : (
                     <TrendingDown className="h-4 w-4 mt-0.5 text-destructive-text" />
                   )}
@@ -172,7 +184,7 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
                         variant="outline"
                         className={`text-xs ${
                           m.tipo === "INGRESO"
-                            ? "text-success-600 border-success-200"
+                            ? "text-success-text border-success-200"
                             : "text-destructive-text border-destructive/30"
                         }`}
                       >
@@ -195,7 +207,7 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
                 <div className="flex items-center gap-2">
                   <span
                     className={`text-sm font-bold ${
-                      m.tipo === "INGRESO" ? "text-success-600" : "text-destructive-text"
+                      m.tipo === "INGRESO" ? "text-success-text" : "text-destructive-text"
                     }`}
                   >
                     {m.tipo === "INGRESO" ? "+" : "-"}
@@ -214,7 +226,7 @@ export function MovimientosManualesList({ fecha, refreshKey }: MovimientosManual
                 </div>
               </div>
             ))}
-          </div>
+          </ListaAnimada>
         </CardContent>
       </Card>
 

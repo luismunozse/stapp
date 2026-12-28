@@ -18,9 +18,11 @@ import type { EstadoFisicoPDF } from "@/lib/ordenes/estado-fisico-lineas"
 import { ThermalPrintRecepcion, type RecepcionReceiptEquipo } from "./thermal-print-recepcion"
 import { construirMensajeRecepcion } from "@/lib/recepcion-whatsapp"
 import { generateWhatsAppUrl } from "@/lib/notifications/whatsapp-templates"
-import { useCurrency } from "@/contexts/currency-context"
+import { useCurrency, useTerminologia } from "@/contexts/currency-context"
+import { etiquetaIdentificadorCorta } from "@/lib/textos-equipo"
 import { useModal } from "@/contexts/modal-context"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
 /**
  * Datos de un equipo tal como se enviaron en el submit del formulario.
@@ -83,6 +85,8 @@ export function RecepcionCreadaModal({
   firmaMime,
 }: RecepcionCreadaModalProps) {
   const { timezone, pais } = useCurrency()
+  const te = useTextosEquipo()
+  const term = useTerminologia()
   const { showError } = useModal()
   const [mensaje, setMensaje] = useState("")
   const [printingLabels, setPrintingLabels] = useState(false)
@@ -141,6 +145,7 @@ export function RecepcionCreadaModal({
           clienteNombre: cliente.nombre,
           telefono: cliente.telefono,
           imei: equipos[i]?.imei,
+          identificadorLabel: etiquetaIdentificadorCorta(equipos[i]?.tipoDispositivo, term("serie")),
           problemaReportado: equipos[i]?.problemaReportado ?? "",
           fechaIngreso: fecha,
           organizationName: resultado.organizationName || undefined,
@@ -174,13 +179,13 @@ export function RecepcionCreadaModal({
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && handleClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-green-600">
+          <DialogTitle className="flex items-center gap-2 text-success-text">
             <Check className="h-5 w-5" />
             Recepción {resultado.recepcion.codigo} creada
           </DialogTitle>
           <DialogDescription>
             Se crearon {resultado.ordenes.length} órdenes con un solo comprobante. Imprimí el
-            comprobante, las etiquetas de cada equipo y enviá el WhatsApp al cliente.
+            comprobante, las etiquetas de cada {te.equipo} y enviá el WhatsApp al cliente.
           </DialogDescription>
         </DialogHeader>
 
@@ -191,7 +196,7 @@ export function RecepcionCreadaModal({
               <span className="font-medium">{cliente.nombre}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Equipos:</span>
+              <span className="text-muted-foreground">{te.Equipos}:</span>
               <span className="font-medium">{resultado.ordenes.length}</span>
             </div>
           </div>
@@ -232,11 +237,12 @@ export function RecepcionCreadaModal({
           </Button>
 
           <div>
-            <Label className="flex items-center gap-2 mb-2">
-              <WhatsAppIcon className="h-4 w-4 text-green-600" />
+            <Label htmlFor="recepcion-creada-mensaje" className="flex items-center gap-2 mb-2">
+              <WhatsAppIcon className="h-4 w-4 text-success-text" />
               Mensaje para WhatsApp
             </Label>
             <Textarea
+              id="recepcion-creada-mensaje"
               value={mensaje}
               onChange={(e) => setMensaje(e.target.value)}
               rows={8}
@@ -248,7 +254,7 @@ export function RecepcionCreadaModal({
             onClick={handleOpenWhatsApp}
             // Sin número (cliente sin teléfono, o teléfono oculto para el técnico) el link abre un chat roto.
             disabled={!cliente.telefono}
-            className="w-full bg-green-600 hover:bg-green-700"
+            className="w-full bg-green-700 hover:bg-green-800"
           >
             <WhatsAppIcon className="mr-2 h-4 w-4" />
             Abrir WhatsApp

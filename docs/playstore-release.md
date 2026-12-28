@@ -52,7 +52,10 @@ podés volver a publicar updates de la app.
 - Crear proyecto en Firebase Console, agregar app Android con package `ar.com.stapp.app`.
 - Descargar `google-services.json` y ponerlo en `android/app/google-services.json`.
 - Configurar `FCM_SERVICE_ACCOUNT` en el server (ver `docs/PUSH_NOTIFICATIONS_SETUP.md`).
-- Sin esto, las push nativas no funcionan (el build sí compila).
+- Sin ese archivo la app **se cierra** al abrir con la sesión iniciada (le pasó a la
+  versión 4 en Play). Por eso `bundleRelease` y `assembleRelease` fallan si falta.
+- La web registra las push solo desde la versión 5 (`PRIMERA_VERSION_CON_FIREBASE` en
+  `hooks/use-push-notifications.ts`): las anteriores salieron sin Firebase.
 
 ### 3. Build y subida
 ```bash

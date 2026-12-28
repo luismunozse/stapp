@@ -102,6 +102,37 @@ describe("GET /api/cron/auto-archive-dormant: actividad de ordenes", () => {
     expect(args.join(",")).toContain("fecha_ingreso")
   })
 
+  // Ordenada solo por id, Postgres recorría audit_logs entera por la clave primaria para
+  // devolver 118 filas (5,3 s, y con la base fría pasaba el límite de 8 s: 57014).
+  it("lee audit_logs en el orden del índice (organization_id, created_at)", async () => {
+    const fake = installPostgrestFake({ organizations: [warnedOrg("o1")] })
+    const GET = await loadRoute(false)
+
+    await GET(request())
+
+    const consultas = fake.queries.filter((q) => q.table === "audit_logs")
+    expect(consultas).toHaveLength(1)
+    const orden = consultas[0].ops.filter((o) => o.op === "order").map((o) => o.args[0])
+    expect(orden).toEqual(["organization_id", "created_at", "id"])
+  })
+
+  it("no archiva una org cuya única actividad está en la segunda página de audit_logs", async () => {
+    const fake = installPostgrestFake({
+      organizations: [warnedOrg("o1"), warnedOrg("o2")],
+      audit_logs: [
+        ...Array.from({ length: 1000 }, (_, i) => ({ id: `a${i}`, organization_id: "o1", created_at: daysAgo(10) })),
+        { id: "b0", organization_id: "o2", created_at: daysAgo(3) },
+      ],
+    })
+    const GET = await loadRoute(true)
+
+    const body = await (await GET(request())).json()
+
+    expect(body.results.reprieved).toBe(2)
+    expect(body.results.archived).toBe(0)
+    expect(fake.writes.some((w) => w.table === "organizations" && JSON.stringify(w.payload).includes("deleted_at"))).toBe(false)
+  })
+
   it.each(["subscription_payments", "ordenes_servicio", "ventas", "clientes", "audit_logs"])(
     "aborta con 500 y no escribe nada si falla la consulta de %s (nunca archivar sin datos)",
     async (tabla) => {

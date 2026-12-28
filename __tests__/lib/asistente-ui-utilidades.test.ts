@@ -47,6 +47,23 @@ describe("sugerenciasPara", () => {
     ])
   })
 
+  it("con ventas y caja las muestra primero, y a quien ve solo lo suyo le habla en singular", () => {
+    const completas = h("buscar_ordenes", "resumen_cliente", "resumen_ordenes", "consultar_stock", "resumen_ventas", "resumen_caja", "turnos_agenda")
+    expect(sugerenciasPara(completas, true)).toEqual([
+      "¿Qué órdenes están atrasadas?",
+      "¿Cuánto vendimos esta semana?",
+      "¿Cómo viene la caja hoy?",
+      "¿Cómo creo una orden de servicio?",
+    ])
+    expect(sugerenciasPara(completas, true, true)).toContain("¿Cuánto vendí esta semana?")
+  })
+
+  it("sin ventas, caja ni agenda no las sugiere", () => {
+    const s = sugerenciasPara(h("buscar_ordenes", "consultar_stock"), false)
+    expect(s.some((x) => /vend|caja|turnos/i.test(x))).toBe(false)
+    expect(s).toContain("¿Qué productos tienen poco stock?")
+  })
+
   it("sin permiso de deuda no sugiere preguntar por deudas", () => {
     const s = sugerenciasPara(todas, false)
     expect(s.some((x) => /debe/i.test(x))).toBe(false)

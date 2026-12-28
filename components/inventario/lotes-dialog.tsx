@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useState } from "react"
 import {
   Dialog,
   DialogContent,
@@ -29,6 +29,9 @@ import {
 } from "lucide-react"
 import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
+import { MoneyInput } from "@/components/ui/money-input"
 
 interface Lote {
   id: string
@@ -89,43 +92,46 @@ export function LotesDialog({
   onSuccess,
 }: Props) {
   const { formatDate } = useCurrency()
+  const id = useId()
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [lotes, setLotes] = useState<Lote[]>([])
   const [depositos, setDepositos] = useState<Deposito[]>([])
   const [error, setError] = useState("")
+  const [errorLotes, setErrorLotes] = useState<unknown>(null)
+  const [errorDepositos, setErrorDepositos] = useState<unknown>(null)
   const [okMsg, setOkMsg] = useState("")
 
   // form
   const [numeroLote, setNumeroLote] = useState("")
   const [cantidad, setCantidad] = useState("")
-  const [costo, setCosto] = useState("")
+  const [costo, setCosto] = useState<number | null>(null)
+  const [costoInvalido, setCostoInvalido] = useState(false)
   const [vencimiento, setVencimiento] = useState("")
   const [depositoId, setDepositoId] = useState<string>("__default__")
   const [notas, setNotas] = useState("")
 
   const loadLotes = async () => {
     setLoading(true)
-    setError("")
-    try {
-      const [lotesRes, depRes] = await Promise.all([
-        fetch(`/api/inventario/${inventarioId}/lotes`).then((r) => r.json()),
-        fetch(`/api/depositos`).then((r) => r.json()),
-      ])
-      setLotes(lotesRes.data ?? [])
-      setDepositos(depRes.data ?? [])
-    } catch {
-      setError("Error al cargar lotes")
-    } finally {
-      setLoading(false)
-    }
+    // Por separado: sin los depósitos igual se pueden ver los lotes y cargar en el principal.
+    const [resLotes, resDepositos] = await Promise.allSettled([
+      leerApi(`/api/inventario/${inventarioId}/lotes`),
+      leerApi(`/api/depositos`),
+    ])
+    if (resLotes.status === "fulfilled") setLotes(resLotes.value.data ?? [])
+    if (resDepositos.status === "fulfilled") setDepositos(resDepositos.value.data ?? [])
+    setErrorLotes(resLotes.status === "rejected" ? resLotes.reason : null)
+    setErrorDepositos(resDepositos.status === "rejected" ? resDepositos.reason : null)
+    setLoading(false)
   }
 
   useEffect(() => {
     if (!open) return
+    setLotes([])
     setNumeroLote("")
     setCantidad("")
-    setCosto("")
+    setCosto(null)
+    setCostoInvalido(false)
     setVencimiento("")
     setDepositoId("__default__")
     setNotas("")
@@ -142,11 +148,15 @@ export function LotesDialog({
     setError("")
     setOkMsg("")
     if (!numeroLote.trim()) {
-      setError("Número de lote requerido")
+      setError("Falta el número de lote")
       return
     }
     if (cantInvalida) {
-      setError("Cantidad debe ser un entero > 0")
+      setError("La cantidad tiene que ser un número entero mayor a 0")
+      return
+    }
+    if (costoInvalido) {
+      setError("Revisá el costo unitario: no se entiende el importe")
       return
     }
     setSubmitting(true)
@@ -154,7 +164,7 @@ export function LotesDialog({
       const body = {
         numeroLote: numeroLote.trim(),
         cantidad: cantNum,
-        costoUnitario: costo.trim() ? Number(costo) : null,
+        costoUnitario: costo,
         fechaVencimiento: vencimiento || null,
         depositoId: depositoId === "__default__" ? null : depositoId,
         notas: notas.trim() || null,
@@ -171,7 +181,7 @@ export function LotesDialog({
       setOkMsg("Lote registrado correctamente")
       setNumeroLote("")
       setCantidad("")
-      setCosto("")
+      setCosto(null)
       setVencimiento("")
       setNotas("")
       onSuccess?.()
@@ -207,8 +217,9 @@ export function LotesDialog({
               <h3 className="text-sm font-semibold">Nuevo lote / entrada</h3>
             </div>
             <div>
-              <Label className="text-xs">Número de lote</Label>
+              <Label htmlFor={`${id}-numero`} className="text-xs">Número de lote</Label>
               <Input
+                id={`${id}-numero`}
                 value={numeroLote}
                 onChange={(e) => setNumeroLote(e.target.value)}
                 placeholder="L2024-0001"
@@ -218,8 +229,9 @@ export function LotesDialog({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <Label className="text-xs">Cantidad</Label>
+                <Label htmlFor={`${id}-cantidad`} className="text-xs">Cantidad</Label>
                 <Input
+                  id={`${id}-cantidad`}
                   type="number"
                   min={1}
                   step={1}
@@ -230,21 +242,22 @@ export function LotesDialog({
                 />
               </div>
               <div>
-                <Label className="text-xs">Costo unitario</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step={0.01}
+                <Label htmlFor={`${id}-costo`} className="text-xs">Costo unitario</Label>
+                <MoneyInput
+                  id={`${id}-costo`}
                   value={costo}
-                  onChange={(e) => setCosto(e.target.value)}
-                  placeholder="0.00"
+                  onValueChange={(monto, { invalido }) => {
+                    setCosto(monto)
+                    setCostoInvalido(invalido)
+                  }}
                   className="mt-1"
                 />
               </div>
             </div>
             <div>
-              <Label className="text-xs">Fecha de vencimiento (opcional)</Label>
+              <Label htmlFor={`${id}-vence`} className="text-xs">Fecha de vencimiento (opcional)</Label>
               <Input
+                id={`${id}-vence`}
                 type="date"
                 value={vencimiento}
                 onChange={(e) => setVencimiento(e.target.value)}
@@ -252,9 +265,9 @@ export function LotesDialog({
               />
             </div>
             <div>
-              <Label className="text-xs">Depósito</Label>
+              <Label htmlFor={`${id}-deposito`} className="text-xs">Depósito</Label>
               <Select value={depositoId} onValueChange={setDepositoId}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger id={`${id}-deposito`} className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -262,26 +275,32 @@ export function LotesDialog({
                   {depositos.map((d) => (
                     <SelectItem key={d.id} value={d.id}>
                       <span className="flex items-center gap-1">
-                        {d.principal && <Star className="h-3 w-3 text-amber-500" />}
+                        {d.principal && <Star className="h-3 w-3 text-warning" />}
                         {d.nombre}
                       </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {errorDepositos != null && (
+                <p role="alert" className="mt-1 text-xs text-destructive-text">
+                  No pudimos cargar los depósitos: la entrada va al principal.
+                </p>
+              )}
             </div>
             <div>
-              <Label className="text-xs">Notas</Label>
+              <Label htmlFor={`${id}-notas`} className="text-xs">Notas</Label>
               <Input
+                id={`${id}-notas`}
                 value={notas}
                 onChange={(e) => setNotas(e.target.value)}
-                placeholder="OC, proveedor, observaciones..."
+                placeholder="Orden de compra, proveedor, observaciones..."
                 className="mt-1"
                 maxLength={500}
               />
             </div>
-            {error && <p className="text-xs text-destructive-text">{error}</p>}
-            {okMsg && <p className="text-xs text-emerald-600">{okMsg}</p>}
+            {error && <p role="alert" className="text-xs text-destructive-text">{error}</p>}
+            {okMsg && <p role="status" className="text-xs text-success-text">{okMsg}</p>}
             <Button onClick={handleSubmit} className="w-full" loading={submitting}>
               Registrar entrada
             </Button>
@@ -299,10 +318,13 @@ export function LotesDialog({
               <div className="flex items-center justify-center py-6">
                 <AroCarga className="h-4 w-4 text-muted-foreground" />
               </div>
+            ) : errorLotes != null && lotes.length === 0 ? (
+              <ErrorDeCarga que="los lotes" error={errorLotes} onReintentar={loadLotes} />
             ) : lotes.length === 0 ? (
               <p className="text-xs text-muted-foreground py-4 text-center">Sin lotes registrados</p>
             ) : (
               <div className="space-y-1.5 max-h-[400px] overflow-y-auto pr-1">
+                {errorLotes != null && <ErrorDeCarga que="los lotes" error={errorLotes} conDatos onReintentar={loadLotes} />}
                 {lotes.map((l) => {
                   const dias = diasParaVencer(l.fecha_vencimiento)
                   const urgente = dias !== null && dias <= 30 && l.estado === "ACTIVO"
@@ -324,9 +346,9 @@ export function LotesDialog({
                           <span
                             className={`flex items-center gap-1 ${
                               vencido
-                                ? "text-red-600"
+                                ? "text-destructive-text"
                                 : urgente
-                                ? "text-amber-600"
+                                ? "text-warning-text"
                                 : ""
                             }`}
                           >
@@ -352,7 +374,7 @@ export function LotesDialog({
               const d = diasParaVencer(l.fecha_vencimiento)
               return d !== null && d < 0 && l.estado === "ACTIVO"
             }) && (
-              <div className="flex items-start gap-2 text-xs rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-200 text-amber-900 p-2">
+              <div className="flex items-start gap-2 text-xs rounded-md border border-warning/40 bg-warning/10 p-2 text-warning-text">
                 <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                 <div>Tenés lotes vencidos sin procesar. Ejecutá "Marcar vencidos" desde Inventario / Lotes.</div>
               </div>

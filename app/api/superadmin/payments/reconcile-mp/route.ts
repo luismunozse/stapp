@@ -161,6 +161,7 @@ export async function POST(request: Request) {
             "Procesar este pago va a EXTENDER el período encima del manual " +
             "(doble extensión). Si querés continuar igual, reenviá con force=true.",
           recentManual: recentManual[0],
+          organizationId,
           organizationSlug,
         },
         { status: 409 }
@@ -266,6 +267,7 @@ export async function POST(request: Request) {
       organizationId: result.organizationId ?? organizationId,
       subscriptionPaymentId: result.subscriptionPaymentId ?? null,
       errorMessage: result.reason ?? null,
+      requiresManualReview: result.requiresManualReview,
     })
 
     // Auditar también en audit_logs para que aparezca en el historial

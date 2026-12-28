@@ -16,6 +16,8 @@ import { useCurrency } from "@/contexts/currency-context"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { listaItemsMensaje, textoVencimiento, type EstadoPedido, type FiltroPedidos } from "@/lib/catalogo/pedidos"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 export interface PedidoCatalogo {
   id: string
@@ -48,9 +50,9 @@ const FILTROS: Array<{ value: FiltroPedidos; label: string }> = [
 ]
 
 const ESTADO_BADGE: Record<EstadoPedido, { label: string; className: string }> = {
-  nuevo: { label: "Nuevo", className: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900" },
-  vencido: { label: "Reserva vencida", className: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900" },
-  confirmado: { label: "Confirmado", className: "bg-green-50 text-green-700 border-green-200 dark:bg-green-950/40 dark:text-green-300 dark:border-green-900" },
+  nuevo: { label: "Nuevo", className: "border-transparent bg-info/15 text-info-text" },
+  vencido: { label: "Reserva vencida", className: "border-transparent bg-warning/15 text-warning-text" },
+  confirmado: { label: "Confirmado", className: "border-transparent bg-success/15 text-success-text" },
   cobrado: { label: "Cobrado", className: "bg-muted text-muted-foreground" },
   cancelado: { label: "Cancelado", className: "bg-muted text-muted-foreground" },
 }
@@ -92,19 +94,13 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
     }
   }, [])
 
-  const { data, error: swrError, isLoading, isValidating, mutate } = useSWR<{ pedidos: PedidoCatalogo[]; nuevos: number }>(
+  const { data, error, isLoading, isValidating, mutate } = useSWR<{ pedidos: PedidoCatalogo[]; nuevos: number }>(
     `/api/catalogo/pedidos?filtro=${filtro}`,
-    async (url: string) => {
-      const res = await fetch(url)
-      const body = await res.json().catch(() => null)
-      if (!res.ok || !body) throw new Error(body?.error || "No se pudieron cargar los pedidos")
-      return body
-    },
+    leerApi,
     { onSuccess: (d) => onNuevos?.(d.nuevos ?? 0) },
   )
   const pedidos = data?.pedidos ?? []
   const loading = isLoading || isValidating
-  const error = swrError ? (swrError as Error).message : null
   const cargar = async () => {
     await mutate()
   }
@@ -216,13 +212,16 @@ export function CatalogoPedidosTab({ onNuevos, destacadoId }: Props) {
           ))}
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-3">
+        {error && data && (
+          <ErrorDeCarga que="los pedidos" error={error} conDatos onReintentar={() => void cargar()} />
+        )}
         {loading && pedidos.length === 0 ? (
           <div className="flex justify-center py-10 text-muted-foreground">
             <AroCarga className="h-5 w-5" />
           </div>
-        ) : error ? (
-          <div className="py-8 text-center text-sm text-destructive-text">{error}</div>
+        ) : error && !data ? (
+          <ErrorDeCarga que="los pedidos" error={error} onReintentar={() => void cargar()} />
         ) : pedidos.length === 0 ? (
           <div className="py-10 text-center text-sm text-muted-foreground">
             {filtro === "pendientes"

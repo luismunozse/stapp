@@ -35,6 +35,8 @@ import type { SupportTicketMessage, SupportTicketAttachment } from "@/types"
 import { TICKET_ESTADO, TICKET_PRIORIDAD, TICKET_TIPO } from "@/components/soporte/ticket-config"
 import { TextoConEnlaces } from "@/components/soporte/texto-con-enlaces"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
 
 interface TicketData {
   id: string
@@ -80,6 +82,7 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
   const router = useRouter()
   const [ticket, setTicket] = useState<TicketData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<unknown>(null)
   const [newMessage, setNewMessage] = useState("")
   const [sending, setSending] = useState(false)
   const [updatingStatus, setUpdatingStatus] = useState(false)
@@ -91,12 +94,10 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
   const fetchTicket = useCallback(async (silent = false) => {
     try {
       if (!silent) setLoading(true)
-      const res = await fetch(`/api/superadmin/soporte/${ticketId}`)
-      if (res.ok) {
-        setTicket(await res.json())
-      }
+      setTicket(await leerApi(`/api/superadmin/soporte/${ticketId}`))
+      setError(null)
     } catch (err) {
-      console.error("Error:", err)
+      setError(err)
     } finally {
       if (!silent) setLoading(false)
     }
@@ -249,6 +250,10 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
     )
   }
 
+  if (!ticket && error && !(error instanceof ErrorDeApi && error.status === 404)) {
+    return <ErrorDeCarga que="el ticket" error={error} onReintentar={() => void fetchTicket()} />
+  }
+
   if (!ticket) {
     return (
       <div className="text-center py-12">
@@ -338,7 +343,7 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
               <ImageIcon className="h-4 w-4" />
-              Imagenes adjuntas
+              Imágenes adjuntas
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -365,7 +370,7 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
       {/* Conversacion */}
       <Card className="flex flex-col" style={{ minHeight: "400px" }}>
         <CardHeader className="pb-2 border-b">
-          <CardTitle className="text-sm">Conversacion</CardTitle>
+          <CardTitle className="text-sm">Conversación</CardTitle>
         </CardHeader>
         <CardContent className="flex-1 overflow-y-auto p-4 space-y-4" style={{ maxHeight: "500px" }}>
           {/* Descripción original del ticket como primer mensaje */}
@@ -465,7 +470,7 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
                     />
                     <button aria-label="Quitar imagen"
                       onClick={() => removeImage(i)}
-                      className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="no-touch-min absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-destructive text-destructive-foreground opacity-0 transition-opacity before:absolute before:-inset-2 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -516,7 +521,7 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
         ) : (
           <div className="border-t p-3 text-center">
             <p className="text-sm text-muted-foreground">
-              Ticket cerrado. Cambia el estado para reactivar la conversacion.
+              Ticket cerrado. Cambiá el estado para reactivar la conversación.
             </p>
           </div>
         )}

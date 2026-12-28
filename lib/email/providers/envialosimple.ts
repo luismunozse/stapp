@@ -10,7 +10,7 @@ const API_URL = "https://backend.envialosimple.email/api/v1/mail/send"
 export const envialoSimpleProvider: EmailProvider = {
   nombre: "envialosimple",
 
-  async send({ to, subject, html, fromName, substitutions, attachments }) {
+  async send({ to, subject, html, fromName, replyTo, substitutions, attachments }) {
     const apiKey = process.env.ENVIALOSIMPLE_API_KEY
     if (!apiKey) {
       throw new Error("ENVIALOSIMPLE_API_KEY no esta configurada")
@@ -20,6 +20,10 @@ export const envialoSimpleProvider: EmailProvider = {
     const from = fromName ? `${fromName} <${addressOf(base)}>` : base
 
     const payload: Record<string, unknown> = { from, to, subject, html }
+
+    if (replyTo) {
+      payload.reply_to = replyTo
+    }
 
     if (substitutions) {
       payload.substitutions = substitutions

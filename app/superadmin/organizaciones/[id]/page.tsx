@@ -15,8 +15,10 @@ import {
   Clock,
 } from "lucide-react"
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { OrgCommandHeader } from "./_components/org-command-header"
 import { OrgQuickActions } from "./_components/org-quick-actions"
+import { OrgArchivada } from "./_components/org-archivada"
 import { OrgLimitsSection } from "./_components/org-limits-section"
 import { OrgFeatureFlagsSection } from "./_components/org-feature-flags-section"
 import { OrgFacturacionDelegadaSection } from "./_components/org-facturacion-delegada-section"
@@ -35,7 +37,7 @@ interface PageProps {
 export default function OrganizacionDetallePage({ params }: PageProps) {
   const { id } = use(params)
   const router = useRouter()
-  const { data, loading, fetchData } = useSuperadminFetch<OrganizationDetailResponse>()
+  const { data, error, loading, fetchData } = useSuperadminFetch<OrganizationDetailResponse>()
 
   const refresh = useCallback(() => {
     fetchData(`/api/superadmin/organizations/${id}`)
@@ -54,6 +56,9 @@ export default function OrganizacionDetallePage({ params }: PageProps) {
   }
 
   const organization = data?.organization
+  if (!organization && error && error.status !== 404) {
+    return <ErrorDeCarga que="la organización" error={error} onReintentar={refresh} />
+  }
   if (!organization) {
     return (
       <div className="text-center py-12 space-y-3">
@@ -167,11 +172,15 @@ export default function OrganizacionDetallePage({ params }: PageProps) {
       <OrgCommandHeader organization={organization} subscription={subscription} />
 
       {/* 2. Quick actions (suspend/reactivate, extend trial, change plan, cancel, archive) */}
-      <OrgQuickActions
-        organization={organization}
-        subscription={subscription}
-        onUpdated={refresh}
-      />
+      {organization.deleted_at ? (
+        <OrgArchivada organization={organization} onUpdated={refresh} />
+      ) : (
+        <OrgQuickActions
+          organization={organization}
+          subscription={subscription}
+          onUpdated={refresh}
+        />
+      )}
 
       {/* 3. Usage summary */}
       <OrgUsageTab usage={usage} ordersHistory={ordersHistory} />

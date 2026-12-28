@@ -59,7 +59,7 @@ export function CatalogoEstadoCard({
       <Card className="border-dashed">
         <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
-            <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-orange-500" aria-hidden="true" />
+            <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />
             <div>
               <p className="font-medium">Tu catálogo todavía no está publicado</p>
               <p className="text-sm text-muted-foreground">
@@ -83,7 +83,7 @@ export function CatalogoEstadoCard({
       <Card>
         <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-green-500" aria-hidden="true" />
+            <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-success" aria-hidden="true" />
             <div className="min-w-0">
               <p className="font-medium">Tu catálogo está publicado</p>
               <a

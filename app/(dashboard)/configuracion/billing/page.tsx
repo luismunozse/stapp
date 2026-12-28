@@ -13,6 +13,8 @@ import { useModal } from "@/contexts/modal-context"
 import type { SubscriptionInfo, UsageInfo } from "@/lib/subscriptions"
 import { getMpRejectionInfo, type MpRejectionInfo } from "@/lib/mp-status-detail"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface Plan {
   id: string
@@ -41,6 +43,8 @@ function BillingContent() {
   const [usage, setUsage] = useState<UsageInfo | null>(null)
   const [plans, setPlans] = useState<Plan[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
+  const [errorPagos, setErrorPagos] = useState<unknown>(null)
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false)
   // Con qué intención se abre el modal. Contratar el plan arranca en pago único
   // (el default deliberado) y deja que el modal resuelva el plan; activar el
@@ -93,22 +97,29 @@ function BillingContent() {
     setUpgradeModalOpen(true)
   }
 
+  const loadPayments = async () => {
+    try {
+      const paymentsData = await leerApi("/api/subscriptions/payments")
+      setPayments(paymentsData.payments || [])
+      setErrorPagos(null)
+    } catch (error) {
+      setErrorPagos(error)
+    }
+  }
+
   const loadData = async () => {
     setLoading(true)
     try {
       // Cargar suscripción y uso
-      const subResponse = await fetch("/api/subscriptions")
-      const subData = await subResponse.json()
+      const subData = await leerApi("/api/subscriptions")
       setSubscription(subData.subscription)
       setUsage(subData.usage)
       setPlans(subData.plans)
-
-      // Cargar historial de pagos
-      const paymentsResponse = await fetch("/api/subscriptions/payments")
-      const paymentsData = await paymentsResponse.json()
-      setPayments(paymentsData.payments || [])
+      setErrorCarga(null)
+      await loadPayments()
     } catch (error) {
       console.error("Error loading billing data:", error)
+      setErrorCarga(error)
     } finally {
       setLoading(false)
     }
@@ -117,7 +128,7 @@ function BillingContent() {
   const handleCancelSubscription = async () => {
     const confirmed = await confirm({
       title: "Cancelar suscripción",
-      description: "¿Seguro que querés cancelar tu suscripción? Vas a mantener el acceso hasta el final del período actual.",
+      description: "¿Seguro que querés cancelar tu suscripción? Vas a mantener el plan Profesional hasta el final del período actual. Después tu cuenta pasa al plan Free, con todos tus datos.",
       confirmText: "Sí, cancelar",
       cancelText: "No, mantener",
       variant: "warning",
@@ -161,7 +172,7 @@ function BillingContent() {
     >
       {/* Success/Error messages */}
       {(success || mpSuccess || lsSuccess || creemSuccess) && (
-        <div className="bg-green-50 dark:bg-green-950/50 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 px-3 sm:px-4 py-2 sm:py-3 rounded-lg flex items-center gap-2">
+        <div className="bg-green-50 dark:bg-green-950/50 border border-green-200 dark:border-green-800 text-success-text px-3 sm:px-4 py-2 sm:py-3 rounded-lg flex items-center gap-2">
           <CheckCircle className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
           <div>
             <p className="font-medium text-sm">¡Pago exitoso!</p>
@@ -173,7 +184,7 @@ function BillingContent() {
       )}
 
       {(canceled || mpFailure) && (
-        <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 px-3 sm:px-4 py-2 sm:py-3 rounded-lg flex items-start gap-2">
+        <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-destructive-text px-3 sm:px-4 py-2 sm:py-3 rounded-lg flex items-start gap-2">
           <XCircle className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 mt-0.5" />
           <div className="flex-1">
             <p className="font-medium text-sm">
@@ -205,6 +216,10 @@ function BillingContent() {
       )}
 
       {/* Main content */}
+      {errorCarga && !subscription ? (
+        <ErrorDeCarga que="tu plan" error={errorCarga} onReintentar={loadData} />
+      ) : (
+      <>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         <CurrentPlan
           subscription={subscription}
@@ -224,7 +239,13 @@ function BillingContent() {
       </div>
 
       {/* Payment history */}
-      <PaymentHistory payments={payments} />
+      {errorPagos && payments.length === 0 ? (
+        <ErrorDeCarga que="tus pagos" error={errorPagos} onReintentar={loadPayments} />
+      ) : (
+        <PaymentHistory payments={payments} />
+      )}
+      </>
+      )}
 
       {/* Upgrade modal */}
       <UpgradeModal

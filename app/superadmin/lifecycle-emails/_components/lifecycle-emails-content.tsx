@@ -75,7 +75,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 export function LifecycleEmailsContent() {
-  const { data, loading, fetchData } = useSuperadminFetch<{ templates: TemplateRow[] }>({ showErrorToast: true })
+  const { data, error, loading, fetchData } = useSuperadminFetch<{ templates: TemplateRow[] }>({ showErrorToast: true })
   const { mutate: previewMutate } = useSuperadminMutation<{ subject: string; html: string; type: string; source: string }>()
 
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -126,6 +126,7 @@ export function LifecycleEmailsContent() {
   return (
     <PageShell
       title="Emails automáticos"
+      carga={{ que: "las plantillas", error, conDatos: !!data, onReintentar: loadTemplates }}
       description="Editá y publicá los emails antes de que el sistema los envíe automáticamente."
       actions={
         <Button variant="outline" size="sm" onClick={loadTemplates} disabled={loading}>
@@ -139,7 +140,7 @@ export function LifecycleEmailsContent() {
       <Card className="border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20">
         <CardContent className="p-4">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
+            <AlertTriangle className="h-5 w-5 text-warning-text mt-0.5 shrink-0" />
             <div className="text-sm">
               <p className="font-semibold mb-1">Kill switch activo</p>
               <p className="text-muted-foreground">
@@ -163,13 +164,13 @@ export function LifecycleEmailsContent() {
         <Card>
           <CardContent className="p-3">
             <p className="text-xs text-muted-foreground">Publicados</p>
-            <p className="text-2xl font-bold text-green-600">{counts.published}</p>
+            <p className="text-2xl font-bold text-success-text">{counts.published}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-3">
             <p className="text-xs text-muted-foreground">En borrador</p>
-            <p className="text-2xl font-bold text-yellow-600">{counts.drafts}</p>
+            <p className="text-2xl font-bold text-warning-text">{counts.drafts}</p>
           </CardContent>
         </Card>
         <Card>

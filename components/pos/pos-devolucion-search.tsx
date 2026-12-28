@@ -5,6 +5,7 @@ import { Search, RotateCcw, AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -12,6 +13,7 @@ import {
   ResponsiveDialogTitle,
   ResponsiveDialogDescription,
 } from "@/components/ui/responsive-dialog"
+import { leerApi } from "@/lib/pedir-api"
 import { cn } from "@/lib/utils"
 import { useCurrency } from "@/contexts/currency-context"
 import { AroCarga } from "@/components/ui/spinner"
@@ -21,8 +23,11 @@ export interface VentaForDevolucion {
   id: string
   numeroVenta: number
   total: number
+  ivaRegimen?: string | null
+  ivaTasa?: number | null
   clienteId?: string | null
   saldoPendiente?: number
+  pagos?: Array<{ metodoPago: string; monto: number }>
   devoluciones?: Array<{
     montoDevolucion: number
     items: Array<{ itemVentaId: string; cantidad: number }>
@@ -36,6 +41,7 @@ export interface VentaForDevolucion {
     descuento?: number
     tipoDescuento?: "MONTO" | "PORCENTAJE"
     porcentajeDescuento?: number
+    ivaTasa?: number | null
   }>
 }
 
@@ -47,7 +53,10 @@ interface VentaFromApi {
   clienteId?: string | null
   clienteNombre?: string | null
   total: number
+  ivaRegimen?: string | null
+  ivaTasa?: number | null
   saldoPendiente?: number
+  pagos?: Array<{ metodoPago: string; monto: number }>
   devoluciones?: Array<{
     montoDevolucion: number
     items?: Array<{ itemVentaId: string; cantidad: number }>
@@ -61,6 +70,7 @@ interface VentaFromApi {
     descuento?: number
     tipoDescuento?: "MONTO" | "PORCENTAJE"
     porcentajeDescuento?: number
+    ivaTasa?: number | null
     [key: string]: unknown
   }>
   [key: string]: unknown
@@ -77,10 +87,13 @@ function mapVenta(v: VentaFromApi): VentaForDevolucion {
     id: v.id,
     numeroVenta: v.numeroVenta,
     total: v.total,
+    ivaRegimen: v.ivaRegimen ?? null,
+    ivaTasa: v.ivaTasa ?? null,
     // Igual que el detalle de la venta: el formulario descuenta lo ya devuelto
     // y muestra cuánto va al saldo pendiente y cuánto se reembolsa.
     clienteId: v.clienteId ?? null,
     saldoPendiente: v.saldoPendiente,
+    pagos: v.pagos,
     devoluciones: (v.devoluciones ?? []).map((d) => ({
       montoDevolucion: d.montoDevolucion,
       items: (d.items ?? []).map((i) => ({ itemVentaId: i.itemVentaId, cantidad: i.cantidad })),
@@ -94,6 +107,7 @@ function mapVenta(v: VentaFromApi): VentaForDevolucion {
       descuento: i.descuento,
       tipoDescuento: i.tipoDescuento,
       porcentajeDescuento: i.porcentajeDescuento,
+      ivaTasa: i.ivaTasa ?? null,
     })),
   }
 }
@@ -104,6 +118,7 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
   const [loading, setLoading] = useState(false)
   const [results, setResults] = useState<VentaFromApi[] | null>(null)
   const [searched, setSearched] = useState(false)
+  const [fallo, setFallo] = useState<unknown>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   // Reset state when dialog opens/closes
@@ -111,6 +126,7 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
     if (open) {
       setNumero("")
       setResults(null)
+      setFallo(null)
       setSearched(false)
       // Focus input after animation
       const t = setTimeout(() => inputRef.current?.focus(), 80)
@@ -123,13 +139,13 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
     if (!q) return
     setLoading(true)
     setSearched(true)
+    setFallo(null)
     try {
-      const res = await fetch(`/api/ventas?search=${encodeURIComponent(q)}&limit=5`)
-      if (!res.ok) throw new Error("error")
-      const json = await res.json()
+      const json = await leerApi(`/api/ventas?search=${encodeURIComponent(q)}&limit=5`)
       setResults(json.data ?? [])
-    } catch {
-      setResults([])
+    } catch (err) {
+      setResults(null)
+      setFallo(err)
     } finally {
       setLoading(false)
     }
@@ -211,6 +227,7 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
               ref={inputRef}
               type="text"
               inputMode="numeric"
+              aria-label="Número de venta"
               placeholder="Número de venta (ej: 42)"
               value={numero}
               onChange={(e) => {
@@ -218,6 +235,7 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
                 // Clear previous results when the user edits the query
                 if (searched) {
                   setResults(null)
+                  setFallo(null)
                   setSearched(false)
                 }
               }}
@@ -239,6 +257,8 @@ export function PosDevolucionSearch({ open, onClose, onVentaFound }: PosDevoluci
               Buscando...
             </div>
           )}
+
+          {!loading && !!fallo && <ErrorDeCarga que="las ventas" error={fallo} onReintentar={handleSearch} />}
 
           {!loading && searched && results !== null && results.length === 0 && (
             <EmptyState

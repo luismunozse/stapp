@@ -24,12 +24,12 @@ export function BlogCta({
         <p className="text-base font-medium text-foreground">
           ¿Querés aplicar esto en tu taller sin planillas?
         </p>
-        <Link href="/registro?plan=profesional" className="shrink-0">
-          <Button className="group w-full rounded-full sm:w-auto">
+        <Button asChild className="group w-full shrink-0 rounded-full sm:w-auto">
+          <Link href="/registro?plan=profesional">
             Probar gratis
             <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
-          </Button>
-        </Link>
+          </Link>
+        </Button>
       </div>
     )
   }
@@ -39,17 +39,15 @@ export function BlogCta({
       <h3 className="text-xl font-bold text-foreground sm:text-2xl">{title}</h3>
       <p className="mx-auto mt-3 max-w-md text-muted-foreground">{description}</p>
       <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
-        <Link href="/registro?plan=profesional">
-          <Button size="lg" className="group rounded-full px-8">
+        <Button asChild size="lg" className="group rounded-full px-8">
+          <Link href="/registro?plan=profesional">
             Probar gratis
             <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
-          </Button>
-        </Link>
-        <Link href="/precios">
-          <Button size="lg" variant="outline" className="rounded-full px-6">
-            Ver planes
-          </Button>
-        </Link>
+          </Link>
+        </Button>
+        <Button asChild size="lg" variant="outline" className="rounded-full px-6">
+          <Link href="/precios">Ver planes</Link>
+        </Button>
       </div>
     </div>
   )

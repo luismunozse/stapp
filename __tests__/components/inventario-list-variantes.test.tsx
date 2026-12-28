@@ -261,7 +261,7 @@ describe("InventarioList: legacy Variantes menu is gone", () => {
     await esperarLista()
     // The standalone product carries the legacy flag, so its menu used to list "Variantes".
     expect(screen.getAllByRole("menu").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Analytics").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Análisis").length).toBeGreaterThan(0)
     expect(screen.queryByText("Variantes")).toBeNull()
   })
 })
