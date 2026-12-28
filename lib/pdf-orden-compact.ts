@@ -53,7 +53,7 @@ import { ORDEN_PAGE_POINTS } from "@/lib/orden-papel"
 import { MONO, drawRule, drawPatternLock, isPatternLockCode } from "@/lib/pdf-style"
 import { fetchLogo, marcoLogo } from "@/lib/pdf-logo"
 import { detallePresupuesto } from "@/lib/ordenes/trabajo-a-realizar"
-import { montosIngreso } from "@/lib/ordenes/montos-ingreso"
+import { montosCopiaLocal, montosIngreso } from "@/lib/ordenes/montos-ingreso"
 import { redondearMonto } from "@/lib/ordenes/pagos-informados"
 import { pendienteOrden } from "@/lib/ordenes/pendiente"
 import { formatCurrencyValue, type CurrencyCode, DEFAULT_CURRENCY } from "@/lib/currency"
@@ -994,7 +994,7 @@ export async function generateOrdenCompactPDF(
           (n) => `+${n} pago${n === 1 ? "" : "s"} más`,
         )
       }
-    } else if (data.presupuesto || data.sena) {
+    } else if (montosIngreso(data).hay) {
       // Si no entra, se recorta el medio de pago y nunca el rótulo del monto.
       const m = montosIngreso({ ...data, metodoPagoSena: cap("rowtext", metodoSena) })
       section(m.final ? "Importe" : "Presupuesto")
@@ -1273,8 +1273,7 @@ export async function generateOrdenCompactPDF(
     ].join(" · ")
     // a falla already ending in "." must not get a second one before the technician
     const notasMostrador = [problema.replace(/[.\s]+$/, ""), tecnico ? `Técnico asignado: ${tecnico}` : ""].filter(Boolean).join(". ")
-    const presupuestoText = fmtMoney(Number(data.presupuesto) || 0)
-    const senaText = data.sena ? fmtMoney(Number(data.sena)) : "—"
+    const local = montosCopiaLocal(data)
     const lh = (size: number) => size * LINE
 
     const drawAll = (pg: PDFPage, caps: { falla: number; chequeo: number }): number => {
@@ -1341,8 +1340,8 @@ export async function generateOrdenCompactPDF(
       para(notasMostrador, reg, M.body, MONO.ink, caps.falla)
       if (observaciones) para(`OBS: ${observaciones}`, reg, M.small, MONO.label, 1)
 
-      section("Presupuesto / Seña")
-      para(`${presupuestoText} / ${senaText}`, bold, M.body, MONO.ink, 1)
+      section(`${local.titulo} / ${local.tituloCobrado}`)
+      para(`${fmtMoney(local.total)} / ${local.cobrado ? fmtMoney(local.cobrado) : "—"}`, bold, M.body, MONO.ink, 1)
       const prometida = fmtDate(data.fechaPrometida)
       para(`Prometida: ${prometida || "—"}`, reg, M.small, MONO.label, 1)
       return y - M.margin

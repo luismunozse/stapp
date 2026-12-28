@@ -21,7 +21,7 @@ import { dibujarEstadoFisico, hayEstadoFisico, medirEstadoFisico, type EstadoFis
 import { detallePresupuesto } from "@/lib/ordenes/trabajo-a-realizar"
 import { cierreComprobante, type FilaCierre, type VentaParaCierre } from "@/lib/ventas/cierre-comprobante"
 import { pendienteOrden } from "@/lib/ordenes/pendiente"
-import { montosIngreso } from "@/lib/ordenes/montos-ingreso"
+import { montosCopiaLocal, montosIngreso } from "@/lib/ordenes/montos-ingreso"
 import { redondearMonto } from "@/lib/ordenes/pagos-informados"
 
 /** Renglones que puede ocupar la sección de avances en la hoja de entrega A4. */
@@ -1193,7 +1193,6 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   const identificadorLabel = isTipoDispositivoTelefono ? "IMEI" : t(term, "serie")
   const accesorios = safe(data.accesorios)
   const codigoAccesoDispositivo = safe(data.codigoAccesoDispositivo)
-  const presupuesto = data.presupuesto ? formatCurrencyPDF(data.presupuesto) : ""
 
   // Crear documento PDF — hoja RECEPCIÓN (expediente): parte cliente arriba,
   // línea de corte, talón interno del negocio abajo — todo en UNA página A4.
@@ -2190,10 +2189,12 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
     const obsLineText = rxTruncate(`OBS: ${safe(data.observaciones)}`, archivoRegular, 7, rxContentW * 0.5 - rxCellPadX * 2)
     notasLines.push({ text: obsLineText, font: archivoRegular, size: 7, color: MONO.label })
   }
-  const presupSenaText = `${presupuesto || formatCurrencyPDF(0)} / ${data.sena ? formatCurrencyPDF(data.sena) : "—"}`
+  const local = montosCopiaLocal(data)
+  const localLabel = `${local.titulo} / ${local.tituloCobrado}`
+  const localText = `${formatCurrencyPDF(local.total)} / ${local.cobrado ? formatCurrencyPDF(local.cobrado) : "—"}`
   const row3H = rxGridRowHeight([
     { x: rxMargin, width: rxContentW * 0.5, label: "Falla / notas de mostrador", lines: notasLines },
-    { x: rxMargin + rxContentW * 0.5, width: rxContentW * 0.25, label: "Presupuesto / Seña", lines: [{ text: presupSenaText, font: archivoBold, size: 8, color: MONO.ink }] },
+    { x: rxMargin + rxContentW * 0.5, width: rxContentW * 0.25, label: localLabel, lines: [{ text: localText, font: archivoBold, size: 8, color: MONO.ink }] },
     { x: rxMargin + rxContentW * 0.75, width: rxContentW * 0.25, label: "Prometida", lines: [{ text: fechaPrometida || "—", font: archivoBold, size: 8, color: MONO.ink }] },
   ])
 
@@ -2385,7 +2386,8 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   // soloCliente conserva el flujo pre-diff, ajustado (money3 pegado a
   // accesorios, retiro con su gap fijo original).
   // ============================================================
-  const moneyPresent = !!(data.presupuesto || data.sena)
+  const montos = montosIngreso(data)
+  const moneyPresent = montos.hay
   const retiroPresent = !!fechaPrometida
   const isPrintSheet = !data.soloCliente
   // "Trabajo a realizar": renglón propio arriba de los montos (hasta 2 líneas).
@@ -2441,8 +2443,8 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   }
 
   // ---- money3: presupuesto | seña | saldo (última celda ink-fill) ----
-  if (data.presupuesto || data.sena) {
-    const m = montosIngreso(data)
+  if (moneyPresent) {
+    const m = montos
     const money3Cells = [
       m.final
         ? { label: "Total final", amt: formatCurrencyPDF(m.total) }
@@ -2655,10 +2657,10 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
   sy -= row2H
 
   // ---- Fila 3: Falla / notas de mostrador (+ técnico) | Presupuesto/Seña |
-  // Prometida — usa notasLines/presupSenaText/row3H, ya medidos arriba ----
+  // Prometida — usa notasLines/localText/row3H, ya medidos arriba ----
   rxDrawGridRow([
     { x: rxMargin, width: rxContentW * 0.5, label: "Falla / notas de mostrador", lines: notasLines },
-    { x: rxMargin + rxContentW * 0.5, width: rxContentW * 0.25, label: "Presupuesto / Seña", lines: [{ text: presupSenaText, font: archivoBold, size: 8, color: MONO.ink }] },
+    { x: rxMargin + rxContentW * 0.5, width: rxContentW * 0.25, label: localLabel, lines: [{ text: localText, font: archivoBold, size: 8, color: MONO.ink }] },
     { x: rxMargin + rxContentW * 0.75, width: rxContentW * 0.25, label: "Prometida", lines: [{ text: fechaPrometida || "—", font: archivoBold, size: 8, color: MONO.ink }] },
   ], sy)
   sy -= row3H

@@ -100,6 +100,33 @@ describe.each(["A4", "A4X2", "A5", "A6"])("hoja del taller en %s, orden sin entr
     const t = await hoja(papel, { estado: "REPARADO", total_cobrado: 100000 })
     expect(t).toMatch(/\$ ?0,00 — PAGADO/)
   })
+
+  describe("reparada sin presupuesto cargado: el precio se puso recién al terminar", () => {
+    const SIN_PRESUPUESTO = { estado: "REPARADO", presupuesto: null, sena: null, metodo_pago_sena: null, costo_final: 65000 }
+
+    it("muestra el total final, lo pagado y el saldo", async () => {
+      const t = await hoja(papel, { ...SIN_PRESUPUESTO, total_cobrado: 20000 })
+      expect(t).toMatch(/total fi?nal/i)
+      expect(t).toMatch(/\$ ?65\.000,00/)
+      expect(t).toMatch(/\$ ?20\.000,00/)
+      expect(t).toMatch(/\$ ?45\.000,00/)
+    })
+
+    it("la copia del local no dice que el presupuesto es $ 0,00", async () => {
+      const t = await hoja(papel, { ...SIN_PRESUPUESTO, total_cobrado: 20000 })
+      expect(t).not.toMatch(/\$ ?0,00/)
+    })
+
+    it("sin pagos, debe el total", async () => {
+      const t = await hoja(papel, { ...SIN_PRESUPUESTO, total_cobrado: 0 })
+      expect(t).toMatch(/Saldo \$ ?65\.000,00|SALDO.*\$ ?65\.000,00/)
+    })
+
+    it("todavía en reparación no adelanta un precio que puede cambiar", async () => {
+      const t = await hoja(papel, { ...SIN_PRESUPUESTO, estado: "EN_REPARACION", total_cobrado: 0 })
+      expect(t).not.toMatch(/65\.000,00/)
+    })
+  })
 })
 
 describe.each(["A4", "A4X2", "A5", "A6"])("hoja del taller en %s, orden entregada", (papel) => {
