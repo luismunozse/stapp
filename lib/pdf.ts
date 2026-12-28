@@ -20,7 +20,8 @@ import { fetchLogo, marcoLogo } from "@/lib/pdf-logo"
 import { dibujarEstadoFisico, hayEstadoFisico, medirEstadoFisico, type EstadoFisicoPDF } from "@/lib/pdf-estado-fisico"
 import { detallePresupuesto } from "@/lib/ordenes/trabajo-a-realizar"
 import { pendienteOrden } from "@/lib/ordenes/pendiente"
-import { ESTADOS_PAGO_INFORMADO, redondearMonto } from "@/lib/ordenes/pagos-informados"
+import { montosIngreso } from "@/lib/ordenes/montos-ingreso"
+import { redondearMonto } from "@/lib/ordenes/pagos-informados"
 
 /** Renglones que puede ocupar la sección de avances en la hoja de entrega A4. */
 const AVANCES_MAX_LINEAS_A4 = 6
@@ -1770,6 +1771,7 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
     if (manoDeObraEn != null) totalsRowsEn.push({ label: "Mano de obra y otros", value: formatCurrencyPDF(manoDeObraEn) })
     if (totalFinalValueEn != null) totalsRowsEn.push({ label: totalFinalLabelEn, value: formatCurrencyPDF(totalFinalValueEn), big: true })
     if (data.descuentoCobro) totalsRowsEn.push({ label: "Descuento", value: `-${formatCurrencyPDF(data.descuentoCobro)}`, neg: true })
+    if (data.aplicadoNotasCredito) totalsRowsEn.push({ label: "Nota de crédito", value: `-${formatCurrencyPDF(data.aplicadoNotasCredito)}`, neg: true })
     // La hoja impresa lista los pagos al costado; la copia para compartir solo recibe el total
     // cobrado, así que va acá para que la cuenta hasta el SALDO cierre a la vista.
     if (data.soloCliente && data.totalCobrado) totalsRowsEn.push({ label: "Pagado", value: `-${formatCurrencyPDF(data.totalCobrado)}`, neg: true })
@@ -2439,34 +2441,16 @@ export async function generateOrdenPDF(data: OrdenPDFData): Promise<Buffer> {
 
   // ---- money3: presupuesto | seña | saldo (última celda ink-fill) ----
   if (data.presupuesto || data.sena) {
-    const presupNum = Number(data.presupuesto) || 0
-    const senaNum = Number(data.sena) || 0
-    // El PDF para compartir se vuelve a abrir después de pagar: cuenta todo lo cobrado, no solo la
-    // seña. El costo final sale recién cuando el seguimiento también lo muestra (equipo listo para
-    // retirar); antes todavía puede cambiar, así que el saldo sigue siendo estimado.
-    const cobradoNum = data.soloCliente ? Math.max(Number(data.totalCobrado) || 0, senaNum) : senaNum
-    const costoFinalNum = Number(data.costoFinal) || 0
-    const conTotalFinal = !!data.soloCliente && costoFinalNum > 0 && ESTADOS_PAGO_INFORMADO.includes(estadoRaw)
-    const descuentoNum = Number(data.descuentoCobro) || 0
-    const saldoNum = Math.max(redondearMonto(conTotalFinal
-      ? pendienteOrden({
-          costoFinal: costoFinalNum,
-          descuentoCobro: descuentoNum,
-          totalCobrado: cobradoNum,
-          aplicadoNotasCredito: data.aplicadoNotasCredito ?? 0,
-        })
-      : presupNum - cobradoNum), 0)
+    const m = montosIngreso(data)
     const money3Cells = [
-      conTotalFinal
-        ? { label: "Total final", amt: formatCurrencyPDF(costoFinalNum - descuentoNum) }
+      m.final
+        ? { label: "Total final", amt: formatCurrencyPDF(m.total) }
         // Con el trabajo escrito arriba, el monto ya no es una estimación suelta: es el precio de ese trabajo.
-        : { label: trabajoTexto ? "Presupuesto" : "Presupuesto estimado", amt: formatCurrencyPDF(presupNum) },
-      cobradoNum > senaNum
-        ? { label: "Pagado", amt: formatCurrencyPDF(cobradoNum) }
-        : { label: `Seña abonada${data.metodoPagoSena ? " · " + data.metodoPagoSena : ""}`, amt: formatCurrencyPDF(senaNum) },
-      conTotalFinal
-        ? { label: "Saldo", amt: saldoNum <= 0 ? `${formatCurrencyPDF(0)} — PAGADO` : formatCurrencyPDF(saldoNum) }
-        : { label: "Saldo estimado", amt: formatCurrencyPDF(saldoNum) },
+        : { label: trabajoTexto ? "Presupuesto" : "Presupuesto estimado", amt: formatCurrencyPDF(m.total) },
+      { label: m.etiquetaCobrado, amt: formatCurrencyPDF(m.cobrado) },
+      m.final
+        ? { label: "Saldo", amt: m.saldo <= 0 ? `${formatCurrencyPDF(0)} — PAGADO` : formatCurrencyPDF(m.saldo) }
+        : { label: "Saldo estimado", amt: formatCurrencyPDF(m.saldo) },
     ]
     const mcW = rxContentW / 3
     const money3H = 34

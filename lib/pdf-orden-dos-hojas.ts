@@ -24,6 +24,7 @@ import { MONO, drawPatternLock, drawRule, isPatternLockCode } from "@/lib/pdf-st
 import { fetchLogo, marcoLogo } from "@/lib/pdf-logo"
 import { dibujarEstadoFisico, hayEstadoFisico, medirEstadoFisico, type OpcionesEstadoFisico } from "@/lib/pdf-estado-fisico"
 import { detallePresupuesto } from "@/lib/ordenes/trabajo-a-realizar"
+import { montosIngreso } from "@/lib/ordenes/montos-ingreso"
 import { formatCurrencyValue, type CurrencyCode, DEFAULT_CURRENCY } from "@/lib/currency"
 import { formatDateValue, DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { getPersonalIdLabel, getTaxIdLabel } from "@/lib/countries"
@@ -336,10 +337,11 @@ export async function generateOrdenDosHojasPDF(data: OrdenPDFData): Promise<Buff
     const w = anchoUtil / 3
     p.reservar(H + 12)
     p.bajar(12)
+    const m = montosIngreso(data)
     const celdas = [
-      [trabajos.length > 0 ? "Presupuesto" : "Presupuesto estimado", presupuesto],
-      [`Seña abonada${data.metodoPagoSena ? ` · ${safe(data.metodoPagoSena)}` : ""}`, sena],
-      ["Saldo estimado", Math.max(presupuesto - sena, 0)],
+      [m.final ? "Total final" : trabajos.length > 0 ? "Presupuesto" : "Presupuesto estimado", dinero(m.total)],
+      [safe(m.etiquetaCobrado), dinero(m.cobrado)],
+      [m.final ? "Saldo" : "Saldo estimado", m.final && m.saldo <= 0 ? `${dinero(0)} — PAGADO` : dinero(m.saldo)],
     ] as const
     p.page.drawRectangle({ x: left, y: p.y - H, width: anchoUtil, height: H, borderColor: MONO.ink, borderWidth: 1 })
     celdas.forEach(([titulo, monto], i) => {
@@ -349,9 +351,9 @@ export async function generateOrdenDosHojasPDF(data: OrdenPDFData): Promise<Buff
       else if (i > 0) p.page.drawLine({ start: { x, y: p.y }, end: { x, y: p.y - H }, thickness: 0.75, color: MONO.label })
       const color = ultima ? MONO.white : MONO.ink
       const tit = enUnRenglon(titulo.toUpperCase(), bold, TITULO, TITULO, w - 16)
-      const m = enUnRenglon(dinero(monto), condBold, 19, 10, w - 16)
+      const importe = enUnRenglon(monto, condBold, 19, 10, w - 16)
       p.page.drawText(tit.text, { x: x + 8, y: p.y - 16, size: tit.size, font: bold, color: ultima ? MONO.white : MONO.label })
-      p.page.drawText(m.text, { x: x + 8, y: p.y - 38, size: m.size, font: condBold, color })
+      p.page.drawText(importe.text, { x: x + 8, y: p.y - 38, size: importe.size, font: condBold, color })
     })
     p.bajar(H)
   }
