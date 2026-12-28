@@ -1022,6 +1022,66 @@ export async function sendDelegacionArcaPendienteNotification({
 }
 
 // ============================================
+// DELEGACIÓN ARCA APROBADA (aviso al taller)
+// ============================================
+interface SendDelegacionArcaAprobadaParams {
+  email: string
+  nombre: string | null
+  organizationName: string
+  slug: string
+  /** CUIT del taller, solo dígitos. */
+  cuit: string
+}
+
+/** STApp verificó el CUIT del taller: ya puede probar la conexión y empezar a facturar. */
+export async function sendDelegacionArcaAprobadaEmail({
+  email,
+  nombre,
+  organizationName,
+  slug,
+  cuit,
+}: SendDelegacionArcaAprobadaParams) {
+  const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
+  const url = `https://${slug}.${rootDomain}/configuracion?tab=facturacion#ajuste-arca`
+  const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>, verificamos` : "Verificamos"
+  const cuitSeguro = escapeHtml(cuit)
+
+  const parrafo = (texto: string) =>
+    `<p class="text-body" style="color: #4b5563; font-size: 16px; margin: 16px 0 0 0;">${texto}</p>`
+
+  const content = `
+    <h1 class="text-heading" style="color: #1f2937; font-size: 22px; font-weight: 700; margin: 0 0 8px 0;">
+      Tu facturación electrónica está habilitada
+    </h1>
+
+    ${parrafo(
+      `${saludo} el CUIT <strong>${cuitSeguro}</strong> de <strong>${escapeHtml(organizationName)}</strong>.`
+    )}
+    ${parrafo(
+      "Falta un solo paso: entrá a <strong>Configuración → IVA y ARCA</strong> y tocá <strong>Probar conexión</strong>. Si da OK, ya podés emitir la factura electrónica desde cada venta."
+    )}
+
+    ${getButton(url, "Probar conexión", "#22c55e")}
+
+    <p class="text-muted" style="color: #9ca3af; font-size: 13px; margin: 0;">
+      ARCA puede tardar unas horas en habilitar la autorización. Si todavía no la reconoce, probá de nuevo más tarde.
+    </p>
+  `
+
+  return sendEmail({
+    to: email,
+    subject: "Tu facturación electrónica está habilitada - STApp",
+    html: getBaseTemplate({
+      preheader: `Verificamos el CUIT ${cuitSeguro}. Probá la conexión y empezá a facturar.`,
+      headerGradient: "linear-gradient(135deg, #22c55e 0%, #16a34a 100%)",
+      content,
+      rootDomain,
+      footerText: "Recibiste este correo porque sos administrador de un negocio que activó la facturación electrónica en STApp.",
+    }),
+  })
+}
+
+// ============================================
 // ALERTA DIARIA - DIGEST
 // ============================================
 interface AlertDigestParams {
