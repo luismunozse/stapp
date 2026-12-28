@@ -1205,6 +1205,15 @@ export const manualSections: ManualSection[] = [
         body: "Tus datos y los de tus clientes son tuyos. STApp no comparte ni vende información a terceros. Podés exportar todos tus datos en cualquier momento y solicitar la eliminación de tu cuenta si lo deseás.",
       },
       {
+        subtitle: "Descargar mis datos",
+        body: "En Configuración, tocá Descargar mis datos para llevarte una copia de tu taller. Funciona en cualquier plan, también con la suscripción vencida. No incluye los PDF de cada orden ni las imágenes propias del catálogo público.",
+        steps: [
+          "Datos del taller: un ZIP con planillas de clientes, órdenes con su historial, presupuestos, garantías, inventario, ventas, facturas, caja y proveedores",
+          "Fotos y archivos: una carpeta por orden con sus fotos y firmas. Si pesan mucho se dividen en partes y se baja cada una por separado",
+        ],
+        roles: ["ADMIN"],
+      },
+      {
         subtitle: "Multi-tenancy",
         body: "Cada organización opera en un entorno completamente aislado. Los datos de un taller nunca se mezclan con los de otro, garantizando total privacidad.",
         roles: ["ADMIN"],

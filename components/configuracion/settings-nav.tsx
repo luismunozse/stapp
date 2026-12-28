@@ -3,6 +3,7 @@ import Link from "next/link"
 import {
   ClipboardCheck,
   ChevronRight,
+  Download,
   FileSpreadsheet,
   Percent,
   Smartphone,
@@ -182,6 +183,14 @@ const secciones = (equipo: string): SettingSection[] => [
         label: "Importaciones",
         desc: "Historial de importaciones CSV/Excel",
         descShort: "Historial CSV",
+      },
+      {
+        href: "/configuracion/mis-datos",
+        icon: Download,
+        label: "Descargar mis datos",
+        labelShort: "Mis datos",
+        desc: "Llevate tus planillas, fotos y archivos",
+        descShort: "Planillas y fotos",
       },
     ],
   },

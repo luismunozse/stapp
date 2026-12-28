@@ -58,6 +58,7 @@ export const AJUSTES: Ajuste[] = [
   { id: "sucursales", titulo: "Sucursales", href: "/configuracion/sucursales", palabras: ["locales", "direcciones"] },
   { id: "depositos", titulo: "Depósitos", href: "/configuracion/depositos", palabras: ["stock", "transferencias"] },
   { id: "importaciones", titulo: "Importaciones", href: "/configuracion/importaciones", palabras: ["excel", "csv", "planilla", "importar"], requiere: "importaciones" },
+  { id: "mis-datos", titulo: "Descargar mis datos", href: "/configuracion/mis-datos", palabras: ["exportar", "respaldo", "backup", "copia de seguridad", "fotos", "bajar", "zip"] },
   { id: "plan", titulo: "Mi plan", href: "/configuracion/billing", palabras: ["suscripción", "pagar", "profesional", "cancelar"] },
 ]
 

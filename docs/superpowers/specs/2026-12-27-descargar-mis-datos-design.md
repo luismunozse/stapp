@@ -8,7 +8,7 @@ Quien quiera irse de STApp tiene que poder llevarse todo. Hoy el respaldo ZIP no
 
 ## Qué ve el administrador
 
-Una sección "Descargar mis datos" en Configuración. La misma sección aparece en la pantalla de cuenta bloqueada y antes de eliminar el taller.
+Una sección "Descargar mis datos" en Configuración. La misma sección aparece en la pantalla de cuenta bloqueada. En "Eliminar el taller", el respaldo trae las planillas nuevas y un enlace lleva a la sección para bajar las fotos.
 
     Descargar mis datos
       Datos del taller (planillas)     [Descargar]
