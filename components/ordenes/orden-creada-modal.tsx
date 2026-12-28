@@ -66,6 +66,8 @@ interface OrdenCreadaData {
   organizationComprobanteTerminos?: string | null
   /** Estado físico registrado en la recepción, para el ticket térmico. */
   estadoFisico?: EstadoFisicoPDF | null
+  /** Servicios cargados con la orden: detalle del presupuesto en el ticket. */
+  servicios?: Array<{ nombre: string; cantidad: number }>
 }
 
 interface OrdenCreadaModalProps {
@@ -109,6 +111,7 @@ function buildThermalOrden(orden: OrdenCreadaData) {
     organizationDireccion: orden.organizationDireccion ?? null,
     organizationComprobanteTerminos: orden.organizationComprobanteTerminos ?? null,
     estadoFisico: orden.estadoFisico ?? null,
+    servicios: orden.servicios ?? [],
   } as unknown as OrdenServicio & {
     organizationName?: string | null
     organizationLogoUrl?: string | null

@@ -54,7 +54,18 @@ import type { Vehiculo } from "@/lib/vehiculos/vehiculo"
 import { tecnicoOfrecido } from "@/lib/sucursal-ordenes"
 import { parseMoneyInput } from "@/lib/parse-money"
 import { descuentoClientePct } from "@/lib/precios"
+import { convertirALocal } from "@/lib/currency/convert"
+import {
+  presupuestoConServicios,
+  resolverServicioAlta,
+  sanearServiciosBorrador,
+  serviciosAltaParaEnviar,
+  totalServiciosAlta,
+  type ServicioAlta,
+} from "@/lib/servicios/servicios-alta"
 import { SugerenciaMayorista, type PresupuestoConDescuento } from "./precio-mayorista"
+import { motivoBloqueoDivisa, useCotizacionLineaNueva } from "./divisa-orden"
+import { AvisoSumaServicios, ServiciosAlta } from "./servicios-alta"
 import { FotosIngreso, type FotoPreview } from "./fotos-ingreso"
 import { AccesoriosPicker } from "./accesorios-picker"
 import { TipoDispositivoPicker } from "./tipo-dispositivo-picker"
@@ -93,6 +104,8 @@ const ordenSchema = z.object({
 })
 
 type OrdenFormData = z.infer<typeof ordenSchema>
+
+const SIN_SERVICIOS: ServicioAlta[] = []
 
 /** Un item del checklist esta sin responder si es Si/No sin elegir, o texto /
  *  opcion vacios. "No" es una respuesta valida. */
@@ -218,6 +231,9 @@ interface OrdenDraftValue {
   /** Presupuesto con el descuento mayorista ya aplicado: sin esto, al restaurar
    *  se volvía a ofrecer sobre el monto rebajado. */
   presupuestoConDescuento?: PresupuestoConDescuento | null
+  /** Servicios elegidos de la lista. Opcional para los borradores de antes de
+   *  que existieran; se sanea al restaurar (ver sanearServiciosBorrador). */
+  servicios?: ServicioAlta[]
 }
 
 interface OrdenFormProps {
@@ -261,6 +277,8 @@ interface OrdenCreadaData {
   organizationDireccion?: string | null
   organizationComprobanteTerminos?: string | null
   estadoFisico?: EstadoFisicoPDF | null
+  /** Servicios cargados con la orden: el ticket los detalla junto al presupuesto. */
+  servicios?: Array<{ nombre: string; cantidad: number }>
 }
 
 export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, inSheet = false }: OrdenFormProps) {
@@ -271,6 +289,8 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
   const { showError, showInfo, confirm, alert } = useModal()
   const { data: session } = useSession()
   const isTecnicoRole = session?.user?.role === "TECNICO"
+  // Los servicios mueven el monto de la orden: solo ADMIN, como la solapa Servicios de la ficha.
+  const isAdmin = session?.user?.role === "ADMIN"
   const [loading, setLoading] = useState(false)
   const [selectedClienteObj, setSelectedClienteObj] = useState<ClienteResumen | null>(null)
   const [fotos, setFotos] = useState<FotoPreview[]>([])
@@ -283,6 +303,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
   const planLimitError = usePlanLimitError()
   const [presupuestoAceptado, setPresupuestoAceptado] = useState(false)
   const [presupuestoConDescuento, setPresupuestoConDescuento] = useState<PresupuestoConDescuento | null>(null)
+  const [servicios, setServicios] = useState<ServicioAlta[]>([])
   // Draft en string para permitir escribir decimales (coma es-AR). Se parsea con senaNum.
   const [sena, setSena] = useState("")
   const senaNum = parseMoneyInput(sena)
@@ -487,6 +508,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         camposExtraValues,
         metodoPagoSena,
         presupuestoConDescuento,
+        servicios,
         selectedSectorId,
         selectedTecnicoId,
         selectedRecibidoPorId,
@@ -565,6 +587,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
     setSena("")
     setMetodoPagoSena("EFECTIVO")
     setPresupuestoConDescuento(null)
+    setServicios([])
     setSelectedSectorId("")
     setSelectedTecnicoId("")
     setSelectedRecibidoPorId(recibidoPorPorDefecto)
@@ -652,6 +675,7 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       setSena("")
       setMetodoPagoSena(draft.metodoPagoSena)
       setPresupuestoConDescuento(draft.presupuestoConDescuento ?? null)
+      setServicios(sanearServiciosBorrador(draft.servicios))
       setSelectedSectorId(draft.selectedSectorId)
       setSelectedTecnicoId(draft.selectedTecnicoId)
       setSelectedRecibidoPorId(draft.selectedRecibidoPorId)
@@ -1057,6 +1081,37 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
 
   const esClienteEmpresa = clienteSeleccionadoObj?.tipoCliente === "EMPRESA" || !!clienteSeleccionadoObj?.razonSocial
 
+  // --- Servicios elegidos de la lista -----------------------------------------
+  const serviciosOrden = isAdmin ? servicios : SIN_SERVICIOS
+  const pctCliente = descuentoClientePct(clienteSeleccionadoObj)
+  // Marca y modelo solo importan si algún servicio tiene precios por modelo: sin
+  // esa condición, cada tecla del modelo volvería a dibujar el formulario entero.
+  const equipoOrden = serviciosOrden.some((s) => s.variantes.length > 0)
+    ? [watch("marca"), watch("dispositivo")].filter(Boolean).join(" ")
+    : ""
+  const cotizacionServicios = useCotizacionLineaNueva(null, false)
+  const totalServicios = totalServiciosAlta(serviciosOrden, equipoOrden, pctCliente, (monto, moneda) => {
+    if (!moneda) return monto
+    if (motivoBloqueoDivisa(moneda, cotizacionServicios) || cotizacionServicios.tipoCambio === null) return null
+    return convertirALocal(monto, cotizacionServicios.tipoCambio, cotizacionServicios.unidad)
+  })
+  const totalServiciosPrevio = useRef(0)
+
+  // El presupuesto acompaña a la suma de los servicios mientras nadie lo escriba a mano.
+  useEffect(() => {
+    if (totalServicios === null || totalServicios === totalServiciosPrevio.current) return
+    const anterior = totalServiciosPrevio.current
+    totalServiciosPrevio.current = totalServicios
+    const actual = getValues("presupuesto")
+    const nuevo = presupuestoConServicios(actual, anterior, totalServicios)
+    if (nuevo === actual) return
+    setValue("presupuesto", nuevo, { shouldDirty: true, shouldValidate: true })
+    if (nuevo === undefined) {
+      // Sin presupuesto no se ve la seña: si quedara marcada, se cobraría igual.
+      setPresupuestoAceptado(false)
+      setSena("")
+    }
+  }, [totalServicios, getValues, setValue])
 
   // Fetch técnicos disponibles (solo para ADMIN / no-TECNICO)
   useEffect(() => {
@@ -1367,6 +1422,8 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         // Antes iban en un segundo pedido que necesita el id de la orden: una
         // orden guardada sin conexión no lo tiene, y se perdían los dos.
         checklist: checklistBody,
+        servicios:
+          serviciosOrden.length > 0 ? serviciosAltaParaEnviar(serviciosOrden, equipoOrden, pctCliente) : undefined,
       }
       const estadoFisicoEnviado = estadoFisico.danos.length > 0 || estadoFisico.sinDanos
 
@@ -1435,6 +1492,14 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       if (nuevaOrden.senaNoRegistrada) {
         paraRevisar.push("La orden se creó, pero la seña no se pudo registrar. Cobrala desde la orden.")
       }
+      const serviciosSinGuardar = new Set<number>(
+        Array.isArray(nuevaOrden.serviciosNoGuardados) ? nuevaOrden.serviciosNoGuardados : [],
+      )
+      const nombresServicios = serviciosOrden.map((s) => resolverServicioAlta(s, equipoOrden, pctCliente).nombre)
+      if (serviciosSinGuardar.size > 0) {
+        const faltaron = nombresServicios.filter((_, i) => serviciosSinGuardar.has(i)).join(", ")
+        paraRevisar.push(`La orden se creó, pero no se pudo cargar: ${faltaron}. Agregalo desde la solapa Servicios.`)
+      }
       const fotosSinGuardar = avisoFotosNoGuardadas(nuevaOrden.fotosNoGuardadas)
       if (fotosSinGuardar) paraRevisar.push(fotosSinGuardar)
       // El borrador se da de baja siempre, incluso cuando el checklist se queda
@@ -1488,7 +1553,8 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         codigoOrden: nuevaOrden.codigoOrden || undefined,
         dispositivo: data.dispositivo,
         problemaReportado: data.problemaReportado,
-        presupuesto: data.presupuesto && data.presupuesto > 0 ? data.presupuesto : null,
+        // Sin presupuesto escrito, el servidor lo completa con la suma de los servicios.
+        presupuesto: data.presupuesto && data.presupuesto > 0 ? data.presupuesto : (nuevaOrden.presupuesto ?? null),
         fechaPrometida: data.fechaPrometida || null,
         publicToken: nuevaOrden.publicToken || null,
         cliente: {
@@ -1521,6 +1587,9 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                 danos: estadoFisico.danos.map((d, i) => ({ ...d, numero: i + 1, momento: "recepcion" as const })),
               }
             : null,
+        servicios: serviciosOrden
+          .map((s, i) => ({ nombre: nombresServicios[i], cantidad: s.cantidad }))
+          .filter((_, i) => !serviciosSinGuardar.has(i)),
       })
       setShowOrdenCreadaModal(true)
     } catch (error) {
@@ -2237,6 +2306,16 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
               <p className="text-sm text-destructive-text mt-1">{errors.trabajoARealizar.message}</p>
             )}
           </div>
+          {isAdmin && (
+            <ServiciosAlta
+              servicios={servicios}
+              onChange={setServicios}
+              equipo={equipoOrden}
+              descuentoPct={pctCliente}
+              cotizacion={cotizacionServicios}
+              total={totalServicios}
+            />
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
               <Label htmlFor="presupuesto">Presupuesto (opcional)</Label>
@@ -2256,15 +2335,24 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
                   {errors.presupuesto.message}
                 </p>
               )}
-              <SugerenciaMayorista
-                pct={descuentoClientePct(clienteSeleccionadoObj)}
-                monto={watch("presupuesto")}
-                aplicado={presupuestoConDescuento}
-                onUsar={(nuevo) => {
-                  setValue("presupuesto", nuevo.monto, { shouldDirty: true, shouldValidate: true })
-                  setPresupuestoConDescuento(nuevo)
-                }}
-              />
+              {totalServicios !== null && totalServicios > 0 ? (
+                // Los servicios ya traen el descuento del cliente: ofrecerlo acá sería aplicarlo dos veces.
+                <AvisoSumaServicios
+                  presupuesto={watch("presupuesto")}
+                  suma={totalServicios}
+                  onUsar={() => setValue("presupuesto", totalServicios, { shouldDirty: true, shouldValidate: true })}
+                />
+              ) : (
+                <SugerenciaMayorista
+                  pct={pctCliente}
+                  monto={watch("presupuesto")}
+                  aplicado={presupuestoConDescuento}
+                  onUsar={(nuevo) => {
+                    setValue("presupuesto", nuevo.monto, { shouldDirty: true, shouldValidate: true })
+                    setPresupuestoConDescuento(nuevo)
+                  }}
+                />
+              )}
             </div>
             <DatePicker
               id="fechaPrometida"

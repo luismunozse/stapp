@@ -63,3 +63,11 @@ describe("OrdenCreadaModal: fecha de entrega en el ticket", () => {
     expect(fechaEnElTicket(null)).toBeNull()
   })
 })
+
+describe("OrdenCreadaModal: servicios en el ticket", () => {
+  it("le pasa los servicios cargados con la orden, para detallar el presupuesto", () => {
+    const servicios = [{ nombre: "Mantenimiento mensual", cantidad: 2 }]
+    render(<OrdenCreadaModal open onClose={() => {}} orden={{ ...ORDEN, servicios }} />)
+    expect(ordenDelTicket.mock.lastCall![0].servicios).toEqual(servicios)
+  })
+})

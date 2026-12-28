@@ -43,6 +43,8 @@ import { checklistRecepcionSchema, guardarChecklistRecepcion } from "@/lib/orden
 import { aplicarFiltrosOrdenes, condicionBusquedaOrdenes, filtrosUsanDiaDeLaOrg } from "@/lib/ordenes/filtros-consulta"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { bloqueoCajaCerrada } from "@/lib/caja/sesion-abierta"
+import { agregarLineaServicio } from "@/lib/servicios/agregar-linea-orden.server"
+import { MAX_SERVICIOS_ALTA, servicioParaAltaSchema } from "@/lib/servicios/servicios-alta"
 
 // Generar token público único
 function generatePublicToken(): string {
@@ -90,6 +92,12 @@ const ordenSchema = z.object({
   // Checklist de ingreso y firma, en el mismo pedido que crea la orden: una
   // orden cargada sin conexión no tiene id para mandarlos después.
   checklist: checklistRecepcionSchema.optional(),
+  // Servicios del catálogo elegidos en el formulario (solo ADMIN). Van en el
+  // mismo pedido por la misma razón que el checklist.
+  servicios: z
+    .array(servicioParaAltaSchema)
+    .max(MAX_SERVICIOS_ALTA, `Máximo ${MAX_SERVICIOS_ALTA} servicios por orden`)
+    .optional(),
   // Una clave por envío. Los reintentos de la cola offline la repiten y reciben
   // la orden ya creada en vez de crear otra (ver lib/idempotencia-alta.ts).
   idempotencyKey: z.string().max(100).nullable().optional(),
@@ -299,6 +307,7 @@ export async function POST(request: Request) {
           codigoOrden: orden?.codigoOrden,
           estadoFisicoGuardado: orden?.estadoFisicoGuardado,
           checklistGuardado: orden?.checklistGuardado,
+          serviciosNoGuardados: orden?.serviciosNoGuardados,
         }),
       },
       () => crearOrden(request, auth, body)
@@ -325,6 +334,16 @@ async function crearOrden(
     if (limitError) return limitError
 
     const data = ordenSchema.parse(body)
+
+    // Los servicios mueven el monto de la orden: solo un administrador, igual
+    // que la solapa Servicios de la ficha.
+    const servicios = data.servicios ?? []
+    if (servicios.length > 0 && role !== "ADMIN") {
+      return NextResponse.json(
+        { error: "Solo un administrador puede cargar servicios en la orden" },
+        { status: 403 }
+      )
+    }
 
     // Server-side IMEI validation: only when tipo marks campo imei as validacion "imei"
     if (data.imei && data.imei.trim() && data.tipoDispositivo) {
@@ -615,6 +634,35 @@ async function crearOrden(
       console.error("[practica] automatic deletion failed:", err)
     }
 
+    // Servicios elegidos en el formulario. Van antes que la seña: con plata
+    // cobrada, la base ya no mueve el monto de la orden al cargar una línea. De a
+    // uno, porque cada alta bloquea la orden. Un fallo no la deshace: se informa
+    // cuáles faltaron (su posición en el pedido) para cargarlos desde la ficha.
+    const serviciosNoGuardados: number[] = []
+    for (const [indice, servicio] of servicios.entries()) {
+      try {
+        const linea = await agregarLineaServicio({
+          ordenId: orden.id,
+          organizationId: organizationId!,
+          linea: { tipo: "catalogo", ...servicio, incluidoEnPresupuesto: false },
+        })
+        if (!linea.ok) {
+          serviciosNoGuardados.push(indice)
+          console.error("[ordenes] un servicio del alta no se cargó:", { ordenId: orden.id, servicioId: servicio.servicioId, status: linea.respuesta.status })
+          continue
+        }
+        // Sin presupuesto escrito, la base lo completó con la suma: que la
+        // respuesta diga lo que quedó en la orden.
+        const { campoSincronizado, sumaLineas } = linea.result ?? {}
+        if (campoSincronizado === "presupuesto" || campoSincronizado === "costo_final") {
+          orden[campoSincronizado] = Number(sumaLineas)
+        }
+      } catch (err) {
+        serviciosNoGuardados.push(indice)
+        console.error("[ordenes] un servicio del alta no se cargó:", { ordenId: orden.id, servicioId: servicio.servicioId, error: err })
+      }
+    }
+
     // Si hay seña, crear cobro_orden y actualizar total_cobrado
     let senaNoRegistrada = false
     if (data.sena && data.sena > 0) {
@@ -741,6 +789,7 @@ async function crearOrden(
         senaNoRegistrada,
         fotosNoGuardadas: fotosIngreso.noGuardadas,
         ...(data.checklist ? { checklistGuardado } : {}),
+        ...(servicios.length > 0 ? { serviciosNoGuardados } : {}),
         telefonoOculto: !verTelefono,
       },
       { status: 201 }
