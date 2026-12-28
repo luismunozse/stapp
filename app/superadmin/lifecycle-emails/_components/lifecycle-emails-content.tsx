@@ -75,7 +75,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 export function LifecycleEmailsContent() {
-  const { data, loading, fetchData } = useSuperadminFetch<{ templates: TemplateRow[] }>({ showErrorToast: true })
+  const { data, error, loading, fetchData } = useSuperadminFetch<{ templates: TemplateRow[] }>({ showErrorToast: true })
   const { mutate: previewMutate } = useSuperadminMutation<{ subject: string; html: string; type: string; source: string }>()
 
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -126,6 +126,7 @@ export function LifecycleEmailsContent() {
   return (
     <PageShell
       title="Emails automáticos"
+      carga={{ que: "las plantillas", error, conDatos: !!data, onReintentar: loadTemplates }}
       description="Editá y publicá los emails antes de que el sistema los envíe automáticamente."
       actions={
         <Button variant="outline" size="sm" onClick={loadTemplates} disabled={loading}>

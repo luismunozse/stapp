@@ -57,7 +57,7 @@ const tipoConfig: Record<string, { icon: typeof Sparkles; label: string; color: 
 }
 
 export function ChangelogContent() {
-  const { data, loading, fetchData } = useSuperadminFetch<ChangelogEntry[]>({ showErrorToast: true })
+  const { data, error, loading, fetchData } = useSuperadminFetch<ChangelogEntry[]>({ showErrorToast: true })
   const { mutate, loading: mutating } = useSuperadminMutation()
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ titulo: "", descripcion: "", tipo: "MEJORA", importante: false })
@@ -104,6 +104,7 @@ export function ChangelogContent() {
   return (
     <PageShell
       title="Novedades"
+      carga={{ que: "las novedades", error, conDatos: !!data, onReintentar: loadData }}
       description="Gestioná las novedades que ven los usuarios"
       actions={
         <>

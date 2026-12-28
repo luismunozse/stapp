@@ -25,6 +25,7 @@ import {
   ExternalLink,
 } from "lucide-react"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { formatDateTime } from "@/lib/utils"
 import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -63,8 +64,8 @@ export default function BroadcastPage() {
   const [lastResult, setLastResult] = useState<string>("")
   const [confirmOpen, setConfirmOpen] = useState(false)
 
-  const { fetchData: fetchOrgs } = useSuperadminFetch<{ organizations: Organization[] }>()
-  const { fetchData: fetchHistory } = useSuperadminFetch<{ broadcasts: BroadcastHistory[] }>()
+  const { error: errorOrgs, fetchData: fetchOrgs } = useSuperadminFetch<{ organizations: Organization[] }>()
+  const { error: errorHistorial, fetchData: fetchHistory } = useSuperadminFetch<{ broadcasts: BroadcastHistory[] }>()
   const { mutate, loading: sending } = useSuperadminMutation<{ message: string; totalUsers: number }>()
 
   const loadData = useCallback(async () => {
@@ -279,7 +280,10 @@ export default function BroadcastPage() {
                         <span className="text-xs text-muted-foreground ml-auto">{org.slug}</span>
                       </label>
                     ))}
-                    {orgs.length === 0 && (
+                    {orgs.length === 0 && errorOrgs && (
+                      <ErrorDeCarga que="las organizaciones" error={errorOrgs} onReintentar={loadData} />
+                    )}
+                    {orgs.length === 0 && !errorOrgs && (
                       <p className="text-sm text-muted-foreground text-center py-4">
                         Cargando organizaciones...
                       </p>
@@ -357,7 +361,10 @@ export default function BroadcastPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {history.length === 0 ? (
+              {errorHistorial && (
+                <ErrorDeCarga que="el historial" error={errorHistorial} conDatos={history.length > 0} onReintentar={loadData} />
+              )}
+              {history.length === 0 ? errorHistorial ? null : (
                 <p className="text-sm text-muted-foreground text-center py-6">
                   No hay notificaciones masivas enviadas
                 </p>

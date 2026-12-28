@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { ArrowLeft, History, Package, ChevronLeft, ChevronRight } from "lucide-react"
 import { AuditTimeline } from "../../_components/audit-timeline"
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import type { PlanAudit } from "@/types/superadmin"
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
 
@@ -28,7 +29,7 @@ export default function PlanHistorialPage({ params }: PageProps) {
   const router = useRouter()
   const [page, setPage] = useState(1)
 
-  const { data, loading, fetchData } = useSuperadminFetch<AuditResponse>()
+  const { data, error, loading, fetchData } = useSuperadminFetch<AuditResponse>()
 
   const fetchAudit = useCallback(() => {
     const params = new URLSearchParams({
@@ -55,6 +56,10 @@ export default function PlanHistorialPage({ params }: PageProps) {
   const total = data?.total || 0
   const totalPages = Math.ceil(total / PAGE_SIZE)
 
+  if (!plan && error && error.status !== 404) {
+    return <ErrorDeCarga que="el historial del plan" error={error} onReintentar={fetchAudit} />
+  }
+
   if (!plan) {
     return (
       <div className="text-center py-12 space-y-3">
@@ -74,6 +79,7 @@ export default function PlanHistorialPage({ params }: PageProps) {
   return (
     <PageShell
       title="Historial de cambios"
+      carga={{ que: "el historial", error, conDatos: true, onReintentar: fetchAudit }}
       icon={History}
       backHref="/superadmin/planes"
       backLabel="Volver a planes"

@@ -62,6 +62,7 @@ import {
 import { ChartTooltipContent } from "@/components/ui/chart-tooltip"
 import { CHART_STATUS_COLORS, chartSeriesColor } from "@/lib/chart-colors"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { toast } from "sonner"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { AroCarga } from "@/components/ui/spinner"
@@ -239,8 +240,8 @@ function npsColor(nps: number): string {
 // ---------------------------------------------------------------------------
 
 export function EngagementContent() {
-  const { data, loading, fetchData } = useSuperadminFetch<EngagementData>({ showErrorToast: true })
-  const { data: npsData, fetchData: fetchNps } = useSuperadminFetch<NpsData>({ showErrorToast: true })
+  const { data, error, loading, fetchData } = useSuperadminFetch<EngagementData>({ showErrorToast: true })
+  const { data: npsData, error: errorNps, fetchData: fetchNps } = useSuperadminFetch<NpsData>({ showErrorToast: true })
   const { mutate, loading: mutating } = useSuperadminMutation()
 
   const [search, setSearch] = useState("")
@@ -380,6 +381,7 @@ export function EngagementContent() {
       {/* ================================================================ */}
       <PageShell
         title="Salud y retención"
+        carga={{ que: "los datos de retención", error, conDatos: !!data, onReintentar: loadData }}
         description="Monitoreo de salud, NPS y acciones de retención"
         meta={
           data?.summary.lastCalculatedAt && (
@@ -819,6 +821,9 @@ export function EngagementContent() {
           <div className="space-y-6">
 
             {/* SECCIÓN 5 — NPS SCORE */}
+            {errorNps && (
+              <ErrorDeCarga que="las encuestas" error={errorNps} conDatos={!!npsData} onReintentar={() => void fetchNps("/api/superadmin/stats/nps")} />
+            )}
             {npsData && (
               <Card>
                 <CardHeader>

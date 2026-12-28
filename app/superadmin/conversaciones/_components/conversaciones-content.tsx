@@ -69,7 +69,7 @@ interface ConversacionesResponse {
 }
 
 export function ConversacionesContent() {
-  const { data, loading, fetchData } = useSuperadminFetch<ConversacionesResponse>({ showErrorToast: true })
+  const { data, error, loading, fetchData } = useSuperadminFetch<ConversacionesResponse>({ showErrorToast: true })
   const { data: detalle, loading: loadingDetalle, fetchData: fetchDetalle } = useSuperadminFetch<ConversacionDetalle>({ showErrorToast: true })
   const [filtro, setFiltro] = useState("TODOS")
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -192,6 +192,7 @@ export function ConversacionesContent() {
   return (
     <PageShell
       title="Conversaciones del chatbot"
+      carga={{ que: "las conversaciones", error, conDatos: !!data, onReintentar: loadConversaciones }}
       description="Todas las conversaciones con Santi, incluyendo visitantes anónimos"
       actions={
         <Button variant="outline" size="sm" onClick={loadConversaciones} disabled={loading}>

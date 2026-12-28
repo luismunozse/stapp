@@ -21,6 +21,8 @@ import {
   RotateCw,
 } from "lucide-react"
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { cn } from "@/lib/utils"
 import { formatDateTime } from "@/lib/utils"
 import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
@@ -74,7 +76,7 @@ interface GroupedEvent {
 }
 
 export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void }) {
-  const { loading, fetchData } = useSuperadminFetch<EventsResponse>()
+  const { data: leido, error, loading, fetchData } = useSuperadminFetch<EventsResponse>()
   const [events, setEvents] = useState<WebhookEvent[]>([])
   const [providerFilter, setProviderFilter] = useState("")
   const [statusFilter, setStatusFilter] = useState("")
@@ -378,8 +380,8 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
           qué se aplicó o no.
         </p>
 
-        {/* Contador total */}
-        <div className="flex items-center gap-3 text-xs">
+        {/* Contador total. Sin haber leído nada, "0 errores" sería falso. */}
+        <div className={cn("flex items-center gap-3 text-xs", !leido && "hidden")}>
           <span className="text-muted-foreground">
             {errorsLast24h > 0 ? (
               <span className="text-destructive-text font-semibold">{errorsLast24h} error{errorsLast24h !== 1 ? "es" : ""}</span>
@@ -436,7 +438,8 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
         </div>
       </CardHeader>
       <CardContent>
-        {groupedEvents.length === 0 && !loading ? (
+        {error && <ErrorDeCarga que="los webhooks" error={error} conDatos={!!leido} onReintentar={load} />}
+        {error && !leido ? null : groupedEvents.length === 0 && !loading ? (
           <p className="text-sm text-muted-foreground text-center py-6">
             Sin webhooks registrados todavía.
           </p>

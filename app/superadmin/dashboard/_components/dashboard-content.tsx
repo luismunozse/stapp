@@ -20,6 +20,7 @@ import {
 import { formatDate } from "@/lib/utils"
 import { formatMontosPorMoneda, type MontoPorMoneda } from "@/lib/superadmin-montos"
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { DashboardCharts } from "./dashboard-charts"
 import { CronPanel } from "./cron-panel"
 import { AnomaliesWidget } from "./anomalies-widget"
@@ -53,7 +54,7 @@ interface DashboardData {
 const AUTO_REFRESH_SECONDS = 60
 
 export function DashboardContent() {
-  const { data, loading, fetchData } = useSuperadminFetch<DashboardData>({
+  const { data, error, loading, fetchData } = useSuperadminFetch<DashboardData>({
     showErrorToast: true,
   })
   const [secondsAgo, setSecondsAgo] = useState(0)
@@ -207,6 +208,10 @@ export function DashboardContent() {
         </>
       }
     >
+
+      {error && (
+        <ErrorDeCarga que="los datos del panel" error={error} conDatos={!!data} onReintentar={loadDashboard} />
+      )}
 
       {/* Widget de anomalías de facturación. Se auto-oculta si no hay nada. */}
       <AnomaliesWidget />

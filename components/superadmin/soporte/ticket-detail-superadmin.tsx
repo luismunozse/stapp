@@ -35,6 +35,8 @@ import type { SupportTicketMessage, SupportTicketAttachment } from "@/types"
 import { TICKET_ESTADO, TICKET_PRIORIDAD, TICKET_TIPO } from "@/components/soporte/ticket-config"
 import { TextoConEnlaces } from "@/components/soporte/texto-con-enlaces"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { ErrorDeApi, leerApi } from "@/lib/pedir-api"
 
 interface TicketData {
   id: string
@@ -80,6 +82,7 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
   const router = useRouter()
   const [ticket, setTicket] = useState<TicketData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<unknown>(null)
   const [newMessage, setNewMessage] = useState("")
   const [sending, setSending] = useState(false)
   const [updatingStatus, setUpdatingStatus] = useState(false)
@@ -91,12 +94,10 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
   const fetchTicket = useCallback(async (silent = false) => {
     try {
       if (!silent) setLoading(true)
-      const res = await fetch(`/api/superadmin/soporte/${ticketId}`)
-      if (res.ok) {
-        setTicket(await res.json())
-      }
+      setTicket(await leerApi(`/api/superadmin/soporte/${ticketId}`))
+      setError(null)
     } catch (err) {
-      console.error("Error:", err)
+      setError(err)
     } finally {
       if (!silent) setLoading(false)
     }
@@ -247,6 +248,10 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
         <AroCarga className="h-6 w-6 text-muted-foreground" />
       </div>
     )
+  }
+
+  if (!ticket && error && !(error instanceof ErrorDeApi && error.status === 404)) {
+    return <ErrorDeCarga que="el ticket" error={error} onReintentar={() => void fetchTicket()} />
   }
 
   if (!ticket) {

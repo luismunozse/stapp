@@ -126,7 +126,7 @@ export default function SuscripcionesPage() {
   const [bulkMotivo, setBulkMotivo] = useState("")
   const [bulkPeriod, setBulkPeriod] = useState<"MONTHLY" | "YEARLY">("MONTHLY")
 
-  const { loading, fetchData } = useSuperadminFetch<SubsResponse>()
+  const { data: leido, error, loading, fetchData } = useSuperadminFetch<SubsResponse>()
   const { mutate, loading: mutating } = useSuperadminMutation()
   const { formattedLastUpdated, markUpdated } = useLastUpdated()
 
@@ -510,6 +510,7 @@ export default function SuscripcionesPage() {
   return (
     <PageShell
       title="Suscripciones"
+      carga={{ que: "las suscripciones", error, conDatos: !!leido, onReintentar: fetchSubscriptions }}
       description="Gestioná todas las suscripciones del sistema"
       icon={CreditCard}
       meta={<LastUpdated formattedLastUpdated={formattedLastUpdated} onRefresh={fetchSubscriptions} loading={loading} />}

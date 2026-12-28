@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { ErrorDeCarga } from "./error-de-carga"
 import { PageHeader } from "./page-header"
 
 interface PageShellProps {
@@ -21,6 +22,11 @@ interface PageShellProps {
   backLabel?: string
   /** Escape hatch: render a fully custom header instead of the title/description props. */
   header?: React.ReactNode
+  /**
+   * Lectura de la que depende la página. Con `error` avisa y deja reintentar; sin datos
+   * anteriores (`conDatos` en false) no muestra el contenido, que se vería como "no hay nada".
+   */
+  carga?: { que: string; error: unknown; conDatos: boolean; onReintentar: () => void }
   children: React.ReactNode
   className?: string
 }
@@ -44,6 +50,7 @@ export function PageShell({
   backHref,
   backLabel,
   header,
+  carga,
   children,
   className,
 }: PageShellProps) {
@@ -62,7 +69,10 @@ export function PageShell({
             backLabel={backLabel}
           />
         ))}
-      {children}
+      {carga?.error ? (
+        <ErrorDeCarga que={carga.que} error={carga.error} conDatos={carga.conDatos} onReintentar={carga.onReintentar} />
+      ) : null}
+      {carga?.error && !carga.conDatos ? null : children}
     </div>
   )
 }
