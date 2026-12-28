@@ -22,6 +22,8 @@ import {
   PenTool,
   CalendarClock,
   ClipboardCheck,
+  RefreshCw,
+  WifiOff,
 } from "lucide-react"
 import { formatMontoPublico } from "@/lib/monto-publico"
 import { ItemsPresupuestoPublico, type ItemPresupuestoPublico } from "./items-presupuesto-publico"
@@ -114,7 +116,9 @@ const etiquetaCliente: Record<string, string> = {
 export function CotizacionPublica({ token }: { token: string }) {
   const [data, setData] = useState<CotizacionData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
+  // "no_existe" es definitivo; "conexion" es un fallo de red o del servidor y se puede reintentar.
+  const [error, setError] = useState<"no_existe" | "conexion" | null>(null)
+  const [intento, setIntento] = useState(0)
   const [showApproval, setShowApproval] = useState(false)
   const [firma, setFirma] = useState<string | null>(null)
   const [firmaMime, setFirmaMime] = useState<string | null>(null)
@@ -133,14 +137,21 @@ export function CotizacionPublica({ token }: { token: string }) {
     const controller = new AbortController()
     fetch(`/api/public/cotizaciones/${token}`, { signal: controller.signal })
       .then((res) => {
-        if (!res.ok) throw new Error("Not found")
-        return res.json()
+        // Enlace inválido, presupuesto inexistente o vencido: reintentar no cambia nada.
+        if ([400, 404, 410].includes(res.status)) return setError("no_existe")
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        return res.json().then(setData)
       })
-      .then(setData)
-      .catch(() => { if (!controller.signal.aborted) setError(true) })
+      .catch(() => { if (!controller.signal.aborted) setError("conexion") })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [token])
+  }, [token, intento])
+
+  const reintentar = () => {
+    setError(null)
+    setLoading(true)
+    setIntento((n) => n + 1)
+  }
 
   const handleApprove = async () => {
     // Para PRESUPUESTO la firma es opcional; para ORDEN es obligatoria.
@@ -215,6 +226,24 @@ export function CotizacionPublica({ token }: { token: string }) {
         <AroCarga className="h-10 w-10 text-primary" />
         <p className="text-muted-foreground">Cargando presupuesto...</p>
       </div>
+    )
+  }
+
+  if (error === "conexion") {
+    return (
+      <Card className="text-center py-12">
+        <CardContent className="flex flex-col items-center gap-4">
+          <WifiOff className="h-12 w-12 text-muted-foreground" />
+          <div>
+            <h2 className="text-xl font-semibold">No pudimos cargar el presupuesto</h2>
+            <p className="text-muted-foreground mt-1">Revisá tu conexión e intentá de nuevo en unos segundos.</p>
+          </div>
+          <Button onClick={reintentar}>
+            <RefreshCw className="h-4 w-4 mr-2" />
+            Reintentar
+          </Button>
+        </CardContent>
+      </Card>
     )
   }
 
