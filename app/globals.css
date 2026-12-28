@@ -101,6 +101,7 @@
     --primary-800: 226 71% 40%;
     --primary-900: 224 64% 33%;
     --primary: 221.2 83.2% 53.3%;
+    --primary-text: 221.2 83.2% 48%;
     --primary-foreground: 210 40% 98%;
 
     /* Secondary - Gris azulado, claramente recesado del card blanco */
@@ -221,6 +222,7 @@
     --primary-800: 212 96% 78%;
     --primary-900: 213 97% 87%;
     --primary: 217.2 91.2% 59.8%;
+    --primary-text: 217.2 91.2% 68%;
     --primary-foreground: 222.2 84% 4.9%;
 
     /* Secondary */
@@ -324,41 +326,43 @@
   html.transitioning *::after {
     transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease !important;
   }
+}
 
-  /* Recharts con tema: sus defaults son grises fijos pensados para fondo
-     blanco (grilla #ccc, texto #666, tooltip blanco). Las reglas CSS le ganan
-     a los atributos SVG, así que esto cubre todos los gráficos aunque no
-     pasen colores; el tooltip default trae estilos inline (de ahí !important).
-     Los gráficos nuevos usan <ChartTooltipContent> (components/ui/chart-tooltip). */
-  .recharts-cartesian-grid line {
-    stroke: hsl(var(--border));
-  }
-  .recharts-cartesian-axis-line,
-  .recharts-cartesian-axis-tick-line {
-    stroke: hsl(var(--border));
-  }
-  .recharts-cartesian-axis-tick-value {
-    fill: hsl(var(--muted-foreground));
-  }
-  /* El color de la serie no se lee como texto; el cuadradito ya la identifica. */
-  .recharts-legend-item-text {
-    color: hsl(var(--foreground)) !important;
-  }
-  .recharts-rectangle.recharts-tooltip-cursor {
-    fill: hsl(var(--muted));
-  }
-  .recharts-curve.recharts-tooltip-cursor {
-    stroke: hsl(var(--border));
-  }
-  .recharts-default-tooltip {
-    background-color: hsl(var(--popover)) !important;
-    border-color: hsl(var(--border)) !important;
-    border-radius: 0.375rem;
-    color: hsl(var(--popover-foreground));
-  }
-  .recharts-default-tooltip .recharts-tooltip-label {
-    color: hsl(var(--popover-foreground));
-  }
+/* Recharts con tema: sus defaults son grises fijos pensados para fondo
+   blanco (grilla #ccc, texto #666, tooltip blanco). Las reglas CSS le ganan
+   a los atributos SVG, así que esto cubre todos los gráficos aunque no
+   pasen colores; el tooltip default trae estilos inline (de ahí !important).
+   Los gráficos nuevos usan <ChartTooltipContent> (components/ui/chart-tooltip).
+   Va afuera de `@layer`: adentro, Tailwind tira las clases que no aparecen en el
+   código, y estas las pone la librería. */
+.recharts-cartesian-grid line {
+  stroke: hsl(var(--border));
+}
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line {
+  stroke: hsl(var(--border));
+}
+.recharts-cartesian-axis-tick-value {
+  fill: hsl(var(--muted-foreground));
+}
+/* El color de la serie no se lee como texto; el cuadradito ya la identifica. */
+.recharts-legend-item-text {
+  color: hsl(var(--foreground)) !important;
+}
+.recharts-rectangle.recharts-tooltip-cursor {
+  fill: hsl(var(--muted));
+}
+.recharts-curve.recharts-tooltip-cursor {
+  stroke: hsl(var(--border));
+}
+.recharts-default-tooltip {
+  background-color: hsl(var(--popover)) !important;
+  border-color: hsl(var(--border)) !important;
+  border-radius: 0.375rem;
+  color: hsl(var(--popover-foreground));
+}
+.recharts-default-tooltip .recharts-tooltip-label {
+  color: hsl(var(--popover-foreground));
 }
 
 /* Typography scale

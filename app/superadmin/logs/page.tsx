@@ -573,7 +573,7 @@ export default function LogsPage() {
         {changes.before && changes.after ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <span className="text-xs font-medium text-destructive-text/80 mb-1 block">
+              <span className="text-xs font-medium text-destructive-text mb-1 block">
                 Antes:
               </span>
               <pre className="text-xs overflow-x-auto p-2 bg-destructive/5 rounded border border-destructive/10">

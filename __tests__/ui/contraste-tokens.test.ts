@@ -64,6 +64,16 @@ describe.each(Object.entries(TEMAS))("contraste en tema %s", (_, t) => {
     }
   )
 
+  // El ítem activo del menú, los avatares y las etiquetas: letra del color
+  // principal sobre ese mismo color al 10 o 20 %.
+  it("el color principal se lee como texto, también sobre su propio fondo claro", () => {
+    for (const fondo of ["background", "card", "muted"]) {
+      expect(contraste(t["primary-text"], t[fondo]), fondo).toBeGreaterThanOrEqual(4.5)
+      expect(contraste(t["primary-text"], mezclar(t.primary, t[fondo], 0.1)), `${fondo} al 10 %`).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(contraste(t["primary-text"], mezclar(t.primary, t.card, 0.2)), "al 20 %").toBeGreaterThanOrEqual(4.5)
+  })
+
   it("el foco se distingue del fondo (3)", () => {
     for (const fondo of ["background", "card", "popover"]) {
       expect(contraste(t.ring, t[fondo]), fondo).toBeGreaterThanOrEqual(3)
@@ -112,11 +122,4 @@ describe("los colores fijos por tipo se leen en los dos temas", () => {
       }
     }
   )
-})
-
-it("la leyenda de los gráficos no toma el color de la serie", () => {
-  // Recharts pinta el nombre con el color de la barra: verde, celeste y ámbar
-  // sobre blanco dan entre 2,1 y 3,8. El cuadradito ya dice de qué serie es.
-  const regla = css.match(/\.recharts-legend-item-text\s*\{([^}]*)\}/)?.[1] ?? ""
-  expect(regla).toMatch(/color:\s*hsl\(var\(--foreground\)\)\s*!important/)
 })

@@ -94,7 +94,7 @@ export function STAppLogo({
       </svg>
       {displayText && (
         <span className={cn("font-bold tracking-tight", text)}>
-          <span className="text-primary">ST</span>
+          <span className="text-[hsl(var(--primary))]">ST</span>
           <span className="text-foreground">App</span>
         </span>
       )}

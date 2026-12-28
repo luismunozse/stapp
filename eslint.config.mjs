@@ -311,12 +311,12 @@ const stappPlugin = {
         docs: { description: "Prohíbe texto con transparencia sobre los colores que no la aguantan" },
         messages: {
           transparente:
-            "\"{{clase}}\" queda por debajo de 4,5 de contraste. Usá el color entero (text-muted-foreground); para restarle peso, font-normal o tachado.",
+            "\"{{clase}}\" queda por debajo de 4,5 de contraste. Usá el color entero; para restarle peso, font-normal o tachado.",
         },
         schema: [],
       },
       create(context) {
-        const TRANSPARENTE = /(?:^|[\s"'`:])(text-(?:muted-foreground|primary-foreground|primary)\/\d+)/;
+        const TRANSPARENTE = /(?:^|[\s"'`:])(text-(?:muted-foreground|primary-foreground|primary|(?:destructive|success|warning|info)-text)\/\d+)/;
         const revisar = (node, texto) => {
           const m = typeof texto === "string" && texto.match(TRANSPARENTE);
           if (!m) return;
