@@ -14,6 +14,7 @@ import { GET as lifecycleEmailsCron } from "@/app/api/cron/lifecycle-emails/rout
 import { GET as subscriptionSweepCron } from "@/app/api/cron/subscription-sweep/route"
 import { GET as whatsappHealthCron } from "@/app/api/cron/whatsapp-health/route"
 import { GET as garantiasPorVencerCron } from "@/app/api/cron/garantias-por-vencer/route"
+import { GET as mantenimientosCron } from "@/app/api/cron/mantenimientos/route"
 import { GET as avisosPushCron } from "@/app/api/cron/avisos-push/route"
 
 const CRON_HANDLERS: Record<string, (req: Request) => Promise<Response>> = {
@@ -25,6 +26,7 @@ const CRON_HANDLERS: Record<string, (req: Request) => Promise<Response>> = {
   "/api/cron/subscription-sweep": subscriptionSweepCron,
   "/api/cron/whatsapp-health": whatsappHealthCron,
   "/api/cron/garantias-por-vencer": garantiasPorVencerCron,
+  "/api/cron/mantenimientos": mantenimientosCron,
   "/api/cron/avisos-push": avisosPushCron,
 }
 
