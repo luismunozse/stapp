@@ -149,7 +149,7 @@ describe("Catálogo: un error de carga no se muestra como vacío", () => {
     ["productos", <CatalogoItemsTab key="i" />, "los productos del catálogo", /Tu catálogo está vacío/],
     ["categorías", <CatalogoCategoriasTab key="c" />, "las categorías", /Sin categorías/],
     ["cupones", <CatalogoCuponesTab key="q" />, "los cupones", /Sin cupones/],
-    ["carritos", <CatalogoCarritosAbandonadosTab key="a" />, "los carritos abandonados", /No hay carritos/],
+    ["carritos", <CatalogoCarritosAbandonadosTab key="a" urlPublica="https://stapp.com.ar/catalogo/taller" />, "los carritos abandonados", /No hay carritos/],
     ["pedidos", <CatalogoPedidosTab key="p" />, "los pedidos", /No hay pedidos/],
     ["estadísticas", <CatalogoStatsCard key="s" />, "las estadísticas", /No hay datos disponibles/],
     ["variantes", <CatalogoVariantesEditor key="v" itemId="i1" />, "las variantes", /Sin variantes/],
