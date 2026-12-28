@@ -3,14 +3,11 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { aplicarAprobacionCotizacionAOrden } from "@/lib/cotizacion-aprobar-orden"
 import { isFunctionMissingError } from "@/lib/rpc-errors"
 import { esInforme } from "@/lib/cotizacion-informe"
+import { autorDeReserva } from "@/lib/cotizaciones/autor-reserva"
 import { errorDeAprobacion } from "@/lib/cotizaciones/error-aprobacion"
 import { avisarRespuestaPresupuesto } from "@/lib/cotizaciones/avisar-respuesta"
 import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { z } from "zod"
-
-// El cliente aprueba desde el portal como "system-public": no hay usuario
-// autenticado detrás, pero el movimiento de stock necesita un autor.
-const PUBLIC_ACTOR = "system-public"
 
 const aprobarSchema = z.object({
   firmaAprobacion: z.string().max(1_400_000, "La firma es demasiado grande").optional().nullable(),
@@ -41,7 +38,7 @@ export async function POST(
     // motivo el query recibiera un valor falsy que pasara el length check.
     const { data: cotizacion, error: fetchError } = await supabaseAdmin
       .from("cotizaciones")
-      .select("id, estado, orden_id, total, tipo, organization_id, revision_de, veredicto")
+      .select("id, estado, orden_id, total, tipo, organization_id, revision_de, veredicto, created_by")
       .eq("public_token", token)
       .not("public_token", "is", null)
       .is("deleted_at", null)
@@ -105,10 +102,11 @@ export async function POST(
     //    cada pieza presente en las dos versiones quedaba contada dos veces.
     //    Este es el camino por el que el cliente firma la revisión, así que era
     //    el camino donde más importaba.
+    const autor = await autorDeReserva(cotizacion.organization_id, cotizacion.created_by)
     const { error: rpcError } = await supabaseAdmin.rpc("aprobar_cotizacion_atomica", {
       p_org_id: cotizacion.organization_id,
       p_cotizacion_id: cotizacion.id,
-      p_user_id: PUBLIC_ACTOR,
+      p_user_id: autor,
       p_firma: data.firmaAprobacion || null,
       p_firma_mime: data.firmaMime || null,
     })
@@ -160,7 +158,7 @@ export async function POST(
         try {
           await supabaseAdmin.rpc("reservar_items_cotizacion", {
             p_cotizacion_id: cotizacion.id,
-            p_user_id: PUBLIC_ACTOR,
+            p_user_id: autor,
           })
         } catch (reserveErr) {
           console.error("Error reserving stock for cotizacion:", reserveErr)

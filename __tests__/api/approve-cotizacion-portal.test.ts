@@ -24,7 +24,8 @@ function montar(errorRpc?: { code?: string; message: string }) {
         clientes: { id: "cli-1", nombre: "Ana", email: null, telefono: "351" },
         organizations: { nombre: "Taller", nombre_mostrar: null, slug: "taller", moneda: "ARS", zona_horaria: null },
       }],
-      cotizaciones: [{ id: "cot-1", orden_id: "ord-1", organization_id: "org-1", estado: "ENVIADA", total: 1000, public_token: "x", veredicto: null }],
+      cotizaciones: [{ id: "cot-1", orden_id: "ord-1", organization_id: "org-1", estado: "ENVIADA", total: 1000, public_token: "x", veredicto: null, created_by: "adm-1" }],
+      users: [{ id: "adm-1", rol: "ADMIN", organization_id: "org-1", deleted_at: null, created_at: "2026-01-01T00:00:00Z" }],
       items_cotizacion: [{ id: "i1", cotizacion_id: "cot-1" }],
     },
     { errorRpc: (nombre) => (nombre === "aprobar_cotizacion_atomica" ? (errorRpc ?? null) : null) },
@@ -42,7 +43,7 @@ describe("POST /api/public/ordenes/[token]/approve-cotizacion", () => {
     expect(escrituras.find((e) => e.tabla === "aprobar_cotizacion_atomica")?.carga).toEqual({
       p_org_id: "org-1",
       p_cotizacion_id: "cot-1",
-      p_user_id: "system-public",
+      p_user_id: "adm-1",
       p_firma: FIRMA.firmaAprobacion,
       p_firma_mime: FIRMA.firmaMime,
     })
