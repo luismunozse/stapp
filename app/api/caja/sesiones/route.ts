@@ -25,6 +25,8 @@ const aperturaSchema = z.object({
 //
 // Antes las dos iban por requireAuth, así que cualquier rol autenticado leía
 // el historial completo de cierres.
+const MAXIMO_CIERRES = 50
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url)
@@ -61,7 +63,9 @@ export async function GET(request: Request) {
       if (sucursalCaja) {
         currentQuery = currentQuery.eq("sucursal_id", sucursalCaja)
       }
-      const { data: filas } = await currentQuery.order("opened_at", { ascending: false }).limit(1)
+      const { data: filas, error: errorLectura } = await currentQuery.order("opened_at", { ascending: false }).limit(1)
+      // Una consulta fallida no es "caja cerrada": con "exigir caja abierta" frenaría las ventas.
+      if (errorLectura) throw errorLectura
       const sesion = Array.isArray(filas) ? filas[0] ?? null : null
 
       return NextResponse.json({
@@ -99,12 +103,13 @@ export async function GET(request: Request) {
     if (desde) query = query.gte("fecha", desde)
     if (hasta) query = query.lte("fecha", hasta)
 
-    query = query.limit(50)
-
-    const { data: sesiones } = await query
+    // Una de más, para saber si quedaron cierres afuera.
+    const { data: sesiones, error: errorLectura } = await query.limit(MAXIMO_CIERRES + 1)
+    if (errorLectura) throw errorLectura
 
     return NextResponse.json({
-      sesiones: (sesiones || []).map((s) => ({
+      hayMas: (sesiones || []).length > MAXIMO_CIERRES,
+      sesiones: (sesiones || []).slice(0, MAXIMO_CIERRES).map((s) => ({
         id: s.id,
         estado: s.estado,
         fecha: s.fecha,

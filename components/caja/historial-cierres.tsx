@@ -82,15 +82,30 @@ export function HistorialCierres() {
 
       {error && <ErrorDeCarga que="los cierres de caja" error={error} conDatos={!!data} onReintentar={() => mutate()} />}
 
+      {data?.hayMas && (
+        <p className="text-sm text-muted-foreground">
+          Se muestran los últimos 50 cierres. Para ver los anteriores, elegí las fechas.
+        </p>
+      )}
+
       {error && !data ? null : sesiones.length === 0 ? (
         <Card>
           <CardContent>
-            <EmptyState
-              icon={Archive}
-              title="Sin historial"
-              description="No hay cierres de caja registrados"
-              variant="search"
-            />
+            {desde || hasta ? (
+              <EmptyState
+                icon={Archive}
+                title="Ningún cierre coincide con esas fechas"
+                variant="search"
+                action={{ label: "Limpiar fechas", onClick: () => { setDesde(""); setHasta("") } }}
+              />
+            ) : (
+              <EmptyState
+                icon={Archive}
+                title="Sin historial"
+                description="No hay cierres de caja registrados"
+                variant="search"
+              />
+            )}
           </CardContent>
         </Card>
       ) : (

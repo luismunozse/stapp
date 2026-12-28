@@ -1231,7 +1231,12 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
               columns={visibleColumns}
               keyExtractor={(orden) => orden.id}
               loading={isLoading}
-              emptyMessage="No hay órdenes registradas. Creá tu primera orden con el botón + Nueva"
+              emptyMessage={
+                hasActiveFilters
+                  ? "Ninguna orden coincide con los filtros"
+                  : "No hay órdenes registradas. Creá tu primera orden con el botón + Nueva"
+              }
+              emptyAction={hasActiveFilters ? { label: "Limpiar filtros", onClick: clearFilters } : undefined}
               sortKey={sortKey}
               sortDirection={sortDirection}
               onSort={handleSort}
@@ -1270,6 +1275,15 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
                   </Card>
                 ))}
               </div>
+            ) : ordenes.length === 0 && hasActiveFilters ? (
+              <Card>
+                <CardContent className="py-8 text-center">
+                  <p className="text-sm text-muted-foreground mb-3">Ninguna orden coincide con los filtros</p>
+                  <Button size="sm" variant="outline" onClick={clearFilters}>
+                    Limpiar filtros
+                  </Button>
+                </CardContent>
+              </Card>
             ) : ordenes.length === 0 ? (
               <Card>
                 <CardContent className="py-8 text-center">

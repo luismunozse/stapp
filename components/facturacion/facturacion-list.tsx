@@ -187,7 +187,16 @@ export function FacturacionList() {
       {error && !data ? null : facturas.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
-            No hay remitos registrados
+            {estadoPago ? (
+              <div className="space-y-3">
+                <p>Ningún remito tiene ese estado</p>
+                <Button size="sm" variant="outline" onClick={() => setEstadoPago("")}>
+                  Ver todos
+                </Button>
+              </div>
+            ) : (
+              "No hay remitos registrados"
+            )}
           </CardContent>
         </Card>
       ) : viewMode === "list" ? (

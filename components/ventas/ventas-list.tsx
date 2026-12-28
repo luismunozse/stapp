@@ -694,7 +694,8 @@ export function VentasList() {
               data={ventas}
               columns={columns}
               loading={isLoading}
-              emptyMessage="No hay ventas registradas"
+              emptyMessage={hasActiveFilters ? "Ninguna venta coincide con los filtros" : "No hay ventas registradas"}
+              emptyAction={hasActiveFilters ? { label: "Limpiar filtros", onClick: clearFilters } : undefined}
               keyExtractor={(venta) => venta.id}
               onRowClick={(venta) => router.push(`/ventas/${venta.id}`)}
               pagination={{
@@ -722,7 +723,16 @@ export function VentasList() {
                 ))}
               </div>
             ) : ventas.length === 0 ? (
-              <EmptyState icon={ShoppingCart} title="Sin ventas" description="No hay ventas registradas todavía" variant="search" />
+              hasActiveFilters ? (
+                <EmptyState
+                  icon={ShoppingCart}
+                  title="Ninguna venta coincide con los filtros"
+                  variant="search"
+                  action={{ label: "Limpiar filtros", onClick: clearFilters }}
+                />
+              ) : (
+                <EmptyState icon={ShoppingCart} title="Sin ventas" description="No hay ventas registradas todavía" variant="search" />
+              )
             ) : (
               <>
                 <ListaAnimada ids={ventas.map((x) => x.id)} className="space-y-2">

@@ -339,7 +339,9 @@ export function PosTerminal() {
       fetch("/api/caja/sesiones?current=true")
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
-          if (!cancelled) setCajaAbierta(!!data?.sesion)
+          // Sin respuesta no se sabe: queda lo último que se leyó. Si la caja es
+          // obligatoria, la venta igual la frena el servidor.
+          if (!cancelled && data) setCajaAbierta(!!data.sesion)
         })
         .catch(() => {})
     }
