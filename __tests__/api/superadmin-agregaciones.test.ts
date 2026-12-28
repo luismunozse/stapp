@@ -88,8 +88,8 @@ describe("GET /api/superadmin/payments — totals by currency, in SQL", () => {
     expect(rpcCalls(mem, "superadmin_pagos_por_moneda")[0]).toEqual({
       p_status: "PENDING",
       p_provider: "MERCADOPAGO",
-      p_desde: "2026-10-01",
-      p_hasta: "2026-10-31T23:59:59.999Z",
+      p_desde: "2026-10-01T03:00:00.000Z",
+      p_hasta: "2026-11-01T02:59:59.999Z",
       p_org_ids: null,
     })
   })

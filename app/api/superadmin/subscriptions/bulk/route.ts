@@ -29,7 +29,8 @@ export async function POST(request: Request) {
 
     const { action, organizationIds, dias, motivo, billingPeriod, immediate } = parsed.data
     let successCount = 0
-    let errorCount = 0
+    // Orgs que fallaron: el panel las nombra para poder reintentarlas.
+    const fallidas: string[] = []
     // Orgs que no se tocaron a propósito (no son errores): en "activate", las
     // que ya tienen un período pago vigente.
     let skippedCount = 0
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
           .eq("organization_id", orgId)
           .single()
 
-        if (!sub) { errorCount++; continue }
+        if (!sub) { fallidas.push(orgId); continue }
 
         // Enforce the same cumulative cap as the single endpoint.
         const { data: exts } = await supabaseAdmin
@@ -70,7 +71,7 @@ export async function POST(request: Request) {
           .select("dias_extendidos")
           .eq("organization_id", orgId)
         const existingSum = (exts ?? []).reduce((s, e) => s + (e.dias_extendidos || 0), 0)
-        if (exceedsTrialCap(existingSum, dias)) { errorCount++; continue }
+        if (exceedsTrialCap(existingSum, dias)) { fallidas.push(orgId); continue }
 
         // Con la prueba ya vencida los días corren desde hoy: sumados a la
         // fecha vieja, la prueba nueva podía nacer vencida.
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
         // Quien ya bajó a Free vuelve a la prueba del plan Profesional (igual
         // que en trial-extension); mover solo la fecha no le daba nada.
         const reabrePrueba = bajoAFree(sub)
-        if (reabrePrueba && !planDePrueba) { errorCount++; continue }
+        if (reabrePrueba && !planDePrueba) { fallidas.push(orgId); continue }
 
         // Never downgrade a paying/canceled sub by extending its trial.
         const nextStatus = reabrePrueba ? "TRIALING" : trialAdjustmentStatus(sub.status)
@@ -96,7 +97,7 @@ export async function POST(request: Request) {
           reabrePrueba ? update.is("payment_provider", null) : update
         ).select("id")
 
-        if (updateError || !actualizadas || actualizadas.length === 0) { errorCount++; continue }
+        if (updateError || !actualizadas || actualizadas.length === 0) { fallidas.push(orgId); continue }
 
         await supabaseAdmin.from("trial_extensions").insert({
           organization_id: orgId,
@@ -160,7 +161,7 @@ export async function POST(request: Request) {
           .eq("organization_id", orgId)
           .single()
 
-        if (!sub) { errorCount++; continue }
+        if (!sub) { fallidas.push(orgId); continue }
 
         // Una suscripción ACTIVE con período vigente ya está paga: pisarla con
         // "ahora + 1 período" podía acortar un anual y además cortaba su débito
@@ -177,7 +178,7 @@ export async function POST(request: Request) {
         // Pasa a MANUAL: cortar antes el débito automático (MercadoPago o
         // Creem), que si no seguiría cobrando y su webhook la sacaría de MANUAL.
         const baja = await cancelarCobroRecurrente(orgId)
-        if (!baja.ok) { errorCount++; continue }
+        if (!baja.ok) { fallidas.push(orgId); continue }
 
         const { error: updateError } = await supabaseAdmin
           .from("subscriptions")
@@ -194,7 +195,7 @@ export async function POST(request: Request) {
           })
           .eq("id", sub.id)
 
-        if (updateError) { errorCount++; continue }
+        if (updateError) { fallidas.push(orgId); continue }
 
         await supabaseAdmin.from("subscription_history").insert({
           subscription_id: sub.id,
@@ -220,12 +221,12 @@ export async function POST(request: Request) {
           .eq("organization_id", orgId)
           .single()
 
-        if (!sub || sub.status === "CANCELED") { errorCount++; continue }
+        if (!sub || sub.status === "CANCELED") { fallidas.push(orgId); continue }
 
         // Igual que la cancelación individual: primero el débito automático;
         // si falla, la org queda como estaba y cuenta como error.
         const baja = await cancelarCobroRecurrente(orgId)
-        if (!baja.ok) { errorCount++; continue }
+        if (!baja.ok) { fallidas.push(orgId); continue }
 
         const { error: updateError } = immediate
           ? await supabaseAdmin
@@ -237,7 +238,7 @@ export async function POST(request: Request) {
               .update({ cancel_at_period_end: true, canceled_at: now })
               .eq("id", sub.id)
 
-        if (updateError) { errorCount++; continue }
+        if (updateError) { fallidas.push(orgId); continue }
 
         await supabaseAdmin.from("subscription_history").insert({
           subscription_id: sub.id,
@@ -258,7 +259,8 @@ export async function POST(request: Request) {
       }
     }
 
-    await intento.completar({ successCount, errorCount, skippedCount })
+    const errorCount = fallidas.length
+    await intento.completar({ successCount, errorCount, skippedCount, fallidas })
 
     return NextResponse.json({
       success: true,
@@ -266,6 +268,7 @@ export async function POST(request: Request) {
       successCount,
       errorCount,
       skippedCount,
+      fallidas,
     })
   } catch (err) {
     console.error("Error in bulk subscription action:", err)

@@ -29,7 +29,7 @@ import { AroCarga } from "@/components/ui/spinner"
 
 interface WebhookEvent {
   id: string
-  provider: "MERCADOPAGO" | "REBILL"
+  provider: "MERCADOPAGO" | "CREEM" | "REBILL"
   event_type: string | null
   provider_event_id: string | null
   organization_id: string | null
@@ -417,6 +417,7 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
             <SelectContent>
               <SelectItem value="all">Todos</SelectItem>
               <SelectItem value="MERCADOPAGO">MercadoPago</SelectItem>
+              <SelectItem value="CREEM">Creem</SelectItem>
               <SelectItem value="REBILL">Rebill</SelectItem>
             </SelectContent>
           </Select>

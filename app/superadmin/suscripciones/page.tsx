@@ -47,6 +47,8 @@ import { formatDate } from "@/lib/utils"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { useLastUpdated } from "@/hooks/use-last-updated"
 import { LastUpdated } from "@/components/superadmin/last-updated"
+import { TalleresElegidos } from "@/components/superadmin/talleres-elegidos"
+import { nombreDeProveedor } from "@/lib/superadmin/proveedores-de-pago"
 import type { SubscriptionListItem } from "@/types/superadmin"
 import { getEffectivePlanLabel, isEffectivelyPremium, isTrialExpired, isActiveExpired } from "@/lib/subscription-status"
 import { toast } from "sonner"
@@ -70,6 +72,13 @@ interface SubsResponse {
     canceled: number
     past_due?: number
   }
+}
+
+interface ResultadoLote {
+  message: string
+  successCount: number
+  errorCount: number
+  fallidas: string[]
 }
 
 interface HistoryEntry {
@@ -98,7 +107,10 @@ export default function SuscripcionesPage() {
   const [counts, setCounts] = useState({ active: 0, trialing: 0, expiredTrials: 0, canceled: 0 })
 
   // Seleccion bulk
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [selectedKeys, setSelectedIds] = useState<Set<string>>(new Set())
+  // Solo cuentan los elegidos que se ven: los de otra página u otro filtro no entran en la acción.
+  const elegidos = subscriptions.map((s) => s.organization).filter((org) => org && selectedKeys.has(org.id))
+  const selectedIds = new Set(elegidos.map((org) => org.id))
 
   // Modales
   const [cancelModal, setCancelModal] = useState<{ open: boolean; orgId: string; orgName: string }>({ open: false, orgId: "", orgName: "" })
@@ -128,6 +140,7 @@ export default function SuscripcionesPage() {
 
   const { data: leido, error, loading, fetchData } = useSuperadminFetch<SubsResponse>()
   const { mutate, loading: mutating } = useSuperadminMutation()
+  const { mutate: mutarLote, loading: mutandoLote } = useSuperadminMutation<ResultadoLote>()
   const { formattedLastUpdated, markUpdated } = useLastUpdated()
 
   const fetchSubscriptions = useCallback(async () => {
@@ -288,7 +301,7 @@ export default function SuscripcionesPage() {
   }
 
   const handleBulkAction = async () => {
-    const orgIds = Array.from(selectedIds)
+    const orgIds = elegidos.map((org) => org.id)
     const body: Record<string, unknown> = { organizationIds: orgIds, action: bulkModal.action }
 
     if (bulkModal.action === "extend_trial") {
@@ -300,13 +313,20 @@ export default function SuscripcionesPage() {
       body.immediate = true
     }
 
-    await mutate("/api/superadmin/subscriptions/bulk", {
+    await mutarLote("/api/superadmin/subscriptions/bulk", {
       method: "POST",
       body,
-      successMessage: "Acción masiva completada",
-      onSuccess: () => {
+      onSuccess: ({ message, successCount, errorCount, fallidas }) => {
+        if (errorCount > 0) {
+          const nombres = elegidos.filter((org) => fallidas.includes(org.id)).map((org) => org.nombre)
+          const avisar = successCount > 0 ? toast.warning : toast.error
+          avisar(message, { description: `No se pudo con: ${nombres.join(", ")}`, duration: 15000 })
+        } else {
+          toast.success(message)
+        }
         setBulkModal({ open: false, action: "" })
-        setSelectedIds(new Set())
+        // Las que fallaron quedan elegidas para reintentar.
+        setSelectedIds(new Set(fallidas))
         setBulkDias("7")
         setBulkMotivo("")
         fetchSubscriptions()
@@ -440,8 +460,7 @@ export default function SuscripcionesPage() {
       hideOnMobile: true,
       render: (sub) => {
         if (!sub.payment_provider) return <span className="text-muted-foreground">-</span>
-        const labels: Record<string, string> = { MERCADOPAGO: "MercadoPago", REBILL: "Rebill (USD)" }
-        return <span className="text-sm">{labels[sub.payment_provider] || sub.payment_provider}</span>
+        return <span className="text-sm">{nombreDeProveedor(sub.payment_provider)}</span>
       },
     },
     {
@@ -534,7 +553,7 @@ export default function SuscripcionesPage() {
       {selectedIds.size > 0 && (
         <Card>
           <CardContent className="p-3 flex items-center gap-3">
-            <span className="text-sm font-medium">{selectedIds.size} seleccionadas</span>
+            <span className="text-sm font-medium">{selectedIds.size} {selectedIds.size === 1 ? "seleccionada" : "seleccionadas"}</span>
             <Button size="sm" variant="outline" onClick={() => setBulkModal({ open: true, action: "extend_trial" })}>
               <Clock className="h-4 w-4 mr-1" /> Extender trials
             </Button>
@@ -616,7 +635,7 @@ export default function SuscripcionesPage() {
             <DialogTitle>Cancelar suscripción</DialogTitle>
             <DialogDescription>
               Cancelar la suscripción de {cancelModal.orgName}. También se cancela el débito
-              automático en MercadoPago, si tiene uno.
+              automático en MercadoPago o Creem, si tiene uno.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
@@ -804,9 +823,12 @@ export default function SuscripcionesPage() {
             <DialogTitle>
               Acción masiva: {bulkModal.action === "extend_trial" ? "Extender trials" : bulkModal.action === "activate" ? "Activar Profesional" : "Cancelar"}
             </DialogTitle>
-            <DialogDescription>{selectedIds.size} organizaciones seleccionadas</DialogDescription>
+            <DialogDescription>
+              {selectedIds.size === 1 ? "1 organización seleccionada" : `${selectedIds.size} organizaciones seleccionadas`}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
+            <TalleresElegidos orgs={elegidos} />
             {bulkModal.action === "extend_trial" && (
               <>
                 <div className="space-y-2">
@@ -833,13 +855,14 @@ export default function SuscripcionesPage() {
             )}
             {bulkModal.action === "cancel" && (
               <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950 text-destructive-text text-sm">
-                Se cancelarán inmediatamente {selectedIds.size} suscripciones. Esta acción no se puede deshacer.
+                Pierden el plan Profesional en el momento, aunque tengan días pagos, y se corta su débito automático.
+                El débito no se puede reactivar desde acá.
               </div>
             )}
             <div className="flex gap-3 justify-end">
-              <Button variant="outline" onClick={() => setBulkModal({ open: false, action: "" })} disabled={mutating}>Cancelar</Button>
-              <Button onClick={handleBulkAction} disabled={mutating} variant={bulkModal.action === "cancel" ? "destructive" : "default"}>
-                {mutating ? <AroCarga className="h-4 w-4 mr-2" /> : null}
+              <Button variant="outline" onClick={() => setBulkModal({ open: false, action: "" })} disabled={mutandoLote}>Cancelar</Button>
+              <Button onClick={handleBulkAction} disabled={mutandoLote} variant={bulkModal.action === "cancel" ? "destructive" : "default"}>
+                {mutandoLote ? <AroCarga className="h-4 w-4 mr-2" /> : null}
                 Ejecutar ({selectedIds.size})
               </Button>
             </div>

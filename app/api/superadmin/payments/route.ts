@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { parsePagination } from "@/lib/api-utils"
 import { escapeOrIlikeTerm } from "@/lib/pg-search"
 import { montosDesdeRpc } from "@/lib/superadmin-montos"
+import { DEFAULT_TIMEZONE, dayRangeUtc, getZonedParts, monthRangeUtc } from "@/lib/timezone"
 import type { PaymentStats } from "@/types/superadmin"
 
 export async function GET(request: Request) {
@@ -14,8 +15,11 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const status = searchParams.get("status") || ""
     const provider = searchParams.get("provider") || ""
-    const dateFrom = searchParams.get("dateFrom") || ""
-    const dateTo = searchParams.get("dateTo") || ""
+    // Días y meses de Argentina: en UTC, lo cobrado después de las 21 cae al día siguiente.
+    const dateFrom = searchParams.get("dateFrom")
+    const dateTo = searchParams.get("dateTo")
+    const desde = dateFrom ? dayRangeUtc(dateFrom).desde : null
+    const hasta = dateTo ? dayRangeUtc(dateTo).hasta : null
     const search = searchParams.get("search") || ""
     const includeStats = searchParams.get("includeStats") === "true"
     const { page, limit, offset } = parsePagination(searchParams)
@@ -24,18 +28,14 @@ export async function GET(request: Request) {
     let searchOrgIds: string[] | null = null
     if (search.trim().length >= 2) {
       const s = escapeOrIlikeTerm(search)
-      const { data: matchingOrgs } = await supabaseAdmin
+      const { data: matchingOrgs, error: searchError } = await supabaseAdmin
         .from("organizations")
         .select("id")
         .or(`nombre.ilike.%${s}%,slug.ilike.%${s}%`)
         .limit(100)
+      if (searchError) throw searchError
+      // Sin coincidencias la lista sale vacía, pero los KPIs son globales y van igual.
       searchOrgIds = matchingOrgs?.map((o) => o.id) || []
-      if (searchOrgIds.length === 0) {
-        // Sin orgs que coincidan no hay pagos que listar ni sumar. Los KPIs son
-        // globales (no dependen de la búsqueda), así que no se piden acá.
-        const emptyResponse: any = { payments: [], total: 0, page, limit, totalAmountByCurrency: [] }
-        return NextResponse.json(emptyResponse)
-      }
     }
 
     // Query base para pagos — ahora incluye plan_name, period_start, period_end, provider_payment_id
@@ -79,13 +79,13 @@ export async function GET(request: Request) {
     }
 
     // Filtro de fecha desde
-    if (dateFrom) {
-      query = query.gte("paid_at", dateFrom)
+    if (desde) {
+      query = query.gte("paid_at", desde)
     }
 
     // Filtro de fecha hasta
-    if (dateTo) {
-      query = query.lte("paid_at", dateTo + "T23:59:59.999Z")
+    if (hasta) {
+      query = query.lte("paid_at", hasta)
     }
 
     // Paginación
@@ -105,7 +105,8 @@ export async function GET(request: Request) {
     }) => supabaseAdmin.rpc("superadmin_pagos_por_moneda", args)
 
     const now = new Date()
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
+    const hoy = getZonedParts(now, DEFAULT_TIMEZONE)
+    const startOfMonth = monthRangeUtc(hoy.year, hoy.month).desde.toISOString()
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString()
 
     const [
@@ -122,8 +123,8 @@ export async function GET(request: Request) {
       pagosPorMoneda({
         p_status: status ? status.toUpperCase() : "SUCCEEDED",
         p_provider: provider ? provider.toUpperCase() : null,
-        p_desde: dateFrom || null,
-        p_hasta: dateTo ? dateTo + "T23:59:59.999Z" : null,
+        p_desde: desde,
+        p_hasta: hasta,
         p_org_ids: searchOrgIds,
       }),
       // KPIs (solo si se piden)

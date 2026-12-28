@@ -31,6 +31,7 @@ export function ReconcileMpCard({ onReconciled }: { onReconciled?: () => void })
     message: string
     recentManual: { id: string; paid_at: string; amount: number } | null
     organizationSlug?: string | null
+    organizationId?: string | null
   } | null>(null)
   const [lastResult, setLastResult] = useState<any>(null)
   const [lastError, setLastError] = useState<{
@@ -88,6 +89,7 @@ export function ReconcileMpCard({ onReconciled }: { onReconciled?: () => void })
           message: data.message,
           recentManual: data.recentManual ?? null,
           organizationSlug: data.organizationSlug ?? null,
+          organizationId: data.organizationId ?? null,
         })
         return
       }
@@ -212,13 +214,13 @@ export function ReconcileMpCard({ onReconciled }: { onReconciled?: () => void })
                     {new Date(conflict.recentManual.paid_at).toLocaleString("es-AR", { timeZone: DEFAULT_TIMEZONE })}
                   </p>
                 )}
-                {conflict.organizationSlug && (
+                {conflict.organizationId && (
                   <Link
-                    href={`/superadmin/organizaciones/${conflict.organizationSlug}`}
+                    href={`/superadmin/organizaciones/${conflict.organizationId}`}
                     className="text-xs text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
                   >
                     <ExternalLink className="h-3 w-3" />
-                    Ver organización: {conflict.organizationSlug}
+                    Ver organización: {conflict.organizationSlug ?? conflict.organizationId}
                   </Link>
                 )}
               </div>
