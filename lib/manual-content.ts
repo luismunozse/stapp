@@ -305,6 +305,18 @@ export const manualSections: ManualSection[] = [
         roles: ["ADMIN", "VENDEDOR"],
       },
       {
+        subtitle: "Mantenimientos que se repiten",
+        body: "Si a un cliente le hacés el mismo trabajo cada tanto (por ejemplo, un mantenimiento mensual), programalo desde su ficha, en \"Mantenimientos\" (en el celular, dentro de \"Órdenes\"). El día que corresponde, desde las 8 de la mañana, la orden se crea sola en Recibido con el servicio ya cargado, y te llega un aviso.",
+        steps: [
+          "Tocá \"Programar\" y elegí el servicio de tu lista",
+          "Completá la descripción, el tipo de equipo, la fecha de la primera orden y cada cuánto se repite: todos los meses, cada 2, 3 o 6 meses, o una vez por año",
+          "Elegí el precio: el que tenga tu lista ese día o uno fijo para ese cliente",
+          "Con \"Pausar\" deja de crear órdenes. Al reanudarlo sigue desde la próxima fecha, sin crear las que pasaron",
+        ],
+        tip: "La orden se cobra cuando hacés el trabajo, como cualquier otra, y al cliente no se le escribe al crearla. Estas órdenes cuentan para el límite mensual de tu plan.",
+        roles: ["ADMIN"],
+      },
+      {
         subtitle: "Historial del cliente",
         body: "Desde la ficha de cada cliente podés ver todo su historial: órdenes de servicio, ventas realizadas, estado de cuenta corriente y garantías activas. Esto te permite dar un servicio personalizado.",
       },

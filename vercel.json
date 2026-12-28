@@ -54,6 +54,10 @@
       "schedule": "0 * * * *"
     },
     {
+      "path": "/api/cron/mantenimientos",
+      "schedule": "0 * * * *"
+    },
+    {
       "path": "/api/cron/turnos-recordatorios",
       "schedule": "0 * * * *"
     },

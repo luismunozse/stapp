@@ -24,6 +24,9 @@ export function enHorarioDeRecordatorios(horaLocal: number): boolean {
   return horaLocal >= HORA_RECORDATORIOS_LOCAL && horaLocal <= HORA_RECORDATORIOS_LOCAL_FIN
 }
 
+/** Hora local del taller desde la que se crean las órdenes de los mantenimientos programados. */
+export const HORA_MANTENIMIENTOS_LOCAL = 8
+
 /**
  * Presupuesto de trabajo de un cron de 60 s (maxDuration). Pasado este tiempo
  * la corrida corta sola y responde; lo que faltó lo retoma la siguiente.
@@ -80,6 +83,14 @@ export const CRON_JOBS: CronJobDefinition[] = [
     schedule: "Desde las 10:00 AM (hora local de cada taller)",
     description: "Avisa al cliente antes de que venza su garantía (solo talleres con el aviso prendido)",
     leEscribeA: "los clientes de los talleres, aunque allá no sea horario de avisos",
+  },
+  {
+    id: "mantenimientos",
+    name: "Mantenimientos programados",
+    path: "/api/cron/mantenimientos",
+    schedule: "Desde las 8:00 AM (hora local de cada taller)",
+    description: "Crea las órdenes de los mantenimientos que vencen",
+    leEscribeA: "los administradores de los talleres con un mantenimiento vencido",
   },
   {
     id: "lifecycle-emails",

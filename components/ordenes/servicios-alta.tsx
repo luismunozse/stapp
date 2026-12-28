@@ -1,17 +1,15 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MoneyInput } from "@/components/ui/money-input"
-import { PrecioEnMoneda } from "@/components/moneda/precio-en-moneda"
+import { ListaServicios, useServiciosDelTaller } from "@/components/servicios/lista-servicios"
 import { SelectorVariante } from "@/components/servicios/selector-variante"
 import { useCurrency } from "@/contexts/currency-context"
-import { pedirApi } from "@/lib/pedir-api"
-import { leerVariantes, coincideBusqueda } from "@/lib/servicios/variantes"
 import {
   MAX_SERVICIOS_ALTA,
   resolverServicioAlta,
@@ -22,9 +20,6 @@ import {
 import { AvisoNoCargo } from "./aviso-no-cargo"
 import { AvisoConversion, motivoBloqueoDivisa, type CotizacionLineaNueva } from "./divisa-orden"
 import { AvisoPrecioMayorista } from "./precio-mayorista"
-
-/** Desde esta cantidad de servicios, la lista trae buscador. */
-const MIN_PARA_BUSCAR = 8
 
 interface ServiciosAltaProps {
   servicios: ServicioAlta[]
@@ -42,35 +37,10 @@ interface ServiciosAltaProps {
 export function ServiciosAlta({ servicios, onChange, equipo, descuentoPct, cotizacion, total }: ServiciosAltaProps) {
   const { formatPrice } = useCurrency()
   const [abierto, setAbierto] = useState(false)
-  const [busqueda, setBusqueda] = useState("")
-  const [catalogo, setCatalogo] = useState<ServicioDeCatalogo[] | null>(null)
-  const [error, setError] = useState(false)
-  const [intento, setIntento] = useState(0)
+  // La lista se pide recién al abrirla: la mayoría de las órdenes no la usa.
+  const { servicios: catalogo, error, reintentar } = useServiciosDelTaller(abierto)
   // Servicio en divisa que no se puede cargar hoy (sin cotización, función apagada).
   const [bloqueado, setBloqueado] = useState<ServicioDeCatalogo | null>(null)
-
-  // La lista se pide recién al abrirla: la mayoría de las órdenes no la usa.
-  useEffect(() => {
-    if (!abierto || catalogo) return
-    let vigente = true
-    pedirApi("/api/servicios", { cache: "no-store" }, "No pudimos cargar los servicios.")
-      .then((res) => res.json())
-      .then((data) => {
-        if (!vigente) return
-        setCatalogo(
-          ((data?.servicios ?? []) as any[]).map((s) => ({
-            id: s.id,
-            nombre: s.nombre,
-            precio: Number(s.precio) || 0,
-            moneda: s.moneda ?? null,
-            variantes: leerVariantes(s.variantes),
-          })),
-        )
-        setError(false)
-      })
-      .catch(() => { if (vigente) setError(true) })
-    return () => { vigente = false }
-  }, [abierto, catalogo, intento])
 
   const cambiar = (indice: number, cambios: Partial<ServicioAlta>) =>
     onChange(servicios.map((s, i) => (i === indice ? { ...s, ...cambios } : s)))
@@ -86,11 +56,8 @@ export function ServiciosAlta({ servicios, onChange, equipo, descuentoPct, cotiz
 
   const cerrar = () => {
     setAbierto(false)
-    setBusqueda("")
     setBloqueado(null)
   }
-
-  const encontrados = (catalogo ?? []).filter((s) => coincideBusqueda(s.nombre, busqueda))
 
   return (
     <div
@@ -129,46 +96,15 @@ export function ServiciosAlta({ servicios, onChange, equipo, descuentoPct, cotiz
 
       {abierto ? (
         <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
-          {error && !catalogo ? (
-            <AvisoNoCargo que="los servicios" onReintentar={() => setIntento((n) => n + 1)}>
+          {error ? (
+            <AvisoNoCargo que="los servicios" onReintentar={reintentar}>
               Podés crear la orden igual y agregarlos después.
             </AvisoNoCargo>
           ) : !catalogo ? (
             <p className="text-sm text-muted-foreground">Cargando servicios...</p>
-          ) : catalogo.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Todavía no cargaste servicios. Los creás en la sección Servicios del menú.
-            </p>
           ) : (
             <>
-              {catalogo.length >= MIN_PARA_BUSCAR && (
-                <Input
-                  aria-label="Buscar servicio"
-                  placeholder="Buscar servicio..."
-                  value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
-                />
-              )}
-              {encontrados.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Ningún servicio coincide.</p>
-              ) : (
-                <ul aria-label="Servicios de tu lista" className="max-h-60 divide-y overflow-y-auto rounded-md border bg-background">
-                  {encontrados.map((s) => (
-                    <li key={s.id}>
-                      <button
-                        type="button"
-                        onClick={() => elegir(s)}
-                        className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-accent"
-                      >
-                        <span className="min-w-0 break-words">{s.nombre}</span>
-                        <span className="shrink-0 text-muted-foreground">
-                          {s.variantes.length > 0 ? "por modelo" : <PrecioEnMoneda monto={s.precio} moneda={s.moneda} />}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <ListaServicios servicios={catalogo} onElegir={elegir} />
               {bloqueado?.moneda && (
                 <AvisoConversion moneda={bloqueado.moneda} precioOrigen={null} nombre={bloqueado.nombre} cotizacion={cotizacion} />
               )}

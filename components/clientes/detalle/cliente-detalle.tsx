@@ -17,11 +17,13 @@ import { CuentaCorrientePanel } from "./cuenta-corriente-panel"
 import { ReparacionesExpressDialog } from "./reparaciones-express-dialog"
 import { ClienteOrdenesPendientes } from "./cliente-ordenes-pendientes"
 import { ClienteOrdenesHistorial } from "./cliente-ordenes-historial"
+import { ClienteMantenimientos } from "./cliente-mantenimientos"
 import { ClienteCotizaciones } from "./cliente-cotizaciones"
 import { ClienteSectores } from "./cliente-sectores"
 import { ClienteVehiculos } from "@/components/vehiculos/cliente-vehiculos"
 import { ClienteNotasCreditoLink } from "./cliente-notas-credito-link"
 import { resumenDeudaCliente } from "@/lib/cliente-deuda-resumen"
+import { descuentoClientePct } from "@/lib/precios"
 import type { Cliente } from "@/types"
 
 // Throws with the HTTP status so the detail can tell "not found" from a failed load.
@@ -182,6 +184,9 @@ export function ClienteDetalle({ clienteId, canReparacionesExpress = false }: Cl
         )}
         <div className={mobileSectionClass(seccion, "ordenes")}>
           <ClienteOrdenesHistorial clienteId={clienteId} />
+        </div>
+        <div className={mobileSectionClass(seccion, "ordenes")}>
+          <ClienteMantenimientos clienteId={clienteId} descuentoPct={descuentoClientePct(cliente)} />
         </div>
         <div className={mobileSectionClass(seccion, "ordenes")}>
           <ClienteCotizaciones clienteId={clienteId} />

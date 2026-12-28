@@ -182,7 +182,7 @@ describe("buildOrganizationExportStream", () => {
     "users", "ordenes_servicio", "inventario", "proveedores", "cotizaciones", "ordenes_compra", "orden_eventos",
     "cobros_orden", "orden_danos", "recepciones", "garantias", "garantias_venta", "reclamos_garantia", "vehiculos",
     "movimientos_inventario", "inventario_series", "inventario_lotes", "proveedor_contactos", "servicios",
-    "movimientos_caja", "turnos",
+    "movimientos_caja", "turnos", "mantenimientos",
   ] as const
   type TablasDatos = Record<(typeof TABLAS_DATOS)[number], ReturnType<typeof createChainMock>>
 
@@ -237,6 +237,7 @@ describe("buildOrganizationExportStream", () => {
       "inventario_lotes.csv",
       "inventario_movimientos.csv",
       "inventario_series.csv",
+      "mantenimientos.csv",
       "notas_credito.csv",
       "ordenes.csv",
       "ordenes_checklist.csv",
