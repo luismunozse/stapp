@@ -58,7 +58,8 @@ import {
 import { formatDateTime } from "@/lib/utils"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
-import { pedirApi } from "@/lib/pedir-api"
+import { leerApi, pedirApi } from "@/lib/pedir-api"
+import { MAX_REGISTROS_EXPORTADOS } from "@/lib/superadmin/filtros-auditoria"
 import { toast } from "sonner"
 import { useLastUpdated } from "@/hooks/use-last-updated"
 import { LastUpdated } from "@/components/superadmin/last-updated"
@@ -354,18 +355,10 @@ export default function LogsPage() {
   useEffect(() => {
     const loadOrgs = async () => {
       try {
-        const res = await fetch("/api/superadmin/organizations?limit=500")
-        if (res.ok) {
-          const data = await res.json()
-          setOrganizations(
-            (data.organizations || []).map((o: { id: string; nombre: string }) => ({
-              id: o.id,
-              nombre: o.nombre,
-            }))
-          )
-        }
+        const data = await leerApi("/api/superadmin/organizations/opciones")
+        setOrganizations(data.organizations || [])
       } catch {
-        // silencioso
+        toast.error("No se pudieron cargar los talleres para el filtro.")
       }
     }
     loadOrgs()
@@ -461,6 +454,7 @@ export default function LogsPage() {
         undefined,
         "No se pudo exportar la auditoría."
       )
+      const totales = Number(response.headers.get("X-Registros-Totales"))
       const blob = await response.blob()
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
@@ -470,6 +464,11 @@ export default function LogsPage() {
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
+      if (totales > MAX_REGISTROS_EXPORTADOS) {
+        toast.warning(`Bajaron los ${MAX_REGISTROS_EXPORTADOS.toLocaleString("es-AR")} más recientes de ${totales.toLocaleString("es-AR")}`, {
+          description: "Para el resto, exportá por fechas.",
+        })
+      }
     } catch (err) {
       console.error("Error exporting:", err)
       toast.error("No se pudo exportar la auditoría.")

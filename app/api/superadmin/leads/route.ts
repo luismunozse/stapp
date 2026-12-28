@@ -3,7 +3,7 @@ import { z } from "zod"
 import { requireSuperadmin } from "@/lib/superadmin-auth"
 import { supabaseAdmin } from "@/lib/supabase"
 import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
-import { safeParseBody } from "@/lib/api-utils"
+import { parsePagination, safeParseBody } from "@/lib/api-utils"
 import { escapeOrIlikeTerm } from "@/lib/pg-search"
 
 const updateLeadSchema = z.object({
@@ -18,25 +18,37 @@ const updateLeadSchema = z.object({
   interes: z.string().max(500).nullable().optional(),
 })
 
+function filtrarLeads(query: any, searchParams: URLSearchParams): any {
+  for (const campo of ["estado", "origen", "urgencia"]) {
+    const valor = searchParams.get(campo)
+    if (valor && valor !== "TODOS") query = query.eq(campo, valor)
+  }
+
+  const minScore = parseInt(searchParams.get("minScore") || "")
+  if (minScore > 0) query = query.gte("score", minScore)
+
+  const s = escapeOrIlikeTerm(searchParams.get("search") || "")
+  if (s) {
+    query = query.or(`nombre.ilike.%${s}%,email.ilike.%${s}%,telefono.ilike.%${s}%,empresa.ilike.%${s}%`)
+  }
+  return query
+}
+
 export async function GET(request: NextRequest) {
   const { error } = await requireSuperadmin()
   if (error) return error
 
   try {
     const { searchParams } = new URL(request.url)
-    const estado = searchParams.get("estado")
-    const origen = searchParams.get("origen")
-    const urgencia = searchParams.get("urgencia")
-    const minScoreRaw = searchParams.get("minScore")
     const sort = searchParams.get("sort") || "score_desc"
-    const search = searchParams.get("search")
-    const limit = parseInt(searchParams.get("limit") || "50")
-    const offset = parseInt(searchParams.get("offset") || "0")
+    const { limit, offset } = parsePagination(searchParams, { limit: 50 })
 
-    let query = supabaseAdmin
-      .from("leads")
-      .select("*, chatbot_conversaciones(id, session_id, created_at, lead_capturado)", { count: "exact" })
-      .range(offset, offset + limit - 1)
+    let query = filtrarLeads(
+      supabaseAdmin
+        .from("leads")
+        .select("*, chatbot_conversaciones(id, session_id, created_at, lead_capturado)", { count: "exact" }),
+      searchParams
+    )
 
     if (sort === "score_desc") {
       query = query.order("score", { ascending: false }).order("created_at", { ascending: false })
@@ -48,39 +60,22 @@ export async function GET(request: NextRequest) {
       query = query.order("created_at", { ascending: false })
     }
 
-    if (estado && estado !== "TODOS") {
-      query = query.eq("estado", estado)
-    }
+    // Los totales se cuentan en la base, con los mismos filtros: la lista trae una página.
+    const contar = () => filtrarLeads(supabaseAdmin.from("leads").select("id", { count: "exact", head: true }), searchParams)
 
-    if (origen && origen !== "TODOS") {
-      query = query.eq("origen", origen)
-    }
+    const [lista, calientes, calificados, convertidos] = await Promise.all([
+      query.order("id", { ascending: true }).range(offset, offset + limit - 1),
+      contar().gte("score", 80),
+      contar().or("score.gte.70,estado.eq.CALIFICADO"),
+      contar().eq("estado", "CONVERTIDO"),
+    ])
+    for (const res of [lista, calientes, calificados, convertidos]) if (res.error) throw res.error
 
-    if (urgencia && urgencia !== "TODOS") {
-      query = query.eq("urgencia", urgencia)
-    }
-
-    if (minScoreRaw) {
-      const minScore = parseInt(minScoreRaw)
-      if (Number.isFinite(minScore) && minScore > 0) {
-        query = query.gte("score", minScore)
-      }
-    }
-
-    if (search) {
-      const s = escapeOrIlikeTerm(search)
-      if (s) {
-        query = query.or(
-          `nombre.ilike.%${s}%,email.ilike.%${s}%,telefono.ilike.%${s}%,empresa.ilike.%${s}%`
-        )
-      }
-    }
-
-    const { data, error: dbError, count } = await query
-
-    if (dbError) throw dbError
-
-    return NextResponse.json({ leads: data || [], total: count || 0 })
+    return NextResponse.json({
+      leads: lista.data || [],
+      total: lista.count || 0,
+      stats: { calientes: calientes.count || 0, calificados: calificados.count || 0, convertidos: convertidos.count || 0 },
+    })
   } catch (err) {
     console.error("Error fetching leads:", err)
     return NextResponse.json({ error: "Error al obtener leads" }, { status: 500 })

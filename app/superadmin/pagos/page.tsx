@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -23,6 +23,9 @@ import {
 } from "lucide-react"
 import { formatDate, formatDateTime } from "@/lib/utils"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
+import type { CSVColumn } from "@/lib/csv-export"
+import { exportarLista } from "@/lib/superadmin/exportar-lista"
+import { AroCarga } from "@/components/ui/spinner"
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
 import { useLastUpdated } from "@/hooks/use-last-updated"
 import { LastUpdated } from "@/components/superadmin/last-updated"
@@ -32,6 +35,19 @@ import { ReconcileMpCard } from "./_components/reconcile-mp-card"
 import { WebhookEventsCard } from "./_components/webhook-events-card"
 
 const PAGE_SIZE = 20
+
+const COLUMNAS_CSV: CSVColumn<PaymentWithOrg>[] = [
+  { key: "paid_at", header: "fecha", transform: (paidAt, pago) => paidAt || pago.created_at },
+  { key: "organization.nombre", header: "organizacion" },
+  { key: "amount", header: "monto" },
+  { key: "currency", header: "moneda" },
+  { key: "status", header: "estado" },
+  { key: "payment_provider", header: "proveedor" },
+  { key: "plan_name", header: "plan" },
+  { key: "period_start", header: "periodo_inicio" },
+  { key: "period_end", header: "periodo_fin" },
+  { key: "provider_payment_id", header: "payment_id" },
+]
 
 function isSafeUrl(url: string): boolean {
   try {
@@ -82,22 +98,30 @@ export default function PagosPage() {
   const [searchInput, setSearchInput] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
   const [page, setPage] = useState(1)
+  const [exportando, setExportando] = useState(false)
   const [total, setTotal] = useState(0)
   const [stats, setStats] = useState<PaymentStats | null>(null)
 
   const { data: leido, error, loading, fetchData } = useSuperadminFetch<PaymentsResponse>()
   const { formattedLastUpdated, markUpdated } = useLastUpdated()
 
-  const fetchPayments = useCallback(async () => {
-    const params = new URLSearchParams({
-      page: page.toString(),
-      limit: PAGE_SIZE.toString(),
-      includeStats: "true",
+  const filtros = useMemo<Record<string, string>>(
+    () => ({
       ...(statusFilter && { status: statusFilter }),
       ...(providerFilter && { provider: providerFilter }),
       ...(dateFrom && { dateFrom }),
       ...(dateTo && { dateTo }),
       ...(searchQuery && { search: searchQuery }),
+    }),
+    [statusFilter, providerFilter, dateFrom, dateTo, searchQuery]
+  )
+
+  const fetchPayments = useCallback(async () => {
+    const params = new URLSearchParams({
+      ...filtros,
+      page: page.toString(),
+      limit: PAGE_SIZE.toString(),
+      includeStats: "true",
     })
 
     const result = await fetchData(`/api/superadmin/payments?${params}`)
@@ -107,7 +131,7 @@ export default function PagosPage() {
       setStats(result.stats || null)
       markUpdated()
     }
-  }, [page, statusFilter, providerFilter, dateFrom, dateTo, searchQuery, fetchData])
+  }, [page, filtros, fetchData])
 
   useEffect(() => {
     fetchPayments()
@@ -122,30 +146,16 @@ export default function PagosPage() {
     return () => clearTimeout(timer)
   }, [searchInput])
 
-  const handleExportCSV = () => {
-    const csv = [
-      "fecha,organizacion,monto,estado,proveedor,plan,periodo_inicio,periodo_fin,payment_id",
-      ...payments.map((p) =>
-        [
-          p.paid_at || p.created_at,
-          `"${p.organization?.nombre || "-"}"`,
-          p.amount,
-          p.status,
-          p.payment_provider || "-",
-          `"${p.plan_name || "-"}"`,
-          p.period_start || "",
-          p.period_end || "",
-          p.provider_payment_id || "",
-        ].join(",")
-      ),
-    ].join("\n")
-    const blob = new Blob([csv], { type: "text/csv" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `pagos-${new Date().toISOString().split("T")[0]}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+  const handleExportCSV = async () => {
+    setExportando(true)
+    await exportarLista<PaymentWithOrg>({
+      url: "/api/superadmin/payments",
+      filtros,
+      campo: "payments",
+      columnas: COLUMNAS_CSV,
+      archivo: "pagos",
+    })
+    setExportando(false)
   }
 
   const getStatusBadge = (status: string) => {
@@ -320,9 +330,9 @@ export default function PagosPage() {
         <Button
           variant="outline"
           onClick={handleExportCSV}
-          disabled={payments.length === 0}
+          disabled={payments.length === 0 || exportando}
         >
-          <Download className="h-4 w-4 mr-2" />
+          {exportando ? <AroCarga className="h-4 w-4 mr-2" /> : <Download className="h-4 w-4 mr-2" />}
           Exportar CSV
         </Button>
       }

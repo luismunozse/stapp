@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -26,6 +26,8 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { formatDate } from "@/lib/utils"
+import type { CSVColumn } from "@/lib/csv-export"
+import { bajarCSV, exportarLista } from "@/lib/superadmin/exportar-lista"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { useLastUpdated } from "@/hooks/use-last-updated"
 import { LastUpdated } from "@/components/superadmin/last-updated"
@@ -34,6 +36,16 @@ import { getEffectivePlanLabel, isEffectivelyPremium, isTrialExpired, isActiveEx
 import { AroCarga } from "@/components/ui/spinner"
 
 const PAGE_SIZE = 20
+
+const COLUMNAS_CSV: CSVColumn<OrganizationListItem>[] = [
+  { key: "nombre", header: "nombre" },
+  { key: "slug", header: "slug" },
+  { key: "email", header: "email" },
+  { key: "telefono", header: "telefono" },
+  { key: "subscription", header: "plan", transform: (sub) => getEffectivePlanLabel(sub) },
+  { key: "activo", header: "estado", transform: (activo) => (activo ? "Activa" : "Inactiva") },
+  { key: "created_at", header: "creada" },
+]
 
 interface OrgsResponse {
   organizations: OrganizationListItem[]
@@ -53,6 +65,7 @@ export default function OrganizacionesPage() {
   const [statusFilter, setStatusFilter] = useState("")
   const [planFilter, setPlanFilter] = useState("")
   const [page, setPage] = useState(1)
+  const [exportando, setExportando] = useState(false)
   const [total, setTotal] = useState(0)
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
@@ -111,17 +124,19 @@ export default function OrganizacionesPage() {
     }, 400)
   }
 
-  const fetchOrganizations = useCallback(async () => {
-    const params = new URLSearchParams({
-      page: page.toString(),
-      limit: PAGE_SIZE.toString(),
+  const filtros = useMemo<Record<string, string>>(
+    () => ({
       ...(debouncedSearch && { search: debouncedSearch }),
       ...(debouncedAdminEmail && { admin_email: debouncedAdminEmail }),
       ...(statusFilter && { status: statusFilter }),
       ...(planFilter && { plan: planFilter }),
-      ...(sortKey && { sort: sortKey }),
-      ...(sortKey && { dir: sortDir }),
-    })
+      ...(sortKey && { sort: sortKey, dir: sortDir }),
+    }),
+    [debouncedSearch, debouncedAdminEmail, statusFilter, planFilter, sortKey, sortDir]
+  )
+
+  const fetchOrganizations = useCallback(async () => {
+    const params = new URLSearchParams({ ...filtros, page: page.toString(), limit: PAGE_SIZE.toString() })
 
     const result = await fetchData(`/api/superadmin/organizations?${params}`)
     if (result) {
@@ -130,34 +145,22 @@ export default function OrganizacionesPage() {
       if (result.kpis) setKpis(result.kpis)
       markUpdated()
     }
-  }, [page, debouncedSearch, debouncedAdminEmail, statusFilter, planFilter, sortKey, sortDir, fetchData])
+  }, [page, filtros, fetchData])
 
   useEffect(() => {
     fetchOrganizations()
   }, [fetchOrganizations])
 
-  const handleExportCSV = () => {
-    const csv = [
-      "nombre,slug,email,telefono,plan,estado,creada",
-      ...organizations.map((org) =>
-        [
-          `"${org.nombre}"`,
-          org.slug,
-          org.email || "-",
-          org.telefono || "-",
-          getEffectivePlanLabel(org.subscription),
-          org.activo ? "Activa" : "Inactiva",
-          org.created_at,
-        ].join(",")
-      ),
-    ].join("\n")
-    const blob = new Blob([csv], { type: "text/csv" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `organizaciones-${new Date().toISOString().split("T")[0]}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+  const handleExportCSV = async () => {
+    setExportando(true)
+    await exportarLista<OrganizationListItem>({
+      url: "/api/superadmin/organizations",
+      filtros,
+      campo: "organizations",
+      columnas: COLUMNAS_CSV,
+      archivo: "organizaciones",
+    })
+    setExportando(false)
   }
 
   const performToggle = async (
@@ -197,27 +200,7 @@ export default function OrganizacionesPage() {
   const handleExportSelectedCSV = () => {
     const selected = organizations.filter((org) => selectedIds.includes(org.id))
     if (selected.length === 0) return
-    const csv = [
-      "nombre,slug,email,telefono,plan,estado,creada",
-      ...selected.map((org) =>
-        [
-          `"${org.nombre}"`,
-          org.slug,
-          org.email || "-",
-          org.telefono || "-",
-          getEffectivePlanLabel(org.subscription),
-          org.activo ? "Activa" : "Inactiva",
-          org.created_at,
-        ].join(",")
-      ),
-    ].join("\n")
-    const blob = new Blob([csv], { type: "text/csv" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `organizaciones-seleccionadas-${new Date().toISOString().split("T")[0]}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+    bajarCSV(selected, COLUMNAS_CSV, "organizaciones-seleccionadas")
   }
 
   const handleBulkToggle = async (activo: boolean) => {
@@ -506,9 +489,9 @@ export default function OrganizacionesPage() {
         <Button
           variant="outline"
           onClick={handleExportCSV}
-          disabled={organizations.length === 0}
+          disabled={organizations.length === 0 || exportando}
         >
-          <Download className="h-4 w-4 mr-2" />
+          {exportando ? <AroCarga className="h-4 w-4 mr-2" /> : <Download className="h-4 w-4 mr-2" />}
           Exportar CSV
         </Button>
       }
