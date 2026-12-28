@@ -10,7 +10,14 @@ import { AuthSplitLayout } from "@/components/auth/auth-split-layout"
 import { AuthHeader } from "@/components/auth/auth-header"
 import { isValidTenantSlug } from "@/lib/account-deletion/urls"
 import { ArrowRight, Building2, Trash2, UserPlus } from "lucide-react"
-import { RECENT_TENANTS_KEY, TENANT_STORAGE_KEY, pantallaDeEntrada, rememberTenant } from "@/lib/app-entry-tenants"
+import {
+  RECENT_TENANTS_KEY,
+  TENANT_STORAGE_KEY,
+  buscarNegocio,
+  forgetTenant,
+  pantallaDeEntrada,
+  rememberTenant,
+} from "@/lib/app-entry-tenants"
 import { AroCarga } from "@/components/ui/spinner"
 
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
@@ -35,14 +42,27 @@ export default function AppEntryPage() {
   const navigateToTenant = async (tenantSlug: string) => {
     setNavigating(true)
     setError("")
-    rememberTenant(tenantSlug)
-    const pantalla = await pantallaDeEntrada()
+    const [negocio, pantalla] = await Promise.all([buscarNegocio(tenantSlug), pantallaDeEntrada()])
+    if (negocio === "not_found") {
+      // Recordarlo dejaba la app atada a "Negocio no encontrado" en cada apertura.
+      forgetTenant(tenantSlug)
+      setRecentTenants((prev) => prev.filter((s) => s !== tenantSlug))
+      setSlug(tenantSlug)
+      setError(`No encontramos el negocio "${tenantSlug}". Revisá cómo está escrito.`)
+      setLoading(false)
+      setNavigating(false)
+      return
+    }
+    // Sin confirmación (corte, demora) se entra igual, pero no se lo recuerda todavía.
+    if (negocio === "found") rememberTenant(tenantSlug)
     // replace(): si esta pantalla quedara en el historial, el botón Atrás desde
     // el panel volvería acá y de acá al panel, sin poder salir de la app.
     window.location.replace(`${PROTOCOL}://${tenantSlug}.${ROOT_DOMAIN}${pantalla}`)
   }
 
   useEffect(() => {
+    // "Cambiar de negocio" llega con ?cambiar=1: sin esto se volvía siempre al guardado.
+    if (new URLSearchParams(window.location.search).has("cambiar")) localStorage.removeItem(TENANT_STORAGE_KEY)
     const savedSlug = localStorage.getItem(TENANT_STORAGE_KEY)
     const recent = JSON.parse(localStorage.getItem(RECENT_TENANTS_KEY) || "[]") as string[]
     setRecentTenants(recent)

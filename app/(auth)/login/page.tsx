@@ -15,7 +15,7 @@ import { BusinessLogo } from "@/components/shared/business-logo"
 import { savePWATokens } from "@/components/auth/session-refresher"
 import { extractAuthCode, parseRequires2FA, tenantDashboardUrl } from "@/lib/auth-client"
 import { isNativePlatform } from "@/lib/capacitor"
-import { rememberTenant } from "@/lib/app-entry-tenants"
+import { ENTRADA_CAMBIAR_NEGOCIO, rememberTenant } from "@/lib/app-entry-tenants"
 import { useIsNativePlatform } from "@/hooks/use-is-native-platform"
 import { useNativeGoogleSignInAvailable } from "@/hooks/use-native-google-sign-in"
 import { TwoFactorVerify } from "@/components/auth/two-factor-verify"
@@ -552,9 +552,8 @@ function LoginForm() {
               <div>
                 <button
                   onClick={() => {
-                    localStorage.removeItem("stapp-tenant-slug")
                     const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
-                    window.location.href = `https://${rootDomain}/app-entry`
+                    window.location.href = `https://${rootDomain}${ENTRADA_CAMBIAR_NEGOCIO}`
                   }}
                   className="text-muted-foreground hover:text-primary hover:underline"
                 >

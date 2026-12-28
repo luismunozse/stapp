@@ -1,3 +1,5 @@
+import { tenantLookupOutcome, type TenantLookupOutcome } from "@/lib/tenant-lookup"
+
 /**
  * Negocio recordado por la app nativa. /app-entry (dominio raíz) lo lee al
  * abrir la app y redirige directo a su panel, o a su login si no hay sesión;
@@ -10,6 +12,12 @@ export const TENANT_STORAGE_KEY = "stapp-tenant-slug"
 export const RECENT_TENANTS_KEY = "stapp-recent-tenants"
 const MAX_RECIENTES = 5
 
+/**
+ * Entrada de la app para elegir otro negocio. El parámetro hace falta porque lo recordado vive en
+ * el dominio raíz: borrarlo desde el subdominio del negocio no tiene efecto.
+ */
+export const ENTRADA_CAMBIAR_NEGOCIO = "/app-entry?cambiar=1"
+
 export function rememberTenant(slug: string): void {
   try {
     localStorage.setItem(TENANT_STORAGE_KEY, slug)
@@ -18,6 +26,17 @@ export function rememberTenant(slug: string): void {
     localStorage.setItem(RECENT_TENANTS_KEY, JSON.stringify(updated))
   } catch {
     // Storage bloqueado o JSON corrupto: la app vuelve a pedir el negocio, nada más
+  }
+}
+
+/** Olvida un negocio que no existe: el guardado y el de la lista de recientes. */
+export function forgetTenant(slug: string): void {
+  try {
+    if (localStorage.getItem(TENANT_STORAGE_KEY) === slug) localStorage.removeItem(TENANT_STORAGE_KEY)
+    const recent = JSON.parse(localStorage.getItem(RECENT_TENANTS_KEY) || "[]") as string[]
+    localStorage.setItem(RECENT_TENANTS_KEY, JSON.stringify(recent.filter((s) => s !== slug)))
+  } catch {
+    // Storage bloqueado o JSON corrupto: no hay nada que olvidar
   }
 }
 
@@ -46,6 +65,27 @@ export async function pantallaDeEntrada(): Promise<"/dashboard" | "/login"> {
     return sesion?.user?.organizationId && !sesion.error ? "/dashboard" : "/login"
   } catch {
     return "/login"
+  } finally {
+    clearTimeout(limite)
+  }
+}
+
+/**
+ * ¿Existe el negocio? Un corte, una demora o un error del servidor son "unknown", no "not_found":
+ * un taller que existe no tiene que quedar afuera por eso.
+ */
+export async function buscarNegocio(slug: string): Promise<TenantLookupOutcome> {
+  let limite: ReturnType<typeof setTimeout> | undefined
+  try {
+    const vencida = new Promise<"unknown">((resolve) => {
+      limite = setTimeout(() => resolve("unknown"), ESPERA_SESION_MS)
+    })
+    const consulta = fetch(`/api/public/tenant?slug=${encodeURIComponent(slug)}`, { cache: "no-store" }).then(
+      async (res) => tenantLookupOutcome(res.ok, await res.json().catch(() => null))
+    )
+    return await Promise.race([consulta, vencida])
+  } catch {
+    return "unknown"
   } finally {
     clearTimeout(limite)
   }
