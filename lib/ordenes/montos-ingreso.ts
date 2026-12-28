@@ -23,6 +23,8 @@ export interface OrdenParaMontos {
 }
 
 export interface MontosIngreso {
+  /** Si hay algo para mostrar: presupuesto, seña o un total final. */
+  hay: boolean
   /** true: `total` es el total final con el descuento ya restado; false: es el presupuesto. */
   final: boolean
   total: number
@@ -49,6 +51,7 @@ export function montosIngreso(orden: OrdenParaMontos): MontosIngreso {
     : presupuesto - cobrado
 
   return {
+    hay: final || presupuesto > 0 || sena > 0,
     final,
     total: final ? costoFinal - descuento : presupuesto,
     cobrado: redondearMonto(cobrado + notaCredito),
@@ -59,5 +62,28 @@ export function montosIngreso(orden: OrdenParaMontos): MontosIngreso {
           ? "Pagado"
           : `Seña abonada${orden.metodoPagoSena ? ` · ${orden.metodoPagoSena}` : ""}`,
     saldo: Math.max(redondearMonto(saldo), 0),
+  }
+}
+
+/**
+ * Los dos montos de la copia que queda en el local: el presupuesto y la seña que se anotaron al
+ * recibir el equipo. Si nunca hubo presupuesto y el precio se puso al terminar, van el total final
+ * y lo pagado: decir "$ 0,00" hacía parecer que no había nada para cobrar.
+ */
+export function montosCopiaLocal(orden: OrdenParaMontos): {
+  titulo: string
+  total: number
+  tituloCobrado: string
+  cobrado: number
+} {
+  const m = montosIngreso(orden)
+  if (m.final && !Number(orden.presupuesto)) {
+    return { titulo: "Total final", total: m.total, tituloCobrado: "Pagado", cobrado: m.cobrado }
+  }
+  return {
+    titulo: "Presupuesto",
+    total: Number(orden.presupuesto) || 0,
+    tituloCobrado: "Seña",
+    cobrado: Number(orden.sena) || 0,
   }
 }

@@ -24,7 +24,7 @@ import { MONO, drawPatternLock, drawRule, isPatternLockCode } from "@/lib/pdf-st
 import { fetchLogo, marcoLogo } from "@/lib/pdf-logo"
 import { dibujarEstadoFisico, hayEstadoFisico, medirEstadoFisico, type OpcionesEstadoFisico } from "@/lib/pdf-estado-fisico"
 import { detallePresupuesto } from "@/lib/ordenes/trabajo-a-realizar"
-import { montosIngreso } from "@/lib/ordenes/montos-ingreso"
+import { montosCopiaLocal, montosIngreso } from "@/lib/ordenes/montos-ingreso"
 import { formatCurrencyValue, type CurrencyCode, DEFAULT_CURRENCY } from "@/lib/currency"
 import { formatDateValue, DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { getPersonalIdLabel, getTaxIdLabel } from "@/lib/countries"
@@ -106,8 +106,7 @@ export async function generateOrdenDosHojasPDF(data: OrdenPDFData): Promise<Buff
   const accesorios = safe(data.accesorios)
   const observaciones = safe(data.observaciones)
   const trabajos = detallePresupuesto(data.trabajoARealizar, data.trabajos).map(safe).filter(Boolean)
-  const presupuesto = Number(data.presupuesto) || 0
-  const sena = Number(data.sena) || 0
+  const local = montosCopiaLocal(data)
   const terminos = parseRecepcionTerminos(data.recepcionTerminos)
   const danos = hayEstadoFisico(data.estadoFisico) ? data.estadoFisico : null
 
@@ -332,12 +331,12 @@ export async function generateOrdenDosHojasPDF(data: OrdenPDFData): Promise<Buff
   }
 
   const montos = (p: Pluma) => {
-    if (!data.presupuesto && !data.sena) return
+    const m = montosIngreso(data)
+    if (!m.hay) return
     const H = 48
     const w = anchoUtil / 3
     p.reservar(H + 12)
     p.bajar(12)
-    const m = montosIngreso(data)
     const celdas = [
       [m.final ? "Total final" : trabajos.length > 0 ? "Presupuesto" : "Presupuesto estimado", dinero(m.total)],
       [safe(m.etiquetaCobrado), dinero(m.cobrado)],
@@ -473,10 +472,10 @@ export async function generateOrdenDosHojasPDF(data: OrdenPDFData): Promise<Buff
     },
     {
       peso: 1.3,
-      titulo: "Presupuesto",
+      titulo: local.titulo,
       lineas: [
-        { text: dinero(presupuesto), font: bold, size: CUERPO, max: 2 },
-        { text: `Seña: ${sena ? dinero(sena) : "—"}`, font: reg, size: CHICO, max: 2 },
+        { text: dinero(local.total), font: bold, size: CUERPO, max: 2 },
+        { text: `${local.tituloCobrado}: ${local.cobrado ? dinero(local.cobrado) : "—"}`, font: reg, size: CHICO, max: 2 },
       ],
     },
     { peso: 1.2, titulo: "Fecha prometida", lineas: [{ text: prometida || "—", font: bold, size: 14, max: 1 }] },
