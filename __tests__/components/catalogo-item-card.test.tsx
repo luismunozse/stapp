@@ -59,6 +59,17 @@ describe("ItemCard — warm commercial v2", () => {
     expect(btn.getAttribute("style")).toBeNull()
   })
 
+  // En un celular de 360 px, "+" quedaba encima del nombre: "modulo A11 genérico sin m…".
+  it("quick-add sits on the photo, never over the name or the price", () => {
+    render(<ItemCard {...baseProps} />)
+    const marco = screen.getByRole("button", { name: /agregar módulo/i }).parentElement!
+    // Mismo cuadrado que la foto: arriba, con el mismo margen y la misma proporción.
+    expect(marco.className).toMatch(/top-2\.5.*aspect-square|aspect-square.*top-2\.5/)
+    // El marco no se come los toques que abren el producto.
+    expect(marco.className).toContain("pointer-events-none")
+    expect(screen.getByRole("button", { name: /agregar módulo/i }).className).toContain("pointer-events-auto")
+  })
+
   it("featured badge is a warm pastel chip", () => {
     render(<ItemCard {...baseProps} />)
     const badge = screen.getByText("Destacado")
