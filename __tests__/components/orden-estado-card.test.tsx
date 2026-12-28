@@ -161,3 +161,18 @@ describe("OrdenEstadoCard — acción principal y más estados", () => {
     expect(screen.queryByRole("button", { name: /Más estados|Cambiar estado/ })).not.toBeInTheDocument()
   })
 })
+
+describe("OrdenEstadoCard — cuánto hace", () => {
+  const hace = (horas: number) => new Date(Date.now() - horas * 3_600_000).toISOString()
+
+  it("cuenta desde que la orden entró en este estado, no desde el ingreso", () => {
+    renderCard({ fechaIngreso: hace(47 * 24 + 1), estadoDesde: hace(3) })
+    expect(screen.getByText("En este estado hace").parentElement).toHaveTextContent(/3h$/)
+  })
+
+  it("si no se sabe desde cuándo, dice cuánto hace que está en el taller", () => {
+    renderCard({ fechaIngreso: hace(47 * 24 + 1), estadoDesde: null })
+    expect(screen.queryByText("En este estado hace")).not.toBeInTheDocument()
+    expect(screen.getByText("En el taller hace").parentElement).toHaveTextContent(/47d 1h$/)
+  })
+})

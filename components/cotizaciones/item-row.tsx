@@ -113,6 +113,8 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
   const [invSearch, setInvSearch] = useState("")
   const [invResults, setInvResults] = useState<any[]>([])
   const [showInvSearch, setShowInvSearch] = useState(false)
+  /** Por qué la lista está vacía: sin esto, una falla y "no hay nada" se veían igual. */
+  const [avisoBusqueda, setAvisoBusqueda] = useState<string | null>(null)
   const searchRef = useRef<HTMLDivElement>(null)
 
   // Local string state for numeric fields so the user can clear & retype freely.
@@ -146,25 +148,36 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
   }, [item.descuentoValor])
 
   useEffect(() => {
+    setAvisoBusqueda(null)
     if (!invSearch || invSearch.length < 2) { setInvResults([]); return }
+    let vigente = true
     const t = setTimeout(async () => {
       const q = encodeURIComponent(invSearch)
       // Los dos catalogos de lo que el taller vende: productos y servicios.
       // Fallan por separado: que el inventario no responda no debe esconder los servicios.
       const [productos, servicios] = await Promise.all([
         fetch(`/api/inventario/search?q=${q}&limit=5&includeZeroStock=true`)
-          .then((r) => (r.ok ? r.json() : []))
-          .catch(() => []),
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
         fetch(`/api/servicios?buscar=${q}`)
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
       ])
-      setInvResults([
+      if (!vigente) return
+      const encontrados = [
         ...(Array.isArray(productos) ? productos : []).map((p: any) => ({ ...p, tipo: "PRODUCTO" })),
         ...resultadosDeServicios((servicios?.servicios ?? []) as any[], invSearch),
-      ])
+      ]
+      setInvResults(encontrados)
+      if (encontrados.length === 0) {
+        setAvisoBusqueda(
+          productos === null || servicios === null
+            ? "No pudimos buscar. Probá de nuevo o escribí el ítem a mano."
+            : `Nada coincide con "${invSearch}".`,
+        )
+      }
     }, 300)
-    return () => clearTimeout(t)
+    return () => { vigente = false; clearTimeout(t) }
   }, [invSearch])
 
   useEffect(() => {
@@ -383,6 +396,9 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
                   onChange={(e) => setInvSearch(e.target.value)}
                   autoFocus
                 />
+                {avisoBusqueda && (
+                  <p role="status" className="mt-1 text-xs text-muted-foreground">{avisoBusqueda}</p>
+                )}
                 {invResults.length > 0 && (
                   <div className="absolute z-50 w-full mt-1 bg-popover border rounded-md shadow-md max-h-48 overflow-y-auto">
                     {invResults.map((inv) => {
@@ -600,6 +616,9 @@ export function ItemRow({ item, index, onUpdate, onRemove, disabled, showTipoRep
               {vinculado ? <X className="h-3.5 w-3.5" /> : <Package className="h-3.5 w-3.5" />}
             </Button>
           </div>
+          {showInvSearch && avisoBusqueda && (
+            <p role="status" className="mt-1 text-xs text-muted-foreground">{avisoBusqueda}</p>
+          )}
           {showInvSearch && invResults.length > 0 && (
             <div className="absolute z-50 w-full mt-1 bg-popover border rounded-md shadow-md max-h-56 overflow-y-auto">
               {invResults.map((inv) => {

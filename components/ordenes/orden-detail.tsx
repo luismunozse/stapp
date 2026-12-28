@@ -962,6 +962,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
         <OrdenEstadoCard
           estado={orden.estado}
           fechaIngreso={orden.fechaIngreso}
+          estadoDesde={(orden as any).estadoDesde}
           fechaPrometida={orden.fechaPrometida}
           fechaCompletado={orden.fechaCompletado}
           updating={updating}
@@ -1330,6 +1331,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
           <OrdenEstadoCard
             estado={orden.estado}
             fechaIngreso={orden.fechaIngreso}
+            estadoDesde={(orden as any).estadoDesde}
             fechaPrometida={orden.fechaPrometida}
             fechaCompletado={orden.fechaCompletado}
             updating={updating}
