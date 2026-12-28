@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth"
 import { resolveVendedoresVenIngresos } from "@/lib/auth-utils"
-import { hasPlanFeature } from "@/lib/subscriptions"
+import { mostrarFuncionDelPlan } from "@/lib/mostrar-funcion-del-plan"
 import { ReportesAvanzadosView } from "@/components/reportes-avanzados/reportes-avanzados-view"
 
 export const dynamic = "force-dynamic"
@@ -34,7 +34,7 @@ export default async function ReportesPage() {
   const [verTopClientes, reportesAvanzados] = await Promise.all([
     esVendedor ? resolveVendedoresVenIngresos(organizationId as string) : Promise.resolve(true),
     organizationId
-      ? hasPlanFeature(organizationId, "advanced_reports").catch(() => true)
+      ? mostrarFuncionDelPlan(organizationId, "advanced_reports")
       : Promise.resolve(true),
   ])
 

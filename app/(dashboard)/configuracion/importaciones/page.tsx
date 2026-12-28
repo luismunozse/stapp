@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { ImportHistory } from "@/components/import/import-history"
-import { hasPlanFeature } from "@/lib/subscriptions"
+import { mostrarFuncionDelPlan } from "@/lib/mostrar-funcion-del-plan"
 import { FeatureLockedView } from "@/components/billing/feature-locked-view"
 import { PageShell } from "@/components/ui/page-shell"
 
@@ -16,7 +16,7 @@ export default async function ImportacionesPage() {
     redirect("/dashboard")
   }
 
-  const hasImport = await hasPlanFeature(session.user.organizationId, "import_export")
+  const hasImport = await mostrarFuncionDelPlan(session.user.organizationId, "import_export")
   if (!hasImport) {
     return (
       <div className="py-8 px-4">

@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
-import { hasPlanFeature } from "@/lib/subscriptions"
+import { mostrarFuncionDelPlan } from "@/lib/mostrar-funcion-del-plan"
 import { FeatureLockedView } from "@/components/billing/feature-locked-view"
 import { RecepcionDetail } from "@/components/ordenes/recepcion-detail"
 
@@ -13,7 +13,7 @@ export default async function RecepcionDetailPage({
   const session = await auth()
   if (!session) redirect("/login")
 
-  const canRecepcionMultiple = await hasPlanFeature(
+  const canRecepcionMultiple = await mostrarFuncionDelPlan(
     session.user.organizationId,
     "recepcion_multiple",
   )

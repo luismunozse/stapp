@@ -6,7 +6,7 @@ import { uploadLogo, deleteLogo, dataUrlToBuffer } from "@/lib/storage"
 import { COUNTRIES, getIvaGeneral } from "@/lib/countries"
 import { resolveTerminologia, sanitizeTerminologia } from "@/lib/terminologia"
 import { isMissingColumnError } from "@/lib/db-errors"
-import { hasPlanFeature } from "@/lib/subscriptions"
+import { mostrarFuncionDelPlan } from "@/lib/mostrar-funcion-del-plan"
 import { normalizeOrdenPapel, parseOrdenPapel } from "@/lib/orden-papel"
 import { guardarTasasNegocio, ivaPorProductoVisible, ivaTasaDelNegocio } from "@/lib/inventario-iva"
 
@@ -249,7 +249,7 @@ export async function GET() {
     }
 
     const facturacionElectronicaDisponible =
-      organization.pais === "AR" && (await hasPlanFeature(organizationId!, "facturacion_electronica"))
+      organization.pais === "AR" && (await mostrarFuncionDelPlan(organizationId!, "facturacion_electronica"))
 
     // Mapear para compatibilidad con frontend
     return NextResponse.json({
