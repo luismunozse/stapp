@@ -5,6 +5,7 @@ import { useOffline } from "@/contexts/offline-context"
 import { Cloud, CloudOff, AlertTriangle, RefreshCw, ChevronDown, Check, Trash2 } from "lucide-react"
 import { OPERATION_LABELS, MAX_RETRIES, isAbandoned } from "@/lib/offline/constants"
 import type { StoreName } from "@/lib/offline/constants"
+import { esAvisoTelefonoRepetido } from "@/lib/clientes/telefono-repetido"
 import { AroCarga } from "@/components/ui/spinner"
 
 export function SyncStatusIndicator() {
@@ -186,7 +187,7 @@ export function SyncStatusIndicator() {
                                   className="flex items-center gap-1 text-primary hover:underline disabled:opacity-50"
                                 >
                                   <RefreshCw className="h-3 w-3" />
-                                  Reintentar
+                                  {esAvisoTelefonoRepetido(op.lastError) ? "Agregar igual" : "Reintentar"}
                                 </button>
                               )}
                               <button

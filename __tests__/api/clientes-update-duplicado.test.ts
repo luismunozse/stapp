@@ -1,10 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { supabaseAdmin } from "@/lib/supabase"
 import { mockAuthSuccess, createChainMock, parseResponse } from "./helpers"
+
+// El aviso de teléfono repetido tiene sus propios tests (clientes-telefono-repetido).
+vi.mock("@/lib/clientes/buscar-telefono-repetido", async (original) => ({
+  ...(await original<typeof import("@/lib/clientes/buscar-telefono-repetido")>()),
+  avisoTelefonoRepetido: vi.fn().mockResolvedValue(null),
+}))
+
 import { PUT } from "@/app/api/clientes/[id]/route"
 
 // Editar un cliente con el teléfono de otro de la misma organización violaba
-// clientes_organization_id_telefono_key y terminaba en 500 genérico.
+// clientes_organization_id_telefono_key y terminaba en 500 genérico. La migración 468
+// saca esa restricción; esto cubre la base que todavía no la tiene aplicada.
 
 /** La primera consulta (leer el cliente) responde bien; el update falla con `error`. */
 function clientesConUpdateFallido(error: Record<string, unknown>) {

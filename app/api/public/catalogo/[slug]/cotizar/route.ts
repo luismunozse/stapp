@@ -252,18 +252,31 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   const nombreNuevo = data.cliente.nombre.trim()
   const emailNuevo = data.cliente.email?.trim() || null
 
-  const { data: clienteExistente } = await supabaseAdmin
+  // Varios clientes pueden compartir teléfono: el pedido va al que se llama
+  // igual y, si ninguno coincide, al más antiguo.
+  const { data: clientesConTelefono, error: clientesError } = await supabaseAdmin
     .from("clientes")
     .select("id, nombre, email")
     .eq("organization_id", organizationId)
     .eq("telefono", telefonoNorm)
-    .maybeSingle()
+    .order("created_at", { ascending: true })
+    .limit(50)
+  // Seguir sin saber si existe cargaría un cliente repetido por cada pedido.
+  if (clientesError) {
+    console.error("Error buscando cliente por teléfono:", clientesError)
+    return NextResponse.json({ error: "Error al buscar el cliente" }, { status: 500 })
+  }
+  const mismoNombre = (nombre: string | null) =>
+    (nombre ?? "").trim().toLowerCase() === nombreNuevo.toLowerCase()
+  const clienteExistente =
+    clientesConTelefono?.find((c) => mismoNombre(c.nombre)) ?? clientesConTelefono?.[0]
 
   let clienteId: string
   if (clienteExistente) {
     clienteId = clienteExistente.id
 
-    // Tope de pedidos abiertos por cliente (match exacto por telefono, igual que
+    // Tope de pedidos abiertos por telefono, sumando a todos los clientes que lo
+    // comparten: si no, cambiar el nombre alcanzaria para saltearlo (match exacto, igual que
     // arriba: el telefono se guarda sin normalizar, asi que "11 2233" y
     // "112233" cuentan como clientes distintos — limitacion conocida). Corre
     // antes de tomar numero y de tocar el stock. Un cliente nuevo no tiene
@@ -273,7 +286,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
       .from("cotizaciones")
       .select("id", { count: "exact", head: true })
       .eq("organization_id", organizationId)
-      .eq("cliente_id", clienteExistente.id)
+      .in("cliente_id", clientesConTelefono!.map((c) => c.id))
       .eq("origen", "CATALOGO_PUBLICO")
       .eq("estado", "ENVIADA")
       .is("deleted_at", null)

@@ -103,6 +103,19 @@ describe("SyncStatusIndicator", () => {
     expect(screen.getByText("Descartar")).toBeInTheDocument()
   })
 
+  it("un cliente con teléfono repetido ofrece agregarlo igual", () => {
+    const repetido = op({
+      storeName: STORES.CLIENTS,
+      status: "conflict",
+      lastError: "Ya existe un cliente con ese teléfono: Juan",
+    })
+    montar([repetido])
+
+    expect(screen.queryByText("Reintentar")).toBeNull()
+    fireEvent.click(screen.getByText("Agregar igual"))
+    expect(retryOperation).toHaveBeenCalledWith(repetido)
+  })
+
   it("lo que dejó otra cuenta se avisa y no se puede reintentar", () => {
     montar([op()], { 1: "ajena" })
 

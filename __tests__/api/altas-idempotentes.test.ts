@@ -12,6 +12,11 @@ vi.mock("@/lib/referencias-cliente", () => ({ validarClienteYSector: vi.fn().moc
 import { mockAuthSuccess, createChainMock, createPostRequest, parseResponse } from "./helpers"
 import { crearTablaIdempotencia } from "../helpers/fake-pago-idempotency"
 
+// El aviso de teléfono repetido tiene sus propios tests (clientes-telefono-repetido).
+vi.mock("@/lib/clientes/buscar-telefono-repetido", async (original) => ({
+  ...(await original<typeof import("@/lib/clientes/buscar-telefono-repetido")>()),
+  avisoTelefonoRepetido: vi.fn().mockResolvedValue(null),
+}))
 vi.mock("@/lib/operadores", () => ({ resolveOperador: vi.fn().mockResolvedValue("user-1") }))
 vi.mock("@/lib/plan-limits", () => ({
   enforcePlanLimit: vi.fn().mockResolvedValue(null),
