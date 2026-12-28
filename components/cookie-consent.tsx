@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import Link from "next/link"
 import { Cookie } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { avisarEleccionAGoogle, setCookieConsent } from "@/lib/cookies"
 
 export function CookieConsent() {
   const [showBanner, setShowBanner] = useState(false)
@@ -47,47 +48,14 @@ export function CookieConsent() {
     }
   }, [pathname])
 
-  const handleAcceptAll = () => {
-    localStorage.setItem("cookie-consent", "all")
+  const elegir = (eleccion: "all" | "essential" | "rejected") => {
+    setCookieConsent(eleccion)
+    avisarEleccionAGoogle(eleccion)
     hideBanner()
-    // Aquí podrías inicializar servicios de analytics, etc.
-    if (typeof window !== "undefined" && window.gtag) {
-      window.gtag("consent", "update", {
-        analytics_storage: "granted",
-        ad_storage: "granted",
-        ad_user_data: "granted",
-        ad_personalization: "granted",
-      })
-    }
   }
-
-  const handleAcceptEssential = () => {
-    localStorage.setItem("cookie-consent", "essential")
-    hideBanner()
-    // Solo cookies esenciales
-    if (typeof window !== "undefined" && window.gtag) {
-      window.gtag("consent", "update", {
-        analytics_storage: "denied",
-        ad_storage: "denied",
-        ad_user_data: "denied",
-        ad_personalization: "denied",
-      })
-    }
-  }
-
-  const handleReject = () => {
-    localStorage.setItem("cookie-consent", "rejected")
-    hideBanner()
-    // Rechazar cookies no esenciales
-    if (typeof window !== "undefined" && window.gtag) {
-      window.gtag("consent", "update", {
-        analytics_storage: "denied",
-        ad_storage: "denied",
-        ad_user_data: "denied",
-        ad_personalization: "denied",
-      })
-    }
-  }
+  const handleAcceptAll = () => elegir("all")
+  const handleAcceptEssential = () => elegir("essential")
+  const handleReject = () => elegir("rejected")
 
   const hideBanner = () => {
     setIsVisible(false)

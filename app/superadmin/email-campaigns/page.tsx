@@ -97,7 +97,7 @@ El equipo de STApp`,
 
 Tu período de prueba en {{organizacion}} está por terminar.
 
-No pierdas el acceso a tu cuenta y todos los datos que cargaste. Suscribite al plan Profesional para seguir usando STApp sin interrupciones.
+Cuando termine, tu cuenta sigue en el plan Free, con todos los datos que cargaste. Si querés seguir sin límites, con avisos automáticos por WhatsApp y todos los reportes, pasate al Profesional.
 
 Entrá a https://{{slug}}.${ROOT_DOMAIN}/suscripcion-requerida para ver los planes.
 

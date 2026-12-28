@@ -10,11 +10,13 @@ import { emitWebhookEvent } from "@/lib/webhooks/dispatcher"
 import { queueNotification } from "@/lib/notifications/queue"
 import { despuesDeResponder } from "@/lib/despues-de-responder"
 import { formatOrden } from "@/lib/db-utils"
+import { formatMontoPublico } from "@/lib/monto-publico"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
 import { esTransicionValida, getMensajeTransicionInvalida, validarCamposRequeridos, ESTADO_LABELS, ESTADOS_COSTO_FINAL_BLOQUEADO, ESTADOS_MONTO_CERRADO } from "@/lib/orden-state-machine"
 import type { EstadoOrden } from "@/types"
 import { z } from "zod"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
+import { MENSAJE_ORDEN_CON_DEPENDENCIAS, motivoNoEliminable, RELACIONES_BLOQUEO_ORDEN } from "@/lib/ordenes/bloqueos"
 import { leerConfigGarantias } from "@/lib/garantias/config-org"
 import { tipoValidaImei } from "@/lib/tipos-dispositivo-config"
 import { isValidImei } from "@/lib/imei"
@@ -455,7 +457,7 @@ export async function PUT(
       }) < 0) {
         return NextResponse.json(
           {
-            error: `No se puede bajar el costo final por debajo de lo ya cobrado ($${totalCobradoActual.toLocaleString()}). Para devolver dinero al cliente hay que registrar una devolución, no editar el costo final.`,
+            error: `No se puede bajar el costo final por debajo de lo ya cobrado (${formatMontoPublico(totalCobradoActual, (orden.organizations as any)?.moneda)}). Para devolver dinero al cliente hay que registrar una devolución, no editar el costo final.`,
           },
           { status: 400 }
         )
@@ -643,7 +645,7 @@ export async function PUT(
             orden_id: id,
             organization_id: organizationId!,
             tipo: "PRESUPUESTO_DEFINIDO",
-            descripcion: `Presupuesto definido: $${data.presupuesto!.toLocaleString()}`,
+            descripcion: `Presupuesto definido: ${formatMontoPublico(data.presupuesto!, (orden.organizations as any)?.moneda)}`,
             metadata: { presupuesto: data.presupuesto },
             created_by: userId,
           })
@@ -809,10 +811,28 @@ export async function DELETE(
 
     // Verificar que la orden existe y pertenece a la organización (un admin alcanza toda la org)
     const cargada = await cargarOrdenEnAlcance(id, actorDeSesion(autenticado), "ver", {
-      select: "id, numero_orden, estado",
+      select: `id, numero_orden, estado, ${RELACIONES_BLOQUEO_ORDEN}`,
     })
     if ("error" in cargada) return cargada.error
-    const { orden } = cargada
+    const { cobros_orden, notas_credito, ...orden } = cargada.orden
+
+    // El cargo de cuenta corriente no tiene FK a la orden: quedaría apuntando a nada.
+    const { data: cargos, error: cargosError } = await supabaseAdmin
+      .from("cuenta_corriente")
+      .select("id")
+      .eq("organization_id", organizationId!)
+      .eq("referencia_tipo", "ORDEN")
+      .eq("referencia_id", id)
+      .eq("tipo", "CARGO")
+      .is("revertido_at", null)
+      .limit(1)
+    if (cargosError) throw cargosError
+
+    const motivo = motivoNoEliminable(
+      { estado: orden.estado, cobros_orden, notas_credito },
+      (cargos ?? []).length > 0,
+    )
+    if (motivo) return NextResponse.json({ error: motivo }, { status: 409 })
 
     // Eliminar la orden (las relaciones se eliminan en cascada por la DB)
     const { error: deleteError } = await supabaseAdmin
@@ -821,6 +841,9 @@ export async function DELETE(
       .eq("id", id)
       .eq("organization_id", organizationId!)
 
+    if (deleteError?.code === "23503") {
+      return NextResponse.json({ error: MENSAJE_ORDEN_CON_DEPENDENCIAS }, { status: 409 })
+    }
     if (deleteError) {
       throw deleteError
     }

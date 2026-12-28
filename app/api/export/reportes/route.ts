@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server"
 import { requireAuth } from "@/lib/auth-utils"
 import { hasPlanFeature } from "@/lib/subscriptions"
-import { DEFAULT_TIMEZONE, formatDateValue } from "@/lib/timezone"
 
 export async function GET(request: Request) {
   try {
@@ -18,7 +17,6 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url)
     const type = searchParams.get("type")
-    const format = searchParams.get("format") || "csv"
 
     if (!type) {
       return NextResponse.json({ error: "type es requerido" }, { status: 400 })
@@ -50,22 +48,10 @@ export async function GET(request: Request) {
 
     const data = await reportRes.json()
 
-    if (format === "csv") {
-      const csv = jsonToCsv(data)
-      return new NextResponse(csv, {
-        headers: {
-          "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="reporte-${type}-${new Date().toISOString().split("T")[0]}.csv"`,
-        },
-      })
-    }
-
-    // PDF: return a simple text-based report
-    const text = jsonToText(data, type)
-    return new NextResponse(text, {
+    return new NextResponse(jsonToCsv(data), {
       headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Content-Disposition": `attachment; filename="reporte-${type}-${new Date().toISOString().split("T")[0]}.txt"`,
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="reporte-${type}-${new Date().toISOString().split("T")[0]}.csv"`,
       },
     })
   } catch (err) {
@@ -107,35 +93,4 @@ function jsonToCsv(data: unknown): string {
   }
 
   return String(data)
-}
-
-function jsonToText(data: unknown, type: string): string {
-  const lines: string[] = []
-  lines.push(`Reporte: ${type}`)
-  lines.push(`Fecha: ${formatDateValue(new Date(), DEFAULT_TIMEZONE)}`)
-  lines.push("=".repeat(50))
-  lines.push("")
-
-  if (Array.isArray(data)) {
-    data.forEach((item, i) => {
-      lines.push(`--- Item ${i + 1} ---`)
-      for (const [key, val] of Object.entries(item as Record<string, unknown>)) {
-        lines.push(`  ${key}: ${val}`)
-      }
-      lines.push("")
-    })
-  } else if (typeof data === "object" && data !== null) {
-    for (const [key, val] of Object.entries(data as Record<string, unknown>)) {
-      if (Array.isArray(val)) {
-        lines.push(`${key}:`)
-        val.forEach((item, i) => {
-          lines.push(`  [${i + 1}] ${JSON.stringify(item)}`)
-        })
-      } else {
-        lines.push(`${key}: ${val}`)
-      }
-    }
-  }
-
-  return lines.join("\n")
 }

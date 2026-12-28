@@ -29,6 +29,7 @@ function getNotificationIcon(type: string) {
     case "CAMBIO_ESTADO":
       return <ClipboardList className="h-4 w-4 text-blue-500" />
     case "PRESUPUESTO_DEFINIDO":
+    case "PRESUPUESTO_APROBADO":
       return <Receipt className="h-4 w-4 text-success-text" />
     case "GARANTIA_CREADA":
       return <Shield className="h-4 w-4 text-purple-500" />
@@ -36,6 +37,8 @@ function getNotificationIcon(type: string) {
       return <Clock className="h-4 w-4 text-orange-500" />
     case "ORDEN_ASIGNADA":
       return <ClipboardList className="h-4 w-4 text-cyan-500" />
+    case "PRESUPUESTO_RECHAZADO":
+      return <Receipt className="h-4 w-4 text-destructive-text" />
     case "INVENTARIO_BAJO":
       return <Package className="h-4 w-4 text-destructive-text" />
     case "NUEVO_RECLAMO":

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server"
 import { supabaseAdmin, STORAGE_BUCKETS } from "@/lib/supabase"
 import { aplicarAprobacionCotizacionAOrden } from "@/lib/cotizacion-aprobar-orden"
 import { esInforme } from "@/lib/cotizacion-informe"
+import { autorDeReserva } from "@/lib/cotizaciones/autor-reserva"
+import { errorDeAprobacion } from "@/lib/cotizaciones/error-aprobacion"
 import { z } from "zod"
 import { getOrderByPublicToken } from "@/lib/public-token"
 
@@ -42,7 +44,7 @@ export async function POST(
     // Verify cotizacion belongs to this order and is ENVIADA
     const { data: cotizacion, error: cotError } = await supabaseAdmin
       .from("cotizaciones")
-      .select("id, estado, total, public_token, veredicto")
+      .select("id, estado, total, public_token, veredicto, created_by")
       .eq("id", data.cotizacionId)
       .eq("orden_id", orden.id)
       .single()
@@ -82,6 +84,21 @@ export async function POST(
       )
     }
 
+    // Marcar aceptada y reservar los repuestos en una sola transacción, igual que el enlace del
+    // presupuesto. Con un UPDATE suelto quedaba aceptada sin reservar, aunque no hubiera stock.
+    const { error: rpcError } = await supabaseAdmin.rpc("aprobar_cotizacion_atomica", {
+      p_org_id: orden.organization_id,
+      p_cotizacion_id: cotizacion.id,
+      p_user_id: await autorDeReserva(orden.organization_id, cotizacion.created_by),
+      p_firma: data.firmaAprobacion,
+      p_firma_mime: data.firmaMime,
+    })
+    if (rpcError) {
+      const { error: mensaje, status } = errorDeAprobacion(rpcError)
+      console.error("[approve-cotizacion] no se pudo aprobar", cotizacion.id, rpcError)
+      return NextResponse.json({ error: mensaje }, { status })
+    }
+
     // Upload signature to storage
     let firmaUrl: string | null = null
     let firmaPath: string | null = null
@@ -101,19 +118,6 @@ export async function POST(
       firmaUrl = urlData.publicUrl
       firmaPath = path
     }
-
-    // Update cotizacion to ACEPTADA
-    const { error: cotUpdateError } = await supabaseAdmin
-      .from("cotizaciones")
-      .update({
-        estado: "ACEPTADA",
-        firma_aprobacion: data.firmaAprobacion,
-        firma_mime: data.firmaMime,
-        fecha_aprobacion: new Date().toISOString(),
-      })
-      .eq("id", cotizacion.id)
-
-    if (cotUpdateError) throw cotUpdateError
 
     // Update order to APROBADO, record the event and queue the notification
     await aplicarAprobacionCotizacionAOrden({

@@ -94,6 +94,7 @@ import { FieldSectionLabel } from "@/components/ui/field-section-label"
 import { EditableTextField } from "@/components/ui/editable-text-field"
 import { EditarEquipoDialog } from "@/components/ordenes/editar-equipo-dialog"
 import { useModal } from "@/contexts/modal-context"
+import { textoConfirmarEliminar } from "@/lib/ordenes/bloqueos"
 import { toast } from "sonner"
 import { useVisibilityPolling } from "@/hooks/use-visibility-polling"
 import type { OrdenServicio, EstadoOrden, User as UserType } from "@/types"
@@ -570,7 +571,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
     const codigoDisplay = orden.codigoOrden || `#${orden.numeroOrden}`
     const confirmed = await confirm({
       title: "Eliminar orden",
-      description: `¿Estás seguro de eliminar la orden ${codigoDisplay}? Esta acción no se puede deshacer.`,
+      description: textoConfirmarEliminar(codigoDisplay),
       confirmText: "Eliminar",
       variant: "danger",
     })
@@ -585,7 +586,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
       } else {
         const error = await res.json()
         await alert({
-          title: "Error",
+          title: res.status === 409 ? "No se puede eliminar" : "Error",
           description: error.error || "Error al eliminar orden",
           variant: "error",
         })

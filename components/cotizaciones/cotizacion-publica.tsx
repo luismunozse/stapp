@@ -22,12 +22,15 @@ import {
   PenTool,
   CalendarClock,
   ClipboardCheck,
+  RefreshCw,
+  WifiOff,
 } from "lucide-react"
 import { formatMontoPublico } from "@/lib/monto-publico"
 import { ItemsPresupuestoPublico, type ItemPresupuestoPublico } from "./items-presupuesto-publico"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { TITULO_SIN_REVISAR, detalleSinRevisar } from "@/lib/cotizacion-sin-revisar"
-import { formatDateValue, dateNumberInTimeZone } from "@/lib/timezone"
+import { formatDateValue } from "@/lib/timezone"
+import { presupuestoVencido } from "@/lib/cotizaciones/vencimiento"
 import { AroCarga } from "@/components/ui/spinner"
 import { cuantos } from "@/lib/ordenes/cuantos"
 
@@ -113,7 +116,9 @@ const etiquetaCliente: Record<string, string> = {
 export function CotizacionPublica({ token }: { token: string }) {
   const [data, setData] = useState<CotizacionData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
+  // "no_existe" es definitivo; "conexion" es un fallo de red o del servidor y se puede reintentar.
+  const [error, setError] = useState<"no_existe" | "conexion" | null>(null)
+  const [intento, setIntento] = useState(0)
   const [showApproval, setShowApproval] = useState(false)
   const [firma, setFirma] = useState<string | null>(null)
   const [firmaMime, setFirmaMime] = useState<string | null>(null)
@@ -132,14 +137,21 @@ export function CotizacionPublica({ token }: { token: string }) {
     const controller = new AbortController()
     fetch(`/api/public/cotizaciones/${token}`, { signal: controller.signal })
       .then((res) => {
-        if (!res.ok) throw new Error("Not found")
-        return res.json()
+        // Enlace inválido, presupuesto inexistente o vencido: reintentar no cambia nada.
+        if ([400, 404, 410].includes(res.status)) return setError("no_existe")
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        return res.json().then(setData)
       })
-      .then(setData)
-      .catch(() => { if (!controller.signal.aborted) setError(true) })
+      .catch(() => { if (!controller.signal.aborted) setError("conexion") })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [token])
+  }, [token, intento])
+
+  const reintentar = () => {
+    setError(null)
+    setLoading(true)
+    setIntento((n) => n + 1)
+  }
 
   const handleApprove = async () => {
     // Para PRESUPUESTO la firma es opcional; para ORDEN es obligatoria.
@@ -217,6 +229,24 @@ export function CotizacionPublica({ token }: { token: string }) {
     )
   }
 
+  if (error === "conexion") {
+    return (
+      <Card className="text-center py-12">
+        <CardContent className="flex flex-col items-center gap-4">
+          <WifiOff className="h-12 w-12 text-muted-foreground" />
+          <div>
+            <h2 className="text-xl font-semibold">No pudimos cargar el presupuesto</h2>
+            <p className="text-muted-foreground mt-1">Revisá tu conexión e intentá de nuevo en unos segundos.</p>
+          </div>
+          <Button onClick={reintentar}>
+            <RefreshCw className="h-4 w-4 mr-2" />
+            Reintentar
+          </Button>
+        </CardContent>
+      </Card>
+    )
+  }
+
   if (error || !data) {
     return (
       <Card className="text-center py-12">
@@ -235,12 +265,7 @@ export function CotizacionPublica({ token }: { token: string }) {
 
   const config = estadoConfig[data.estado] || estadoConfig.BORRADOR
   const estadoLabel = etiquetaCliente[data.estado] || config.label
-  // Vencida sólo cuando HOY (en la tz de la org) es posterior al día de
-  // vencimiento — válida durante todo el día de vencimiento, sin cortar la
-  // tarde anterior por el desfase UTC.
-  const isExpired = !!data.fechaVencimiento &&
-    dateNumberInTimeZone(new Date(), data.zonaHoraria) >
-      dateNumberInTimeZone(data.fechaVencimiento, data.zonaHoraria)
+  const isExpired = presupuestoVencido(data.fechaVencimiento, data.zonaHoraria)
   const fmt = (v: number) => formatMontoPublico(v, data.moneda)
 
   const hasGlobalDiscount = (data.descuentoGlobalValor || 0) > 0

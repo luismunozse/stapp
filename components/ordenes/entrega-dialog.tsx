@@ -153,13 +153,18 @@ export function EntregaDialog({
     }
   }, [open, sinCobro, orden.estado])
 
+  // Un retiro sin reparación con saldo: el precio de la orden es el de un trabajo que no se hizo.
+  // Proponerlo terminaba en una deuda del cliente que nadie quiso cargar, así que se pregunta.
+  const pedirTotal = esRetiro && !!orden.costoFinal && (orden.pendienteCobro ?? 0) > 0
+  const totalInicial = pedirTotal ? null : orden.costoFinal || null
+
   useEffect(() => {
     if (open) {
-      setTotal(orden.costoFinal || null)
+      setTotal(totalInicial)
       setTotalInvalido(false)
       setIncluyeRepuestos(true)
     }
-  }, [open, orden.costoFinal])
+  }, [open, totalInicial])
 
   // Las condiciones pueden llegar después del primer render (la orden se
   // recarga): al abrir se toman las vigentes.
@@ -212,6 +217,10 @@ export function EntregaDialog({
   const handleConfirmar = async () => {
     if (mostrarCobro && totalInvalido) {
       setError("No entendemos el total a cobrar. Escribilo así: 15.000 o 15.000,50.")
+      return
+    }
+    if (mostrarCobro && pedirTotal && total === null) {
+      setError("Escribí cuánto le cobrás por la revisión. Poné 0 si no le cobrás nada.")
       return
     }
     setLoading(true)
@@ -272,7 +281,7 @@ export function EntregaDialog({
     !!notasEntrega.trim() ||
     !!notasGarantia.trim() ||
     diasGarantia !== diasGarantiaInicial ||
-    (mostrarCobro && (totalInvalido || total !== (orden.costoFinal || null)))
+    (mostrarCobro && (totalInvalido || total !== totalInicial))
 
   const handleClose = async () => {
     if (!loading) {
@@ -445,6 +454,12 @@ export function EntregaDialog({
                     setError(null)
                   }}
                 />
+                {pedirTotal && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    La orden tenía un precio de {formatPrice(orden.costoFinal || 0)} por la reparación. Escribí lo que
+                    le cobrás por la revisión, o 0 si no le cobrás nada.
+                  </p>
+                )}
               </div>
 
               {repuestos.length > 0 && (

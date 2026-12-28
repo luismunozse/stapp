@@ -14,6 +14,8 @@ const FONT_FILES: Array<[string, string]> = [
   ["Archivo-Bold", "Archivo-Bold.ttf"],
   ["Archivo-Regular", "Archivo-Regular.ttf"],
   ["IBMPlexMono", "IBMPlexMono-Regular.ttf"],
+  ["Inter-Bold", "Inter-Bold.ttf"],
+  ["Inter-Regular", "Inter-Regular.ttf"],
 ]
 const fontCache = new Map<string, any>()
 export function widthOf(run: PositionedText): number {

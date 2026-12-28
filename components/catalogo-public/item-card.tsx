@@ -186,15 +186,18 @@ export function ItemCard({ item, onClick, onQuickAdd, formatPrecio, brandColor, 
         </div>
       </div>
 
-      {/* Quick-add: visible siempre en mobile, hover en desktop */}
+      {/* Quick-add: visible siempre en mobile, hover en desktop. Va sobre la foto (mismo cuadrado que
+          su marco): en la esquina de la tarjeta tapaba el nombre o el precio en pantallas angostas. */}
       {canQuickAdd && (
-        <button
-          onClick={handleQuickAdd}
-          className="absolute bottom-3 right-3 h-11 w-11 sm:h-10 sm:w-10 rounded-full bg-brand text-brand-foreground shadow-brand flex items-center justify-center transition-all [@media(hover:hover)_and_(min-width:640px)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:scale-110 active:scale-95 z-10"
-          aria-label={`Agregar ${item.nombre}`}
-        >
-          {added ? <Check className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
-        </button>
+        <div className="absolute inset-x-2.5 top-2.5 aspect-square pointer-events-none z-10">
+          <button
+            onClick={handleQuickAdd}
+            className="pointer-events-auto absolute bottom-2 right-2 h-11 w-11 sm:h-10 sm:w-10 rounded-full bg-brand text-brand-foreground shadow-brand flex items-center justify-center transition-all [@media(hover:hover)_and_(min-width:640px)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:scale-110 active:scale-95"
+            aria-label={`Agregar ${item.nombre}`}
+          >
+            {added ? <Check className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
+          </button>
+        </div>
       )}
     </motion.div>
   )

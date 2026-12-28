@@ -32,6 +32,7 @@ import { OrdenForm } from "./orden-form"
 import { CobrarMultipleDialog } from "./cobrar-multiple-dialog"
 import { usePuedeCobrar } from "@/hooks/use-puede-cobrar"
 import { useModal } from "@/contexts/modal-context"
+import { textoConfirmarEliminar } from "@/lib/ordenes/bloqueos"
 import { ExportButton } from "@/components/export/export-button"
 import { OrdenMobileCard } from "./orden-mobile-card"
 import { PrecioOrden } from "./precio-orden"
@@ -131,7 +132,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
   const [showForm, setShowForm] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [tomando, setTomando] = useState<string | null>(null)
-  const { confirm, showError } = useModal()
+  const { alert, confirm, showError } = useModal()
 
   // Si llega ?fromTurno=<id>, abrir form de creación con prefill desde turno
   const fromTurnoId = searchParams?.get("fromTurno") || null
@@ -494,7 +495,7 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
     const codigoDisplay = orden.codigoOrden || `#${orden.numeroOrden}`
     const confirmed = await confirm({
       title: "Eliminar orden",
-      description: `¿Estás seguro de eliminar la orden ${codigoDisplay}? Esta acción no se puede deshacer.`,
+      description: textoConfirmarEliminar(codigoDisplay),
       confirmText: "Eliminar",
       cancelText: "Cancelar",
       variant: "danger",
@@ -510,7 +511,11 @@ export function OrdenesList({ canRecepcionMultiple = false }: OrdenesListProps =
 
       if (!res.ok) {
         const error = await res.json()
-        await showError(error.error || "Error al eliminar la orden")
+        await alert({
+          title: res.status === 409 ? "No se puede eliminar" : "Error",
+          description: error.error || "Error al eliminar la orden",
+          variant: "error",
+        })
         return
       }
 
