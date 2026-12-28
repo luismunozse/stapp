@@ -13,7 +13,7 @@ export default function TerminosPage() {
     <article className="prose prose-gray max-w-none">
       <h1 className="text-3xl font-bold text-foreground mb-8">Términos de Servicio</h1>
 
-      <p className="text-muted-foreground mb-8">Última actualización: 12 de noviembre de 2026</p>
+      <p className="text-muted-foreground mb-8">Última actualización: 27 de diciembre de 2026</p>
 
       <section className="mb-8">
         <h2 className="text-xl font-semibold text-foreground mb-4">1. Aceptación de los Términos</h2>
@@ -116,8 +116,11 @@ export default function TerminosPage() {
           configuración de tu cuenta.
         </p>
         <p className="text-muted-foreground mb-4">
-          Tras la terminación, tu derecho a usar el Servicio cesará inmediatamente. Si querés exportar
-          tus datos, debés hacerlo antes de la cancelación.
+          Si cancelás la suscripción, tu cuenta pasa al plan Free y podés seguir exportando tus datos.
+          Si eliminás la cuenta, descargalos antes: pasados los 30 días, el borrado es definitivo.
+        </p>
+        <p className="text-muted-foreground mb-4">
+          Tras la terminación, tu derecho a usar el Servicio cesará inmediatamente.
         </p>
       </section>
 
