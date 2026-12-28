@@ -300,8 +300,8 @@ function useTecnicos(sucursalId: string | null) {
 
   useEffect(() => {
     let vigente = true
-    const filtro = sucursalId ? `sucursalId=${encodeURIComponent(sucursalId)}` : "alcance=escritura"
-    pedirApi(`/api/tecnicos?${filtro}`, { cache: "no-store" }, "No pudimos cargar los técnicos.")
+    const url = sucursalId ? `/api/tecnicos?sucursalId=${encodeURIComponent(sucursalId)}` : "/api/tecnicos?alcance=escritura"
+    pedirApi(url, { cache: "no-store" }, "No pudimos cargar los técnicos.")
       .then((res) => res.json())
       .then((data) => {
         if (!vigente) return

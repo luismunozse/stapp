@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 vi.mock("@/lib/counters", () => ({ getNextOrderNumberByType: vi.fn() }))
 vi.mock("@/lib/subscriptions", () => ({ checkPlanLimit: vi.fn(), hasValidAccess: vi.fn() }))
 vi.mock("@/lib/servicios/agregar-linea-orden.server", () => ({ agregarLineaServicio: vi.fn() }))
+vi.mock("@/lib/onboarding/practica", () => ({ deletePracticeData: vi.fn() }))
 vi.mock("@/lib/notifications/queue", () => ({ queueNotification: vi.fn() }))
 vi.mock("@/lib/sucursal", async (original) => ({
   ...(await original<typeof import("@/lib/sucursal")>()),
@@ -14,6 +15,7 @@ import { getNextOrderNumberByType } from "@/lib/counters"
 import { checkPlanLimit, hasValidAccess } from "@/lib/subscriptions"
 import { agregarLineaServicio } from "@/lib/servicios/agregar-linea-orden.server"
 import { queueNotification } from "@/lib/notifications/queue"
+import { deletePracticeData } from "@/lib/onboarding/practica"
 import { generarOrdenDeMantenimiento } from "@/lib/mantenimientos/generar.server"
 
 const HOY = "2027-01-05"
@@ -117,6 +119,14 @@ describe("generar la orden de un mantenimiento", () => {
       body: "Estudio Sur: PCs de la oficina. Mantenimiento mensual.", action_url: "/ordenes/o-nueva", orden_id: "o-nueva",
     })
     expect(queueNotification).not.toHaveBeenCalled()
+  })
+
+  it("como toda orden real, borra los datos de práctica del inicio, y si eso falla la orden queda", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.mocked(deletePracticeData).mockRejectedValueOnce(new Error("caída"))
+    expect(await generarOrdenDeMantenimiento(FILA, HOY)).toBe("creada")
+    expect(deletePracticeData).toHaveBeenCalledWith("org-1")
+    expect(agregarLineaServicio).toHaveBeenCalledTimes(1)
   })
 
   it("el precio fijo gana y no lleva descuento", async () => {

@@ -2,6 +2,7 @@ import { randomBytes } from "crypto"
 import { supabaseAdmin } from "@/lib/supabase"
 import { getNextOrderNumberByType } from "@/lib/counters"
 import { ESTADOS_ACTIVOS } from "@/lib/order-states"
+import { deletePracticeData } from "@/lib/onboarding/practica"
 import { isPlanLimitError } from "@/lib/plan-limits"
 import { agregarLineaServicio } from "@/lib/servicios/agregar-linea-orden.server"
 import { nombreConVariante } from "@/lib/servicios/variantes"
@@ -176,6 +177,13 @@ async function crearOrden(m: any, precio: PrecioMantenimiento | null): Promise<O
     descripcion: "Orden creada por un mantenimiento programado",
   })
   if (eventoError) console.error("[mantenimientos] no se pudo guardar el evento de creación:", eventoError.message)
+
+  // La primera orden real reemplaza a la de práctica, igual que en el alta.
+  try {
+    await deletePracticeData(m.organization_id)
+  } catch (err) {
+    console.error("[mantenimientos] no se pudieron borrar los datos de práctica:", err)
+  }
 
   return data
 }

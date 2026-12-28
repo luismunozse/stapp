@@ -126,6 +126,7 @@ const RECEIVER_WRITERS = [
 const NO_RECEIVER_BY_DESIGN: Record<string, string> = {
   'lib/onboarding/sample-data.ts': 'demo/sample orders for onboarding, not real receptions',
   'app/api/onboarding/seed-demo-data/route.ts': 'demo orders seeded for onboarding, not real receptions',
+  'lib/mantenimientos/generar.server.ts': 'created by the scheduled-maintenance cron: nobody received a device, so no reception commission',
   'lib/garantias/reingreso.ts': 'warranty re-entry (accepted claim or the order menu shortcut); warranty re-entries have no reception commission',
 }
 // Order creation through an RPC that takes the receiver as a parameter (`p_recibido_por`).
