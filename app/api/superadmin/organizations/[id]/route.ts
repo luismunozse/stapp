@@ -7,6 +7,7 @@ import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
 import { cortarDebitoAntesDeArchivar } from "@/lib/superadmin/cortar-debito"
 import { purgeOrganization } from "@/lib/account-deletion/purge-organization"
 import { DEFAULT_TIMEZONE, getZonedParts, monthRangeUtc } from "@/lib/timezone"
+import { usoDelMes } from "@/lib/uso-del-mes"
 import type { OrganizationDetailResponse, PaymentWithOrg } from "@/types/superadmin"
 
 /**
@@ -167,7 +168,7 @@ export async function GET(
 
     // Sobreescribir storage_used_mb con el cálculo real desde los buckets
     const usageData = usageResult.data
-      ? { ...usageResult.data, storage_used_mb: realStorageMb }
+      ? { ...usoDelMes(usageResult.data), storage_used_mb: realStorageMb }
       : { organization_id: id, ordenes_count: 0, ordenes_mes_actual: 0, tecnicos_count: 0, vendedores_count: 0, clientes_count: 0, storage_used_mb: realStorageMb, periodo_inicio: new Date().toISOString() }
 
     const response: OrganizationDetailResponse = {

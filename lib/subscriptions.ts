@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { periodoPagoVigente, venceLaGracia } from "@/lib/subscriptions/sweep-rules"
 import { camposDeBajaAFree, idDelPlanFree } from "@/lib/subscriptions/baja-a-free"
 import { FREE_PLAN_LIMITS_FALLBACK } from "@/lib/plan-copy"
+import { usoDelMes } from "@/lib/uso-del-mes"
 
 export type PlanSlug = "free" | "profesional" | string
 
@@ -165,7 +166,7 @@ export async function getUsageInfo(organizationId: string): Promise<UsageInfo> {
   }
 
   return {
-    ordenesMesActual: data.ordenes_mes_actual || 0,
+    ordenesMesActual: usoDelMes(data).ordenes_mes_actual || 0,
     ordenesTotal: data.ordenes_count || 0,
     tecnicos,
     vendedores,
