@@ -24,7 +24,7 @@ describe('getSubscriptionInfo', () => {
   })
 
   it('retorna null cuando no hay suscripción', async () => {
-    const chain = mockSupabaseChain(null, { message: 'No rows' })
+    const chain = mockSupabaseChain(null, { code: 'PGRST116', message: 'No rows' })
     vi.mocked(supabaseAdmin.from).mockReturnValue(chain as any)
 
     const { getSubscriptionInfo } = await import('../subscriptions')

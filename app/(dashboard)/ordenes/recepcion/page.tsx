@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
-import { hasPlanFeature } from "@/lib/subscriptions"
+import { mostrarFuncionDelPlan } from "@/lib/mostrar-funcion-del-plan"
 import { FeatureLockedView } from "@/components/billing/feature-locked-view"
 import { PageShell } from "@/components/ui/page-shell"
 import { RecepcionForm } from "@/components/ordenes/recepcion-form"
@@ -13,7 +13,7 @@ export default async function RecepcionMultiplePage() {
   if (!session) redirect("/login")
 
   const [canRecepcionMultiple, term] = await Promise.all([
-    hasPlanFeature(session.user.organizationId, "recepcion_multiple"),
+    mostrarFuncionDelPlan(session.user.organizationId, "recepcion_multiple"),
     getTerminologia(session.user.organizationId),
   ])
 

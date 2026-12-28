@@ -52,7 +52,12 @@ export interface UsageInfo {
   storageMb: number
 }
 
-// Obtener información de suscripción de una organización
+/**
+ * Suscripción de la organización, o null si no tiene ninguna.
+ *
+ * Si la consulta falla, lanza: null quiere decir "sin suscripción", y quien
+ * llama lo lee como prueba vencida, límites Free y funciones apagadas.
+ */
 export async function getSubscriptionInfo(
   organizationId: string
 ): Promise<SubscriptionInfo | null> {
@@ -86,9 +91,11 @@ export async function getSubscriptionInfo(
     .eq("organization_id", organizationId)
     .single()
 
-  if (error || !data) {
-    return null
+  // PGRST116 = no hay fila.
+  if (error && error.code !== "PGRST116") {
+    throw new Error(`No se pudo leer la suscripción: ${error.message}`, { cause: error })
   }
+  if (!data) return null
 
   const plan = data.plans as any
 

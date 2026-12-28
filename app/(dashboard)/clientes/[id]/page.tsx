@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth"
-import { hasPlanFeature } from "@/lib/subscriptions"
+import { mostrarFuncionDelPlan } from "@/lib/mostrar-funcion-del-plan"
 import { ClienteDetalle } from "@/components/clientes/detalle/cliente-detalle"
 
 export default async function ClienteDetallePage({
@@ -10,7 +10,7 @@ export default async function ClienteDetallePage({
   const { id } = await params
   const session = await auth()
   const canReparacionesExpress = session?.user?.organizationId
-    ? await hasPlanFeature(session.user.organizationId, "reparaciones_express")
+    ? await mostrarFuncionDelPlan(session.user.organizationId, "reparaciones_express")
     : false
 
   return <ClienteDetalle clienteId={id} canReparacionesExpress={canReparacionesExpress} />
