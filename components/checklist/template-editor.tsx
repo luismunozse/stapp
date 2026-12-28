@@ -415,6 +415,7 @@ export function TemplateEditor() {
             >
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Input
+                  aria-label="Nombre de la plantilla"
                   placeholder="Nombre de la plantilla..."
                   value={newTemplateName}
                   onChange={(e) => setNewTemplateName(e.target.value)}
@@ -422,7 +423,7 @@ export function TemplateEditor() {
                   className="flex-1"
                 />
                 <Select value={newTemplateDeviceType} onValueChange={setNewTemplateDeviceType}>
-                  <SelectTrigger className="w-full sm:w-48">
+                  <SelectTrigger aria-label="Tipo de equipo de la plantilla" className="w-full sm:w-48">
                     <SelectValue placeholder="Todos los tipos" />
                   </SelectTrigger>
                   <SelectContent>
@@ -611,7 +612,7 @@ export function TemplateEditor() {
                     onValueChange={setNewItemTipo}
                     disabled={saving}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Tipo de respuesta">
                       <SelectValue placeholder="Seleccionar tipo" />
                     </SelectTrigger>
                     <SelectContent>
@@ -630,7 +631,7 @@ export function TemplateEditor() {
                     onValueChange={setNewItemCategoria}
                     disabled={saving}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Categoría">
                       <SelectValue placeholder="Seleccionar categoría" />
                     </SelectTrigger>
                     <SelectContent>

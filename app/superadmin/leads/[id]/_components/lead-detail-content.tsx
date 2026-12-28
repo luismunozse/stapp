@@ -265,9 +265,9 @@ export function LeadDetailContent({ leadId }: { leadId: string }) {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">Estado</label>
+                <label htmlFor="lead-detail-estado" className="text-xs font-medium text-muted-foreground">Estado</label>
                 <Select value={estado} onValueChange={setEstado}>
-                  <SelectTrigger>
+                  <SelectTrigger id="lead-detail-estado">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -280,8 +280,9 @@ export function LeadDetailContent({ leadId }: { leadId: string }) {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">Notas internas</label>
+                <label htmlFor="lead-detail-notas-internas" className="text-xs font-medium text-muted-foreground">Notas internas</label>
                 <Textarea
+                  id="lead-detail-notas-internas"
                   value={notas}
                   onChange={(e) => setNotas(e.target.value)}
                   placeholder="Agregar notas sobre este lead..."

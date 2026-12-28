@@ -200,6 +200,7 @@ export function LeadsContent() {
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
+                aria-label="Buscar por nombre, email, teléfono"
                 placeholder="Buscar por nombre, email, teléfono..."
                 value={search}
                 onChange={(e) => filtrar(setSearch)(e.target.value)}
@@ -208,7 +209,7 @@ export function LeadsContent() {
               />
             </div>
             <Select value={estado} onValueChange={filtrar(setEstado)}>
-              <SelectTrigger className="w-full sm:w-[160px]">
+              <SelectTrigger aria-label="Estado" className="w-full sm:w-[160px]">
                 <Filter className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Estado" />
               </SelectTrigger>
@@ -222,7 +223,7 @@ export function LeadsContent() {
               </SelectContent>
             </Select>
             <Select value={origen} onValueChange={filtrar(setOrigen)}>
-              <SelectTrigger className="w-full sm:w-[140px]">
+              <SelectTrigger aria-label="Origen" className="w-full sm:w-[140px]">
                 <SelectValue placeholder="Origen" />
               </SelectTrigger>
               <SelectContent>
@@ -233,7 +234,7 @@ export function LeadsContent() {
               </SelectContent>
             </Select>
             <Select value={urgencia} onValueChange={filtrar(setUrgencia)}>
-              <SelectTrigger className="w-full sm:w-[140px]">
+              <SelectTrigger aria-label="Urgencia" className="w-full sm:w-[140px]">
                 <Flame className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Urgencia" />
               </SelectTrigger>
@@ -245,7 +246,7 @@ export function LeadsContent() {
               </SelectContent>
             </Select>
             <Select value={minScore} onValueChange={filtrar(setMinScore)}>
-              <SelectTrigger className="w-full sm:w-[140px]">
+              <SelectTrigger aria-label="Puntaje mínimo" className="w-full sm:w-[140px]">
                 <Sparkles className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Score mín." />
               </SelectTrigger>
@@ -258,7 +259,7 @@ export function LeadsContent() {
               </SelectContent>
             </Select>
             <Select value={sort} onValueChange={filtrar(setSort)}>
-              <SelectTrigger className="w-full sm:w-[160px]">
+              <SelectTrigger aria-label="Ordenar por" className="w-full sm:w-[160px]">
                 <TrendingUp className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Ordenar" />
               </SelectTrigger>

@@ -743,6 +743,7 @@ export function CotizacionPublica({ token }: { token: string }) {
           </CardHeader>
           <CardContent className="space-y-4">
             <Textarea
+              aria-label="Motivo del rechazo"
               placeholder="Motivo del rechazo..."
               value={rejectMotivo}
               onChange={(e) => setRejectMotivo(e.target.value)}

@@ -300,7 +300,7 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
             onValueChange={handleStatusChange}
             disabled={updatingStatus}
           >
-            <SelectTrigger className="w-[160px]">
+            <SelectTrigger aria-label="Estado del ticket" className="w-[160px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -498,6 +498,7 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
                 <Paperclip className="h-4 w-4" />
               </Button>
               <Textarea
+                aria-label="Respuesta"
                 value={newMessage}
                 onChange={(e) => setNewMessage(e.target.value)}
                 onKeyDown={handleKeyDown}

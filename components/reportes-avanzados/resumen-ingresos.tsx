@@ -296,7 +296,7 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
                 value={mesSeleccionado ?? mesData.mesKey}
                 onValueChange={setMesSeleccionado}
               >
-                <SelectTrigger className="w-full sm:w-[200px]">
+                <SelectTrigger aria-label="Mes" className="w-full sm:w-[200px]">
                   <SelectValue placeholder="Elegí un mes" />
                 </SelectTrigger>
                 <SelectContent>

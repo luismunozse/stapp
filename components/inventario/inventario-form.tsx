@@ -2138,14 +2138,14 @@ export function InventarioForm({
               </label>
               {watch("esKit") && (
                 <div className="pl-3">
-                  <Label className="text-xs">Tipo de kit</Label>
+                  <Label htmlFor="inventario-form-tipo-de-kit" className="text-xs">Tipo de kit</Label>
                   <Select
                     value={watch("tipoKit") ?? "ENSAMBLADO"}
                     onValueChange={ignoreSelectEcho((v) =>
                       setValue("tipoKit", v as "ENSAMBLADO" | "VIRTUAL", { shouldDirty: true })
                     )}
                   >
-                    <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="inventario-form-tipo-de-kit" className="mt-1"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="ENSAMBLADO">Ensamblado (stock propio)</SelectItem>
                       <SelectItem value="VIRTUAL">Virtual (sin stock propio)</SelectItem>

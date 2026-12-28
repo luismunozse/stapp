@@ -138,16 +138,14 @@ export function ChecklistForm({
       case "BOOLEAN":
         return (
           <div key={item.id} className="flex items-center justify-between py-2">
-            <Label
-              htmlFor={item.id}
-              className="cursor-pointer flex items-center gap-2"
-            >
+            <span className="flex items-center gap-2 text-sm font-medium leading-none">
               {item.label}
               {item.requerido && <span className="text-destructive-text">*</span>}
-            </Label>
-            <div className="flex gap-2">
+            </span>
+            <div role="group" aria-label={item.label} className="flex gap-2">
               <Button
                 type="button"
+                aria-pressed={value === true}
                 variant={value === true ? "default" : "outline"}
                 size="sm"
                 onClick={() => handleValueChange(item.id, true)}
@@ -157,6 +155,7 @@ export function ChecklistForm({
               </Button>
               <Button
                 type="button"
+                aria-pressed={value === false}
                 variant={value === false ? "default" : "outline"}
                 size="sm"
                 onClick={() => handleValueChange(item.id, false)}
@@ -198,7 +197,7 @@ export function ChecklistForm({
               onValueChange={(val) => handleValueChange(item.id, val === "none" ? "" : val)}
               disabled={loading}
             >
-              <SelectTrigger className="mt-1">
+              <SelectTrigger aria-label={item.label} className="mt-1">
                 <SelectValue placeholder="Seleccionar..." />
               </SelectTrigger>
               <SelectContent>

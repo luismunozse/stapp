@@ -323,6 +323,7 @@ function CategoriaList({
                 </div>
                 <div className="flex items-center gap-1">
                   <Switch
+                    aria-label={`${c.nombre}: activa`}
                     checked={c.activo}
                     onCheckedChange={() => onToggle(c)}
                     className="mr-1"

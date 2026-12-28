@@ -202,12 +202,14 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
               {imeiVisible && (
                 <>
                   <Input
+                    aria-label="Nombre del identificador"
                     value={imeiLabel}
                     onChange={(e) => setImeiLabel(e.target.value)}
                     placeholder="Etiqueta"
                     className="h-7 text-xs"
                   />
                   <Input
+                    aria-label="Texto de ejemplo del identificador"
                     value={imeiPlaceholder}
                     onChange={(e) => setImeiPlaceholder(e.target.value)}
                     placeholder="Texto de ejemplo"
@@ -339,6 +341,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                       <Label className="text-xs text-muted-foreground">Opciones</Label>
                       <div className="mt-1">
                         <TagsInput
+                          label="Opciones"
                           value={campo.opciones || []}
                           onChange={(opciones) => updateCampoExtra(idx, { opciones })}
                           placeholder="Agregar opción (Enter o coma)"
@@ -463,6 +466,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
           </div>
           <div className="flex gap-2">
             <Input
+              aria-label="Accesorio nuevo"
               value={nuevoAccesorioLabel}
               onChange={(e) => setNuevoAccesorioLabel(e.target.value)}
               placeholder="Nombre del accesorio"
@@ -499,6 +503,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
           </div>
           <div className="flex gap-2">
             <Input
+              aria-label="Marca nueva"
               value={nuevaMarca}
               onChange={(e) => setNuevaMarca(e.target.value)}
               placeholder="Nombre de marca"
@@ -535,6 +540,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
           </div>
           <div className="flex gap-2">
             <Input
+              aria-label="Problema común nuevo"
               value={nuevoProblema}
               onChange={(e) => setNuevoProblema(e.target.value)}
               placeholder="Problema común"
@@ -574,6 +580,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
           </div>
           <div className="flex gap-2">
             <Input
+              aria-label="Categoría nueva"
               value={nuevaCategoria}
               onChange={(e) => setNuevaCategoria(e.target.value)}
               placeholder="Nueva categoría"

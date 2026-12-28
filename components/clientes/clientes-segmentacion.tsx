@@ -252,6 +252,7 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
                               {c.telefono && (
                                 <a
                                   href={formatWhatsAppLink(c.telefono)}
+                                  aria-label={`Escribir por WhatsApp a ${c.nombre}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="inline-flex items-center gap-1 text-xs text-success-text hover:underline"

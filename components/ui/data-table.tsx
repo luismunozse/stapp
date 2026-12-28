@@ -437,7 +437,7 @@ function DataTablePagination({
                 value={pageSize.toString()}
                 onValueChange={(value) => onPageSizeChange(Number(value))}
               >
-                <SelectTrigger className="h-8 w-auto min-w-[60px]">
+                <SelectTrigger aria-label="Filas por página" className="h-8 w-auto min-w-[60px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -534,7 +534,7 @@ export function DataTableFilters({ filters, onClearAll }: DataTableFiltersProps)
               value={filter.value || "all"}
               onValueChange={(value) => filter.onChange(value === "all" ? "" : value)}
             >
-              <SelectTrigger className="h-9 w-full sm:w-auto sm:min-w-[140px]">
+              <SelectTrigger aria-label={filter.label} className="h-9 w-full sm:w-auto sm:min-w-[140px]">
                 <SelectValue placeholder={filter.label} />
               </SelectTrigger>
               <SelectContent>

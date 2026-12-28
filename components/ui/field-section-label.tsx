@@ -4,6 +4,8 @@ import { cn } from "@/lib/utils"
 interface FieldSectionLabelProps {
   icon?: LucideIcon
   children: React.ReactNode
+  /** Para nombrar un campo con este texto (aria-labelledby). */
+  id?: string
   className?: string
 }
 
@@ -17,6 +19,7 @@ export function FieldSectionLabel({
   icon: Icon,
   children,
   className,
+  id,
 }: FieldSectionLabelProps) {
   return (
     <div
@@ -26,7 +29,7 @@ export function FieldSectionLabel({
       )}
     >
       {Icon && <Icon className="h-4 w-4" />}
-      <span>{children}</span>
+      <span id={id}>{children}</span>
     </div>
   )
 }

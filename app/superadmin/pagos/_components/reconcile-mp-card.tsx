@@ -146,6 +146,7 @@ export function ReconcileMpCard({ onReconciled }: { onReconciled?: () => void })
       <CardContent className="space-y-3">
         <div className="flex gap-2">
           <Input
+            aria-label="Payment ID"
             placeholder="Payment ID (ej. 12345678901)"
             value={paymentId}
             onChange={(e) => setPaymentId(e.target.value)}

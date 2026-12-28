@@ -250,6 +250,7 @@ export function ChatbotPanel({ isOpen, onClose }: ChatbotPanelProps) {
       <div className="p-4 border-t">
         <div className="flex gap-2">
           <Input
+            aria-label="Escribí tu mensaje"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyPress={handleKeyPress}

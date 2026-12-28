@@ -234,6 +234,7 @@ export function BudgetApproval({
             </p>
 
             <Textarea
+              aria-label="Motivo del rechazo (opcional)"
               placeholder="Motivo del rechazo (opcional)"
               value={rejectMotivo}
               onChange={(e) => setRejectMotivo(e.target.value)}
