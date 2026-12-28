@@ -153,6 +153,7 @@ export function OrgUsersTab({ users: initialUsers, onUpdated }: OrgUsersTabProps
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Buscar por nombre o email"
               placeholder="Buscar por nombre o email..."
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
@@ -185,7 +186,7 @@ export function OrgUsersTab({ users: initialUsers, onUpdated }: OrgUsersTabProps
                         onValueChange={(v) => handleChangeRole(user, v as UserRole)}
                         disabled={isLoading}
                       >
-                        <SelectTrigger className="h-8 w-[130px]">
+                        <SelectTrigger aria-label={`Rol de ${user.nombre}`} className="h-8 w-[130px]">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>

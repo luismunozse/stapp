@@ -323,6 +323,7 @@ export function AyudaContent({ planFaqs }: { planFaqs: AyudaFaq[] }) {
             <div className="relative max-w-xl mx-auto">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
               <Input
+                aria-label="Buscar en el centro de ayuda"
                 type="text"
                 placeholder="Buscar en el centro de ayuda..."
                 value={searchQuery}

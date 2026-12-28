@@ -221,6 +221,7 @@ export function BarcodeScanner({ open, onOpenChange, onResult, scopeVenta = fals
 
           <div className="flex gap-2">
             <Input
+              aria-label="Código de barras"
               ref={inputRef}
               placeholder="Código de barras..."
               value={code}

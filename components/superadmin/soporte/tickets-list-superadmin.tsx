@@ -199,6 +199,7 @@ export function TicketsListSuperadmin() {
               </label>
               <Search className="absolute left-3 top-[calc(50%+8px)] -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
               <Input
+                aria-label="Buscar por asunto"
                 placeholder="Buscar por asunto..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -207,11 +208,11 @@ export function TicketsListSuperadmin() {
             </div>
             <div className="flex flex-col sm:flex-row gap-3 sm:border-l sm:pl-3">
               <div>
-                <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1 block">
+                <label htmlFor="tickets-list-superadmin-estado" className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1 block">
                   Estado
                 </label>
                 <Select value={filtroEstado || "all"} onValueChange={(v) => { setFiltroEstado(v === "all" ? "" : v); setPage(1) }}>
-                  <SelectTrigger className="w-full sm:w-[160px]">
+                  <SelectTrigger id="tickets-list-superadmin-estado" className="w-full sm:w-[160px]">
                     <SelectValue placeholder="Estado" />
                   </SelectTrigger>
                   <SelectContent>
@@ -224,11 +225,11 @@ export function TicketsListSuperadmin() {
                 </Select>
               </div>
               <div>
-                <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1 block">
+                <label htmlFor="tickets-list-superadmin-prioridad" className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1 block">
                   Prioridad
                 </label>
                 <Select value={filtroPrioridad || "all"} onValueChange={(v) => { setFiltroPrioridad(v === "all" ? "" : v); setPage(1) }}>
-                  <SelectTrigger className="w-full sm:w-[140px]">
+                  <SelectTrigger id="tickets-list-superadmin-prioridad" className="w-full sm:w-[140px]">
                     <SelectValue placeholder="Prioridad" />
                   </SelectTrigger>
                   <SelectContent>
@@ -240,11 +241,11 @@ export function TicketsListSuperadmin() {
                 </Select>
               </div>
               <div>
-                <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1 block">
+                <label htmlFor="tickets-list-superadmin-tipo" className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1 block">
                   Tipo
                 </label>
                 <Select value={filtroTipo || "all"} onValueChange={(v) => { setFiltroTipo(v === "all" ? "" : v); setPage(1) }}>
-                  <SelectTrigger className="w-full sm:w-[150px]">
+                  <SelectTrigger id="tickets-list-superadmin-tipo" className="w-full sm:w-[150px]">
                     <SelectValue placeholder="Tipo" />
                   </SelectTrigger>
                   <SelectContent>

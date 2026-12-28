@@ -385,7 +385,7 @@ export function OrgQuickActions({
 
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label>Plan</Label>
+              <Label htmlFor="org-quick-actions-plan">Plan</Label>
               {plansFetch.loading ? (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
                   <AroCarga className="h-4 w-4" />
@@ -399,7 +399,7 @@ export function OrgQuickActions({
                 />
               ) : (
                 <Select value={planSlug} onValueChange={setPlanSlug}>
-                  <SelectTrigger>
+                  <SelectTrigger id="org-quick-actions-plan">
                     <SelectValue placeholder="Seleccionar plan…" />
                   </SelectTrigger>
                   <SelectContent>
@@ -414,14 +414,14 @@ export function OrgQuickActions({
             </div>
 
             <div className="space-y-1.5">
-              <Label>Período de facturación</Label>
+              <Label htmlFor="org-quick-actions-periodo-de-facturacion">Período de facturación</Label>
               <Select
                 value={billingPeriod}
                 onValueChange={(v) =>
                   setBillingPeriod(v as "MONTHLY" | "YEARLY")
                 }
               >
-                <SelectTrigger>
+                <SelectTrigger id="org-quick-actions-periodo-de-facturacion">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

@@ -407,6 +407,7 @@ export default function SuscripcionesPage() {
       header: "",
       render: (sub) => (
         <input
+          aria-label={`Seleccionar ${sub.organization?.nombre ?? "organización"}`}
           type="checkbox"
           className="h-4 w-4 rounded border-input"
           checked={selectedIds.has(sub.organization?.id)}
@@ -580,6 +581,7 @@ export default function SuscripcionesPage() {
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label="Buscar organización"
                 placeholder="Buscar organización..."
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
@@ -587,7 +589,7 @@ export default function SuscripcionesPage() {
               />
             </div>
             <Select value={statusFilter || "all"} onValueChange={(v) => { setStatusFilter(v === "all" ? "" : v); setPage(1) }}>
-              <SelectTrigger className="w-[180px]"><SelectValue placeholder="Todos los estados" /></SelectTrigger>
+              <SelectTrigger aria-label="Estado" className="w-[180px]"><SelectValue placeholder="Todos los estados" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos los estados</SelectItem>
                 <SelectItem value="active">Activas</SelectItem>
@@ -597,7 +599,7 @@ export default function SuscripcionesPage() {
               </SelectContent>
             </Select>
             <Select value={planFilter || "all"} onValueChange={(v) => { setPlanFilter(v === "all" ? "" : v); setPage(1) }}>
-              <SelectTrigger className="w-[150px]"><SelectValue placeholder="Todos los planes" /></SelectTrigger>
+              <SelectTrigger aria-label="Plan" className="w-[150px]"><SelectValue placeholder="Todos los planes" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos los planes</SelectItem>
                 <SelectItem value="free">Free</SelectItem>
@@ -606,11 +608,11 @@ export default function SuscripcionesPage() {
             </Select>
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground whitespace-nowrap">Desde:</span>
-              <Input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1) }} className="w-[160px]" />
+              <Input aria-label="Desde" type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1) }} className="w-[160px]" />
             </div>
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground whitespace-nowrap">Hasta:</span>
-              <Input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1) }} className="w-[160px]" />
+              <Input aria-label="Hasta" type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1) }} className="w-[160px]" />
             </div>
             {(dateFrom || dateTo || statusFilter || planFilter || searchQuery) && (
               <Button variant="ghost" onClick={() => { setDateFrom(""); setDateTo(""); setStatusFilter(""); setPlanFilter(""); setSearchInput(""); setSearchQuery(""); setPage(1) }}>
@@ -676,12 +678,12 @@ export default function SuscripcionesPage() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label>Días a extender</Label>
-              <Input type="number" min={1} max={90} value={extendDias} onChange={(e) => setExtendDias(e.target.value)} />
+              <Label htmlFor="suscripciones-dias-a-extender">Días a extender</Label>
+              <Input id="suscripciones-dias-a-extender" type="number" min={1} max={90} value={extendDias} onChange={(e) => setExtendDias(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label>Motivo (opcional)</Label>
-              <Textarea value={extendMotivo} onChange={(e) => setExtendMotivo(e.target.value)} placeholder="Ej: Usuario pidió más tiempo para evaluar" rows={2} />
+              <Label htmlFor="suscripciones-motivo">Motivo (opcional)</Label>
+              <Textarea id="suscripciones-motivo" value={extendMotivo} onChange={(e) => setExtendMotivo(e.target.value)} placeholder="Ej: Usuario pidió más tiempo para evaluar" rows={2} />
             </div>
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => setExtendModal({ open: false, orgId: "", orgName: "" })} disabled={mutating}>Cancelar</Button>
@@ -703,9 +705,9 @@ export default function SuscripcionesPage() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label>Período de facturación</Label>
+              <Label htmlFor="suscripciones-periodo-de-facturacion">Período de facturación</Label>
               <Select value={renewPeriod} onValueChange={(v) => setRenewPeriod(v as "MONTHLY" | "YEARLY")} disabled={!!renewDays || !!renewCustomDate}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="suscripciones-periodo-de-facturacion"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="MONTHLY">Mensual (1 mes)</SelectItem>
                   <SelectItem value="YEARLY">Anual (12 meses)</SelectItem>
@@ -713,8 +715,9 @@ export default function SuscripcionesPage() {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Extender por días exactos</Label>
+              <Label htmlFor="suscripciones-extender-por-dias-exactos">Extender por días exactos</Label>
               <Input
+                id="suscripciones-extender-por-dias-exactos"
                 type="number"
                 min={1}
                 max={3650}
@@ -725,8 +728,8 @@ export default function SuscripcionesPage() {
               {renewDays && <p className="text-xs text-muted-foreground">Se extiende desde la fecha de vencimiento actual (o desde hoy si ya venció)</p>}
             </div>
             <div className="space-y-2">
-              <Label>O fecha de fin personalizada</Label>
-              <Input type="date" value={renewCustomDate} onChange={(e) => { setRenewCustomDate(e.target.value); if (e.target.value) setRenewDays("") }} min={todayInTimeZone()} />
+              <Label htmlFor="suscripciones-o-fecha-de-fin-personalizada">O fecha de fin personalizada</Label>
+              <Input id="suscripciones-o-fecha-de-fin-personalizada" type="date" value={renewCustomDate} onChange={(e) => { setRenewCustomDate(e.target.value); if (e.target.value) setRenewDays("") }} min={todayInTimeZone()} />
               {renewCustomDate && <p className="text-xs text-muted-foreground">La fecha personalizada tiene prioridad sobre el período</p>}
             </div>
             <div className="p-3 rounded-lg bg-muted text-sm text-muted-foreground">
@@ -790,25 +793,25 @@ export default function SuscripcionesPage() {
           <div className="space-y-3 py-2">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs">Órdenes/mes</Label>
-                <Input type="number" placeholder="Plan default" value={limitOverrides.limite_ordenes} onChange={(e) => setLimitOverrides((p) => ({ ...p, limite_ordenes: e.target.value }))} />
+                <Label htmlFor="suscripciones-ordenes-mes" className="text-xs">Órdenes/mes</Label>
+                <Input id="suscripciones-ordenes-mes" type="number" placeholder="Plan default" value={limitOverrides.limite_ordenes} onChange={(e) => setLimitOverrides((p) => ({ ...p, limite_ordenes: e.target.value }))} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Técnicos</Label>
-                <Input type="number" placeholder="Plan default" value={limitOverrides.limite_tecnicos} onChange={(e) => setLimitOverrides((p) => ({ ...p, limite_tecnicos: e.target.value }))} />
+                <Label htmlFor="suscripciones-tecnicos" className="text-xs">Técnicos</Label>
+                <Input id="suscripciones-tecnicos" type="number" placeholder="Plan default" value={limitOverrides.limite_tecnicos} onChange={(e) => setLimitOverrides((p) => ({ ...p, limite_tecnicos: e.target.value }))} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Clientes</Label>
-                <Input type="number" placeholder="Plan default" value={limitOverrides.limite_clientes} onChange={(e) => setLimitOverrides((p) => ({ ...p, limite_clientes: e.target.value }))} />
+                <Label htmlFor="suscripciones-clientes" className="text-xs">Clientes</Label>
+                <Input id="suscripciones-clientes" type="number" placeholder="Plan default" value={limitOverrides.limite_clientes} onChange={(e) => setLimitOverrides((p) => ({ ...p, limite_clientes: e.target.value }))} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Storage (MB)</Label>
-                <Input type="number" placeholder="Plan default" value={limitOverrides.limite_storage_mb} onChange={(e) => setLimitOverrides((p) => ({ ...p, limite_storage_mb: e.target.value }))} />
+                <Label htmlFor="suscripciones-storage" className="text-xs">Storage (MB)</Label>
+                <Input id="suscripciones-storage" type="number" placeholder="Plan default" value={limitOverrides.limite_storage_mb} onChange={(e) => setLimitOverrides((p) => ({ ...p, limite_storage_mb: e.target.value }))} />
               </div>
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Motivo</Label>
-              <Input placeholder="Ej: Cliente enterprise con necesidades especiales" value={limitOverrides.motivo} onChange={(e) => setLimitOverrides((p) => ({ ...p, motivo: e.target.value }))} />
+              <Label htmlFor="suscripciones-motivo-2" className="text-xs">Motivo</Label>
+              <Input id="suscripciones-motivo-2" placeholder="Ej: Cliente enterprise con necesidades especiales" value={limitOverrides.motivo} onChange={(e) => setLimitOverrides((p) => ({ ...p, motivo: e.target.value }))} />
             </div>
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => setLimitsModal({ open: false, orgId: "", orgName: "" })} disabled={mutating}>Cancelar</Button>
@@ -837,20 +840,20 @@ export default function SuscripcionesPage() {
             {bulkModal.action === "extend_trial" && (
               <>
                 <div className="space-y-2">
-                  <Label>Días a extender</Label>
-                  <Input type="number" min={1} max={90} value={bulkDias} onChange={(e) => setBulkDias(e.target.value)} />
+                  <Label htmlFor="suscripciones-dias-a-extender-2">Días a extender</Label>
+                  <Input id="suscripciones-dias-a-extender-2" type="number" min={1} max={90} value={bulkDias} onChange={(e) => setBulkDias(e.target.value)} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Motivo (opcional)</Label>
-                  <Textarea value={bulkMotivo} onChange={(e) => setBulkMotivo(e.target.value)} rows={2} />
+                  <Label htmlFor="suscripciones-motivo-3">Motivo (opcional)</Label>
+                  <Textarea id="suscripciones-motivo-3" value={bulkMotivo} onChange={(e) => setBulkMotivo(e.target.value)} rows={2} />
                 </div>
               </>
             )}
             {bulkModal.action === "activate" && (
               <div className="space-y-2">
-                <Label>Período</Label>
+                <Label htmlFor="suscripciones-periodo">Período</Label>
                 <Select value={bulkPeriod} onValueChange={(v) => setBulkPeriod(v as "MONTHLY" | "YEARLY")}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="suscripciones-periodo"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="MONTHLY">Mensual</SelectItem>
                     <SelectItem value="YEARLY">Anual</SelectItem>

@@ -246,12 +246,12 @@ export function OrgSubscriptionTab({
           ) : (
             <div className="space-y-4 py-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium">Período de facturación</label>
+                <label htmlFor="org-subscription-tab-periodo-de-facturacion" className="text-sm font-medium">Período de facturación</label>
                 <Select
                   value={renewPeriod}
                   onValueChange={(v) => setRenewPeriod(v as "MONTHLY" | "YEARLY")}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="org-subscription-tab-periodo-de-facturacion">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

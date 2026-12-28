@@ -251,6 +251,7 @@ export default function SucursalesPage() {
                 </div>
               </div>
               <Switch
+                aria-label="Sucursal principal"
                 checked={principal}
                 onCheckedChange={setPrincipal}
                 disabled={!!editing && editing.principal}
@@ -264,7 +265,7 @@ export default function SucursalesPage() {
                     Desactivada no aparece en selectores ni recibe nuevas operaciones.
                   </div>
                 </div>
-                <Switch checked={activo} onCheckedChange={setActivo} />
+                <Switch aria-label="Sucursal activa" checked={activo} onCheckedChange={setActivo} />
               </div>
             )}
             {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}

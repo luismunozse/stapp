@@ -612,7 +612,7 @@ export const PosProductSearch = forwardRef<PosProductSearchRef, PosProductSearch
                   disabled={!manualNombre.trim() || !((manualPrecio ?? 0) > 0)}
                 >
                   <Plus className="h-4 w-4 sm:mr-1.5" />
-                  <span className="hidden sm:inline">Agregar</span>
+                  <span className="sr-only sm:not-sr-only">Agregar</span>
                 </Button>
               </div>
             </div>

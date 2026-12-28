@@ -143,6 +143,7 @@ export function GlobalSearch() {
           <div className="flex items-center border-b px-3">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
             <Input
+              aria-label="Buscar organizaciones, usuarios, tickets"
               ref={inputRef}
               type="search"
               value={query}

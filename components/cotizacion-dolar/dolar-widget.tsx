@@ -183,6 +183,7 @@ export function DolarWidget({ variant = "card" }: { variant?: "card" | "header" 
               ARS
             </Label>
             <Input
+              aria-label="Monto en pesos (ARS)"
               type="text"
               inputMode="decimal"
               placeholder="0.00"
@@ -202,6 +203,7 @@ export function DolarWidget({ variant = "card" }: { variant?: "card" | "header" 
               USD
             </Label>
             <Input
+              aria-label="Monto en dólares (USD)"
               type="text"
               inputMode="decimal"
               placeholder="0.00"

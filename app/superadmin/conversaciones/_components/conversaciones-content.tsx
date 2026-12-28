@@ -209,7 +209,7 @@ export function ConversacionesContent() {
       {/* Filter */}
       <div className="flex gap-3">
         <Select value={filtro} onValueChange={(valor) => { setFiltro(valor); setPage(1) }}>
-          <SelectTrigger className="w-[200px]">
+          <SelectTrigger aria-label="Filtrar conversaciones" className="w-[200px]">
             <Filter className="w-4 h-4 mr-2" />
             <SelectValue />
           </SelectTrigger>

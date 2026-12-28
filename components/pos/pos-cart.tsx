@@ -548,6 +548,7 @@ export function PosCart({
                         variant="ghost"
                         size="sm"
                         className="h-8 sm:h-7 px-2 gap-1 text-xs text-muted-foreground shrink-0"
+                        aria-expanded={isExpanded}
                         onClick={() => {
                           if (isExpanded) {
                             setExpandedItem(null)
@@ -558,7 +559,7 @@ export function PosCart({
                         }}
                       >
                         <Pencil className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">Editar</span>
+                        <span className="sr-only sm:not-sr-only">Editar</span>
                       </Button>
 
                       {/* Remove */}

@@ -285,8 +285,9 @@ export function TemplateEditorDialog({ id, onClose }: Props) {
                 {tab === "editor" ? (
                   <>
                     <div>
-                      <label className="text-sm font-medium block mb-1">Subject</label>
+                      <label htmlFor="template-editor-subject" className="text-sm font-medium block mb-1">Subject</label>
                       <Input
+                        id="template-editor-subject"
                         value={subject}
                         onChange={(e) => setSubject(e.target.value)}
                         placeholder="Asunto del email — soporta {{variables}}"
@@ -294,8 +295,9 @@ export function TemplateEditorDialog({ id, onClose }: Props) {
                     </div>
 
                     <div>
-                      <label className="text-sm font-medium block mb-1">HTML body</label>
+                      <label htmlFor="template-editor-html-body" className="text-sm font-medium block mb-1">HTML body</label>
                       <Textarea
+                        id="template-editor-html-body"
                         value={htmlBody}
                         onChange={(e) => setHtmlBody(e.target.value)}
                         className="font-mono text-xs min-h-[500px]"
@@ -305,8 +307,9 @@ export function TemplateEditorDialog({ id, onClose }: Props) {
                     </div>
 
                     <div>
-                      <label className="text-sm font-medium block mb-1">Notas internas (opcional)</label>
+                      <label htmlFor="template-editor-notas-internas" className="text-sm font-medium block mb-1">Notas internas (opcional)</label>
                       <Textarea
+                        id="template-editor-notas-internas"
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         className="text-sm"
@@ -394,6 +397,7 @@ export function TemplateEditorDialog({ id, onClose }: Props) {
                     Test send
                   </p>
                   <Input
+                    aria-label="Correo para la prueba"
                     value={testEmail}
                     onChange={(e) => setTestEmail(e.target.value)}
                     placeholder="prueba@ejemplo.com"

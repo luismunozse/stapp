@@ -253,11 +253,11 @@ export function LifecycleEmailsContent() {
                           ) : (
                             <Eye className="h-4 w-4 sm:mr-1" />
                           )}
-                          <span className="hidden sm:inline">Vista previa</span>
+                          <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">Vista previa</span>
                         </Button>
                         <Button variant="default" size="sm" onClick={() => handleEdit(t.id)}>
                           <Pencil className="h-4 w-4 sm:mr-1" />
-                          <span className="hidden sm:inline">Editar</span>
+                          <span className="sr-only sm:not-sr-only">Editar</span>
                         </Button>
                       </div>
                     </div>

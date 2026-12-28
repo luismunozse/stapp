@@ -665,6 +665,7 @@ export default function OrganizacionesPage() {
             <div className="flex-1 relative max-w-sm">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label="Buscar por nombre, slug o email"
                 placeholder="Buscar por nombre, slug o email..."
                 value={search}
                 onChange={(e) => handleSearchChange(e.target.value)}
@@ -674,6 +675,7 @@ export default function OrganizacionesPage() {
             <div className="flex-1 relative max-w-sm">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label="Email del admin (registro)"
                 placeholder="Email del admin (registro)..."
                 value={adminEmail}
                 onChange={(e) => handleAdminEmailChange(e.target.value)}
@@ -688,7 +690,7 @@ export default function OrganizacionesPage() {
                   setPage(1)
                 }}
               >
-                <SelectTrigger className="w-[150px]">
+                <SelectTrigger aria-label="Estado" className="w-[150px]">
                   <SelectValue placeholder="Todos los estados" />
                 </SelectTrigger>
                 <SelectContent>
@@ -706,7 +708,7 @@ export default function OrganizacionesPage() {
                   setPage(1)
                 }}
               >
-                <SelectTrigger className="w-[150px]">
+                <SelectTrigger aria-label="Plan" className="w-[150px]">
                   <SelectValue placeholder="Todos los planes" />
                 </SelectTrigger>
                 <SelectContent>

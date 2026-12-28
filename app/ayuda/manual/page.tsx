@@ -200,7 +200,7 @@ export default function ManualPage() {
               <Button asChild variant="ghost" size="sm" className="gap-2">
                 <Link href="/ayuda">
                   <ArrowLeft className="h-4 w-4" />
-                  <span className="hidden sm:inline">Centro de ayuda</span>
+                  <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">Centro de ayuda</span>
                 </Link>
               </Button>
               <div className="hidden sm:block h-6 w-px bg-border" />
@@ -213,6 +213,7 @@ export default function ManualPage() {
             <div className="relative w-full max-w-xs">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label="Buscar en el manual"
                 type="text"
                 placeholder="Buscar en el manual..."
                 value={searchQuery}

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { Pencil, X, Check, type LucideIcon } from "lucide-react"
 import { Button } from "./button"
 import { FieldSectionLabel } from "./field-section-label"
@@ -51,6 +51,7 @@ export function EditableTextField({
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(value)
   const [saving, setSaving] = useState(false)
+  const idTitulo = useId()
 
   const startEdit = () => {
     setDraft(value)
@@ -70,7 +71,7 @@ export function EditableTextField({
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <FieldSectionLabel icon={icon}>{label}</FieldSectionLabel>
+        <FieldSectionLabel icon={icon} id={idTitulo}>{label}</FieldSectionLabel>
         {!editing && (
           <Button
             variant="ghost"
@@ -88,6 +89,7 @@ export function EditableTextField({
         <div className="space-y-2">
           {singleLine ? (
             <input
+              aria-labelledby={idTitulo}
               type={inputType}
               inputMode={inputType === "tel" ? "tel" : undefined}
               className="h-9 w-full rounded-md border bg-background px-2 text-sm"
@@ -107,6 +109,7 @@ export function EditableTextField({
             />
           ) : (
           <textarea
+            aria-labelledby={idTitulo}
             className={cn(
               "min-h-[80px] w-full resize-y rounded-md border bg-background p-2 text-sm",
               textareaClassName

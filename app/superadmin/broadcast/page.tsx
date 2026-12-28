@@ -245,12 +245,12 @@ export default function BroadcastPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <Label>Alcance</Label>
+                <Label htmlFor="broadcast-alcance">Alcance</Label>
                 <Select
                   value={target}
                   onValueChange={(v) => setTarget(v as "all" | "specific")}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="broadcast-alcance">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

@@ -237,6 +237,7 @@ export function MultiPagoInput({
               <div>
                 <Label className="text-xs">Cuotas</Label>
                 <Input
+                  aria-label="Cuotas"
                   type="text"
                   inputMode="numeric"
                   min={1}
@@ -286,6 +287,7 @@ export function MultiPagoInput({
               <div>
                 <Label className="text-xs">Nro. de referencia</Label>
                 <Input
+                  aria-label="Nro. de referencia"
                   value={pago.referencia}
                   onChange={(e) => updatePago(index, { referencia: e.target.value })}
                   placeholder={

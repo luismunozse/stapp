@@ -78,6 +78,124 @@ const stappPlugin = {
         };
       },
     },
+    "campo-sin-nombre": {
+      meta: {
+        type: "problem",
+        docs: { description: "Todo campo tiene un nombre que se pueda leer en voz alta" },
+        messages: {
+          sinNombre:
+            "<{{campo}}> sin nombre: con lector de pantalla se escucha \"editar texto\" y nada más. Unilo a su <Label htmlFor> con id, o poné aria-label (el placeholder no alcanza: se borra al escribir).",
+          idSuelto:
+            "<{{campo}}> tiene id pero ningún <Label htmlFor> de este archivo lo nombra. Agregá el htmlFor o un aria-label.",
+        },
+        schema: [],
+      },
+      create(context) {
+        const CAMPOS = new Set([
+          "Input", "Textarea", "MoneyInput", "SelectTrigger", "Switch", "Checkbox", "input", "textarea", "select",
+        ]);
+        const NOMBRAN = new Set(["aria-label", "aria-labelledby", "label", "title"]);
+        const fuente = context.sourceCode.getText();
+        const dueño = (nodo) => {
+          for (let p = nodo.parent.parent; p; p = p.parent) {
+            if (p.type === "JSXAttribute") return false;
+            if (p.type === "JSXElement" && /^label$/i.test(p.openingElement.name.name ?? "")) return true;
+          }
+          return false;
+        };
+        return {
+          JSXOpeningElement(node) {
+            const campo = node.name.name;
+            if (!CAMPOS.has(campo)) return;
+            const attrs = new Map();
+            for (const a of node.attributes) {
+              if (a.type === "JSXSpreadAttribute") attrs.set("...", context.sourceCode.getText(a.argument));
+              else attrs.set(a.name.name, a.value);
+            }
+            // {...register("x")} trae name y ref, no un nombre para leer.
+            if (attrs.has("...") && !/register\(/.test(attrs.get("..."))) return;
+            if ([...NOMBRAN].some((n) => attrs.has(n)) || dueño(node)) return;
+            const tipo = attrs.get("type")?.value;
+            if (["hidden", "submit", "button"].includes(tipo)) return;
+            const clases = String(attrs.get("className")?.value ?? "");
+            if (attrs.has("aria-hidden") || /(?:^|\s)hidden(?:\s|$)/.test(clases)) return;
+            const id = attrs.get("id");
+            if (!id) return context.report({ node, messageId: "sinNombre", data: { campo } });
+            const texto = context.sourceCode.getText(id);
+            // Un componente que recibe el id por prop: el Label está en quien lo usa.
+            if (texto === "{id}") return;
+            const literal = id.type === "Literal" ? id.value : null;
+            const nombrado = literal === null
+              ? fuente.includes(`htmlFor=${texto}`)
+              : fuente.includes(`htmlFor="${literal}"`) || new RegExp(`htmlFor=\\{[^}]*"${literal}"`).test(fuente);
+            if (!nombrado) context.report({ node, messageId: "idSuelto", data: { campo } });
+          },
+        };
+      },
+    },
+    "boton-sin-nombre": {
+      meta: {
+        type: "problem",
+        docs: { description: "Un botón o enlace de solo ícono lleva nombre" },
+        messages: {
+          sinNombre:
+            "<{{boton}}> de solo ícono sin nombre. Usá <IconButton label>, o aria-label.",
+          escondido:
+            "<{{boton}}>: el texto con \"hidden\" en el celular también se esconde para el lector de pantalla. Usá \"sr-only sm:not-sr-only\".",
+        },
+        schema: [],
+      },
+      create(context) {
+        const BOTONES = new Set(["Button", "button", "a", "Link", "TabsTrigger"]);
+        const NOMBRAN = ["aria-label", "aria-labelledby", "title", "aria-hidden"];
+        const atributos = (el) => el.openingElement.attributes;
+        const nombrado = (el) =>
+          atributos(el).some((a) => a.type === "JSXSpreadAttribute" || NOMBRAN.includes(a.name.name));
+        // "texto" si hay algo para leer, "escondido" si solo hay texto con hidden, "nada" si son íconos.
+        const contenido = (hijos) => {
+          let peor = "nada";
+          for (const h of hijos) {
+            let r = "nada";
+            if (h.type === "JSXText") r = h.value.trim() ? "texto" : "nada";
+            else if (h.type === "JSXFragment") r = contenido(h.children);
+            else if (h.type === "JSXExpressionContainer") {
+              const e = h.expression;
+              if (e.type === "JSXEmptyExpression") r = "nada";
+              else if (e.type === "ConditionalExpression") r = contenido([e.consequent, e.alternate]);
+              else if (e.type === "LogicalExpression") r = contenido([e.right]);
+              else r = "texto";
+            } else if (h.type === "JSXElement") {
+              const nombre = h.openingElement.name.name;
+              const clase = String(atributos(h).find((a) => a.name?.name === "className")?.value?.value ?? "");
+              if (h.openingElement.selfClosing) {
+                // Un <img> se lee por su alt; un componente sin contenido es un ícono.
+                // Los logos escriben el nombre del negocio.
+                r = /Logo$/.test(nombre) || atributos(h).some((a) => ["alt", "label", "aria-label"].includes(a.name?.name))
+                  ? "texto" : "nada";
+              } else r = contenido(h.children);
+              if (r === "texto" && /(?:^|\s)hidden(?:\s|$)/.test(clase)) r = "escondido";
+              if (r === "nada" && (nombrado(h) || atributos(h).some((a) => a.name?.name === "label"))) r = "texto";
+            } else if (h.type === "Literal") r = h.value === null ? "nada" : "texto";
+            else r = "texto";
+            if (r === "texto") return "texto";
+            if (r === "escondido") peor = "escondido";
+          }
+          return peor;
+        };
+        return {
+          JSXElement(node) {
+            const boton = node.openingElement.name.name;
+            if (!BOTONES.has(boton) || node.openingElement.selfClosing || nombrado(node)) return;
+            // <Button aria-label asChild><Link>…</Link></Button>: el nombre baja al enlace.
+            const padre = node.parent;
+            if (padre?.type === "JSXElement" && nombrado(padre) && atributos(padre).some((a) => a.name?.name === "asChild")) return;
+            const que = contenido(node.children);
+            if (que === "nada") context.report({ node: node.openingElement, messageId: "sinNombre", data: { boton } });
+            else if (que === "escondido") context.report({ node: node.openingElement, messageId: "escondido", data: { boton } });
+          },
+        };
+      },
+    },
     "respuesta-sin-controlar": {
       meta: {
         type: "problem",
@@ -242,6 +360,8 @@ const eslintConfig = [
       "stapp/texto-con-transparencia": "error",
       "stapp/palabras-prohibidas": "error",
       "stapp/montos-con-money-input": "error",
+      "stapp/campo-sin-nombre": "error",
+      "stapp/boton-sin-nombre": "error",
       "stapp/respuesta-sin-controlar": "error",
       // Un solo indicador de carga en todo el sistema.
       "no-restricted-imports": ["error", {

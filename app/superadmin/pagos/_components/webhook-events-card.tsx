@@ -416,7 +416,7 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
             value={providerFilter || "all"}
             onValueChange={(v) => setProviderFilter(v === "all" ? "" : v)}
           >
-            <SelectTrigger className="w-[160px] h-8 text-xs">
+            <SelectTrigger aria-label="Proveedor" className="w-[160px] h-8 text-xs">
               <SelectValue placeholder="Provider" />
             </SelectTrigger>
             <SelectContent>
@@ -430,7 +430,7 @@ export function WebhookEventsCard({ onReconcile }: { onReconcile?: () => void })
             value={statusFilter || "all"}
             onValueChange={(v) => setStatusFilter(v === "all" ? "" : v)}
           >
-            <SelectTrigger className="w-[160px] h-8 text-xs">
+            <SelectTrigger aria-label="Estado" className="w-[160px] h-8 text-xs">
               <SelectValue placeholder="Estado" />
             </SelectTrigger>
             <SelectContent>

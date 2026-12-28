@@ -249,8 +249,9 @@ export function KioskConfigView() {
         <CardContent>
           <div className="flex gap-2">
             <div className="flex-1">
-              <Label className="sr-only">Nombre de la pantalla</Label>
+              <Label htmlFor="kiosk-config-nombre-de-la-pantalla" className="sr-only">Nombre de la pantalla</Label>
               <Input
+                id="kiosk-config-nombre-de-la-pantalla"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Ej: Pantalla del local"
@@ -369,6 +370,7 @@ export function KioskConfigView() {
                       <div className="space-y-1.5">
                         <Label>Nombre de la pantalla</Label>
                         <Input
+                          aria-label="Nombre de la pantalla"
                           value={editNames[t.id] ?? t.name}
                           onChange={(e) => setEditNames((prev) => ({ ...prev, [t.id]: e.target.value }))}
                         />
@@ -404,7 +406,7 @@ export function KioskConfigView() {
                           value={String(config.auto_refresh_seconds)}
                           onValueChange={(v) => updateEditConfig(t.id, { auto_refresh_seconds: Number(v) })}
                         >
-                          <SelectTrigger className="w-48">
+                          <SelectTrigger aria-label="Intervalo de actualización" className="w-48">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -424,7 +426,7 @@ export function KioskConfigView() {
                           value={config.font_size}
                           onValueChange={(v) => updateEditConfig(t.id, { font_size: v as "small" | "large" })}
                         >
-                          <SelectTrigger className="w-48">
+                          <SelectTrigger aria-label="Tamaño de fuente" className="w-48">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -441,7 +443,7 @@ export function KioskConfigView() {
                           value={config.display_mode}
                           onValueChange={(v) => updateEditConfig(t.id, { display_mode: v as "grid" | "grouped" })}
                         >
-                          <SelectTrigger className="w-48">
+                          <SelectTrigger aria-label="Modo de visualización" className="w-48">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -463,7 +465,7 @@ export function KioskConfigView() {
                           value={String(rotacion)}
                           onValueChange={(v) => updateEditConfig(t.id, { auto_paginate_seconds: Number(v) })}
                         >
-                          <SelectTrigger className="w-48">
+                          <SelectTrigger aria-label="Paginación automática" className="w-48">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -486,6 +488,7 @@ export function KioskConfigView() {
                           <div className="flex items-center justify-between">
                             <span className="text-sm">Mostrar nombre del cliente</span>
                             <Switch
+                              aria-label="Mostrar nombre del cliente"
                               checked={config.show_cliente}
                               onCheckedChange={(v) => updateEditConfig(t.id, { show_cliente: v })}
                             />
@@ -493,6 +496,7 @@ export function KioskConfigView() {
                           <div className="flex items-center justify-between">
                             <span className="text-sm">Mostrar {te.equipo}</span>
                             <Switch
+                              aria-label={`Mostrar ${te.equipo}`}
                               checked={config.show_dispositivo}
                               onCheckedChange={(v) => updateEditConfig(t.id, { show_dispositivo: v })}
                             />
@@ -500,6 +504,7 @@ export function KioskConfigView() {
                           <div className="flex items-center justify-between">
                             <span className="text-sm">Mostrar marca</span>
                             <Switch
+                              aria-label="Mostrar marca"
                               checked={config.show_marca}
                               onCheckedChange={(v) => updateEditConfig(t.id, { show_marca: v })}
                             />
@@ -507,6 +512,7 @@ export function KioskConfigView() {
                           <div className="flex items-center justify-between">
                             <span className="text-sm">Mostrar branding (logo y nombre)</span>
                             <Switch
+                              aria-label="Mostrar branding (logo y nombre)"
                               checked={config.show_branding}
                               onCheckedChange={(v) => updateEditConfig(t.id, { show_branding: v })}
                             />
