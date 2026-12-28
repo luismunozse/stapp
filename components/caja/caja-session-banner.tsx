@@ -7,8 +7,9 @@ import { useCurrency } from "@/contexts/currency-context"
 import { formatTimeValue } from "@/lib/timezone"
 import { AroCarga } from "@/components/ui/spinner"
 
-interface SesionInfo {
+export interface SesionInfo {
   id: string
+  sucursal?: string | null
   saldoInicial: number
   openedAt: string
   usuarioApertura?: { id: string; nombre: string } | null
@@ -16,12 +17,14 @@ interface SesionInfo {
 
 interface CajaSessionBannerProps {
   sesion: SesionInfo | null
+  /** Con varias cajas abiertas, cada franja dice de qué sucursal es. */
+  nombrarSucursal?: boolean
   loading?: boolean
   onAbrir: () => void
   onCerrar: () => void
 }
 
-export function CajaSessionBanner({ sesion, loading, onAbrir, onCerrar }: CajaSessionBannerProps) {
+export function CajaSessionBanner({ sesion, nombrarSucursal = false, loading, onAbrir, onCerrar }: CajaSessionBannerProps) {
   const { formatPrice, timezone } = useCurrency()
 
   if (loading) {
@@ -63,7 +66,9 @@ export function CajaSessionBanner({ sesion, loading, onAbrir, onCerrar }: CajaSe
         <LockOpen className="h-5 w-5 shrink-0 text-success-text" />
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-medium">Caja abierta</span>
+            <span className="font-medium">
+              {nombrarSucursal && sesion.sucursal ? `Caja abierta en ${sesion.sucursal}` : "Caja abierta"}
+            </span>
             <Badge variant="outline" className="text-success-text border-success-200">
               Desde {horaApertura}
             </Badge>
