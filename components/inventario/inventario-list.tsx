@@ -23,29 +23,15 @@ import {
   TrendingUp,
   Truck,
   ScanLine,
-  Tag,
   Trash2,
   X,
-  MoreHorizontal,
   MapPin,
-  ArrowLeftRight,
-  ScrollText,
-  Images,
-  Calendar,
-  Hash,
-  Boxes,
   Filter,
   CircleDollarSign,
   Merge,
   Gauge,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { InventarioForm } from "./inventario-form"
 import { InventarioBulkForm } from "./inventario-bulk-form"
 import { InventarioProveedorStats } from "./inventario-proveedor-stats"
@@ -53,6 +39,7 @@ import { ConsolidateDuplicatesDialog } from "./consolidate-duplicates-dialog"
 import { InventarioStats } from "./inventario-stats"
 import { InventarioBulkBar } from "./inventario-bulk-bar"
 import { QuickStockAdjust } from "./quick-stock-adjust"
+import { AccionesProducto, type AccionProducto } from "./acciones-producto"
 import { MovimientosHistorial } from "./movimientos-historial"
 import { InventarioAnalyticsModal } from "./inventario-analytics-modal"
 import { BarcodeScanner } from "./barcode-scanner"
@@ -443,6 +430,22 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
   // Collapsed filter controls on phones (unless the panel is open).
   const ocultoEnMovil = !filtrosMovilAbiertos && "max-sm:hidden"
 
+  const abrirAccion = (item: Inventario, accion: AccionProducto) => {
+    const ref = { id: item.id, nombre: item.nombre }
+    switch (accion) {
+      case "analisis": return setAnalyticsItem(ref)
+      case "movimientos": return setMovimientosItem(ref)
+      case "historial": return setAuditItem(ref)
+      case "galeria": return setGaleriaItem(ref)
+      case "lotes": return setLotesItem(ref)
+      case "series": return setSeriesItem(ref)
+      case "kit": return setKitItem(ref)
+      case "transferir": return setTransferirItem(ref)
+      case "merma": return setMermaItem({ ...ref, stock: item.stock || 0 })
+      case "etiqueta": return setLabelItems([item])
+    }
+  }
+
   const handleDelete = async (id: string, nombre?: string) => {
     const confirmed = await confirm({
       title: "Eliminar ítem",
@@ -696,76 +699,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
             {isArchived && (
               <Badge variant="outline" className="text-xs px-1.5 py-0 h-5 text-muted-foreground">Archivado</Badge>
             )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-muted-foreground"
-                  title="Más acciones"
-                  aria-label={`Más acciones de ${item.nombre}`}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-                <DropdownMenuItem onClick={() => setAnalyticsItem({ id: item.id, nombre: item.nombre })}>
-                  <TrendingUp className="h-4 w-4 mr-2" />
-                  Análisis
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setMovimientosItem({ id: item.id, nombre: item.nombre })}>
-                  <History className="h-4 w-4 mr-2" />
-                  Movimientos
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setAuditItem({ id: item.id, nombre: item.nombre })}>
-                  <ScrollText className="h-4 w-4 mr-2" />
-                  Historial de cambios
-                </DropdownMenuItem>
-                {!isArchived && (
-                  <DropdownMenuItem onClick={() => setGaleriaItem({ id: item.id, nombre: item.nombre })}>
-                    <Images className="h-4 w-4 mr-2" />
-                    Galería
-                  </DropdownMenuItem>
-                )}
-                {!isArchived && item.trackeaLotes && (
-                  <DropdownMenuItem onClick={() => setLotesItem({ id: item.id, nombre: item.nombre })}>
-                    <Calendar className="h-4 w-4 mr-2" />
-                    Lotes / Vencimientos
-                  </DropdownMenuItem>
-                )}
-                {!isArchived && item.trackeaSeries && (
-                  <DropdownMenuItem onClick={() => setSeriesItem({ id: item.id, nombre: item.nombre })}>
-                    <Hash className="h-4 w-4 mr-2" />
-                    Números de serie
-                  </DropdownMenuItem>
-                )}
-                {!isArchived && item.esKit && (
-                  <DropdownMenuItem onClick={() => setKitItem({ id: item.id, nombre: item.nombre })}>
-                    <Boxes className="h-4 w-4 mr-2" />
-                    Componentes del kit
-                  </DropdownMenuItem>
-                )}
-                {!isArchived && (
-                  <DropdownMenuItem onClick={() => setTransferirItem({ id: item.id, nombre: item.nombre })}>
-                    <ArrowLeftRight className="h-4 w-4 mr-2" />
-                    Transferir stock
-                  </DropdownMenuItem>
-                )}
-                {!isArchived && (
-                  <DropdownMenuItem onClick={() => setMermaItem({ id: item.id, nombre: item.nombre, stock: item.stock || 0 })}>
-                    <AlertCircle className="h-4 w-4 mr-2" />
-                    Merma / Ajuste
-                  </DropdownMenuItem>
-                )}
-                {!isArchived && (
-                  <DropdownMenuItem onClick={() => setLabelItems([item])}>
-                    <Tag className="h-4 w-4 mr-2" />
-                    Imprimir etiqueta
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <AccionesProducto item={item} onAccion={(accion) => abrirAccion(item, accion)} />
             <Button
               variant="ghost"
               size="icon"
@@ -1418,7 +1352,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                       </div>
                       {item.moneda && <EquivalenteLocal monto={item.precioVenta} moneda={item.moneda} />}
                     </div>
-                    <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
                       {item.deletedAt ? (
                         <span className="text-sm font-bold tabular-nums">{item.stock}</span>
                       ) : (
@@ -1430,6 +1364,12 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                           onAdjusted={() => setRefreshKey((k) => k + 1)}
                         />
                       )}
+                      <AccionesProducto
+                        item={item}
+                        onAccion={(accion) => abrirAccion(item, accion)}
+                        onEliminar={() => handleDelete(item.id, item.nombre)}
+                        className="-mr-2 w-9 text-muted-foreground"
+                      />
                     </div>
                   </div>
                 )
@@ -1521,6 +1461,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
                                 <Edit className="h-4 w-4" />
                               </Button>
                             )}
+                            <AccionesProducto item={item} onAccion={(accion) => abrirAccion(item, accion)} />
                             <Button
                               variant="ghost"
                               size="icon"
