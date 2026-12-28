@@ -17,13 +17,14 @@ Una sección "Descargar mis datos" en Configuración. La misma sección aparece 
          Parte 2 de 4                  [Descargar]
 
 - Solo administradores, en todos los planes. Ni el superadmin ni una sesión impersonada, igual que el respaldo actual.
-- **Datos:** lo que ya trae el ZIP, más órdenes con su historial (cambios de estado, notas, quién y cuándo), repuestos, servicios, cobros, garantías y reclamos, presupuestos, inventario y sus movimientos, vehículos y proveedores.
+- **Datos:** lo que ya trae el ZIP, más órdenes con su historial (cambios de estado, notas, quién y cuándo), repuestos, servicios, cobros, garantías y reclamos, presupuestos, inventario y sus movimientos, vehículos y proveedores. También, porque salen de la misma forma: caja, turnos, servicios, compras y checklists.
 - **Fotos y archivos:** una carpeta por número de orden con fotos y firmas; aparte, fotos de inventario, comprobantes de gastos y adjuntos de proveedores. En partes de unos 100 MB.
 - Lo que no se pudo incluir se lista en un archivo dentro del ZIP.
 
 ## Qué no hace
 
 - No genera el PDF de cada orden: sus datos van en las planillas.
+- No incluye las imágenes propias del catálogo público.
 - No hay copias automáticas a un almacenamiento propio.
 - No lleva migración.
 
