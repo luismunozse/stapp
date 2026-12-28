@@ -470,7 +470,7 @@ export function TicketDetailSuperadmin({ ticketId }: { ticketId: string }) {
                     />
                     <button aria-label="Quitar imagen"
                       onClick={() => removeImage(i)}
-                      className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="no-touch-min absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-destructive text-destructive-foreground opacity-0 transition-opacity before:absolute before:-inset-2 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                     >
                       <X className="h-3 w-3" />
                     </button>

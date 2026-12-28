@@ -40,14 +40,17 @@ function buildUsersChain(userData: object) {
 
   chain.select = vi.fn().mockReturnValue(chain)
   chain.eq = vi.fn().mockReturnValue(chain)
+  chain.is = vi.fn().mockReturnValue(chain)
+  chain.neq = vi.fn().mockReturnValue(chain)
   chain.single = vi.fn().mockResolvedValue({ data: userData, error: null })
 
   // update() returns a separate chain that records what was passed
   chain.update = vi.fn().mockReturnValue(updateChain)
 
   // Make thenable (for paths that await without .single())
+  // count: el taller tiene otro administrador (el cambio de rol lo exige)
   chain.then = (resolve: any, reject?: any) =>
-    Promise.resolve({ data: userData, error: null }).then(resolve, reject)
+    Promise.resolve({ data: userData, error: null, count: 1 }).then(resolve, reject)
   chain.catch = (reject: any) =>
     Promise.resolve({ data: userData, error: null }).catch(reject)
 

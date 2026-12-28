@@ -12,13 +12,17 @@ import { AroCarga } from "@/components/ui/spinner"
 
 type CronStatus = "idle" | "running" | "success" | "error"
 
+const MANUALES = CRON_JOBS.filter((job) => !job.soloAutomatica)
+
 export function CronPanel() {
   const [statuses, setStatuses] = useState<Record<string, CronStatus>>({})
   const [results, setResults] = useState<Record<string, string>>({})
   const [runningAll, setRunningAll] = useState(false)
   const [confirmRunAll, setConfirmRunAll] = useState(false)
+  const [porConfirmar, setPorConfirmar] = useState<CronJobDefinition | null>(null)
 
-  const runCron = async (job: CronJobDefinition) => {
+  /** true si la tarea terminó bien. En "Ejecutar todos" avisa el resumen, no cada una. */
+  const runCron = async (job: CronJobDefinition, avisar = true): Promise<boolean> => {
     setStatuses(s => ({ ...s, [job.id]: "running" }))
     setResults(r => ({ ...r, [job.id]: "" }))
 
@@ -38,26 +42,30 @@ export function CronPanel() {
           .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`)
           .join(", ")
         setResults(r => ({ ...r, [job.id]: summary || "OK" }))
-        toast.success(`${job.name} ejecutado`)
+        if (avisar) toast.success(`${job.name} ejecutado`)
+        return true
       } else {
         setStatuses(s => ({ ...s, [job.id]: "error" }))
         setResults(r => ({ ...r, [job.id]: data.error || "Error" }))
-        toast.error(`${job.name}: ${data.error || "Error"}`)
+        if (avisar) toast.error(`${job.name}: ${data.error || "Error"}`)
       }
     } catch (err) {
       setStatuses(s => ({ ...s, [job.id]: "error" }))
       setResults(r => ({ ...r, [job.id]: "Error de conexión" }))
-      toast.error(`${job.name}: Error de conexión`)
+      if (avisar) toast.error(`${job.name}: Error de conexión`)
     }
+    return false
   }
 
   const runAll = async () => {
     setRunningAll(true)
-    for (const job of CRON_JOBS) {
-      await runCron(job)
+    const fallaron: string[] = []
+    for (const job of MANUALES) {
+      if (!(await runCron(job, false))) fallaron.push(job.name)
     }
     setRunningAll(false)
-    toast.success("Todos los crons ejecutados")
+    if (fallaron.length === 0) toast.success("Todas las tareas terminaron bien")
+    else toast.error(`Fallaron ${fallaron.length} de ${MANUALES.length} tareas`, { description: fallaron.join(", ") })
   }
 
   return (
@@ -85,12 +93,24 @@ export function CronPanel() {
             open={confirmRunAll}
             onOpenChange={setConfirmRunAll}
             title="Ejecutar todos los crons"
-            description={`Se ejecutarán ${CRON_JOBS.length} tareas programadas secuencialmente. Esto puede tomar varios minutos.`}
+            description={`Corren ${MANUALES.length} tareas, una atrás de otra, y puede tardar varios minutos. Algunas les escriben a los talleres y a sus clientes, aunque allá no sea horario de avisos.`}
             onConfirm={() => {
               setConfirmRunAll(false)
               runAll()
             }}
             confirmText="Ejecutar todos"
+          />
+          <ConfirmDialog
+            open={!!porConfirmar}
+            onOpenChange={(open) => !open && setPorConfirmar(null)}
+            title={`Ejecutar ${porConfirmar?.name ?? ""}`}
+            description={`Esta tarea les escribe a ${porConfirmar?.leEscribeA ?? ""}. Los mensajes salen ahora.`}
+            onConfirm={() => {
+              const job = porConfirmar
+              setPorConfirmar(null)
+              if (job) runCron(job)
+            }}
+            confirmText="Ejecutar"
           />
         </div>
       </CardHeader>
@@ -125,20 +145,24 @@ export function CronPanel() {
                     </p>
                   )}
                 </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-8 w-8 flex-shrink-0"
-                  onClick={() => runCron(job)}
-                  disabled={status === "running"}
-                  title={`Ejecutar ${job.name}`}
-                >
-                  {status === "running" ? (
-                    <AroCarga className="h-3.5 w-3.5" />
-                  ) : (
-                    <Play className="h-3.5 w-3.5" />
-                  )}
-                </Button>
+                {job.soloAutomatica ? (
+                  <span className="flex-shrink-0 text-xs text-muted-foreground">Solo automática</span>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 w-8 flex-shrink-0"
+                    onClick={() => (job.leEscribeA ? setPorConfirmar(job) : runCron(job))}
+                    disabled={status === "running"}
+                    title={`Ejecutar ${job.name}`}
+                  >
+                    {status === "running" ? (
+                      <AroCarga className="h-3.5 w-3.5" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5" />
+                    )}
+                  </Button>
+                )}
               </div>
             )
           })}

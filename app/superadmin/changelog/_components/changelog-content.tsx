@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
 import { IconButton } from "@/components/ui/icon-button"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
@@ -60,6 +61,7 @@ export function ChangelogContent() {
   const { data, error, loading, fetchData } = useSuperadminFetch<ChangelogEntry[]>({ showErrorToast: true })
   const { mutate, loading: mutating } = useSuperadminMutation()
   const [showForm, setShowForm] = useState(false)
+  const [porBorrar, setPorBorrar] = useState<ChangelogEntry | null>(null)
   const [form, setForm] = useState({ titulo: "", descripcion: "", tipo: "MEJORA", importante: false })
 
   const loadData = useCallback(async () => {
@@ -93,11 +95,15 @@ export function ChangelogContent() {
     })
   }
 
-  const handleDelete = async (id: string) => {
-    await mutate(`/api/superadmin/changelog?id=${id}`, {
+  const handleDelete = async () => {
+    if (!porBorrar) return
+    await mutate(`/api/superadmin/changelog?id=${porBorrar.id}`, {
       method: "DELETE",
       successMessage: "Eliminado",
-      onSuccess: loadData,
+      onSuccess: () => {
+        setPorBorrar(null)
+        loadData()
+      },
     })
   }
 
@@ -202,7 +208,7 @@ export function ChangelogContent() {
                       <IconButton
                         label="Eliminar entrada"
                         variant="ghost"
-                        onClick={() => handleDelete(entry.id)}
+                        onClick={() => setPorBorrar(entry)}
                         disabled={mutating}
                         className="text-destructive-text hover:text-destructive-text"
                       >
@@ -220,6 +226,16 @@ export function ChangelogContent() {
           </div>
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={!!porBorrar}
+        onOpenChange={(open) => !open && setPorBorrar(null)}
+        title="Eliminar novedad"
+        description={`Se borra "${porBorrar?.titulo ?? ""}"${porBorrar?.publicado ? " y los talleres dejan de verla" : ""}. No se puede deshacer.`}
+        confirmText="Eliminar"
+        loading={mutating}
+        onConfirm={handleDelete}
+      />
 
       {/* Create Dialog */}
       <Dialog open={showForm} onOpenChange={setShowForm}>

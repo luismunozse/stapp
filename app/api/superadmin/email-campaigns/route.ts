@@ -4,7 +4,7 @@ import { requireSuperadmin } from "@/lib/superadmin-auth"
 import { supabaseAdmin } from "@/lib/supabase"
 import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
 import { safeParseBody } from "@/lib/api-utils"
-import { fetchAllRowsIn } from "@/lib/fetch-all-rows"
+import { fetchAllRows, fetchAllRowsIn } from "@/lib/fetch-all-rows"
 import { leerCancelaciones } from "@/lib/superadmin-cancelaciones"
 
 const ENVIALOSIMPLE_API_URL = "https://backend.envialosimple.email/api/v1/mail/send"
@@ -17,7 +17,19 @@ const emailCampaignSchema = z.object({
   subject: z.string().min(1, "Asunto requerido").max(200),
   htmlContent: z.string().min(1, "Contenido requerido").max(100000),
   emailType: z.string().optional(),
+  // El mismo valor al reintentar: a quien ya le llegó no se le vuelve a escribir.
+  envioId: z.string().uuid().optional(),
 })
+
+const TIPOS_DE_CAMPANA = ["CAMPAIGN_CUSTOM", "CAMPAIGN_TRIAL_EXPIRED", "CAMPAIGN_TRIAL_EXPIRING", "CAMPAIGN_WIN_BACK", "CAMPAIGN_UPGRADE"]
+const CAMPANAS_EN_HISTORIAL = 50
+
+interface CorreoDeCampana {
+  email_type: string
+  status: string
+  sent_at: string
+  metadata: { subject?: string; envioId?: string } | null
+}
 
 // GET: Obtener segmentos disponibles y historial de campañas
 export async function GET() {
@@ -37,20 +49,20 @@ export async function GET() {
     // corta en 1000 filas sin error; y la de órdenes filtraba por created_at,
     // que ordenes_servicio no tiene: fallaba en silencio y TODAS las orgs
     // activas caían en "inactivos".
-    const [segmentosRes, cancelaciones, historialRes] = await Promise.all([
+    const [segmentosRes, cancelaciones, historialData] = await Promise.all([
       supabaseAdmin.rpc("superadmin_campania_segmentos"),
 
       // No salen del SQL: esa función busca status CANCELED, y quien cancela
       // su plan ahora pasa a Free.
       leerCancelaciones(),
 
-      // Historial de campañas
-      supabaseAdmin
-        .from("lifecycle_emails")
-        .select("email_type, status, sent_at, organization_id, metadata")
-        .in("email_type", ["CAMPAIGN_CUSTOM", "CAMPAIGN_TRIAL_EXPIRED", "CAMPAIGN_TRIAL_EXPIRING", "CAMPAIGN_WIN_BACK", "CAMPAIGN_UPGRADE"])
-        .order("sent_at", { ascending: false })
-        .limit(50),
+      // Historial: hay una fila por destinatario, así que se leen todas.
+      fetchAllRows<CorreoDeCampana>(
+        "lifecycle_emails",
+        "id, email_type, status, sent_at, metadata",
+        (q) => q.in("email_type", TIPOS_DE_CAMPANA),
+        [{ column: "sent_at", ascending: false }]
+      ),
     ])
 
     if (segmentosRes.error) throw segmentosRes.error
@@ -146,7 +158,7 @@ export async function GET() {
       },
     ]
 
-    // Agrupar historial por campaña (mismo email_type + misma hora aprox)
+    // Agrupar historial por campaña: por envío y, en las viejas, por tipo y minuto.
     const campaigns: Array<{
       emailType: string
       sentAt: string
@@ -155,20 +167,19 @@ export async function GET() {
       subject: string
     }> = []
 
-    const historialData = historialRes.data || []
-    const grouped = new Map<string, typeof historialData>()
+    const grouped = new Map<string, CorreoDeCampana[]>()
     for (const h of historialData) {
-      const key = `${h.email_type}_${h.sent_at?.slice(0, 16)}`
+      const key = h.metadata?.envioId ?? `${h.email_type}_${h.sent_at?.slice(0, 16)}`
       if (!grouped.has(key)) grouped.set(key, [])
       grouped.get(key)!.push(h)
     }
-    for (const [, items] of grouped) {
+    for (const items of [...grouped.values()].slice(0, CAMPANAS_EN_HISTORIAL)) {
       campaigns.push({
         emailType: items[0].email_type,
         sentAt: items[0].sent_at,
-        totalSent: items.filter((i: any) => i.status === "SENT").length,
-        totalFailed: items.filter((i: any) => i.status === "FAILED").length,
-        subject: (items[0].metadata as any)?.subject || items[0].email_type,
+        totalSent: items.filter((i) => i.status === "SENT").length,
+        totalFailed: items.filter((i) => i.status === "FAILED").length,
+        subject: items[0].metadata?.subject || items[0].email_type,
       })
     }
 
@@ -191,7 +202,7 @@ export async function POST(request: NextRequest) {
     const parsed = await safeParseBody(request, emailCampaignSchema)
     if ("error" in parsed) return parsed.error
 
-    const { segmentId, organizationIds, subject, htmlContent, emailType } = parsed.data
+    const { segmentId, organizationIds, subject, htmlContent, emailType, envioId } = parsed.data
 
     const apiKey = process.env.ENVIALOSIMPLE_API_KEY
     if (!apiKey) {
@@ -233,11 +244,22 @@ export async function POST(request: NextRequest) {
     let sent = 0
     let failed = 0
     const campaignType = emailType || "CAMPAIGN_CUSTOM"
-    const lifecycleLogs: Array<{ organization_id: string; user_id: string; email_type: string; status: string; metadata: Record<string, unknown> }> = []
+
+    // Si es un reintento, quiénes ya lo recibieron. Si no se puede leer, no se manda nada (500).
+    const yaLesLlego = new Set<string>()
+    if (envioId) {
+      const haceUnDia = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+      const previos = await fetchAllRows<CorreoDeCampana & { user_id: string }>(
+        "lifecycle_emails",
+        "id, user_id, metadata",
+        (q) => q.eq("email_type", campaignType).eq("status", "SENT").gte("sent_at", haceUnDia)
+      )
+      for (const p of previos) if (p.metadata?.envioId === envioId) yaLesLlego.add(p.user_id)
+    }
 
     // Preparar todos los envíos
     const emailTasks = admins
-      .filter((admin) => admin.email)
+      .filter((admin) => admin.email && !yaLesLlego.has(admin.id))
       .map((admin) => {
         const org = orgMap.get(admin.organization_id)
         const personalizedHtml = htmlContent
@@ -270,6 +292,7 @@ export async function POST(request: NextRequest) {
         )
       )
 
+      const registros = []
       for (let j = 0; j < results.length; j++) {
         const result = results[j]
         const { admin } = batch[j]
@@ -277,19 +300,18 @@ export async function POST(request: NextRequest) {
         if (status === "SENT") sent++
         else failed++
 
-        lifecycleLogs.push({
+        registros.push({
           organization_id: admin.organization_id,
           user_id: admin.id,
           email_type: campaignType,
           status,
-          metadata: { subject, segmentId: segmentId || null, sentBy: superadminEmail },
+          sent_at: new Date().toISOString(),
+          metadata: { subject, segmentId: segmentId || null, sentBy: superadminEmail, ...(envioId && { envioId }) },
         })
       }
-    }
-
-    // Batch insert de todos los lifecycle logs
-    if (lifecycleLogs.length > 0) {
-      await supabaseAdmin.from("lifecycle_emails").insert(lifecycleLogs)
+      // Por tanda y no al final: si el envío se corta, queda anotado a quién ya le llegó.
+      const { error: registroError } = await supabaseAdmin.from("lifecycle_emails").insert(registros)
+      if (registroError) console.error("Campaña: no se pudo registrar una tanda enviada:", registroError)
     }
 
     // Audit log
@@ -301,6 +323,7 @@ export async function POST(request: NextRequest) {
       message: `Campaña enviada: ${sent} exitosos, ${failed} fallidos`,
       sent,
       failed,
+      omitidos: yaLesLlego.size,
       total: admins.length,
     })
   } catch (error) {
