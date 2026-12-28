@@ -12,7 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react"
-import { CajaSessionBanner } from "@/components/caja/caja-session-banner"
+import { CajaSessionBanner, type SesionInfo } from "@/components/caja/caja-session-banner"
 import { AperturaDialog } from "@/components/caja/apertura-dialog"
 import { CierreDialog } from "@/components/caja/cierre-dialog"
 import { CajaResumen } from "@/components/caja/caja-resumen"
@@ -84,6 +84,7 @@ export default function CajaPage() {
   const [filtroTipo, setFiltroTipo] = useState("")
   const [aperturaOpen, setAperturaOpen] = useState(false)
   const [cierreOpen, setCierreOpen] = useState(false)
+  const [sesionACerrar, setSesionACerrar] = useState<string | null>(null)
   const [movRefreshKey, setMovRefreshKey] = useState(0)
 
   // Cada pedido lleva un número: solo la respuesta del ÚLTIMO se aplica. Sin
@@ -143,7 +144,8 @@ export default function CajaPage() {
     setMovRefreshKey((k) => k + 1)
   }
 
-  const sesionActual = data?.sesionActual || null
+  // null: no se pudo leer si hay cajas abiertas, y no se dice.
+  const sesionesAbiertas: SesionInfo[] | null = data?.sesionesAbiertas ?? null
 
   return (
     <PageShell
@@ -151,15 +153,22 @@ export default function CajaPage() {
       description="Resumen de ingresos y egresos del día"
       actions={isAdmin ? <ExportButton fecha={fecha} className="max-sm:hidden" /> : null}
     >
-      {/* Banner de sesión: si no se pudo leer la caja no se sabe si está abierta, y no se dice. */}
-      {puedeOperarCaja && (loading || data) && (
-        <CajaSessionBanner
-          sesion={sesionActual}
-          loading={loading}
-          onAbrir={() => setAperturaOpen(true)}
-          onCerrar={() => setCierreOpen(true)}
-        />
-      )}
+      {/* Mirando todas las sucursales puede haber más de una caja abierta: va una franja por caja. */}
+      {puedeOperarCaja &&
+        (loading || sesionesAbiertas) &&
+        (loading || !sesionesAbiertas?.length ? [null] : sesionesAbiertas).map((sesion) => (
+          <CajaSessionBanner
+            key={sesion?.id ?? "sin-caja"}
+            sesion={sesion}
+            nombrarSucursal={(sesionesAbiertas?.length ?? 0) > 1}
+            loading={loading}
+            onAbrir={() => setAperturaOpen(true)}
+            onCerrar={() => {
+              setSesionACerrar(sesion?.id ?? null)
+              setCierreOpen(true)
+            }}
+          />
+        ))}
 
       {/* Selector de fecha */}
       <div className="flex items-center gap-2 sm:flex-wrap sm:gap-3">
@@ -288,11 +297,11 @@ export default function CajaPage() {
         onSuccess={handleSessionChange}
       />
 
-      {sesionActual && (
+      {sesionACerrar && (
         <CierreDialog
           open={cierreOpen}
           onOpenChange={setCierreOpen}
-          sesionId={sesionActual.id}
+          sesionId={sesionACerrar}
           onSuccess={handleSessionChange}
         />
       )}

@@ -994,12 +994,12 @@ export const manualSections: ManualSection[] = [
       },
       {
         subtitle: "Reportes avanzados",
-        body: "Los reportes avanzados permiten análisis más detallados con filtros personalizados, cruces de datos y exportación a Excel y PDF.",
+        body: "Los reportes avanzados permiten análisis más detallados con filtros personalizados, cruces de datos y exportación a una planilla que se abre con Excel.",
         roles: ["ADMIN"],
       },
       {
         subtitle: "Exportación de datos",
-        body: "Todos los reportes se pueden exportar en formato Excel o PDF para compartir con socios, contadores o para tu archivo.",
+        body: "Tiempos de reparación, tasa de retorno, fallas comunes, rentabilidad y predicción de repuestos se exportan con el botón \"Exportar CSV\", que baja una planilla para abrir con Excel.",
       },
     ],
   },
