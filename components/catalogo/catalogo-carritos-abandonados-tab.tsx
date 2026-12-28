@@ -55,7 +55,12 @@ function timeAgo(iso: string) {
   return `hace ${dias} día${dias > 1 ? "s" : ""}`
 }
 
-export function CatalogoCarritosAbandonadosTab() {
+interface CatalogoCarritosAbandonadosTabProps {
+  /** Dirección pública del catálogo; vacía mientras carga. El subdominio del panel pide iniciar sesión. */
+  urlPublica: string
+}
+
+export function CatalogoCarritosAbandonadosTab({ urlPublica }: CatalogoCarritosAbandonadosTabProps) {
   const { organizationName, pais, formatPrice } = useCurrency()
   const [carritos, setCarritos] = useState<Carrito[]>([])
   const [pendientes, setPendientes] = useState(0)
@@ -211,17 +216,13 @@ export function CatalogoCarritosAbandonadosTab() {
                   .map((i) => `• ${i.cantidad}× ${i.nombre}${i.varianteEtiqueta ? ` (${i.varianteEtiqueta})` : ""}`)
                   .join("\n")
                 const restantes = c.items.length > 5 ? `\n...y ${c.items.length - 5} más` : ""
-                const linkCatalogo =
-                  typeof window !== "undefined"
-                    ? `${window.location.origin}/catalogo/${c.catalogo_slug}`
-                    : ""
                 const msg = resolvePlantilla(
                   "catalogo_carrito_abandonado_recovery",
                   {
                     cliente: c.cliente_nombre,
                     items: `${lista}${restantes}`,
                     total: formatPrice(Number(c.total_estimado)),
-                    link_catalogo: linkCatalogo,
+                    link_catalogo: urlPublica,
                     empresa: organizationName,
                   },
                   plantillas,
@@ -295,23 +296,25 @@ export function CatalogoCarritosAbandonadosTab() {
 
                     {!c.recovered_at && (
                       <div className="flex flex-wrap gap-1.5 pt-2 border-t">
-                        <Button
-                          asChild
-                          size="sm"
-                          className="gap-1.5 bg-[#128C7E] text-white hover:bg-[#0f7a6e]"
-                        >
-                          <a
-                            href={waUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={() => {
-                              if (!c.contacted_at) handleContacted(c.id)
-                            }}
+                        {urlPublica && (
+                          <Button
+                            asChild
+                            size="sm"
+                            className="gap-1.5 bg-[#128C7E] text-white hover:bg-[#0f7a6e]"
                           >
-                            <WhatsAppIcon className="h-3.5 w-3.5" />
-                            WhatsApp
-                          </a>
-                        </Button>
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={() => {
+                                if (!c.contacted_at) handleContacted(c.id)
+                              }}
+                            >
+                              <WhatsAppIcon className="h-3.5 w-3.5" />
+                              WhatsApp
+                            </a>
+                          </Button>
+                        )}
                         {!c.contacted_at && (
                           <Button
                             variant="outline"

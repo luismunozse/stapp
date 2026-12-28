@@ -237,7 +237,7 @@ export function CatalogoAdmin() {
             <CatalogoCuponesTab />
           </TabsContent>
           <TabsContent value="abandonados" className="mt-4">
-            <CatalogoCarritosAbandonadosTab />
+            <CatalogoCarritosAbandonadosTab urlPublica={urlPublica} />
           </TabsContent>
         </Tabs>
       </div>
