@@ -27,6 +27,18 @@ export function setCookieConsent(consent: CookieConsentType) {
   }
 }
 
+/** Le avisa a Google, si está cargado, lo que el visitante acaba de elegir. */
+export function avisarEleccionAGoogle(consent: CookieConsentType) {
+  if (typeof window === "undefined" || !window.gtag) return
+  const permiso = consent === "all" ? "granted" : "denied"
+  window.gtag("consent", "update", {
+    analytics_storage: permiso,
+    ad_storage: permiso,
+    ad_user_data: permiso,
+    ad_personalization: permiso,
+  })
+}
+
 /**
  * Verifica si se permite usar cookies de analytics
  */
