@@ -53,6 +53,25 @@ const getCachedAsistenteEnabled = unstable_cache(
   { revalidate: 60, tags: ["subscription"] }
 )
 
+/**
+ * Si no se pudo leer la suscripción se deja entrar, igual que el proxy: bloquear
+ * diciendo "tu prueba terminó" le cierra el sistema a quien está pagando. El
+ * error no se cachea, así que la próxima navegación vuelve a leer.
+ */
+async function leerAcceso(organizationId: string) {
+  try {
+    return { ...(await getCachedAccessInfo(organizationId)), leido: true }
+  } catch (error) {
+    console.error("[DashboardLayout] No se pudo leer la suscripción:", error)
+    return {
+      accessResult: { hasAccess: true, reason: undefined },
+      trialInfo: { isInTrial: false, isPaid: false, daysRemaining: 0 },
+      planNombre: "",
+      leido: false,
+    }
+  }
+}
+
 // Query directo sin cache — es un single-row lookup por PK, ultra rápido
 async function getMaintenanceBanner() {
   await connection()
@@ -81,7 +100,7 @@ export default async function DashboardLayout({
   const superadmin = isSuperadminEmail(session.user.email) && session.user.isSuperadmin === true
 
   // Verificar acceso válido con caché (trial no expirado o suscripción activa)
-  const { accessResult, trialInfo, planNombre } = await getCachedAccessInfo(organizationId)
+  const { accessResult, trialInfo, planNombre, leido } = await leerAcceso(organizationId)
 
   if (!accessResult.hasAccess && !superadmin) {
     // Redirigir a página de trial expirado/bloqueo
@@ -89,7 +108,8 @@ export default async function DashboardLayout({
   }
 
   // Gate del asistente IA (plan Profesional con suscripción ACTIVE)
-  const asistenteEnabled = await getCachedAsistenteEnabled(organizationId)
+  // Con error queda abierto: /api/asistente vuelve a comprobar el plan.
+  const asistenteEnabled = await getCachedAsistenteEnabled(organizationId).catch(() => true)
 
   // Verificar si tiene datos de ejemplo
   const { data: orgData } = await supabaseAdmin
@@ -164,9 +184,9 @@ export default async function DashboardLayout({
                 <TrialBanner daysRemaining={trialInfo.daysRemaining} planNombre={planNombre} />
               )}
               {/* Prueba vencida o plan Free. Durante la prueba ya avisa TrialBanner. */}
-              {esAdmin && !enPrueba && !sinAvisosDePlan && <TrialCountdownBanner />}
+              {leido && esAdmin && !enPrueba && !sinAvisosDePlan && <TrialCountdownBanner />}
               {/* Aviso de uso cuando se acerca a límites del plan Free (>=80%). */}
-              {!enPrueba && !sinAvisosDePlan && <UsageWarningBanner />}
+              {leido && !enPrueba && !sinAvisosDePlan && <UsageWarningBanner />}
             </AvisosBajoLaBarra>
             {hasSampleData && <SampleDataBannerWrapper puedeBorrar={esAdmin} />}
             {children}

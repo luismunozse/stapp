@@ -4,7 +4,8 @@ import { auth } from "@/lib/auth"
 import { supabaseAdmin } from "@/lib/supabase"
 import { createChainMock } from "../api/helpers"
 
-const { trial, nada } = vi.hoisted(() => ({
+const { trial, falla, nada } = vi.hoisted(() => ({
+  falla: { suscripcion: false },
   trial: { isInTrial: true, isPaid: false, daysRemaining: 5 },
   nada: () => null,
 }))
@@ -14,11 +15,17 @@ vi.mock("next/server", async (original) => ({ ...(await original<object>()), con
 vi.mock("next/navigation", () => ({ redirect: vi.fn(), useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }))
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: null, status: "authenticated" }) }))
 vi.mock("@/lib/subscriptions", () => ({
-  hasValidAccess: async () => ({ hasAccess: true }),
+  hasValidAccess: async () => {
+    if (falla.suscripcion) throw new Error("timeout")
+    return { hasAccess: true }
+  },
   getTrialInfo: async () => trial,
   getSubscriptionInfo: async () => ({ planNombre: "Profesional" }),
 }))
-vi.mock("@/lib/asistente/access", () => ({ canUseAsistente: async () => false }))
+vi.mock("@/lib/asistente/access", () => ({ canUseAsistente: async () => {
+  if (falla.suscripcion) throw new Error("timeout")
+  return false
+} }))
 vi.mock("@/components/layout/navbar", () => ({ Navbar: nada }))
 vi.mock("@/components/layout/sidebar-main", () => ({ SidebarMain: ({ children }: any) => <main>{children}</main> }))
 vi.mock("@/components/layout/guardia-de-cambios", () => ({ GuardiaDeCambios: nada }))
@@ -29,6 +36,7 @@ vi.mock("@/components/subscription/policy-change-modal", () => ({ PolicyChangeMo
 vi.mock("@/components/guided-tour", () => ({ GuidedTour: nada }))
 vi.mock("@/components/shared/apk-download-banner", () => ({ ApkDownloadBanner: nada }))
 
+import { redirect } from "next/navigation"
 import DashboardLayout from "@/app/(dashboard)/layout"
 
 async function mostrar(role: string) {
@@ -39,6 +47,8 @@ async function mostrar(role: string) {
 describe("Avisos de suscripción en el panel", () => {
   beforeEach(() => {
     trial.isInTrial = true
+    falla.suscripcion = false
+    vi.mocked(redirect).mockClear()
     vi.mocked(supabaseAdmin.from).mockImplementation(() => createChainMock(null) as any)
   })
 
@@ -57,6 +67,14 @@ describe("Avisos de suscripción en el panel", () => {
 
   it.each(["TECNICO", "VENDEDOR"])("%s no ve ninguno", async (role) => {
     await mostrar(role)
+    expect(screen.getByText("panel")).toBeInTheDocument()
+    expect(screen.queryByText(/aviso de/)).not.toBeInTheDocument()
+  })
+
+  it("si no se pudo leer la suscripción, deja entrar y no avisa nada del plan", async () => {
+    falla.suscripcion = true
+    await mostrar("ADMIN")
+    expect(redirect).not.toHaveBeenCalled()
     expect(screen.getByText("panel")).toBeInTheDocument()
     expect(screen.queryByText(/aviso de/)).not.toBeInTheDocument()
   })
