@@ -47,6 +47,7 @@ const DEL_TALLER: Array<{ archivo: string; tabla: string; columnas?: string }> =
   { archivo: "servicios.csv", tabla: "servicios" },
   { archivo: "caja_movimientos.csv", tabla: "movimientos_caja" },
   { archivo: "turnos.csv", tabla: "turnos" },
+  { archivo: "mantenimientos.csv", tabla: "mantenimientos" },
 ]
 
 /** Columnas que no le dicen nada a quien abre la planilla. */
