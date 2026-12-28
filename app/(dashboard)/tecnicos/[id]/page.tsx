@@ -263,8 +263,8 @@ export default function TecnicoDetallePage({ params }: { params: Promise<{ id: s
       )}
 
       {/* Stats */}
-      <div className="grid gap-3 sm:gap-6 grid-cols-3">
-        <Card>
+      <div className="grid gap-3 sm:gap-6 grid-cols-2 sm:grid-cols-3">
+        <Card className="col-span-2 sm:col-span-1">
           <CardHeader className="p-3 sm:p-6 pb-1 sm:pb-2">
             <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
               Información

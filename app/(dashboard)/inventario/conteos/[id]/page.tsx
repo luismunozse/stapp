@@ -381,7 +381,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
                 return (
                   <div
                     key={it.id}
-                    className={`flex items-center gap-3 p-3 ${pending ? "" : hasDiff ? "bg-warning/5" : "bg-success/5"}`}
+                    className={`flex items-center gap-3 p-3 max-sm:flex-wrap max-sm:gap-y-2 ${pending ? "" : hasDiff ? "bg-warning/5" : "bg-success/5"}`}
                   >
                     <div className="w-10 h-10 rounded bg-muted/40 flex items-center justify-center overflow-hidden shrink-0">
                       {inv.imagenUrl ? (
@@ -391,9 +391,10 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
                         <span className="text-xs text-muted-foreground">{inv.codigo.slice(0, 3)}</span>
                       )}
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="font-medium text-sm truncate">{inv.nombre}</div>
-                      <div className="text-xs text-muted-foreground flex items-center gap-2">
+                    {/* En el celular el nombre ocupa su propio renglón: al lado de los números no se leía. */}
+                    <div className="flex-1 min-w-0 max-sm:basis-[calc(100%-3.25rem)]">
+                      <div className="font-medium text-sm break-words sm:truncate">{inv.nombre}</div>
+                      <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-2">
                         <span>{inv.codigo}</span>
                         {inv.barcode && <span className="font-mono">{inv.barcode}</span>}
                         {inv.ubicacion && (
@@ -401,7 +402,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
                         )}
                       </div>
                     </div>
-                    <div className="text-right text-xs text-muted-foreground shrink-0">
+                    <div className="text-right text-xs text-muted-foreground shrink-0 max-sm:ml-[3.25rem] max-sm:mr-auto max-sm:text-left">
                       <div className="text-xs uppercase">Sistema</div>
                       <div className="text-sm font-semibold text-foreground">{it.stockSistema}</div>
                     </div>
@@ -409,6 +410,7 @@ export default function ConteoDetailPage({ params }: { params: Promise<{ id: str
                       <Input
                         ref={(el) => { inputRefs.current[it.id] = el }}
                         type="number"
+                        inputMode="numeric"
                         min={0}
                         step={1}
                         aria-label={`Cantidad contada de ${inv.nombre}`}

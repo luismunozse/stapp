@@ -235,8 +235,9 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
             </div>
           ) : (
             <div className="border rounded-lg overflow-hidden">
-              <table className="w-full text-sm">
-                <thead className="bg-muted/50">
+              {/* En el celular cada ítem se apila: en cinco columnas se cortaban Subtotal y Quitar. */}
+              <table className="w-full text-sm max-sm:block">
+                <thead className="bg-muted/50 max-sm:hidden">
                   <tr>
                     <th className="text-left px-3 py-2 font-medium">Descripción</th>
                     <th className="text-center px-3 py-2 font-medium w-24">Cantidad</th>
@@ -245,10 +246,13 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
                     <th className="w-10"></th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-sm:block">
                   {items.map((item, idx) => (
-                    <tr key={item.tempId} className="border-t">
-                      <td className="px-3 py-2">
+                    <tr
+                      key={item.tempId}
+                      className="border-t max-sm:grid max-sm:grid-cols-[5rem_1fr_auto] max-sm:items-end max-sm:py-2 max-sm:first:border-t-0"
+                    >
+                      <td className="px-3 py-2 max-sm:col-span-3 max-sm:py-1">
                         <InventarioPicker
                           descripcion={item.descripcion}
                           vinculado={
@@ -265,9 +269,11 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
                           onDesvincular={() => desvincularArticulo(idx)}
                         />
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-2 max-sm:pr-0">
+                        <span className="block text-xs text-muted-foreground sm:hidden" aria-hidden="true">Cantidad</span>
                         <Input
                           type="number"
+                          inputMode="numeric"
                           min={1}
                           value={cantidadDrafts[item.tempId] ?? String(item.cantidadPedida)}
                           onChange={e => cambiarCantidad(idx, e.target.value)}
@@ -276,6 +282,7 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
                         />
                       </td>
                       <td className="px-3 py-2">
+                        <span className="block text-xs text-muted-foreground sm:hidden" aria-hidden="true">Costo unit.</span>
                         <MoneyInput
                           value={Number.isNaN(item.precioUnitario) ? null : item.precioUnitario}
                           onValueChange={(v, info) => updateItem(idx, "precioUnitario", info.invalido ? NaN : v)}
@@ -283,7 +290,8 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
                           className="h-8 text-right"
                         />
                       </td>
-                      <td className="px-3 py-2 text-right font-medium">
+                      <td className="px-3 py-2 text-right font-medium max-sm:col-span-3 max-sm:row-start-3 max-sm:pt-0">
+                        <span className="mr-1 text-xs font-normal text-muted-foreground sm:hidden" aria-hidden="true">Subtotal</span>
                         {formatPrice(subtotal(item))}
                       </td>
                       <td className="px-1 py-2">
@@ -294,8 +302,8 @@ export function OrdenCompraForm({ onClose, onCreated, initialItems, initialProve
                     </tr>
                   ))}
                 </tbody>
-                <tfoot>
-                  <tr className="border-t bg-muted/30">
+                <tfoot className="max-sm:block">
+                  <tr className="border-t bg-muted/30 max-sm:flex max-sm:justify-between">
                     <td colSpan={3} className="px-3 py-2 text-right font-medium">Total</td>
                     <td className="px-3 py-2 text-right font-bold">{formatPrice(total)}</td>
                     <td></td>

@@ -167,8 +167,9 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
         ) : (
           <div className="space-y-4">
             <div className="border rounded-lg overflow-hidden">
-              <table className="w-full text-sm">
-                <thead className="bg-muted/50">
+              {/* En el celular cada producto se apila: en cinco columnas "Recibir" quedaba fuera de la pantalla. */}
+              <table className="w-full text-sm max-sm:block">
+                <thead className="bg-muted/50 max-sm:hidden">
                   <tr>
                     <th className="text-left px-3 py-2 font-medium">Descripción</th>
                     <th className="text-left px-3 py-2 font-medium w-40">Vincular a inventario</th>
@@ -177,17 +178,17 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
                     <th className="text-center px-3 py-2 font-medium w-24">Recibir</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-sm:block">
                   {items.map((item) => {
                     const pendiente = item.cantidadPedida - item.cantidadRecibida
                     const linked = inventarioLinks[item.id]
                     const isSearching = searchingItem === item.id
                     return (
-                      <tr key={item.id} className="border-t">
-                        <td className="px-3 py-2">
+                      <tr key={item.id} className="border-t max-sm:grid max-sm:grid-cols-3 max-sm:items-end max-sm:py-2 max-sm:first:border-t-0">
+                        <td className="px-3 py-2 max-sm:col-span-3 max-sm:py-1">
                           <div className="font-medium text-sm">{item.descripcion || item.inventario?.nombre || "—"}</div>
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2 max-sm:col-span-3 max-sm:py-1">
                           {linked ? (
                             <div className="flex items-center gap-1">
                               <div className="text-xs">
@@ -220,11 +221,19 @@ export function RecibirOCDialog({ open, onOpenChange, ordenCompraId, numeroOC, o
                             </Button>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-center">{item.cantidadPedida}</td>
-                        <td className="px-3 py-2 text-center text-muted-foreground">{item.cantidadRecibida}</td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2 text-center">
+                          <span className="block text-xs text-muted-foreground sm:hidden" aria-hidden="true">Pedido</span>
+                          {item.cantidadPedida}
+                        </td>
+                        <td className="px-3 py-2 text-center text-muted-foreground">
+                          <span className="block text-xs text-muted-foreground sm:hidden" aria-hidden="true">Recibido</span>
+                          {item.cantidadRecibida}
+                        </td>
+                        <td className="px-3 py-2 max-sm:text-center">
+                          <span className="block text-xs text-muted-foreground sm:hidden" aria-hidden="true">Recibir</span>
                           <Input
                             type="number"
+                            inputMode="numeric"
                             aria-label={`Cantidad que recibís de ${item.descripcion || item.inventario?.nombre || "este ítem"}`}
                             min={0}
                             max={pendiente}
