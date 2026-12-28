@@ -17,6 +17,7 @@ import {
 import { formatMontoPublico } from "@/lib/monto-publico"
 import { ItemsPresupuestoPublico, type ItemPresupuestoPublico } from "@/components/cotizaciones/items-presupuesto-publico"
 import { formatDateValue } from "@/lib/timezone"
+import { presupuestoVencido } from "@/lib/cotizaciones/vencimiento"
 import { AroCarga } from "@/components/ui/spinner"
 
 interface CotizacionData {
@@ -75,7 +76,7 @@ export function CotizacionApproval({
   const fmt = (v: number) => formatMontoPublico(v, moneda)
   const formatDate = (d: string | null | undefined) => formatDateValue(d, zonaHoraria)
 
-  const isExpired = cotizacion.fechaVencimiento && new Date(cotizacion.fechaVencimiento) < new Date()
+  const isExpired = presupuestoVencido(cotizacion.fechaVencimiento, zonaHoraria)
   const hasGlobalDiscount = (cotizacion.descuentoGlobalValor || 0) > 0
   const hasIVA = (cotizacion.ivaPorcentaje || 0) > 0
 

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react"
 import dynamic from "next/dynamic"
 import Image from "next/image"
 import { formatDateValue } from "@/lib/timezone"
+import { presupuestoVencido } from "@/lib/cotizaciones/vencimiento"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import {
@@ -428,8 +429,7 @@ export function SeguimientoContent({ token }: { token: string }) {
     const te = textosEquipo(term)
     if (showCotizacionApproval || showBudgetApproval) {
       const monto = formatMontoPublico(activeCotizacion ? activeCotizacion.total : data.presupuesto!, data.moneda)
-      const vencido = !!activeCotizacion?.fechaVencimiento && new Date(activeCotizacion.fechaVencimiento) < new Date()
-      return vencido
+      return presupuestoVencido(activeCotizacion?.fechaVencimiento, data.zonaHoraria)
         ? { texto: "El presupuesto venció. Pedile uno nuevo al taller." }
         : {
             texto: `Revisá el presupuesto de ${monto} y decinos si lo aprobás.`,

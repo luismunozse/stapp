@@ -27,7 +27,8 @@ import { formatMontoPublico } from "@/lib/monto-publico"
 import { ItemsPresupuestoPublico, type ItemPresupuestoPublico } from "./items-presupuesto-publico"
 import { StatusBanner } from "@/components/ui/status-banner"
 import { TITULO_SIN_REVISAR, detalleSinRevisar } from "@/lib/cotizacion-sin-revisar"
-import { formatDateValue, dateNumberInTimeZone } from "@/lib/timezone"
+import { formatDateValue } from "@/lib/timezone"
+import { presupuestoVencido } from "@/lib/cotizaciones/vencimiento"
 import { AroCarga } from "@/components/ui/spinner"
 import { cuantos } from "@/lib/ordenes/cuantos"
 
@@ -235,12 +236,7 @@ export function CotizacionPublica({ token }: { token: string }) {
 
   const config = estadoConfig[data.estado] || estadoConfig.BORRADOR
   const estadoLabel = etiquetaCliente[data.estado] || config.label
-  // Vencida sólo cuando HOY (en la tz de la org) es posterior al día de
-  // vencimiento — válida durante todo el día de vencimiento, sin cortar la
-  // tarde anterior por el desfase UTC.
-  const isExpired = !!data.fechaVencimiento &&
-    dateNumberInTimeZone(new Date(), data.zonaHoraria) >
-      dateNumberInTimeZone(data.fechaVencimiento, data.zonaHoraria)
+  const isExpired = presupuestoVencido(data.fechaVencimiento, data.zonaHoraria)
   const fmt = (v: number) => formatMontoPublico(v, data.moneda)
 
   const hasGlobalDiscount = (data.descuentoGlobalValor || 0) > 0
