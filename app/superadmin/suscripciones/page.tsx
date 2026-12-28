@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { todayInTimeZone } from "@/lib/timezone"
 import { cuerpoLimites, finDeDiaPersonalizado, limitesAFormulario } from "@/lib/superadmin-suscripciones"
 import { useRouter } from "next/navigation"
@@ -44,6 +44,8 @@ import {
   Settings2,
 } from "lucide-react"
 import { formatDate } from "@/lib/utils"
+import type { CSVColumn } from "@/lib/csv-export"
+import { exportarLista } from "@/lib/superadmin/exportar-lista"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { useLastUpdated } from "@/hooks/use-last-updated"
 import { LastUpdated } from "@/components/superadmin/last-updated"
@@ -61,6 +63,20 @@ const PAGE_SIZE = 20
 interface ExtendedSubscriptionItem extends SubscriptionListItem {
   hasRecentActivity?: boolean
 }
+
+const COLUMNAS_CSV: CSVColumn<ExtendedSubscriptionItem>[] = [
+  { key: "organization.nombre", header: "organizacion" },
+  { key: "organization.slug", header: "slug" },
+  { key: "plans", header: "plan", transform: (_plan, sub) => getEffectivePlanLabel(sub) },
+  { key: "status", header: "estado" },
+  { key: "payment_provider", header: "proveedor_pago" },
+  { key: "billing_period", header: "periodo" },
+  { key: "trial_end", header: "vence_trial" },
+  { key: "current_period_end", header: "vence_periodo" },
+  { key: "cancel_at_period_end", header: "cancelacion_pendiente", transform: (v) => (v ? "Sí" : "No") },
+  { key: "hasRecentActivity", header: "actividad_reciente", transform: (v) => (v ? "Sí" : "No") },
+  { key: "created_at", header: "creado" },
+]
 
 interface SubsResponse {
   subscriptions: ExtendedSubscriptionItem[]
@@ -103,6 +119,7 @@ export default function SuscripcionesPage() {
   const [sortBy, setSortBy] = useState("created_at")
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc")
   const [page, setPage] = useState(1)
+  const [exportando, setExportando] = useState(false)
   const [total, setTotal] = useState(0)
   const [counts, setCounts] = useState({ active: 0, trialing: 0, expiredTrials: 0, canceled: 0 })
 
@@ -143,10 +160,8 @@ export default function SuscripcionesPage() {
   const { mutate: mutarLote, loading: mutandoLote } = useSuperadminMutation<ResultadoLote>()
   const { formattedLastUpdated, markUpdated } = useLastUpdated()
 
-  const fetchSubscriptions = useCallback(async () => {
-    const params = new URLSearchParams({
-      page: page.toString(),
-      limit: PAGE_SIZE.toString(),
+  const filtros = useMemo<Record<string, string>>(
+    () => ({
       sortBy,
       sortDir,
       ...(statusFilter && { status: statusFilter }),
@@ -154,7 +169,12 @@ export default function SuscripcionesPage() {
       ...(dateFrom && { dateFrom }),
       ...(dateTo && { dateTo }),
       ...(searchQuery && { search: searchQuery }),
-    })
+    }),
+    [sortBy, sortDir, statusFilter, planFilter, dateFrom, dateTo, searchQuery]
+  )
+
+  const fetchSubscriptions = useCallback(async () => {
+    const params = new URLSearchParams({ ...filtros, page: page.toString(), limit: PAGE_SIZE.toString() })
 
     const result = await fetchData(`/api/superadmin/subscriptions?${params}`)
     if (result) {
@@ -163,7 +183,7 @@ export default function SuscripcionesPage() {
       if (result.counts) setCounts(result.counts)
       markUpdated()
     }
-  }, [page, statusFilter, planFilter, dateFrom, dateTo, searchQuery, sortBy, sortDir, fetchData])
+  }, [page, filtros, fetchData])
 
   useEffect(() => {
     fetchSubscriptions()
@@ -334,32 +354,16 @@ export default function SuscripcionesPage() {
     })
   }
 
-  const handleExportCSV = () => {
-    const csv = [
-      "organizacion,slug,plan,estado,proveedor_pago,periodo,vence_trial,vence_periodo,cancelacion_pendiente,actividad_reciente,creado",
-      ...subscriptions.map((sub) =>
-        [
-          `"${sub.organization?.nombre || "-"}"`,
-          sub.organization?.slug || "-",
-          getEffectivePlanLabel(sub),
-          sub.status,
-          sub.payment_provider || "-",
-          sub.billing_period || "-",
-          sub.trial_end || "-",
-          sub.current_period_end || "-",
-          sub.cancel_at_period_end ? "Si" : "No",
-          sub.hasRecentActivity ? "Si" : "No",
-          sub.created_at?.split("T")[0] || "-",
-        ].join(",")
-      ),
-    ].join("\n")
-    const blob = new Blob([csv], { type: "text/csv" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `suscripciones-${new Date().toISOString().split("T")[0]}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+  const handleExportCSV = async () => {
+    setExportando(true)
+    await exportarLista<ExtendedSubscriptionItem>({
+      url: "/api/superadmin/subscriptions",
+      filtros,
+      campo: "subscriptions",
+      columnas: COLUMNAS_CSV,
+      archivo: "suscripciones",
+    })
+    setExportando(false)
   }
 
   const getStatusBadge = (sub: ExtendedSubscriptionItem) => {
@@ -534,8 +538,8 @@ export default function SuscripcionesPage() {
       icon={CreditCard}
       meta={<LastUpdated formattedLastUpdated={formattedLastUpdated} onRefresh={fetchSubscriptions} loading={loading} />}
       actions={
-        <Button variant="outline" onClick={handleExportCSV} disabled={subscriptions.length === 0}>
-          <Download className="h-4 w-4 mr-2" /> Exportar CSV
+        <Button variant="outline" onClick={handleExportCSV} disabled={subscriptions.length === 0 || exportando}>
+          {exportando ? <AroCarga className="h-4 w-4 mr-2" /> : <Download className="h-4 w-4 mr-2" />} Exportar CSV
         </Button>
       }
     >

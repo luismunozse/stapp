@@ -21,6 +21,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
+import { DataTablePagination } from "@/components/ui/data-table"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -70,9 +71,12 @@ function scoreBadgeClass(score: number): string {
   return "bg-muted text-muted-foreground border-border"
 }
 
+const PAGE_SIZE = 50
+
 interface LeadsResponse {
   leads: Lead[]
   total: number
+  stats: { calientes: number; calificados: number; convertidos: number }
 }
 
 const estadoColors: Record<string, string> = {
@@ -92,9 +96,16 @@ export function LeadsContent() {
   const [urgencia, setUrgencia] = useState("TODOS")
   const [minScore, setMinScore] = useState("0")
   const [sort, setSort] = useState("score_desc")
+  const [page, setPage] = useState(1)
+
+  // Otro filtro es otra lista: se empieza por la primera página.
+  const filtrar = (cambiar: (valor: string) => void) => (valor: string) => {
+    cambiar(valor)
+    setPage(1)
+  }
 
   const loadLeads = useCallback(async () => {
-    const params = new URLSearchParams()
+    const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) })
     if (search) params.set("search", search)
     if (estado !== "TODOS") params.set("estado", estado)
     if (origen !== "TODOS") params.set("origen", origen)
@@ -102,7 +113,7 @@ export function LeadsContent() {
     if (minScore !== "0") params.set("minScore", minScore)
     if (sort) params.set("sort", sort)
     await fetchData(`/api/superadmin/leads?${params.toString()}`)
-  }, [fetchData, search, estado, origen, urgencia, minScore, sort])
+  }, [fetchData, search, estado, origen, urgencia, minScore, sort, page])
 
   useEffect(() => {
     loadLeads()
@@ -111,12 +122,7 @@ export function LeadsContent() {
   const leads = data?.leads || []
   const total = data?.total || 0
 
-  const stats = {
-    total,
-    calientes: leads.filter((l) => l.score >= 80).length,
-    calificados: leads.filter((l) => l.score >= 70 || l.estado === "CALIFICADO").length,
-    convertidos: leads.filter((l) => l.estado === "CONVERTIDO").length,
-  }
+  const stats = { total, ...(data?.stats ?? { calientes: 0, calificados: 0, convertidos: 0 }) }
 
   return (
     <PageShell
@@ -196,12 +202,12 @@ export function LeadsContent() {
               <Input
                 placeholder="Buscar por nombre, email, teléfono..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => filtrar(setSearch)(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && loadLeads()}
                 className="pl-9"
               />
             </div>
-            <Select value={estado} onValueChange={setEstado}>
+            <Select value={estado} onValueChange={filtrar(setEstado)}>
               <SelectTrigger className="w-full sm:w-[160px]">
                 <Filter className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Estado" />
@@ -215,7 +221,7 @@ export function LeadsContent() {
                 <SelectItem value="DESCARTADO">Descartado</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={origen} onValueChange={setOrigen}>
+            <Select value={origen} onValueChange={filtrar(setOrigen)}>
               <SelectTrigger className="w-full sm:w-[140px]">
                 <SelectValue placeholder="Origen" />
               </SelectTrigger>
@@ -226,7 +232,7 @@ export function LeadsContent() {
                 <SelectItem value="OTRO">Otro</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={urgencia} onValueChange={setUrgencia}>
+            <Select value={urgencia} onValueChange={filtrar(setUrgencia)}>
               <SelectTrigger className="w-full sm:w-[140px]">
                 <Flame className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Urgencia" />
@@ -238,7 +244,7 @@ export function LeadsContent() {
                 <SelectItem value="baja">Baja</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={minScore} onValueChange={setMinScore}>
+            <Select value={minScore} onValueChange={filtrar(setMinScore)}>
               <SelectTrigger className="w-full sm:w-[140px]">
                 <Sparkles className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Score mín." />
@@ -251,7 +257,7 @@ export function LeadsContent() {
                 <SelectItem value="80">Score ≥ 80</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={sort} onValueChange={setSort}>
+            <Select value={sort} onValueChange={filtrar(setSort)}>
               <SelectTrigger className="w-full sm:w-[160px]">
                 <TrendingUp className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Ordenar" />
@@ -387,6 +393,7 @@ export function LeadsContent() {
                   </div>
                 </div>
               ))}
+              <DataTablePagination page={page} pageSize={PAGE_SIZE} total={total} dataLength={leads.length} onPageChange={setPage} />
             </div>
           )}
         </CardContent>

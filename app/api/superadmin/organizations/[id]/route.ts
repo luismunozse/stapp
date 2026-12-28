@@ -6,6 +6,7 @@ import { safeParseBody } from "@/lib/api-utils"
 import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
 import { cortarDebitoAntesDeArchivar } from "@/lib/superadmin/cortar-debito"
 import { purgeOrganization } from "@/lib/account-deletion/purge-organization"
+import { DEFAULT_TIMEZONE, getZonedParts, monthRangeUtc } from "@/lib/timezone"
 import type { OrganizationDetailResponse, PaymentWithOrg } from "@/types/superadmin"
 
 /**
@@ -131,10 +132,25 @@ export async function GET(
 
     // Obtener pagos, storage real y órdenes históricas en paralelo
     let payments: PaymentWithOrg[] = []
-    const sixMonthsAgo = new Date()
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
 
-    const [paymentsResult, realStorageMb, ordersResult] = await Promise.all([
+    // Se cuenta cada mes en la base: leer las órdenes se corta en 1000 filas, y
+    // en un taller con mucho uso los meses recientes salían en 0.
+    const hoy = getZonedParts(new Date(), DEFAULT_TIMEZONE)
+    const contarMes = async (haceMeses: number) => {
+      const { desde, hasta } = monthRangeUtc(hoy.year, hoy.month - haceMeses)
+      const { count, error } = await supabaseAdmin
+        .from("ordenes_servicio")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", id)
+        .eq("es_practica", false)
+        .gte("fecha_ingreso", desde.toISOString())
+        .lte("fecha_ingreso", hasta.toISOString())
+      if (error) throw error
+      const { year, month } = getZonedParts(desde, DEFAULT_TIMEZONE)
+      return { month: `${year}-${String(month).padStart(2, "0")}`, count: count ?? 0 }
+    }
+
+    const [paymentsResult, realStorageMb, ordersHistory] = await Promise.all([
       subscriptionResult.data?.id
         ? supabaseAdmin
             .from("subscription_payments")
@@ -144,35 +160,10 @@ export async function GET(
             .limit(10)
         : Promise.resolve({ data: [] }),
       calculateRealStorageMb(id),
-      supabaseAdmin
-        .from("ordenes_servicio")
-        .select("fecha_ingreso")
-        .eq("organization_id", id)
-        .eq("es_practica", false)
-        .gte("fecha_ingreso", sixMonthsAgo.toISOString())
-        .order("fecha_ingreso", { ascending: true }),
+      Promise.all([5, 4, 3, 2, 1, 0].map(contarMes)),
     ])
 
     payments = paymentsResult.data || []
-
-    // Agrupar órdenes por mes
-    const monthCounts: Record<string, number> = {}
-    // Inicializar los 6 meses para que no haya gaps
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date()
-      d.setMonth(d.getMonth() - i)
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
-      monthCounts[key] = 0
-    }
-    for (const order of ordersResult.data || []) {
-      const d = new Date(order.fecha_ingreso)
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
-      if (key in monthCounts) monthCounts[key]++
-    }
-    const ordersHistory = Object.entries(monthCounts).map(([month, count]) => ({
-      month,
-      count,
-    }))
 
     // Sobreescribir storage_used_mb con el cálculo real desde los buckets
     const usageData = usageResult.data

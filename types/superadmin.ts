@@ -223,6 +223,15 @@ export interface OrganizationsKpis {
 }
 
 // Request/Response types
+/** Un taller en un filtro o en un envío (`/organizations/opciones`). */
+export interface OrganizacionOpcion {
+  id: string
+  nombre: string
+  slug: string
+  activo: boolean
+  archivada: boolean
+}
+
 export interface OrganizationsListResponse {
   organizations: OrganizationListItem[]
   total: number
