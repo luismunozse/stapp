@@ -5,6 +5,7 @@ import useSWR from "swr"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { PaymentStatusBadge } from "@/components/ui/badge"
+import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
 import { DollarSign, CheckCircle2 } from "lucide-react"
 import { CobrarMultipleDialog } from "@/components/ordenes/cobrar-multiple-dialog"
@@ -54,6 +55,11 @@ export function ClienteOrdenesPendientes({ clienteId, clienteNombre, onCobrado }
       <CardContent>
         {error && !data ? (
           <ErrorDeCarga que="las órdenes pendientes" error={error} onReintentar={() => mutate()} />
+        ) : !data ? (
+          <div className="space-y-2" role="status" aria-label="Cargando las órdenes pendientes">
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+          </div>
         ) : ordenes.length === 0 ? (
           <EmptyState icon={CheckCircle2} title="Sin deuda pendiente" variant="default" />
         ) : (

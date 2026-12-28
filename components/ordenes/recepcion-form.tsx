@@ -6,6 +6,8 @@ import { useForm, useFieldArray } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { Button } from "@/components/ui/button"
+import { avisoParaLeer } from "@/components/shared/aviso-para-leer"
+import { avisoFotosNoGuardadas } from "@/lib/fotos/aviso-fotos"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -245,6 +247,8 @@ interface RecepcionCreadaResultado {
   organizationTelefono: string | null
   organizationDireccion: string | null
   organizationComprobanteTerminos: string | null
+  fotosNoGuardadas?: number
+  ordenesConFotosSinGuardar?: string[]
 }
 
 export function RecepcionForm() {
@@ -735,6 +739,8 @@ export function RecepcionForm() {
       // { recepcion, ordenes } y desde ahi salen impresion, etiquetas y
       // WhatsApp agrupado.
       setResultado(creada)
+      const fotosSinGuardar = avisoFotosNoGuardadas(creada.fotosNoGuardadas, creada.ordenesConFotosSinGuardar)
+      if (fotosSinGuardar) avisoParaLeer(fotosSinGuardar)
     } catch (error) {
       console.error("Error creando recepcion:", error)
       await showError("Error al crear la recepción")

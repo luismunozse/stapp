@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react"
 import { useForm, type FieldErrors } from "react-hook-form"
 import { toast } from "sonner"
 import { avisoParaLeer } from "@/components/shared/aviso-para-leer"
+import { avisoFotosNoGuardadas } from "@/lib/fotos/aviso-fotos"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { Button } from "@/components/ui/button"
@@ -1429,9 +1430,13 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       if (estadoFisicoEnviado && nuevaOrden.estadoFisicoGuardado === false) {
         toast.warning("La orden se creó, pero el estado físico no se pudo guardar")
       }
+      // Lo que no se guardó, en un solo aviso que queda hasta cerrarlo.
+      const paraRevisar: string[] = []
       if (nuevaOrden.senaNoRegistrada) {
-        avisoParaLeer("La orden se creó, pero la seña no se pudo registrar. Cobrala desde la orden.")
+        paraRevisar.push("La orden se creó, pero la seña no se pudo registrar. Cobrala desde la orden.")
       }
+      const fotosSinGuardar = avisoFotosNoGuardadas(nuevaOrden.fotosNoGuardadas)
+      if (fotosSinGuardar) paraRevisar.push(fotosSinGuardar)
       // El borrador se da de baja siempre, incluso cuando el checklist se queda
       // afuera (ver mas abajo): la orden YA existe, asi que conservarlo dejaria
       // la apertura siguiente restaurando una carga que ya se convirtio en
@@ -1442,12 +1447,14 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
       // en ese caso (falló, o respondió una versión que no lo recibe) se manda
       // por la ruta del checklist, como antes.
       if (checklistBody && nuevaOrden.checklistGuardado !== true) {
+        let guardado = false
         try {
           const checklistRes = await offlineFetch(`/api/ordenes/${nuevaOrden.id}/checklist`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(checklistBody),
           }, { store: STORES.ORDERS, description: `Checklist - ${data.dispositivo}` })
+          guardado = checklistRes.ok
           if (!checklistRes.ok) {
             const checklistErr = await checklistRes.json().catch(() => ({}))
             console.error("[CHECKLIST SAVE] Error:", checklistRes.status, JSON.stringify(checklistErr))
@@ -1455,7 +1462,15 @@ export function OrdenForm({ onClose, onSuccess, fromTurnoId, initialClienteId, i
         } catch (checklistError) {
           console.error("[CHECKLIST SAVE] Exception:", checklistError)
         }
+        if (!guardado) {
+          paraRevisar.push(
+            checklistFirma
+              ? "El checklist de ingreso y la firma no se guardaron. Volvé a cargarlos desde la ficha."
+              : "El checklist de ingreso no se guardó. Completalo desde la ficha.",
+          )
+        }
       }
+      avisoParaLeer(...paraRevisar)
 
       if (checklistSinResolver) {
         // Se dice antes del modal de exito. Callarlo dejaba al operador con una

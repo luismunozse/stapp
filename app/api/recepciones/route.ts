@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { hasPlanFeature } from "@/lib/subscriptions"
 import { enforcePlanLimit, isPlanLimitError, planLimitErrorResponse } from "@/lib/plan-limits"
 import { createAuditLogger } from "@/lib/audit"
-import { uploadOrderPhoto, base64ToBuffer } from "@/lib/storage"
+import { guardarFotosIngreso } from "@/lib/fotos/fotos-ingreso"
 import { sucursalParaEscritura } from "@/lib/sucursal"
 import { resolveOperador } from "@/lib/operadores"
 import { tipoValidaImei } from "@/lib/tipos-dispositivo-config"
@@ -242,30 +242,16 @@ async function crearRecepcion(
       publicToken: string
     }>
 
-    // Fotos: fuera de la transaccion (son uploads a Storage). Best-effort, igual
-    // que en el alta clasica: una foto que falla no invalida una recepcion firmada.
+    // Fotos: fuera de la transaccion (son uploads a Storage). Igual que en el
+    // alta clasica: una que falla no invalida una recepcion firmada, se avisa.
+    let fotosNoGuardadas = 0
+    const ordenesConFotosSinGuardar: string[] = []
     for (let i = 0; i < data.equipos.length; i++) {
-      const fotos = data.equipos[i].fotos
-      const orden = ordenes[i]
-      if (!fotos?.length || !orden) continue
-
-      for (const foto of fotos) {
-        try {
-          const buffer = base64ToBuffer(foto.data)
-          const { url, path } = await uploadOrderPhoto(organizationId!, orden.id, buffer, foto.mime)
-          await supabaseAdmin.from("fotos_orden").insert({
-            orden_id: orden.id,
-            url,
-            storage_path: path,
-            mime: foto.mime,
-            size: buffer.length,
-            descripcion: foto.descripcion || null,
-            tipo: "INGRESO",
-          })
-        } catch (fotoError) {
-          console.error("Error uploading photo:", fotoError)
-        }
-      }
+      if (!ordenes[i]) continue
+      const { noGuardadas } = await guardarFotosIngreso(organizationId!, ordenes[i].id, data.equipos[i].fotos)
+      if (noGuardadas === 0) continue
+      fotosNoGuardadas += noGuardadas
+      ordenesConFotosSinGuardar.push(ordenes[i].codigoOrden)
     }
 
     // Auditoria: el lote y cada orden
@@ -319,6 +305,8 @@ async function crearRecepcion(
       {
         // Mismo permiso que el resto de las respuestas con datos del cliente (416).
         ...conTelefonoSegunPermiso({ recepcion, ordenes }, await puedeVerTelefonoClientes(role, organizationId!)),
+        fotosNoGuardadas,
+        ordenesConFotosSinGuardar,
         organizationName: org?.nombre_mostrar || org?.nombre || null,
         organizationLogoUrl: org?.logo_url ?? null,
         organizationTelefono: org?.telefono ?? null,

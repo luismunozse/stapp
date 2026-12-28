@@ -57,6 +57,9 @@ vi.mock("@/hooks/use-tipos-dispositivo", async () => {
   }
 })
 
+const avisos = vi.hoisted(() => vi.fn())
+vi.mock("@/components/shared/aviso-para-leer", () => ({ avisoParaLeer: avisos }))
+
 const DRAFT_KEY = "draft:v3:orden-form:org-1:user-1:new"
 
 /** El borrador que quedo de una carga anterior: respuestas contestadas sobre
@@ -360,5 +363,37 @@ describe("OrdenForm — checklist restaurado en el submit", () => {
     expect(body.valores).toEqual({ pantalla: false })
     // ...y se va lo que quedo apuntando a un item que ya no existe.
     expect(body.valores).not.toHaveProperty("espejo")
+  })
+
+  /** Orden creada, con lo que el servidor diga y con la ruta del checklist andando o no. */
+  async function crearCon(orden: Record<string, unknown>, checklistOk: boolean) {
+    avisos.mockClear()
+    const template = { id: "tpl-celular", nombre: "Ingreso", items: [{ id: "espejo", label: "Espejo", tipo: "BOOLEAN", orden: 1 }] }
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes("/api/checklist-templates/")) return { ok: true, status: 200, json: async () => ({ template }) } as Response
+      if (url === "/api/ordenes") return { ok: true, status: 200, json: async () => ({ id: "ord-1", numeroOrden: 1, ...orden }) } as Response
+      if (url.endsWith("/checklist")) return { ok: checklistOk, status: checklistOk ? 200 : 500, json: async () => ({}) } as Response
+      return { ok: true, status: 200, json: async () => [] } as Response
+    }))
+    window.localStorage.setItem(DRAFT_KEY, draftEnvelope())
+    await renderForm()
+    await settle()
+    fireEvent.click(screen.getByRole("button", { name: "Crear orden" }))
+    await settle()
+    return avisos.mock.calls.flat().join(" | ")
+  }
+
+  it("si el checklist no se guardó en ninguno de los dos intentos, lo dice", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    expect(await crearCon({ checklistGuardado: false }, false)).toMatch(/checklist/i)
+  })
+
+  it("si el segundo intento lo guardó, no molesta", async () => {
+    expect(await crearCon({ checklistGuardado: false }, true)).toBe("")
+  })
+
+  it("dice cuántas fotos de ingreso no se guardaron", async () => {
+    expect(await crearCon({ checklistGuardado: true, fotosNoGuardadas: 2 }, true)).toMatch(/2 fotos/)
   })
 })

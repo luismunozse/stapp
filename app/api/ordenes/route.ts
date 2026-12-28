@@ -19,7 +19,7 @@ import { NOTAS_CREDITO_APLICADO_EMBED } from "@/lib/ordenes/pendiente"
 import { supabaseAdmin } from "@/lib/supabase"
 import { getNextOrderNumberByType } from "@/lib/counters"
 import { createAuditLogger } from "@/lib/audit"
-import { uploadOrderPhoto, base64ToBuffer } from "@/lib/storage"
+import { guardarFotosIngreso } from "@/lib/fotos/fotos-ingreso"
 import { enforcePlanLimit, isPlanLimitError, planLimitErrorResponse } from "@/lib/plan-limits"
 import { formatOrden } from "@/lib/db-utils"
 import { conTelefonoSegunPermiso, puedeVerTelefonoClientes } from "@/lib/telefono-cliente"
@@ -643,35 +643,7 @@ async function crearOrden(
       }
     }
 
-    // Subir fotos de ingreso si se proporcionaron
-    if (data.fotos && data.fotos.length > 0) {
-      for (const foto of data.fotos) {
-        try {
-          const buffer = base64ToBuffer(foto.data)
-          const { url, path } = await uploadOrderPhoto(
-            organizationId!,
-            orden.id,
-            buffer,
-            foto.mime
-          )
-
-          // Guardar referencia en la base de datos
-          const { error: fotoDbError } = await supabaseAdmin.from("fotos_orden").insert({
-            orden_id: orden.id,
-            url,
-            storage_path: path,
-            mime: foto.mime,
-            size: buffer.length,
-            descripcion: foto.descripcion || null,
-            tipo: foto.tipo || "INGRESO",
-          })
-          if (fotoDbError) throw fotoDbError
-        } catch (fotoError) {
-          console.error("Error uploading photo:", fotoError)
-          // Continuar con las demás fotos aunque falle una
-        }
-      }
-    }
+    const fotosIngreso = await guardarFotosIngreso(organizationId!, orden.id, data.fotos)
 
     // Registrar en auditoría
     const audit = createAuditLogger(organizationId!, userId!, request)
@@ -679,7 +651,7 @@ async function crearOrden(
       numero_orden: orden.numero_orden,
       dispositivo: orden.dispositivo,
       cliente_id: orden.cliente_id,
-      fotos_ingreso: data.fotos?.length || 0,
+      fotos_ingreso: (data.fotos?.length || 0) - fotosIngreso.noGuardadas,
     })
 
     // Evento de creación en el historial de la orden (fire-and-forget: un
@@ -767,6 +739,7 @@ async function crearOrden(
         ...conTelefonoSegunPermiso(ordenFormatted, verTelefono),
         estadoFisicoGuardado,
         senaNoRegistrada,
+        fotosNoGuardadas: fotosIngreso.noGuardadas,
         ...(data.checklist ? { checklistGuardado } : {}),
         telefonoOculto: !verTelefono,
       },
