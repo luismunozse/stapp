@@ -72,17 +72,17 @@ interface NotificationHistoryProps {
 }
 
 const eventoConfig: Record<string, { label: string; icon: typeof Clock; color: string }> = {
-  CAMBIO_ESTADO: { label: "Cambio de estado", icon: ArrowRight, color: "text-blue-600" },
-  PRESUPUESTO_DEFINIDO: { label: "Presupuesto definido", icon: FileText, color: "text-purple-600" },
+  CAMBIO_ESTADO: { label: "Cambio de estado", icon: ArrowRight, color: "text-info-text" },
+  PRESUPUESTO_DEFINIDO: { label: "Presupuesto definido", icon: FileText, color: "text-purple-700 dark:text-purple-300" },
   PRESUPUESTO_APROBADO: { label: "Presupuesto aprobado", icon: CheckCircle, color: "text-success-text" },
   PRESUPUESTO_RECHAZADO: { label: "Presupuesto rechazado", icon: XCircle, color: "text-destructive-text" },
-  NOTA: { label: "Diagnóstico", icon: MessageSquare, color: "text-gray-600" },
-  REPUESTO_AGREGADO: { label: "Repuesto agregado", icon: Package, color: "text-orange-600" },
-  FOTO_AGREGADA: { label: "Foto agregada", icon: Camera, color: "text-indigo-600" },
+  NOTA: { label: "Diagnóstico", icon: MessageSquare, color: "text-muted-foreground" },
+  REPUESTO_AGREGADO: { label: "Repuesto agregado", icon: Package, color: "text-orange-700 dark:text-orange-300" },
+  FOTO_AGREGADA: { label: "Foto agregada", icon: Camera, color: "text-indigo-700 dark:text-indigo-300" },
   REPARACION: { label: "Reparación", icon: Wrench, color: "text-warning-text" },
-  AVANCE: { label: "Avance", icon: Wrench, color: "text-teal-600" },
-  TOTAL_MODIFICADO: { label: "Total modificado", icon: DollarSign, color: "text-amber-700" },
-  COTIZACION_CAMBIADA: { label: "Cotización cambiada", icon: DollarSign, color: "text-amber-700" },
+  AVANCE: { label: "Avance", icon: Wrench, color: "text-teal-700 dark:text-teal-300" },
+  TOTAL_MODIFICADO: { label: "Total modificado", icon: DollarSign, color: "text-warning-text" },
+  COTIZACION_CAMBIADA: { label: "Cotización cambiada", icon: DollarSign, color: "text-warning-text" },
 }
 
 const ESTADO_ENVIO: Record<string, { label: string; icon: typeof Clock; color: string }> = {
@@ -243,7 +243,7 @@ function EventoEntry({
   estadoLabel: (s: string | null | undefined) => string | null | undefined
   formatDateTime: (s: string) => string
 }) {
-  const config = eventoConfig[entry.tipo || ""] || { label: entry.tipo, icon: Clock, color: "text-gray-500" }
+  const config = eventoConfig[entry.tipo || ""] || { label: entry.tipo, icon: Clock, color: "text-muted-foreground" }
   const Icon = config.icon
 
   return (
@@ -285,7 +285,7 @@ function NotificacionEntry({
     <div>
       <div className="flex items-center gap-2 flex-wrap">
         {entry.canal === "EMAIL" ? (
-          <Mail className="h-3.5 w-3.5 text-blue-600" />
+          <Mail className="h-3.5 w-3.5 text-info-text" />
         ) : (
           <WhatsAppIcon className="h-3.5 w-3.5 text-success-text" />
         )}

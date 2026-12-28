@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { readFileSync } from "node:fs"
 import path from "node:path"
+import colores from "tailwindcss/colors"
 
 /**
  * Contraste AA de los colores base (app/globals.css). Se calcula sobre los
@@ -68,4 +69,54 @@ describe.each(Object.entries(TEMAS))("contraste en tema %s", (_, t) => {
       expect(contraste(t.ring, t[fondo]), fondo).toBeGreaterThanOrEqual(3)
     }
   })
+})
+
+const leer = (ruta: string) => readFileSync(path.join(process.cwd(), ruta), "utf8")
+
+/** "blue-700" → sus tres canales, desde la paleta de Tailwind. */
+function deLaPaleta(clase: string): Rgb {
+  const [familia, tono] = clase.split("-")
+  const hex = (colores as unknown as Record<string, Record<string, string>>)[familia][tono]
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as Rgb
+}
+
+const FAMILIAS = "blue|purple|indigo|teal|orange|gray|amber|pink|red|yellow|green"
+
+describe("los colores fijos por tipo se leen en los dos temas", () => {
+  it.each([
+    "components/ordenes/notification-history.tsx",
+    "components/caja/caja-resumen.tsx",
+    "components/pagos/multi-pago-input.tsx",
+    "components/configuracion/plantillas-whatsapp-editor.tsx",
+  ])("%s", (ruta) => {
+    for (const [, clases] of leer(ruta).matchAll(/"([^"\n]*)"/g)) {
+      const claro = clases.match(new RegExp(`(?:^|\\s)text-((?:${FAMILIAS})-\\d+)`))?.[1]
+      if (!claro) continue
+      expect(contraste(deLaPaleta(claro), TEMAS.claro.card), `${clases} en claro`).toBeGreaterThanOrEqual(4.5)
+
+      const oscuro = clases.match(new RegExp(`dark:text-((?:${FAMILIAS})-\\d+)`))?.[1]
+      expect(oscuro, `${clases}: falta el color para el tema oscuro`).toBeDefined()
+      expect(contraste(deLaPaleta(oscuro!), TEMAS.oscuro.card), `${clases} en oscuro`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it.each(["components/shared/maintenance-banner.tsx", "components/offline/sync-status-indicator.tsx"])(
+    "la letra blanca de %s",
+    (ruta) => {
+      const fondos = [...leer(ruta).matchAll(/bg-([a-z]+-\d+)(?:\/(\d+))? text-white/g)]
+      expect(fondos.length).toBeGreaterThan(0)
+      for (const [clase, color, alfa] of fondos) {
+        // Transparente sobre una pantalla clara es el peor caso para la letra blanca.
+        const fondo = mezclar(deLaPaleta(color), [1, 1, 1], Number(alfa ?? 100) / 100)
+        expect(contraste(fondo, [1, 1, 1]), clase).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  )
+})
+
+it("la leyenda de los gráficos no toma el color de la serie", () => {
+  // Recharts pinta el nombre con el color de la barra: verde, celeste y ámbar
+  // sobre blanco dan entre 2,1 y 3,8. El cuadradito ya dice de qué serie es.
+  const regla = css.match(/\.recharts-legend-item-text\s*\{([^}]*)\}/)?.[1] ?? ""
+  expect(regla).toMatch(/color:\s*hsl\(var\(--foreground\)\)\s*!important/)
 })

@@ -366,7 +366,7 @@ export function LeadsContent() {
                         {lead.resumen_conversacion}
                       </p>
                     ) : lead.interes ? (
-                      <p className="text-xs text-muted-foreground/80 mt-0.5 truncate italic" title={lead.interes}>
+                      <p className="text-xs text-muted-foreground mt-0.5 truncate italic" title={lead.interes}>
                         “{lead.interes}”
                       </p>
                     ) : null}

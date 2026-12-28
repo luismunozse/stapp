@@ -103,7 +103,7 @@ export function CookieConsent() {
                     opcionales para mejorar tu experiencia. Podés elegir qué cookies aceptar.{" "}
                     <Link
                       href="/legal/cookies"
-                      className="text-primary hover:text-primary/80 underline font-medium"
+                      className="text-primary underline hover:no-underline font-medium"
                     >
                       Más información
                     </Link>

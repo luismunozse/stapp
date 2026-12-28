@@ -70,7 +70,7 @@ export function HeroMetric({
 
             {/* Explicit null → no prior data */}
             {change === null && (
-              <span className="text-xs text-muted-foreground/60">
+              <span className="text-xs text-muted-foreground">
                 — sin datos anteriores
               </span>
             )}

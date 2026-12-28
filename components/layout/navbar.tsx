@@ -320,8 +320,8 @@ export function Navbar({ zonaHoraria }: { zonaHoraria?: string | null }) {
                         className={cn(
                           "flex items-center justify-between w-full px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.08em] rounded-md transition-colors",
                           hasActiveChild
-                            ? "text-primary/90"
-                            : "text-sidebar-foreground/55 hover:text-sidebar-foreground/85"
+                            ? "text-primary"
+                            : "text-sidebar-foreground/65 hover:text-sidebar-foreground/85"
                         )}
                       >
                         <span>{section.label}</span>
@@ -584,7 +584,7 @@ export function Navbar({ zonaHoraria }: { zonaHoraria?: string | null }) {
             {filteredSections.map((section) => (
               <div key={section.label || "_top"} className={section.label ? "mt-5 first:mt-0" : ""}>
                 {section.label && (
-                  <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/60">
+                  <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
                     {section.label}
                   </p>
                 )}

@@ -661,8 +661,8 @@ function MesView({
                 className="flex items-center justify-between px-1.5 py-1 hover:bg-accent/40 transition-colors"
               >
                 <span className={`
-                  text-xs font-semibold
-                  ${!isCurMonth ? "text-muted-foreground/50" : ""}
+                  text-xs
+                  ${isCurMonth ? "font-semibold" : "text-muted-foreground"}
                   ${today ? "text-primary" : ""}
                 `}>
                   {format(day, "d")}

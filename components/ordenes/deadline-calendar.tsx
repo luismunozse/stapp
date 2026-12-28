@@ -226,7 +226,7 @@ export function DeadlineCalendar() {
                         }}
                         className={`
                           relative flex flex-col items-center justify-center h-10 rounded-lg text-sm transition-colors
-                          ${!inMonth ? "text-muted-foreground/30" : ""}
+                          ${!inMonth ? "text-muted-foreground" : ""}
                           ${today && !isSelected ? "bg-accent font-semibold" : ""}
                           ${isSelected ? "bg-primary text-primary-foreground font-semibold" : ""}
                           ${inMonth && !today && !isSelected ? "hover:bg-accent/50" : ""}
