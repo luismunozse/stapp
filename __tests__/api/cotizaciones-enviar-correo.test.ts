@@ -23,7 +23,7 @@ describe("POST /api/cotizaciones/[id]/enviar: datos del correo", () => {
         numero_cotizacion: "P-1", total: 100, ordenes_servicio: null, sectores_cliente: null,
         clientes: { nombre: "Ana", email: "ana@test.com" }, items_cotizacion: [{ id: "i1", descripcion: "x" }],
       }),
-      organizations: createChainMock({ id: "org-1", nombre: "Centro SRL", nombre_mostrar: null, slug: "centro", email: "hola@centro.com" }),
+      organizations: createChainMock({ id: "org-1", nombre: "Centro SRL", nombre_mostrar: null, slug: "centro", email: "hola@centro.com", logo_url: "https://cdn.test/logo.png" }),
       items_cotizacion: createChainMock([]),
     })
     const { status } = await parseResponse(
@@ -32,6 +32,7 @@ describe("POST /api/cotizaciones/[id]/enviar: datos del correo", () => {
     expect(status).toBe(200)
     expect(sendCotizacionEmail.mock.calls[0][0]).toMatchObject({
       nombreTaller: "Centro SRL", slug: "centro", publicToken: "t".repeat(32), emailTaller: "hola@centro.com", esInforme: false,
+      logoUrl: "https://cdn.test/logo.png",
     })
   })
 
