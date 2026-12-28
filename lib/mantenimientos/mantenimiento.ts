@@ -33,7 +33,8 @@ export const mantenimientoSchema = z.object({
   cadaMeses: z.number().refine((n) => (FRECUENCIAS as readonly number[]).includes(n), "Elegí cada cuánto se repite"),
 })
 
-export const mantenimientoEditSchema = mantenimientoSchema.omit({ clienteId: true })
+/** La fecha viaja solo si se la cambió: la ficha pudo quedar abierta de antes de que se creara la orden. */
+export const mantenimientoEditSchema = mantenimientoSchema.omit({ clienteId: true }).partial({ proximaFecha: true })
 
 export interface Mantenimiento {
   id: string

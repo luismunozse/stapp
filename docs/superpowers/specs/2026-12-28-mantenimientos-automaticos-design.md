@@ -67,3 +67,9 @@ faltó en vez de crear otra o saltear el mes.
 - Facturar o cobrar solo.
 - Avisarle al cliente que viene la visita (lo cubre la agenda).
 - Varias máquinas por mantenimiento.
+
+## Agregado después de la revisión
+
+- Con la suscripción suspendida no se crean órdenes ni se avisa: la fecha queda pendiente y la orden sale cuando el taller regulariza.
+- El cupo se mira con `get_plan_limit`, el mismo límite que aplica la base al insertar.
+- Al editar, la fecha viaja solo si se la cambió. No se puede poner un día que ya creó su orden.

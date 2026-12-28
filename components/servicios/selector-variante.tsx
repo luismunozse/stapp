@@ -48,6 +48,8 @@ export function SelectorVariante({ variantes, value, onChange, moneda, autoelegi
         placeholder={`Buscar entre ${variantes.length} ${variantes.length === 1 ? "modelo" : "modelos"}...`}
         value={busqueda}
         onChange={(e) => setBusqueda(e.target.value)}
+        // Adentro de un formulario, Enter lo enviaría sin haber elegido nada.
+        onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault() }}
         aria-label="Buscar variante"
         // Al tocar "Cambiar" se escribe directo, sin otro clic en el buscador.
         autoFocus={value !== null}

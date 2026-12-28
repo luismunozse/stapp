@@ -7,7 +7,7 @@ import { agregarLineaServicio } from "@/lib/servicios/agregar-linea-orden.server
 import { nombreConVariante } from "@/lib/servicios/variantes"
 import { getPrincipalId } from "@/lib/sucursal"
 import { tecnicoAsignable } from "@/lib/sucursal-ordenes"
-import { checkPlanLimit } from "@/lib/subscriptions"
+import { checkPlanLimit, hasValidAccess } from "@/lib/subscriptions"
 import { avisarAlTaller } from "./avisar.server"
 import { proximaDesde } from "./fechas"
 import { precioDeMantenimiento, type PrecioMantenimiento } from "./mantenimiento"
@@ -18,7 +18,7 @@ export const MANTENIMIENTO_GENERAR_SELECT =
   "sucursales(activo, deleted_at), organizations!inner(zona_horaria, activo, deleted_at), " +
   "tecnico:users!mantenimientos_tecnico_id_fkey(id, nombre, rol, sucursal_id, deleted_at, acceso_bloqueado_at, porcentaje_comision, costo_hora)"
 
-export type ResultadoMantenimiento = "creada" | "sin_cupo" | "en_curso"
+export type ResultadoMantenimiento = "creada" | "sin_cupo" | "suspendido" | "en_curso"
 
 /**
  * Una orden sin terminar de armar más vieja que esto quedó de una corrida
@@ -54,8 +54,9 @@ export async function generarOrdenDeMantenimiento(m: any, hoy: string): Promise<
 
   let orden = previa
   if (!orden) {
-    const cupo = await checkPlanLimit(m.organization_id, "ordenes")
-    if (!cupo.allowed) return await sinCupo(m)
+    // Suspendido, el taller no puede escribir nada: la orden espera a que regularice.
+    if (!(await hasValidAccess(m.organization_id)).hasAccess) return "suspendido"
+    if (!(await hayCupo(m.organization_id))) return await sinCupo(m)
 
     const creada = await crearOrden(m, precio)
     if (creada === "sin_cupo") return await sinCupo(m)
@@ -85,6 +86,19 @@ export async function generarOrdenDeMantenimiento(m: any, hoy: string): Promise<
 
 function nombreDelServicio(m: any, precio: PrecioMantenimiento | null): string {
   return m.servicios ? nombreConVariante(m.servicios.nombre, precio?.variante) : "Mantenimiento"
+}
+
+/**
+ * Mira el límite que aplica el trigger al insertar, que además del plan cuenta
+ * el propio del taller. Si no coincidieran, el insert rebotaría después de gastar
+ * un número de orden, y volvería a gastar otro cada hora.
+ */
+async function hayCupo(organizationId: string): Promise<boolean> {
+  // De acá sale lo usado en el mes: reinicia el contador si el mes cambió.
+  const { current } = await checkPlanLimit(organizationId, "ordenes")
+  const { data: limite, error } = await supabaseAdmin.rpc("get_plan_limit", { org_id: organizationId, limit_type: "ordenes" })
+  if (error) throw error
+  return limite === null || current < limite
 }
 
 async function buscarOrdenDeEstaFecha(m: any): Promise<OrdenGenerada | null> {
@@ -195,7 +209,10 @@ async function cargarServicio(m: any, ordenId: string, precio: PrecioMantenimien
 
   const notas: string[] = []
   if (precio.fijoDescartado) notas.push("El servicio cambió de moneda: se usó el precio de la lista en vez del fijo.")
-  if (precio.varianteFaltante) notas.push(`El servicio ya no tiene el modelo "${m.variante}": se usó el precio general.`)
+  if (precio.varianteFaltante) {
+    const conFijo = m.precio_fijo != null && !precio.fijoDescartado
+    notas.push(`El servicio ya no tiene el modelo "${m.variante}"${conFijo ? "." : ": se usó el precio general."}`)
+  }
   return notas
 }
 

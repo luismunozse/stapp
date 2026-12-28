@@ -15,8 +15,13 @@ export async function hoyEnElTaller(organizationId: string): Promise<string> {
   return todayInTimeZone(data?.zona_horaria || DEFAULT_TIMEZONE)
 }
 
+/** Las dos columnas van juntas: el día elegido no se deduce después de la fecha. */
+export function columnasFecha(proximaFecha: string) {
+  return { proxima_fecha: proximaFecha, dia_del_mes: Number(proximaFecha.slice(8)) }
+}
+
 /**
- * Columnas a guardar, o el mensaje para responder 400. Servicio y técnico tienen
+ * Columnas a guardar menos la fecha, o el mensaje para responder 400. Servicio y técnico tienen
  * que ser del taller: se escribe con service_role y la FK sola no lo impide.
  */
 export async function columnasMantenimiento(
@@ -62,7 +67,6 @@ export async function columnasMantenimiento(
       precio_fijo_moneda: precioFijo === null ? null : (servicio.moneda ?? null),
       tecnico_id: data.tecnicoId ?? null,
       cada_meses: data.cadaMeses,
-      proxima_fecha: data.proximaFecha,
     },
   }
 }

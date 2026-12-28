@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { supabaseAdmin } from "@/lib/supabase"
 
 vi.mock("@/lib/counters", () => ({ getNextOrderNumberByType: vi.fn() }))
-vi.mock("@/lib/subscriptions", () => ({ checkPlanLimit: vi.fn() }))
+vi.mock("@/lib/subscriptions", () => ({ checkPlanLimit: vi.fn(), hasValidAccess: vi.fn() }))
 vi.mock("@/lib/servicios/agregar-linea-orden.server", () => ({ agregarLineaServicio: vi.fn() }))
 vi.mock("@/lib/notifications/queue", () => ({ queueNotification: vi.fn() }))
 vi.mock("@/lib/sucursal", async (original) => ({
@@ -11,7 +11,7 @@ vi.mock("@/lib/sucursal", async (original) => ({
 }))
 
 import { getNextOrderNumberByType } from "@/lib/counters"
-import { checkPlanLimit } from "@/lib/subscriptions"
+import { checkPlanLimit, hasValidAccess } from "@/lib/subscriptions"
 import { agregarLineaServicio } from "@/lib/servicios/agregar-linea-orden.server"
 import { queueNotification } from "@/lib/notifications/queue"
 import { generarOrdenDeMantenimiento } from "@/lib/mantenimientos/generar.server"
@@ -38,6 +38,8 @@ let base: {
   insertError: any
   avanzadas: any[]
 }
+/** Límite que aplica el trigger de la base (get_plan_limit); null = sin límite. */
+let limiteDeLaBase: number | null
 
 function responder(o: Op) {
   if (o.tabla === "ordenes_servicio" && o.op === "insert") {
@@ -81,6 +83,10 @@ beforeEach(() => {
   ops = []
   base = { existente: null, anterior: null, lineas: [], insertError: null, avanzadas: [{ id: "m1" }] }
   vi.mocked(supabaseAdmin.from).mockImplementation((t: string) => cadena(t))
+  limiteDeLaBase = null
+  vi.mocked(supabaseAdmin.rpc).mockImplementation(((fn: string) =>
+    Promise.resolve(fn === "get_plan_limit" ? { data: limiteDeLaBase, error: null } : { data: null, error: { message: fn } })) as any)
+  vi.mocked(hasValidAccess).mockResolvedValue({ hasAccess: true })
   vi.mocked(checkPlanLimit).mockResolvedValue({ allowed: true, current: 1, limit: null })
   vi.mocked(getNextOrderNumberByType).mockResolvedValue({ codigo: "PC090", numero: 90 })
   vi.mocked(agregarLineaServicio).mockResolvedValue({ ok: true } as any)
@@ -129,6 +135,15 @@ describe("generar la orden de un mantenimiento", () => {
     expect(linea()).toMatchObject({ precioOrigen: 30 })
     expect(linea()).not.toHaveProperty("precioUnitario")
     expect(avisos()[0].body).toContain("El servicio cambió de moneda: se usó el precio de la lista en vez del fijo.")
+  })
+
+  it.each([
+    ["con precio de lista", null, 40000, 'El servicio ya no tiene el modelo "Notebook": se usó el precio general.'],
+    ["con precio fijo", "35000.00", 35000, 'El servicio ya no tiene el modelo "Notebook".'],
+  ])("si el modelo ya no está, dice qué precio usó: %s", async (_caso, precio_fijo, precio, nota) => {
+    await generarOrdenDeMantenimiento({ ...FILA, variante: "Notebook", precio_fijo }, HOY)
+    expect(linea()).toMatchObject({ precioUnitario: precio })
+    expect(avisos()[0].body.endsWith(nota)).toBe(true)
   })
 
   it("con el servicio eliminado crea la orden igual y dice qué falta", async () => {
@@ -200,7 +215,7 @@ describe("cortes y corridas a la vez", () => {
   })
 
   it("completa una orden cortada aunque el plan se haya quedado sin cupo", async () => {
-    vi.mocked(checkPlanLimit).mockResolvedValue({ allowed: false, current: 20, limit: 20 })
+    limiteDeLaBase = 1
     base.existente = { id: "o-cortada", codigo_orden: "PC089", numero_orden: 89, tecnico_id: "t1", fecha_ingreso: "2027-01-05T10:00:00Z" }
     expect(await generarOrdenDeMantenimiento(FILA, HOY)).toBe("creada")
   })
@@ -235,7 +250,10 @@ describe("cortes y corridas a la vez", () => {
 })
 
 describe("sin cupo en el plan", () => {
-  beforeEach(() => { vi.mocked(checkPlanLimit).mockResolvedValue({ allowed: false, current: 20, limit: 20 }) })
+  beforeEach(() => {
+    vi.mocked(checkPlanLimit).mockResolvedValue({ allowed: false, current: 20, limit: 20 })
+    limiteDeLaBase = 20
+  })
 
   it("no gasta un número, avisa a los administradores y deja la fecha para reintentar", async () => {
     expect(await generarOrdenDeMantenimiento(FILA, HOY)).toBe("sin_cupo")
@@ -251,6 +269,22 @@ describe("sin cupo en el plan", () => {
 
   it("avisa una sola vez por vencimiento", async () => {
     expect(await generarOrdenDeMantenimiento({ ...FILA, aviso_sin_cupo_fecha: HOY }, HOY)).toBe("sin_cupo")
+    expect(avisos()).toHaveLength(0)
+  })
+
+  it("mira el mismo límite que la base: uno propio del taller, menor al del plan, no gasta un número por hora", async () => {
+    vi.mocked(checkPlanLimit).mockResolvedValue({ allowed: true, current: 10, limit: null })
+    limiteDeLaBase = 10
+    expect(await generarOrdenDeMantenimiento({ ...FILA, aviso_sin_cupo_fecha: HOY }, HOY)).toBe("sin_cupo")
+    expect(getNextOrderNumberByType).not.toHaveBeenCalled()
+  })
+
+  it.each(["past_due", "canceled"] as const)("con la suscripción suspendida (%s) no crea, no gasta un número y no dice que es el límite", async (reason) => {
+    vi.mocked(hasValidAccess).mockResolvedValue({ hasAccess: false, reason })
+    limiteDeLaBase = null
+    expect(await generarOrdenDeMantenimiento(FILA, HOY)).toBe("suspendido")
+    expect(getNextOrderNumberByType).not.toHaveBeenCalled()
+    expect(de("mantenimientos", "update")).toHaveLength(0)
     expect(avisos()).toHaveLength(0)
   })
 

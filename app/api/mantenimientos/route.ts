@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaEscritura } from "@/lib/sucursal"
 import { validarClienteYSector } from "@/lib/referencias-cliente"
 import { MANTENIMIENTO_SELECT, formatMantenimiento, mantenimientoSchema } from "@/lib/mantenimientos/mantenimiento"
-import { columnasMantenimiento, hoyEnElTaller } from "@/lib/mantenimientos/validar.server"
+import { columnasFecha, columnasMantenimiento, hoyEnElTaller } from "@/lib/mantenimientos/validar.server"
 
 export async function GET(request: Request) {
   try {
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       .from("mantenimientos")
       .insert({
         ...r.columnas,
-        dia_del_mes: Number(data.proximaFecha.slice(8)),
+        ...columnasFecha(data.proximaFecha),
         organization_id: organizationId!,
         cliente_id: data.clienteId,
         sucursal_id: sucursalId,

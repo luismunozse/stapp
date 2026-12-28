@@ -4,7 +4,7 @@ import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { proximaDesde } from "@/lib/mantenimientos/fechas"
 import { MANTENIMIENTO_SELECT, formatMantenimiento, mantenimientoEditSchema } from "@/lib/mantenimientos/mantenimiento"
-import { columnasMantenimiento, hoyEnElTaller } from "@/lib/mantenimientos/validar.server"
+import { columnasFecha, columnasMantenimiento, hoyEnElTaller } from "@/lib/mantenimientos/validar.server"
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -19,6 +19,19 @@ async function leer(id: string, organizationId: string) {
     .maybeSingle()
   if (error) throw error
   return data
+}
+
+/** Hay una sola orden por mantenimiento y día: volver a uno ya usado no crearía ninguna. */
+async function ordenDeEseDia(id: string, organizationId: string, fecha: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin
+    .from("ordenes_servicio")
+    .select("codigo_orden, numero_orden")
+    .eq("organization_id", organizationId)
+    .eq("mantenimiento_id", id)
+    .eq("mantenimiento_fecha", fecha)
+    .maybeSingle()
+  if (error) throw error
+  return data ? (data.codigo_orden ?? `#${data.numero_orden}`) : null
 }
 
 async function guardar(id: string, organizationId: string, cambios: Record<string, unknown>) {
@@ -53,9 +66,18 @@ export async function PUT(request: Request, { params }: Ctx) {
 
     // Sin cambiar la fecha se conserva el día elegido: si es el 31 y ahora toca
     // el 28 de febrero, tomarlo de la fecha lo dejaría en 28 para siempre.
-    const cambiaFecha = data.proximaFecha !== actual.proxima_fecha
-    if (cambiaFecha && data.proximaFecha < (await hoyEnElTaller(organizationId!))) {
-      return NextResponse.json({ error: "La fecha tiene que ser de hoy en adelante" }, { status: 400 })
+    const nuevaFecha = data.proximaFecha && data.proximaFecha !== actual.proxima_fecha ? data.proximaFecha : null
+    if (nuevaFecha) {
+      if (nuevaFecha < (await hoyEnElTaller(organizationId!))) {
+        return NextResponse.json({ error: "La fecha tiene que ser de hoy en adelante" }, { status: 400 })
+      }
+      const yaCreada = await ordenDeEseDia(id, organizationId!, nuevaFecha)
+      if (yaCreada) {
+        return NextResponse.json(
+          { error: `Ese día ya se creó la orden ${yaCreada}. Elegí otra fecha, o borrá esa orden para que se cree de nuevo.` },
+          { status: 409 }
+        )
+      }
     }
 
     const r = await columnasMantenimiento(organizationId!, actual.sucursal_id, data)
@@ -63,7 +85,7 @@ export async function PUT(request: Request, { params }: Ctx) {
 
     return await guardar(id, organizationId!, {
       ...r.columnas,
-      dia_del_mes: cambiaFecha ? Number(data.proximaFecha.slice(8)) : actual.dia_del_mes,
+      ...(nuevaFecha ? columnasFecha(nuevaFecha) : {}),
     })
   } catch (error) {
     return responderError(error, "guardar")

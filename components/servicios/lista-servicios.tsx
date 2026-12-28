@@ -10,21 +10,24 @@ import type { ServicioDeCatalogo } from "@/lib/servicios/servicios-alta"
 /** Desde esta cantidad de servicios, la lista trae buscador. */
 const MIN_PARA_BUSCAR = 8
 
-/** Servicios del taller. Se piden recién cuando `activo` es true; `null` = todavía no llegaron. */
-export function useServiciosDelTaller(activo: boolean) {
+/**
+ * Servicios activos del taller. Se piden recién cuando `pedir` es true; `null` = todavía no llegaron.
+ * `conservarId` suma ese servicio aunque esté desactivado: es el que ya estaba elegido.
+ */
+export function useServiciosDelTaller(pedir: boolean, conservarId: string | null = null) {
   const [servicios, setServicios] = useState<ServicioDeCatalogo[] | null>(null)
   const [error, setError] = useState(false)
   const [intento, setIntento] = useState(0)
 
   useEffect(() => {
-    if (!activo || servicios) return
+    if (!pedir || servicios) return
     let vigente = true
-    pedirApi("/api/servicios", { cache: "no-store" }, "No pudimos cargar los servicios.")
+    pedirApi(`/api/servicios${conservarId ? "?incluirInactivos=true" : ""}`, { cache: "no-store" }, "No pudimos cargar los servicios.")
       .then((res) => res.json())
       .then((data) => {
         if (!vigente) return
         setServicios(
-          ((data?.servicios ?? []) as any[]).map((s) => ({
+          ((data?.servicios ?? []) as any[]).filter((s) => s.activo !== false || s.id === conservarId).map((s) => ({
             id: s.id,
             nombre: s.nombre,
             precio: Number(s.precio) || 0,
@@ -36,7 +39,7 @@ export function useServiciosDelTaller(activo: boolean) {
       })
       .catch(() => { if (vigente) setError(true) })
     return () => { vigente = false }
-  }, [activo, servicios, intento])
+  }, [pedir, conservarId, servicios, intento])
 
   return { servicios, error: error && !servicios, reintentar: () => setIntento((n) => n + 1) }
 }
@@ -67,6 +70,8 @@ export function ListaServicios({ servicios, onElegir }: ListaServiciosProps) {
           placeholder="Buscar servicio..."
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
+          // La lista va adentro de un formulario: Enter lo enviaría sin haber elegido nada.
+          onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault() }}
         />
       )}
       {encontrados.length === 0 ? (

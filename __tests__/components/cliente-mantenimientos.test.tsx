@@ -6,6 +6,11 @@ import type { Mantenimiento } from "@/lib/mantenimientos/mantenimiento"
 
 let rol = "ADMIN"
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { id: "u1", role: rol } } }) }))
+let palabra: Record<string, string> = {}
+vi.mock("@/contexts/currency-context", async (original) => {
+  const real = await original<typeof import("@/contexts/currency-context")>()
+  return { ...real, useTerminologia: () => { const t = real.useTerminologia(); return (k: string) => palabra[k] ?? t(k) } }
+})
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { ClienteMantenimientos } from "@/components/clientes/detalle/cliente-mantenimientos"
@@ -21,6 +26,7 @@ const SERVICIOS = [
   { id: "s3", nombre: "Limpieza", precio: "30", moneda: "USD", variantes: [{ nombre: "Notebook", precio: 45 }] },
 ]
 
+let extras: { id: string; nombre: string; precio: string; moneda: null; variantes: never[]; activo?: boolean }[]
 let lista: Mantenimiento[]
 let falla: Record<string, boolean>
 let pedidos: { url: string; method: string; body: any }[]
@@ -31,6 +37,8 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn()
   Element.prototype.hasPointerCapture = vi.fn(() => false)
   rol = "ADMIN"
+  palabra = {}
+  extras = []
   lista = [MANT]
   falla = {}
   pedidos = []
@@ -43,7 +51,10 @@ beforeEach(() => {
     }
     if (falla[ruta]) return Response.json({ error: "caída" }, { status: 500 })
     if (ruta === "/api/mantenimientos") return Response.json({ data: lista })
-    if (ruta === "/api/servicios") return Response.json({ servicios: SERVICIOS })
+    if (ruta === "/api/servicios") {
+      const inactivos = url.includes("incluirInactivos=true")
+      return Response.json({ servicios: [...SERVICIOS, ...extras].filter((s) => inactivos || (s as { activo?: boolean }).activo !== false) })
+    }
     if (ruta === "/api/tipos-dispositivo") return Response.json([{ id: "1", codigo: "COMPUTADORA", nombre: "Computadora" }, { id: "2", codigo: "OTRO", nombre: "Otro" }])
     if (ruta === "/api/tecnicos") return Response.json([{ id: "t1", nombre: "Tito", activo: true }])
     return Response.json({}, { status: 404 })
@@ -185,7 +196,7 @@ describe("mantenimientos en la ficha del cliente", () => {
     expect(screen.getByText(/Hoy sería/)).toHaveTextContent(/36\.000/)
   })
 
-  it("editar arranca con lo guardado y conserva la fecha", async () => {
+  it("editar arranca con lo guardado y no manda una fecha que nadie tocó", async () => {
     lista = [{ ...MANT, diaDelMes: 31, proximaFecha: "2027-02-28", precioFijo: 35000, precio: 35000 }]
     mostrar()
     fireEvent.click(await screen.findByRole("button", { name: "Editar" }))
@@ -197,8 +208,65 @@ describe("mantenimientos en la ficha del cliente", () => {
     await waitFor(() => expect(pedidos).toHaveLength(1))
     expect(pedidos[0]).toMatchObject({
       url: "/api/mantenimientos/m1", method: "PUT",
-      body: { servicioId: "s1", descripcion: "PCs y servidor", proximaFecha: "2027-02-28", precioFijo: 35000, tipoDispositivo: "COMPUTADORA" },
+      body: { servicioId: "s1", descripcion: "PCs y servidor", precioFijo: 35000, tipoDispositivo: "COMPUTADORA" },
     })
+    expect(pedidos[0].body).not.toHaveProperty("proximaFecha")
+  })
+
+  it("si se cambia la fecha, la manda", async () => {
+    mostrar()
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }))
+    await screen.findByRole("button", { name: "Cambiar servicio" })
+    escribir("Próxima orden", "2027-01-20")
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+    await waitFor(() => expect(pedidos).toHaveLength(1))
+    expect(pedidos[0].body).toMatchObject({ proximaFecha: "2027-01-20" })
+  })
+
+  it("Enter en el buscador de servicios o de modelos no guarda", async () => {
+    extras = Array.from({ length: 6 }, (_, i) => ({ id: `x${i}`, nombre: `Otro ${i}`, precio: "1", moneda: null, variantes: [] }))
+    mostrar()
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Cambiar servicio" }))
+    // fireEvent devuelve false cuando se evitó la acción del navegador, que acá es enviar el formulario.
+    expect(fireEvent.keyDown(screen.getByLabelText("Buscar servicio"), { key: "Enter" })).toBe(false)
+    elegirServicio("Limpieza")
+    expect(fireEvent.keyDown(screen.getByLabelText("Buscar variante"), { key: "Enter" })).toBe(false)
+  })
+
+  it("deja conservar un servicio desactivado, sin ofrecer los otros desactivados", async () => {
+    extras = [
+      { id: "s8", nombre: "Mensual viejo", precio: "100", moneda: null, variantes: [], activo: false },
+      { id: "s9", nombre: "Otro viejo", precio: "100", moneda: null, variantes: [], activo: false },
+    ]
+    lista = [{ ...MANT, servicioId: "s8", servicio: "Mensual viejo" }]
+    mostrar()
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Cambiar servicio" }))
+    expect(screen.queryByRole("button", { name: /^Otro viejo/ })).not.toBeInTheDocument()
+    elegirServicio("Mensual viejo")
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+    await waitFor(() => expect(pedidos).toHaveLength(1))
+    expect(pedidos[0].body).toMatchObject({ servicioId: "s8" })
+  })
+
+  it.each([
+    ["a las 6 no promete que sale en una hora", "2026-12-28T09:00:00Z", false],
+    ["a las 12 avisa que sale en la próxima hora", "2026-12-28T15:00:00Z", true],
+  ])("si la fecha es hoy, %s", async (_caso, ahora, promete) => {
+    vi.setSystemTime(new Date(ahora))
+    mostrar()
+    await abrirAlta()
+    escribir("Primera orden", "2026-12-28")
+    expect(!!screen.queryByText(/en la próxima hora/)).toBe(promete)
+  })
+
+  it("usa la palabra del rubro", async () => {
+    palabra = { equipo: "Vehículo", equipoPlural: "Vehículos" }
+    mostrar()
+    await abrirAlta()
+    expect(screen.getByRole("combobox", { name: "Tipo de vehículo" })).toBeInTheDocument()
+    expect(screen.getByText(/Sale como vehículo en la orden/)).toHaveTextContent("Vehículos de la empresa")
   })
 
   it("si el servidor lo rechaza, dice por qué y no cierra", async () => {

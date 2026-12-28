@@ -30,6 +30,7 @@ function preparar(tablas: Record<string, ReturnType<typeof createChainMock>> = {
     clientes: createChainMock({ id: "c1" }),
     servicios: createChainMock(SERVICIO),
     organizations: createChainMock({ zona_horaria: "America/Argentina/Buenos_Aires" }),
+    ordenes_servicio: createChainMock(null),
     users: createChainMock({ id: "t1", rol: "TECNICO", sucursal_id: "suc-1" }),
     ...tablas,
   }
@@ -116,11 +117,37 @@ describe("/api/mantenimientos", () => {
 })
 
 describe("/api/mantenimientos/[id]", () => {
-  it("editar sin tocar la fecha conserva el día elegido, aunque el mes corto lo haya recortado", async () => {
+  it("sin fecha en el pedido no la toca: la ficha pudo quedar abierta de antes de que se creara la orden", async () => {
+    const t = preparar({ mantenimientos: createChainMock({ ...FILA, dia_del_mes: 31, proxima_fecha: "2027-02-28" }) })
+    const { proximaFecha: _, clienteId: __, ...sinFecha } = CUERPO
+    expect((await PUT(pedido("PUT", { ...sinFecha, descripcion: "Otra" }), ctx)).status).toBe(200)
+    const cambios = t.mantenimientos.update.mock.calls[0][0]
+    expect(cambios).toMatchObject({ descripcion: "Otra" })
+    expect(cambios).not.toHaveProperty("proxima_fecha")
+    expect(cambios).not.toHaveProperty("dia_del_mes")
+  })
+
+  it("no deja volver a un día que ya creó su orden, y dice cuál es", async () => {
+    const t = preparar({ ordenes_servicio: createChainMock({ codigo_orden: "PC090", numero_orden: 90 }) })
+    const { status, body } = await parseResponse(await PUT(pedido("PUT", { ...CUERPO, proximaFecha: "2026-12-28" }), ctx))
+    expect(status).toBe(409)
+    expect(body.error).toBe("Ese día ya se creó la orden PC090. Elegí otra fecha, o borrá esa orden para que se cree de nuevo.")
+    expect(t.mantenimientos.update).not.toHaveBeenCalled()
+    expect(t.ordenes_servicio.eq).toHaveBeenCalledWith("mantenimiento_id", "m1")
+    expect(t.ordenes_servicio.eq).toHaveBeenCalledWith("mantenimiento_fecha", "2026-12-28")
+  })
+
+  it("editar sin cambiar la fecha conserva el día elegido, aunque el mes corto lo haya recortado", async () => {
     const t = preparar({ mantenimientos: createChainMock({ ...FILA, dia_del_mes: 31, proxima_fecha: "2027-02-28" }) })
     expect((await PUT(pedido("PUT", { ...CUERPO, descripcion: "Otra", proximaFecha: "2027-02-28" }), ctx)).status).toBe(200)
-    expect(t.mantenimientos.update).toHaveBeenCalledWith(expect.objectContaining({ descripcion: "Otra", dia_del_mes: 31, proxima_fecha: "2027-02-28" }))
+    expect(t.mantenimientos.update.mock.calls[0][0]).not.toHaveProperty("dia_del_mes")
     expect(t.mantenimientos.eq).toHaveBeenCalledWith("organization_id", "org-1")
+  })
+
+  it("al cambiar la fecha cambia también el día", async () => {
+    const t = preparar()
+    expect((await PUT(pedido("PUT", { ...CUERPO, proximaFecha: "2027-03-20" }), ctx)).status).toBe(200)
+    expect(t.mantenimientos.update).toHaveBeenCalledWith(expect.objectContaining({ dia_del_mes: 20, proxima_fecha: "2027-03-20" }))
   })
 
   it("deja editar uno atrasado sin obligar a cambiar la fecha", async () => {

@@ -15,13 +15,15 @@ import { AvisoPrecioMayorista } from "@/components/ordenes/precio-mayorista"
 import { ListaServicios, useServiciosDelTaller } from "@/components/servicios/lista-servicios"
 import { SelectorVariante } from "@/components/servicios/selector-variante"
 import { useCurrency } from "@/contexts/currency-context"
+import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 import { useTiposDispositivo } from "@/hooks/use-tipos-dispositivo"
+import { HORA_MANTENIMIENTOS_LOCAL } from "@/lib/cron-config"
 import { FRECUENCIAS, textoFrecuencia } from "@/lib/mantenimientos/fechas"
 import type { Mantenimiento } from "@/lib/mantenimientos/mantenimiento"
 import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
 import { aplicarDescuento } from "@/lib/precios"
 import { buscarVariante } from "@/lib/servicios/variantes"
-import { todayInTimeZone } from "@/lib/timezone"
+import { getZonedParts, todayInTimeZone } from "@/lib/timezone"
 
 const SIN_TECNICO = "_sin_tecnico_"
 
@@ -60,8 +62,10 @@ export function MantenimientoForm(props: Props) {
 function Campos({ clienteId, descuentoPct, mantenimiento: actual, onClose, onSuccess }: Props) {
   const { timezone } = useCurrency()
   const hoy = todayInTimeZone(timezone)
+  const hora = getZonedParts(new Date(), timezone).hour
+  const { equipo, Equipos } = useTextosEquipo()
 
-  const { servicios, error: serviciosError, reintentar } = useServiciosDelTaller(true)
+  const { servicios, error: serviciosError, reintentar } = useServiciosDelTaller(true, actual?.servicioId ?? null)
   const { tipos, loading: cargandoTipos, error: tiposError, refetch: reintentarTipos } = useTiposDispositivo()
   const tecnicos = useTecnicos(actual?.sucursalId ?? null)
 
@@ -83,14 +87,15 @@ function Campos({ clienteId, descuentoPct, mantenimiento: actual, onClose, onSuc
   const precioLista = servicio ? (varianteElegida?.precio ?? servicio.precio) : null
   const precioHoy = precioLista !== null && descuentoPct > 0 ? aplicarDescuento(precioLista, descuentoPct) : precioLista
   // El día elegido puede no ser el de la fecha: uno del 31 cae el 28 en febrero.
-  const dia = actual && fecha === actual.proximaFecha ? actual.diaDelMes : Number(fecha.slice(8))
+  const mismaFecha = actual !== null && fecha === actual.proximaFecha
+  const dia = mismaFecha ? actual.diaDelMes : Number(fecha.slice(8))
 
   const guardar = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const falta = !servicio
       ? "Elegí un servicio"
       : !tipo
-        ? "Elegí el tipo de equipo"
+        ? `Elegí el tipo de ${equipo}`
         : !descripcion.trim()
           ? "Escribí una descripción"
           : !fecha
@@ -114,7 +119,9 @@ function Campos({ clienteId, descuentoPct, mantenimiento: actual, onClose, onSuc
         descripcion: descripcion.trim(),
         precioFijo: conPrecioFijo ? precioFijo : null,
         tecnicoId,
-        proximaFecha: fecha,
+        // La ficha pudo quedar abierta de antes de que se creara la orden de hoy:
+        // mandar la fecha que nadie tocó volvería el mantenimiento para atrás.
+        ...(mismaFecha ? {} : { proximaFecha: fecha }),
         cadaMeses,
       }
       await pedirApi(
@@ -187,15 +194,15 @@ function Campos({ clienteId, descuentoPct, mantenimiento: actual, onClose, onSuc
           aria-describedby="mantenimiento-descripcion-ayuda"
         />
         <p id="mantenimiento-descripcion-ayuda" className="mt-1 text-xs text-muted-foreground">
-          A qué se le hace. Sale como equipo en la orden: por ejemplo, &quot;Equipos de la oficina&quot;.
+          A qué se le hace. Sale como {equipo} en la orden: por ejemplo, &quot;{Equipos} de la empresa&quot;.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
-          <Label htmlFor="mantenimiento-tipo">Tipo de equipo</Label>
+          <Label htmlFor="mantenimiento-tipo">Tipo de {equipo}</Label>
           {tiposError ? (
-            <AvisoNoCargo que="los tipos de equipo" onReintentar={reintentarTipos} />
+            <AvisoNoCargo que={`los tipos de ${equipo}`} onReintentar={reintentarTipos} />
           ) : (
             <Select value={tipo} onValueChange={setTipo} disabled={cargandoTipos}>
               <SelectTrigger id="mantenimiento-tipo"><SelectValue placeholder="Elegí uno" /></SelectTrigger>
@@ -242,7 +249,7 @@ function Campos({ clienteId, descuentoPct, mantenimiento: actual, onClose, onSuc
         <p className="text-xs text-muted-foreground">
           {textoFrecuencia(dia, cadaMeses)}, desde las 8 de la mañana.
           {dia > 28 && ` Si el mes no llega al ${dia}, se crea el último día.`}
-          {fecha === hoy && " La primera se crea hoy, en la próxima hora."}
+          {fecha === hoy && hora >= HORA_MANTENIMIENTOS_LOCAL && hora < 23 && " La de hoy se crea en la próxima hora."}
         </p>
       )}
 
