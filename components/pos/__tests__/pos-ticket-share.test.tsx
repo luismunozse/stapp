@@ -57,38 +57,29 @@ describe("PosTicketShare — menú Enviar", () => {
   })
 })
 
-describe("PosTicketShare — IVA por tasa", () => {
+// Los datos son los que devuelve POST /api/ventas (formatVenta): antes la imagen leía `iva_monto`,
+// que esa respuesta no trae, y el IVA no salía nunca con una sola tasa.
+describe("PosTicketShare — IVA", () => {
   const dos = [
     { tasa: 21, base: 1210, neto: 1000, iva: 210 },
     { tasa: 10.5, base: 1105, neto: 1000, iva: 105 },
   ]
-  const renderConIva = (ivaPorTasa: any) =>
-    render(<PosTicketShare ventaData={{ ...BASE, total: 2315, ivaPorTasa }} countryCode="AR" />)
 
   it("con dos tasas muestra una fila por tasa", () => {
-    renderConIva(dos)
+    render(
+      <PosTicketShare
+        ventaData={{ ...BASE, subtotal: 2000, total: 2315, ivaRegimen: "ADITIVO", ivaTasa: 21, ivaMonto: 315, ivaPorTasa: dos }}
+        countryCode="AR"
+      />
+    )
     expect(screen.getByText("IVA (21%):")).toBeInTheDocument()
     expect(screen.getByText("IVA (10,5%):")).toBeInTheDocument()
   })
 
-  it("con una tasa o sin desglose no agrega filas de IVA", () => {
-    renderConIva([dos[0]])
-    expect(screen.queryByText(/^IVA/)).not.toBeInTheDocument()
-    renderConIva(null)
-    expect(screen.queryByText(/^IVA/)).not.toBeInTheDocument()
-  })
-
-  it("una sola tasa distinta de la del negocio rotula con la tasa del grupo", () => {
+  it("con una sola tasa la rotula con la tasa del producto, no con la del negocio", () => {
     render(
       <PosTicketShare
-        ventaData={{
-          ...BASE,
-          total: 1105,
-          iva_neto: 1000,
-          iva_monto: 105,
-          iva_tasa: 21,
-          ivaPorTasa: [{ tasa: 10.5, base: 1105, neto: 1000, iva: 105 }],
-        }}
+        ventaData={{ ...BASE, subtotal: 1000, total: 1105, ivaRegimen: "ADITIVO", ivaTasa: 21, ivaMonto: 105, ivaPorTasa: [dos[1]] }}
         countryCode="AR"
       />
     )
@@ -96,13 +87,26 @@ describe("PosTicketShare — IVA por tasa", () => {
     expect(screen.queryByText("IVA (21%):")).not.toBeInTheDocument()
   })
 
-  it("una sola tasa igual a la del negocio se ve como hoy", () => {
+  it("sin IVA no agrega filas", () => {
+    render(<PosTicketShare ventaData={{ ...BASE, ivaRegimen: null, ivaMonto: null, ivaPorTasa: null }} countryCode="AR" />)
+    expect(screen.queryByText(/^IVA/)).not.toBeInTheDocument()
+  })
+})
+
+describe("PosTicketShare — saldo", () => {
+  it("una venta con pago parcial muestra lo pagado y lo que falta", () => {
     render(
       <PosTicketShare
-        ventaData={{ ...BASE, total: 1210, iva_neto: 1000, iva_monto: 210, iva_tasa: 21, ivaPorTasa: [dos[0]] }}
+        ventaData={{ ...BASE, pagos: [{ metodoPago: "EFECTIVO", monto: 40 }], saldoPendiente: 60 }}
         countryCode="AR"
       />
     )
-    expect(screen.getByText("IVA (21%):")).toBeInTheDocument()
+    expect(screen.getByText("Pagado (Efectivo):").parentElement).toHaveTextContent("$40")
+    expect(screen.getByText("Saldo pendiente:").parentElement).toHaveTextContent("$60")
+  })
+
+  it("una venta pagada no habla de saldo", () => {
+    render(<PosTicketShare ventaData={{ ...BASE, saldoPendiente: 0 }} countryCode="AR" />)
+    expect(screen.queryByText(/saldo/i)).not.toBeInTheDocument()
   })
 })

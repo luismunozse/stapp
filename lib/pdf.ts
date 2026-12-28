@@ -19,6 +19,7 @@ import { textoCobertura } from "@/lib/garantias/cobertura"
 import { fetchLogo, marcoLogo } from "@/lib/pdf-logo"
 import { dibujarEstadoFisico, hayEstadoFisico, medirEstadoFisico, type EstadoFisicoPDF } from "@/lib/pdf-estado-fisico"
 import { detallePresupuesto } from "@/lib/ordenes/trabajo-a-realizar"
+import { cierreComprobante, type FilaCierre, type VentaParaCierre } from "@/lib/ventas/cierre-comprobante"
 import { pendienteOrden } from "@/lib/ordenes/pendiente"
 import { ESTADOS_PAGO_INFORMADO, redondearMonto } from "@/lib/ordenes/pagos-informados"
 
@@ -2719,7 +2720,8 @@ interface VentaItem {
   diasGarantia: number
 }
 
-interface VentaPDFData {
+/** Los montos, pagos y estado son los de `formatVenta`: ver `cierreComprobante`. */
+interface VentaPDFData extends VentaParaCierre {
   numeroVenta: number
   fecha: Date
   cliente: {
@@ -2728,22 +2730,12 @@ interface VentaPDFData {
   }
   vendedor: string
   items: VentaItem[]
-  subtotal: number
-  descuento: number
-  total: number
-  metodoPago: string
   nombreEmpresa?: string
   telefonoEmpresa?: string | null
   direccionEmpresa?: string | null
   logoUrl?: string | null
   moneda?: string
   zonaHoraria?: string
-}
-
-const metodoPagoLabels: Record<string, string> = {
-  EFECTIVO: "Efectivo",
-  TRANSFERENCIA: "Transferencia",
-  TARJETA: "Tarjeta",
 }
 
 export async function generateVentaPDF(data: VentaPDFData): Promise<Buffer> {
@@ -2771,7 +2763,7 @@ export async function generateVentaPDF(data: VentaPDFData): Promise<Buffer> {
   const clienteNombre = safe(data.cliente?.nombre) || "Consumidor Final"
   const clienteTelefono = safe(data.cliente?.telefono)
   const vendedor = safe(data.vendedor)
-  const metodoPago = metodoPagoLabels[data.metodoPago] || data.metodoPago
+  const cierre = cierreComprobante(data)
 
   // Crear documento PDF
   const pdfDoc = await PDFLib.create()
@@ -2860,7 +2852,7 @@ export async function generateVentaPDF(data: VentaPDFData): Promise<Buffer> {
   y -= 20
 
   // === TITULO ===
-  const titleText = "COMPROBANTE DE VENTA"
+  const titleText = cierre.anulada ? "COMPROBANTE DE VENTA ANULADA" : "COMPROBANTE DE VENTA"
   const titleWidth = helveticaBold.widthOfTextAtSize(titleText, TYPE.docTitle)
   page.drawText(titleText, { x: (width - titleWidth) / 2, y, size: TYPE.docTitle, font: helveticaBold, color: MONO.ink })
   y -= 30
@@ -2876,7 +2868,9 @@ export async function generateVentaPDF(data: VentaPDFData): Promise<Buffer> {
   const vendedorX = margin + contentWidth / 2 + 20
   drawSectionLabel(page, helveticaBold, "VENDEDOR", vendedorX, clientBlockTop - 5)
   page.drawText(vendedor, { x: vendedorX, y: clientBlockTop - 20, size: TYPE.body, font: helvetica, color: MONO.ink })
-  page.drawText(`Pago: ${metodoPago}`, { x: vendedorX, y: clientBlockTop - 33, size: TYPE.small, font: helvetica, color: MONO.label })
+  if (cierre.pago) {
+    page.drawText(`Pago: ${cierre.pago}`, { x: vendedorX, y: clientBlockTop - 33, size: TYPE.small, font: helvetica, color: MONO.label })
+  }
 
   const clientBoxHeight = 50
   drawRule(page, margin, width - margin, clientBlockTop - clientBoxHeight, { dotted: true })
@@ -2912,33 +2906,44 @@ export async function generateVentaPDF(data: VentaPDFData): Promise<Buffer> {
   y -= 20
 
   // === TOTALES ===
-  page.drawText("Subtotal:", { x: margin + 10, y, size: TYPE.body, font: helvetica, color: MONO.label })
-  page.drawText(formatCurrencyPDF(data.subtotal), { x: width - margin - 100, y, size: TYPE.body, font: helvetica, color: MONO.ink })
-  y -= 18
-  drawRule(page, margin, width - margin, y + 10)
-
-  if (data.descuento > 0) {
-    page.drawText("Descuento:", { x: margin + 10, y, size: TYPE.body, font: helvetica, color: MONO.label })
-    page.drawText(`-${formatCurrencyPDF(data.descuento)}`, { x: width - margin - 100, y, size: TYPE.body, font: helvetica, color: MONO.ink })
+  // Montos contra el borde derecho de la barra del total, para que se lean en columna.
+  const drawMonto = (monto: number, size: number, font: typeof helvetica) => {
+    const texto = formatCurrencyPDF(monto)
+    page.drawText(texto, { x: width - margin - 10 - font.widthOfTextAtSize(texto, size), y, size, font, color: MONO.ink })
+  }
+  const drawFila = (fila: FilaCierre) => {
+    page.drawText(`${fila.label}:`, { x: margin + 10, y, size: TYPE.body, font: helvetica, color: MONO.label })
+    drawMonto(fila.monto, TYPE.body, helvetica)
     y -= 18
     drawRule(page, margin, width - margin, y + 10)
   }
 
+  cierre.sumas.forEach(drawFila)
   y -= 5
 
   // Total (barra MONO.totalBg)
   page.drawRectangle({ x: margin, y: y - 8, width: contentWidth, height: 28, color: MONO.totalBg })
   page.drawText("TOTAL:", { x: margin + 10, y, size: TYPE.total, font: helveticaBold, color: MONO.ink })
-  page.drawText(formatCurrencyPDF(data.total), { x: width - margin - 100, y, size: TYPE.total, font: helveticaBold, color: MONO.ink })
+  drawMonto(data.total, TYPE.total, helveticaBold)
+  y -= 26
+
+  cierre.ivaIncluido.forEach(drawFila)
+  cierre.pagos.forEach(drawFila)
+  if (cierre.saldo !== null) {
+    page.drawText("Saldo pendiente:", { x: margin + 10, y, size: TYPE.body, font: helveticaBold, color: MONO.ink })
+    drawMonto(cierre.saldo, TYPE.body, helveticaBold)
+  }
 
   // === FOOTER ===
   const footerY = margin + 60
 
   drawRule(page, margin, width - margin, footerY)
 
-  page.drawText("Conserve este comprobante como prueba de compra.", { x: margin, y: footerY - 15, size: TYPE.fine, font: helvetica, color: MONO.faint })
+  page.drawText(cierre.anulada ? "Esta venta fue anulada: el comprobante no es válido." : "Conserve este comprobante como prueba de compra.", { x: margin, y: footerY - 15, size: TYPE.fine, font: helvetica, color: MONO.faint })
   page.drawText("Los productos con garantía incluyen certificado por separado.", { x: margin, y: footerY - 27, size: TYPE.fine, font: helvetica, color: MONO.faint })
-  page.drawText("¡Gracias por tu compra!", { x: margin, y: footerY - 42, size: 9, font: helveticaBold, color: MONO.ink })
+  if (!cierre.anulada) {
+    page.drawText("¡Gracias por tu compra!", { x: margin, y: footerY - 42, size: 9, font: helveticaBold, color: MONO.ink })
+  }
 
   const fechaImpresion = formatDateTimeValue(new Date(), data.zonaHoraria || DEFAULT_TIMEZONE)
   page.drawText(`Impreso: ${fechaImpresion}`, { x: width - margin - 110, y: footerY - 42, size: 7, font: helvetica, color: MONO.faint })
@@ -2982,7 +2987,7 @@ export async function generateVentaTicketPDF(data: VentaPDFData, paperWidth: 58 
   const clienteTelefono = safe(data.cliente?.telefono)
   const vendedor = safe(data.vendedor)
   const fecha = formatDatePDF(data.fecha)
-  const metodoPago = metodoPagoLabels[data.metodoPago] || data.metodoPago
+  const cierre = cierreComprobante(data)
 
   let estimatedHeight = 0
   estimatedHeight += 60 // header (empresa + venta number)
@@ -2994,8 +2999,11 @@ export async function generateVentaTicketPDF(data: VentaPDFData, paperWidth: 58 
   estimatedHeight += data.items.length * (lineHeight + smallLine + 4) // items (name + detail line)
   estimatedHeight += 15 // separator
   estimatedHeight += 20 // subtotal
-  if (data.descuento > 0) estimatedHeight += lineHeight
+  estimatedHeight += (cierre.sumas.length - 1) * lineHeight // descuento, IVA, redondeo
   estimatedHeight += 20 // total
+  estimatedHeight += (cierre.ivaIncluido.length + cierre.pagos.length) * lineHeight
+  if (cierre.saldo !== null) estimatedHeight += lineHeight
+  if (cierre.anulada) estimatedHeight += 12
   estimatedHeight += 15 // metodo pago
   estimatedHeight += 40 // footer
   estimatedHeight += 20 // bottom margin
@@ -3055,6 +3063,10 @@ export async function generateVentaTicketPDF(data: VentaPDFData, paperWidth: 58 
   // === VENTA NUMBER + FECHA ===
   drawCenter(`VENTA #${String(data.numeroVenta).padStart(4, "0")}`, y, 10, fontBold)
   y -= 12
+  if (cierre.anulada) {
+    drawCenter("VENTA ANULADA", y, 9, fontBold)
+    y -= 12
+  }
   drawCenter(fecha, y, 7, font, gray)
   y -= 12
 
@@ -3109,15 +3121,13 @@ export async function generateVentaTicketPDF(data: VentaPDFData, paperWidth: 58 
   y -= 10
 
   // === TOTALES ===
-  page.drawText("Subtotal:", { x: margin, y, size: 7, font, color: gray })
-  drawRight(formatCurrencyPDF(data.subtotal), y, 7, font, black)
-  y -= lineHeight
-
-  if (data.descuento > 0) {
-    page.drawText("Descuento:", { x: margin, y, size: 7, font, color: gray })
-    drawRight(`-${formatCurrencyPDF(data.descuento)}`, y, 7, font, black)
+  const drawFila = (label: string, monto: number, negrita = false) => {
+    page.drawText(`${label}:`, { x: margin, y, size: 7, font: negrita ? fontBold : font, color: negrita ? black : gray })
+    drawRight(formatCurrencyPDF(monto), y, 7, negrita ? fontBold : font, black)
     y -= lineHeight
   }
+
+  for (const fila of cierre.sumas) drawFila(fila.label, fila.monto)
 
   // Total line (bigger, bold)
   y -= 2
@@ -3126,20 +3136,30 @@ export async function generateVentaTicketPDF(data: VentaPDFData, paperWidth: 58 
   drawRight(formatCurrencyPDF(data.total), y, 9, fontBold, black)
   y -= 18
 
-  // Metodo de pago
-  page.drawText("Pago:", { x: margin, y, size: 7, font, color: gray })
-  page.drawText(metodoPago, { x: margin + 22, y, size: 7, font: fontBold, color: black })
-  y -= 14
+  for (const fila of cierre.ivaIncluido) drawFila(fila.label, fila.monto)
+
+  if (cierre.pago) {
+    page.drawText("Pago:", { x: margin, y, size: 7, font, color: gray })
+    page.drawText(cierre.pago, { x: margin + 22, y, size: 7, font: fontBold, color: black })
+    y -= lineHeight
+  }
+  for (const fila of cierre.pagos) drawFila(fila.label, fila.monto)
+  if (cierre.saldo !== null) drawFila("Saldo pendiente", cierre.saldo, true)
+  y -= 3
 
   drawDash(y)
   y -= 10
 
   // === FOOTER ===
-  drawCenter("¡Gracias por tu compra!", y, 8, fontBold)
-  y -= 10
-  drawCenter("Conserve este ticket", y, 6, font, gray)
-  y -= 8
-  drawCenter("como comprobante", y, 6, font, gray)
+  if (cierre.anulada) {
+    drawCenter("Este comprobante no es válido", y, 7, fontBold)
+  } else {
+    drawCenter("¡Gracias por tu compra!", y, 8, fontBold)
+    y -= 10
+    drawCenter("Conserve este ticket", y, 6, font, gray)
+    y -= 8
+    drawCenter("como comprobante", y, 6, font, gray)
+  }
 
   const pdfBytes = await pdfDoc.save()
   return Buffer.from(pdfBytes)

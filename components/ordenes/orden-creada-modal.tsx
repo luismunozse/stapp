@@ -27,6 +27,7 @@ import { generateWhatsAppUrl, formatPhoneForWhatsApp } from "@/lib/notifications
 import { resolvePlantilla } from "@/lib/whatsapp/plantillas-catalog"
 import { useCurrency, useTerminologia } from "@/contexts/currency-context"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
+import { dateOnlyToNoonUtcISO } from "@/lib/timezone"
 import { useModal } from "@/contexts/modal-context"
 import type { OrdenServicio } from "@/types"
 import type { EstadoFisicoPDF } from "@/lib/ordenes/estado-fisico-lineas"
@@ -75,7 +76,8 @@ interface OrdenCreadaModalProps {
 
 function buildThermalOrden(orden: OrdenCreadaData) {
   const fechaIngreso = orden.fechaIngreso ? new Date(orden.fechaIngreso) : new Date()
-  const fechaPrometida = orden.fechaPrometida ? new Date(orden.fechaPrometida) : null
+  // El formulario manda solo el día: anclado al mediodía UTC, en Argentina sigue siendo ese día.
+  const fechaPrometida = orden.fechaPrometida ? new Date(dateOnlyToNoonUtcISO(orden.fechaPrometida)) : null
   return {
     id: orden.id,
     numeroOrden: orden.numeroOrden,
