@@ -15,6 +15,7 @@ import {
   Clock,
 } from "lucide-react"
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { OrgCommandHeader } from "./_components/org-command-header"
 import { OrgQuickActions } from "./_components/org-quick-actions"
 import { OrgLimitsSection } from "./_components/org-limits-section"
@@ -35,7 +36,7 @@ interface PageProps {
 export default function OrganizacionDetallePage({ params }: PageProps) {
   const { id } = use(params)
   const router = useRouter()
-  const { data, loading, fetchData } = useSuperadminFetch<OrganizationDetailResponse>()
+  const { data, error, loading, fetchData } = useSuperadminFetch<OrganizationDetailResponse>()
 
   const refresh = useCallback(() => {
     fetchData(`/api/superadmin/organizations/${id}`)
@@ -54,6 +55,9 @@ export default function OrganizacionDetallePage({ params }: PageProps) {
   }
 
   const organization = data?.organization
+  if (!organization && error && error.status !== 404) {
+    return <ErrorDeCarga que="la organización" error={error} onReintentar={refresh} />
+  }
   if (!organization) {
     return (
       <div className="text-center py-12 space-y-3">

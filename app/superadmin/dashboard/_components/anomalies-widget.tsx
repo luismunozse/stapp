@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { AlertTriangle, ExternalLink } from "lucide-react"
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { formatDate } from "@/lib/utils"
 
 interface AnomaliesData {
@@ -43,7 +44,7 @@ interface AnomaliesData {
  * algo raro, salta a la vista.
  */
 export function AnomaliesWidget() {
-  const { fetchData } = useSuperadminFetch<AnomaliesData>({ showErrorToast: false })
+  const { error, fetchData } = useSuperadminFetch<AnomaliesData>({ showErrorToast: false })
   const [data, setData] = useState<AnomaliesData | null>(null)
 
   const load = useCallback(async () => {
@@ -55,6 +56,14 @@ export function AnomaliesWidget() {
     load()
   }, [load])
 
+  // Ocultarse significa "no hay anomalías": si no se pudo leer, hay que decirlo.
+  if (error && !data) {
+    return (
+      <Card>
+        <ErrorDeCarga que="las anomalías de facturación" error={error} onReintentar={load} />
+      </Card>
+    )
+  }
   if (!data) return null
   const total = data.totals.inflatedPeriod + data.totals.mixedProviderPayments
   if (total === 0) return null

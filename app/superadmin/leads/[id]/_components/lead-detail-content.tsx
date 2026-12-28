@@ -31,6 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { cn } from "@/lib/utils"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { AroCarga } from "@/components/ui/spinner"
@@ -102,7 +103,7 @@ const estadoColors: Record<string, string> = {
 }
 
 export function LeadDetailContent({ leadId }: { leadId: string }) {
-  const { data, loading, fetchData } = useSuperadminFetch<LeadDetailResponse>({ showErrorToast: true })
+  const { data, error, loading, fetchData } = useSuperadminFetch<LeadDetailResponse>({ showErrorToast: true })
   const { mutate, loading: saving } = useSuperadminMutation()
   const [estado, setEstado] = useState("")
   const [notas, setNotas] = useState("")
@@ -136,7 +137,7 @@ export function LeadDetailContent({ leadId }: { leadId: string }) {
     )
   }
 
-  if (!data) return null
+  if (!data) return error ? <ErrorDeCarga que="el lead" error={error} onReintentar={loadDetail} /> : null
 
   const { lead, conversaciones } = data
   const totalMensajes = conversaciones.reduce((acc, c) => acc + c.mensajes.length, 0)

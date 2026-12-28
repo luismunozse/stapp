@@ -72,7 +72,7 @@ export default function OrganizacionesPage() {
     (searchParams.get("dir") as "asc" | "desc") || "desc"
   )
 
-  const { loading, fetchData } = useSuperadminFetch<OrgsResponse>()
+  const { data: leido, error, loading, fetchData } = useSuperadminFetch<OrgsResponse>()
   const { mutate } = useSuperadminMutation()
   const { mutate: bulkMutate, loading: bulkLoading } = useSuperadminMutation()
   const { formattedLastUpdated, markUpdated } = useLastUpdated()
@@ -492,6 +492,7 @@ export default function OrganizacionesPage() {
   return (
     <PageShell
       title="Organizaciones"
+      carga={{ que: "las organizaciones", error, conDatos: !!leido, onReintentar: fetchOrganizations }}
       description="Gestioná todas las organizaciones del sistema"
       icon={Building2}
       meta={

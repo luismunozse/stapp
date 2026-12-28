@@ -35,6 +35,7 @@ import {
   useSuperadminMutation,
   useSuperadminFetch,
 } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import type { OrganizationDetail, SubscriptionWithPlan, PlanWithUsage } from "@/types/superadmin"
 import { AroCarga } from "@/components/ui/spinner"
 
@@ -390,6 +391,12 @@ export function OrgQuickActions({
                   <AroCarga className="h-4 w-4" />
                   Cargando planes…
                 </div>
+              ) : plansFetch.error && !plansFetch.data ? (
+                <ErrorDeCarga
+                  que="los planes"
+                  error={plansFetch.error}
+                  onReintentar={() => void plansFetch.fetchData("/api/superadmin/plans")}
+                />
               ) : (
                 <Select value={planSlug} onValueChange={setPlanSlug}>
                   <SelectTrigger>

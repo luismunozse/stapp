@@ -25,6 +25,8 @@ import {
 } from "lucide-react"
 import { TICKET_ESTADO, TICKET_PRIORIDAD, TICKET_TIPO } from "@/components/soporte/ticket-config"
 import { AroCarga } from "@/components/ui/spinner"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 
 interface TicketItem {
   id: string
@@ -77,6 +79,7 @@ export function TicketsListSuperadmin() {
   const [tickets, setTickets] = useState<TicketItem[]>([])
   const [stats, setStats] = useState<Stats | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<unknown>(null)
   const [filtroEstado, setFiltroEstado] = useState("")
   const [filtroPrioridad, setFiltroPrioridad] = useState("")
   const [filtroTipo, setFiltroTipo] = useState("")
@@ -110,14 +113,12 @@ export function TicketsListSuperadmin() {
       if (filtroTipo) params.append("tipo", filtroTipo)
       if (debouncedSearch) params.append("search", debouncedSearch)
 
-      const res = await fetch(`/api/superadmin/soporte?${params}`)
-      if (res.ok) {
-        const data = await res.json()
-        setTickets(data.tickets || [])
-        setTotal(data.total || 0)
-      }
+      const data = await leerApi(`/api/superadmin/soporte?${params}`)
+      setTickets(data.tickets || [])
+      setTotal(data.total || 0)
+      setError(null)
     } catch (err) {
-      console.error("Error:", err)
+      setError(err)
     } finally {
       setLoading(false)
     }
@@ -257,6 +258,8 @@ export function TicketsListSuperadmin() {
             <div className="flex justify-center py-12">
               <AroCarga className="h-6 w-6 text-muted-foreground" />
             </div>
+          ) : error ? (
+            <ErrorDeCarga que="los tickets" error={error} onReintentar={() => { void fetchTickets(); void fetchStats() }} />
           ) : tickets.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <Headset className="h-12 w-12 mx-auto mb-3 opacity-30" />

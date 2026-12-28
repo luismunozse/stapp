@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import type { OrganizationDetail } from "@/types/superadmin"
 
 interface Delegacion {
@@ -33,7 +34,7 @@ const ESTADOS: Record<string, { label: string; variant: "default" | "secondary" 
  * No se muestra si la org no factura por delegación.
  */
 export function OrgFacturacionDelegadaSection({ organization }: { organization: OrganizationDetail }) {
-  const { data, fetchData } = useSuperadminFetch<DelegacionResponse>()
+  const { data, error, fetchData } = useSuperadminFetch<DelegacionResponse>()
   const { mutate, loading: mutating } = useSuperadminMutation()
 
   const endpoint = `/api/superadmin/organizations/${organization.id}/facturacion-delegada`
@@ -47,6 +48,13 @@ export function OrgFacturacionDelegadaSection({ organization }: { organization: 
   }, [refresh])
 
   const delegacion = data?.delegacion
+  if (error && !data) {
+    return (
+      <Card>
+        <ErrorDeCarga que="la facturación delegada" error={error} onReintentar={refresh} />
+      </Card>
+    )
+  }
   if (!delegacion) return null
 
   const estado = ESTADOS[delegacion.estado ?? ""] ?? { label: delegacion.estado ?? "—", variant: "outline" as const }

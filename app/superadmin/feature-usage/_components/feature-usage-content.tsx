@@ -77,7 +77,7 @@ const adoptionBg = (score: number) => {
 }
 
 export function FeatureUsageContent() {
-  const { data, loading, fetchData } = useSuperadminFetch<FeatureUsageData>({ showErrorToast: true })
+  const { data, error, loading, fetchData } = useSuperadminFetch<FeatureUsageData>({ showErrorToast: true })
   const [search, setSearch] = useState("")
   const [sortBy, setSortBy] = useState<"adoption" | "ordenes" | "nombre">("adoption")
   const [expandedOrg, setExpandedOrg] = useState<string | null>(null)
@@ -106,6 +106,7 @@ export function FeatureUsageContent() {
   return (
     <PageShell
       title="Uso de funciones"
+      carga={{ que: "el uso de funciones", error, conDatos: !!data, onReintentar: loadData }}
       description="Adopción de funcionalidades por organización"
       actions={
         <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>

@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Search, Building2, Users, Headset } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { AroCarga } from "@/components/ui/spinner"
+import { leerApi } from "@/lib/pedir-api"
 
 interface Organization {
   id: string
@@ -46,6 +47,7 @@ export function GlobalSearch() {
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<SearchResults | null>(null)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const router = useRouter()
@@ -69,11 +71,13 @@ export function GlobalSearch() {
     } else {
       setQuery("")
       setResults(null)
+      setError(false)
     }
   }, [open])
 
   // Debounced search
   const performSearch = useCallback(async (searchQuery: string) => {
+    setError(false)
     if (searchQuery.length < 2) {
       setResults(null)
       setLoading(false)
@@ -82,15 +86,10 @@ export function GlobalSearch() {
 
     setLoading(true)
     try {
-      const res = await fetch(
-        `/api/superadmin/search?q=${encodeURIComponent(searchQuery)}`
-      )
-      if (res.ok) {
-        const data = await res.json()
-        setResults(data)
-      }
+      setResults(await leerApi(`/api/superadmin/search?q=${encodeURIComponent(searchQuery)}`))
     } catch {
-      // silently fail
+      setResults(null)
+      setError(true)
     } finally {
       setLoading(false)
     }
@@ -162,6 +161,12 @@ export function GlobalSearch() {
             {query.length < 2 && query.length > 0 && (
               <div className="px-4 py-8 text-center text-sm text-muted-foreground">
                 Escribí al menos 2 caracteres para buscar
+              </div>
+            )}
+
+            {error && !loading && (
+              <div role="alert" className="px-4 py-8 text-center text-sm text-muted-foreground">
+                No pudimos buscar. Probá de nuevo.
               </div>
             )}
 

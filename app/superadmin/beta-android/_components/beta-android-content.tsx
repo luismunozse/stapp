@@ -54,7 +54,7 @@ const estadoColors: Record<BetaEstado, string> = {
 }
 
 export function BetaAndroidContent() {
-  const { data, loading, fetchData } = useSuperadminFetch<{ testers: Tester[] }>()
+  const { data, error, loading, fetchData } = useSuperadminFetch<{ testers: Tester[] }>()
   const { mutate, loading: guardando } = useSuperadminMutation()
   const [filtro, setFiltro] = useState<Filtro>("PENDIENTE")
   const [seleccion, setSeleccion] = useState<string[]>([])
@@ -152,6 +152,7 @@ export function BetaAndroidContent() {
   return (
     <PageShell
       title="Beta de Android"
+      carga={{ que: "los inscriptos", error, conDatos: !!data, onReintentar: cargar }}
       description="Usuarios que se anotaron desde la app. Copiá los pendientes, pegalos en la lista de testers de Play Console y marcalos como agregados."
       icon={FlaskConical}
       actions={

@@ -85,7 +85,7 @@ export default function PagosPage() {
   const [total, setTotal] = useState(0)
   const [stats, setStats] = useState<PaymentStats | null>(null)
 
-  const { loading, fetchData } = useSuperadminFetch<PaymentsResponse>()
+  const { data: leido, error, loading, fetchData } = useSuperadminFetch<PaymentsResponse>()
   const { formattedLastUpdated, markUpdated } = useLastUpdated()
 
   const fetchPayments = useCallback(async () => {
@@ -306,6 +306,7 @@ export default function PagosPage() {
   return (
     <PageShell
       title="Pagos"
+      carga={{ que: "los pagos", error, conDatos: !!leido, onReintentar: fetchPayments }}
       description="Historial de pagos de todas las organizaciones"
       icon={Receipt}
       meta={

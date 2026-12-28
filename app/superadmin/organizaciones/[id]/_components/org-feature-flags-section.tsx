@@ -15,6 +15,7 @@ import {
   useSuperadminFetch,
   useSuperadminMutation,
 } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import type { OrganizationDetail } from "@/types/superadmin"
 
 interface FeatureOverride {
@@ -40,7 +41,7 @@ interface OrgFeatureFlagsSectionProps {
 export function OrgFeatureFlagsSection({
   organization,
 }: OrgFeatureFlagsSectionProps) {
-  const { data, loading, fetchData } =
+  const { data, error, loading, fetchData } =
     useSuperadminFetch<FeatureOverridesResponse>()
   const { mutate, loading: mutating } = useSuperadminMutation()
 
@@ -91,7 +92,10 @@ export function OrgFeatureFlagsSection({
       </CardHeader>
 
       <CardContent>
-        {loading && featureKeys.length === 0 ? (
+        {error && (
+          <ErrorDeCarga que="las funciones" error={error} conDatos={!!data} onReintentar={refresh} />
+        )}
+        {error && !data ? null : loading && featureKeys.length === 0 ? (
           <p className="text-sm text-muted-foreground py-2">Cargando…</p>
         ) : featureKeys.length === 0 ? (
           <p className="text-sm text-muted-foreground py-2">

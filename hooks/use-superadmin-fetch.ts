@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef, useEffect } from "react"
 import { toast } from "sonner"
+import { ErrorDeApi, MENSAJE_SIN_CONEXION } from "@/lib/pedir-api"
 
 interface UseSuperadminFetchOptions {
   /** Show toast on error (default: true) */
@@ -13,7 +14,7 @@ interface UseSuperadminFetchOptions {
 interface FetchState<T> {
   data: T | null
   loading: boolean
-  error: string | null
+  error: ErrorDeApi | null
 }
 
 /**
@@ -22,6 +23,10 @@ interface FetchState<T> {
  * - Toast notifications for errors and successes
  * - Loading state management
  * - Type-safe responses
+ *
+ * Si falla un refresco, `data` conserva lo último que se leyó de esa misma dirección y
+ * `error` queda cargado: la pantalla tiene que mostrarlo (`carga` de PageShell o
+ * ErrorDeCarga), porque sin datos una falla se ve igual que "no hay nada".
  */
 export function useSuperadminFetch<T>(
   options: UseSuperadminFetchOptions = {}
@@ -33,6 +38,8 @@ export function useSuperadminFetch<T>(
     error: null,
   })
   const abortControllerRef = useRef<AbortController | null>(null)
+  /** Dirección (sin filtros) de la que salió `data`. */
+  const rutaDeDatosRef = useRef<string | null>(null)
 
   // Cleanup on unmount
   useEffect(() => {
@@ -51,7 +58,19 @@ export function useSuperadminFetch<T>(
       const controller = new AbortController()
       abortControllerRef.current = controller
 
-      setState((prev) => ({ ...prev, loading: true, error: null }))
+      // Otra dirección es otra ficha: los datos de la anterior no sirven.
+      const ruta = url.split("?")[0]
+      const mismaRuta = rutaDeDatosRef.current === ruta
+      setState((prev) => ({
+        data: mismaRuta ? prev.data : null,
+        loading: true,
+        error: null,
+      }))
+      const fallar = (error: ErrorDeApi) => {
+        setState((prev) => ({ ...prev, loading: false, error }))
+        if (showErrorToast) toast.error(error.message)
+        return null
+      }
 
       try {
         const { successMessage, ...restOptions } = fetchOptions || {}
@@ -60,17 +79,13 @@ export function useSuperadminFetch<T>(
           signal: controller.signal,
         })
 
-        const data = await res.json()
-
         if (!res.ok) {
-          const errorMsg = data.error || `Error (${res.status})`
-          setState({ data: null, loading: false, error: errorMsg })
-          if (showErrorToast) {
-            toast.error(errorMsg)
-          }
-          return null
+          const cuerpo = await res.json().catch(() => null)
+          return fallar(new ErrorDeApi(cuerpo?.error || `Error (${res.status})`, res.status))
         }
 
+        const data = await res.json()
+        rutaDeDatosRef.current = ruta
         setState({ data, loading: false, error: null })
 
         if (successMessage && showSuccessToast) {
@@ -82,13 +97,7 @@ export function useSuperadminFetch<T>(
         if (error instanceof Error && error.name === "AbortError") {
           return null
         }
-        const errorMsg =
-          error instanceof Error ? error.message : "Error de conexión"
-        setState({ data: null, loading: false, error: errorMsg })
-        if (showErrorToast) {
-          toast.error(errorMsg)
-        }
-        return null
+        return fallar(new ErrorDeApi(MENSAJE_SIN_CONEXION, 0))
       }
     },
     [showErrorToast, showSuccessToast]
@@ -96,6 +105,7 @@ export function useSuperadminFetch<T>(
 
   const reset = useCallback(() => {
     abortControllerRef.current?.abort()
+    rutaDeDatosRef.current = null
     setState({ data: null, loading: false, error: null })
   }, [])
 

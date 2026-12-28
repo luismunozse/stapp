@@ -57,6 +57,9 @@ import {
 } from "recharts"
 import { formatDateTime } from "@/lib/utils"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { pedirApi } from "@/lib/pedir-api"
+import { toast } from "sonner"
 import { useLastUpdated } from "@/hooks/use-last-updated"
 import { LastUpdated } from "@/components/superadmin/last-updated"
 import type { AuditLogWithRelations } from "@/types/superadmin"
@@ -338,11 +341,11 @@ export default function LogsPage() {
     retention_days: "90",
   })
 
-  const { loading, fetchData } = useSuperadminFetch<{
+  const { data: leido, error, loading, fetchData } = useSuperadminFetch<{
     logs: AuditLogWithRelations[]
     total: number
   }>()
-  const { loading: statsLoading, fetchData: fetchStatsData } =
+  const { error: errorStats, loading: statsLoading, fetchData: fetchStatsData } =
     useSuperadminFetch<AuditStats>()
   const { mutate, loading: saving } = useSuperadminMutation()
   const { formattedLastUpdated, markUpdated } = useLastUpdated()
@@ -453,21 +456,23 @@ export default function LogsPage() {
         ...(searchQuery && { search: searchQuery }),
       })
 
-      const response = await fetch(`/api/superadmin/audit-logs/export?${params}`)
-
-      if (response.ok) {
-        const blob = await response.blob()
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement("a")
-        a.href = url
-        a.download = `audit-logs-${new Date().toISOString().split("T")[0]}.csv`
-        document.body.appendChild(a)
-        a.click()
-        document.body.removeChild(a)
-        URL.revokeObjectURL(url)
-      }
+      const response = await pedirApi(
+        `/api/superadmin/audit-logs/export?${params}`,
+        undefined,
+        "No se pudo exportar la auditoría."
+      )
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `audit-logs-${new Date().toISOString().split("T")[0]}.csv`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
     } catch (err) {
       console.error("Error exporting:", err)
+      toast.error("No se pudo exportar la auditoría.")
     } finally {
       setExporting(false)
     }
@@ -804,6 +809,7 @@ export default function LogsPage() {
     <TooltipProvider>
       <PageShell
         title="Auditoría del sistema"
+        carga={{ que: "la auditoría", error, conDatos: !!leido, onReintentar: fetchLogs }}
         description="Registro completo de todas las acciones, eventos de seguridad y operaciones del sistema"
         icon={Shield}
         meta={
@@ -828,6 +834,11 @@ export default function LogsPage() {
           </Button>
         }
       >
+
+        {/* Sin las estadísticas no se sabe si hay alertas: hay que decirlo. */}
+        {errorStats && !error && (
+          <ErrorDeCarga que="las estadísticas y las alertas" error={errorStats} conDatos onReintentar={fetchStats} />
+        )}
 
         {/* ============================================================ */}
         {/* ALERTAS ACTIVAS                                              */}

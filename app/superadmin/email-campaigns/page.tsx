@@ -190,7 +190,7 @@ const CAMPAIGN_LABELS: Record<string, string> = {
 }
 
 export default function EmailCampaignsPage() {
-  const { data, loading, fetchData } = useSuperadminFetch<CampaignData>({ showErrorToast: true })
+  const { data, error, loading, fetchData } = useSuperadminFetch<CampaignData>({ showErrorToast: true })
   const { mutate, loading: sending } = useSuperadminMutation<{ sent: number; failed: number; total: number }>()
 
   // State
@@ -302,6 +302,7 @@ export default function EmailCampaignsPage() {
   return (
     <PageShell
       title="Campañas de email"
+      carga={{ que: "las campañas", error, conDatos: !!data, onReintentar: loadData }}
       description="Enviá emails masivos a segmentos de organizaciones"
       icon={Mail}
     >

@@ -85,7 +85,7 @@ const estadoColors: Record<string, string> = {
 
 export function LeadsContent() {
   const router = useRouter()
-  const { data, loading, fetchData } = useSuperadminFetch<LeadsResponse>({ showErrorToast: true })
+  const { data, error, loading, fetchData } = useSuperadminFetch<LeadsResponse>({ showErrorToast: true })
   const [search, setSearch] = useState("")
   const [estado, setEstado] = useState("TODOS")
   const [origen, setOrigen] = useState("TODOS")
@@ -121,6 +121,7 @@ export function LeadsContent() {
   return (
     <PageShell
       title="Leads"
+      carga={{ que: "los leads", error, conDatos: !!data, onReintentar: loadLeads }}
       description="Potenciales clientes capturados desde el chatbot y formularios"
       actions={
         <Button variant="outline" size="sm" onClick={loadLeads} disabled={loading}>
