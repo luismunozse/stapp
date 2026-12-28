@@ -32,10 +32,10 @@ export function TipoDispositivoPicker({
       ) : (
         <div className={`grid gap-2 mt-2 ${
           tipos.length <= 5
-            ? "grid-cols-3 sm:grid-cols-5"
+            ? "grid-cols-2 min-[400px]:grid-cols-3 sm:grid-cols-5"
             : tipos.length <= 8
-            ? "grid-cols-3 sm:grid-cols-4"
-            : "grid-cols-3 sm:grid-cols-4 lg:grid-cols-5"
+            ? "grid-cols-2 min-[400px]:grid-cols-3 sm:grid-cols-4"
+            : "grid-cols-2 min-[400px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5"
         }`}>
           {tipos.map((tipo) => (
             <button
@@ -43,13 +43,13 @@ export function TipoDispositivoPicker({
               type="button"
               aria-pressed={value === tipo.codigo}
               onClick={() => onChange(tipo.codigo)}
-              className={`flex flex-col items-center justify-center p-3 border rounded-lg transition-all ${
+              className={`flex flex-col items-center justify-center px-2 py-3 border rounded-lg transition-all ${
                 value === tipo.codigo
                   ? "bg-primary text-primary-foreground border-primary shadow-md scale-105"
                   : "hover:bg-muted hover:border-primary/50"
               }`}
             >
-              <span className="text-xs font-medium truncate w-full text-center">{tipo.nombre}</span>
+              <span className="text-xs font-medium leading-tight w-full text-center break-words">{tipo.nombre}</span>
             </button>
           ))}
         </div>

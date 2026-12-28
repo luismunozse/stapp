@@ -276,8 +276,8 @@ export function ReparacionesExpressDialog({
 
         <div className="space-y-3 max-h-[50vh] overflow-y-auto">
           {filas.map((fila) => (
-            <div key={fila.key} className="grid grid-cols-12 gap-2 items-end border-b pb-3">
-              <div className="col-span-3 space-y-1">
+            <div key={fila.key} className="grid grid-cols-6 sm:grid-cols-12 gap-2 items-end border-b pb-3">
+              <div className="col-span-6 sm:col-span-3 space-y-1">
                 <Label htmlFor={`${fila.key}-equipo`} className="text-xs">{te.Equipo}</Label>
                 <Input
                   id={`${fila.key}-equipo`}
@@ -287,7 +287,7 @@ export function ReparacionesExpressDialog({
                   disabled={loading}
                 />
               </div>
-              <div className="col-span-2 space-y-1">
+              <div className="col-span-6 sm:col-span-2 space-y-1">
                 <Label htmlFor={`${fila.key}-tipo`} className="text-xs">Tipo</Label>
                 {/* Radix Select set only by user interaction: setting it from
                     outside while the dropdown is closed wipes the value. */}
@@ -306,7 +306,7 @@ export function ReparacionesExpressDialog({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="col-span-3 space-y-1">
+              <div className="col-span-6 sm:col-span-3 space-y-1">
                 <Label htmlFor={`${fila.key}-trabajo`} className="text-xs">Trabajo realizado</Label>
                 <Input
                   id={`${fila.key}-trabajo`}
@@ -316,7 +316,7 @@ export function ReparacionesExpressDialog({
                   disabled={loading}
                 />
               </div>
-              <div className="col-span-2 space-y-1">
+              <div className="col-span-3 sm:col-span-2 space-y-1">
                 <Label htmlFor={`${fila.key}-precio`} className="text-xs">Precio</Label>
                 <MoneyInput
                   id={`${fila.key}-precio`}
@@ -325,8 +325,11 @@ export function ReparacionesExpressDialog({
                   disabled={loading}
                 />
               </div>
-              <div className="col-span-1 space-y-1">
-                <Label htmlFor={`${fila.key}-garantia`} className="text-xs">Gar.</Label>
+              <div className="col-span-2 sm:col-span-1 space-y-1">
+                <Label htmlFor={`${fila.key}-garantia`} className="text-xs">
+                  <span className="sm:hidden">Garantía (días)</span>
+                  <span className="hidden sm:inline">Gar.</span>
+                </Label>
                 <Input
                   id={`${fila.key}-garantia`}
                   aria-label="Días de garantía"
@@ -347,7 +350,7 @@ export function ReparacionesExpressDialog({
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
-              <div className="col-span-6 space-y-1">
+              <div className="col-span-3 sm:col-span-6 space-y-1">
                 <Label htmlFor={`${fila.key}-marca`} className="text-xs">Marca</Label>
                 <Input
                   id={`${fila.key}-marca`}
@@ -357,7 +360,7 @@ export function ReparacionesExpressDialog({
                   disabled={loading}
                 />
               </div>
-              <div className="col-span-6 space-y-1">
+              <div className="col-span-3 sm:col-span-6 space-y-1">
                 <Label htmlFor={`${fila.key}-serie`} className="text-xs">{configDeTipo(tipoDe(fila), tipos ?? []).campos?.imei?.label || term("serie")}</Label>
                 <Input
                   id={`${fila.key}-serie`}
@@ -379,7 +382,7 @@ export function ReparacionesExpressDialog({
           </Button>
         </div>
 
-        <div className="flex items-center justify-between rounded-lg bg-muted/50 p-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-muted/50 p-3 text-sm">
           <span>Total a cargar: <strong>{formatPrice(total)}</strong></span>
           {saldoActual !== null && (
             <span className="text-muted-foreground">
