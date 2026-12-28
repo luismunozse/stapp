@@ -124,7 +124,7 @@ export function FeatureUsageContent() {
                 year: "numeric",
                 timeZone: DEFAULT_TIMEZONE,
               })}
-              <span className="text-muted-foreground/60">· cron diario 3 AM</span>
+              <span className="text-muted-foreground">· cron diario 3 AM</span>
             </p>
         )
       }

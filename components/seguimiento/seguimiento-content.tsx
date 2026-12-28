@@ -493,7 +493,7 @@ export function SeguimientoContent({ token }: { token: string }) {
               <h1 className="text-base font-bold leading-tight">
                 {data.organizacion.nombre || "Servicio Técnico"}
               </h1>
-              <p className="text-sm text-primary-foreground/90">
+              <p className="text-sm text-primary-foreground">
                 {data.cliente?.nombre ? `Hola ${data.cliente.nombre.split(" ")[0]}, así va tu orden` : "Seguimiento de orden"}
               </p>
             </div>
@@ -501,7 +501,7 @@ export function SeguimientoContent({ token }: { token: string }) {
 
           <div className="flex items-end justify-between gap-4">
             <div>
-              <p className="text-xs text-primary-foreground/90 uppercase tracking-wider font-medium mb-1">
+              <p className="text-xs text-primary-foreground uppercase tracking-wider font-medium mb-1">
                 Orden
               </p>
               <p className="text-3xl font-extrabold tracking-tight leading-none">
@@ -514,7 +514,7 @@ export function SeguimientoContent({ token }: { token: string }) {
                 <span className="truncate max-w-[140px]">{data.dispositivo}</span>
               </div>
               {data.marca && (
-                <p className="text-xs text-primary-foreground/90 mt-1">{data.marca}</p>
+                <p className="text-xs text-primary-foreground mt-1">{data.marca}</p>
               )}
             </div>
           </div>

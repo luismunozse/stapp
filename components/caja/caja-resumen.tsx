@@ -51,7 +51,7 @@ const METODO_LABELS: Record<string, string> = {
 
 const TIPO_LABELS: Record<string, { label: string; icon: any; color: string }> = {
   COBRO_ORDEN: { label: "Cobro de orden", icon: Wrench, color: "text-info-text" },
-  PAGO_FACTURA: { label: "Pago de remito", icon: FileText, color: "text-purple-600" },
+  PAGO_FACTURA: { label: "Pago de remito", icon: FileText, color: "text-purple-700 dark:text-purple-300" },
   PAGO_VENTA: { label: "Venta", icon: ShoppingBag, color: "text-success-text" },
   DEPOSITO_CUENTA: { label: "Depósito a cuenta", icon: PiggyBank, color: "text-warning-text" },
   INGRESO_MANUAL: { label: "Ingreso manual", icon: TrendingUp, color: "text-success-text" },
@@ -175,7 +175,7 @@ export function CajaResumen({
           <CardContent className={`p-4 pt-0 sm:p-6 sm:pt-0 ${origenAbierto ? "" : "max-sm:hidden"}`}>
             <div className="space-y-2">
               {Object.entries(data.porTipo).map(([tipo, info]) => {
-                const tipoInfo = TIPO_LABELS[tipo] || { label: tipo, icon: DollarSign, color: "text-gray-600" }
+                const tipoInfo = TIPO_LABELS[tipo] || { label: tipo, icon: DollarSign, color: "text-muted-foreground" }
                 const Icon = tipoInfo.icon
                 const linkBase = tipo === "COBRO_ORDEN" || tipo === "ANULACION_COBRO" ? "/ordenes/" :
                   tipo === "PAGO_VENTA" || tipo === "ANULACION_VENTA" ? "/ventas/" :
@@ -298,7 +298,7 @@ export function CajaResumen({
           ) : (
             <div className="space-y-1.5 sm:space-y-2">
               {data.movimientos.map((mov: any, i: number) => {
-                const tipoInfo = TIPO_LABELS[mov.tipo] || { label: mov.tipo, icon: DollarSign, color: "text-gray-600" }
+                const tipoInfo = TIPO_LABELS[mov.tipo] || { label: mov.tipo, icon: DollarSign, color: "text-muted-foreground" }
                 const Icon = tipoInfo.icon
                 const MetodoIcon = METODO_ICONS[mov.metodoPago] || DollarSign
                 const movLink = mov.tipo === "COBRO_ORDEN" || mov.tipo === "ANULACION_COBRO" ? `/ordenes/${mov.referenciaId}` :

@@ -321,7 +321,7 @@ export function UpgradeModal({
                   {currencySymbol}{formatCurrentPrice(anualPorMes)}
                 </div>
                 <div className="text-xs text-muted-foreground mt-0.5">
-                  por mes <span className="text-muted-foreground/60">({currencySymbol}{formatCurrentPrice(currentPrices.YEARLY)}/año)</span>
+                  por mes <span className="text-muted-foreground">({currencySymbol}{formatCurrentPrice(currentPrices.YEARLY)}/año)</span>
                 </div>
               </button>
             </div>
@@ -409,9 +409,9 @@ export function UpgradeModal({
               <Shield className="h-3 w-3" />
               <span>Pago seguro</span>
             </div>
-            <span className="text-muted-foreground/30">|</span>
+            <span aria-hidden="true">|</span>
             <span>Cancelá cuando quieras</span>
-            <span className="text-muted-foreground/30">|</span>
+            <span aria-hidden="true">|</span>
             <span>Garantía 30 días</span>
           </div>
         </div>

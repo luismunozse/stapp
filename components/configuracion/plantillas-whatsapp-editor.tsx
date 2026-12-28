@@ -59,12 +59,12 @@ const CATEGORY_ICONS: Record<PlantillaCategory, React.ComponentType<{ className?
 }
 
 const CATEGORY_COLORS: Record<PlantillaCategory, string> = {
-  ordenes: "text-blue-600 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900",
+  ordenes: "text-info-text bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900",
   ventas: "text-success-text bg-green-50 dark:bg-green-950/40 border-green-200 dark:border-green-900",
-  turnos: "text-purple-600 bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-900",
+  turnos: "text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-900",
   cobranza: "text-warning-text bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900",
-  operativo: "text-orange-600 bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-900",
-  marketing: "text-pink-600 bg-pink-50 dark:bg-pink-950/40 border-pink-200 dark:border-pink-900",
+  operativo: "text-orange-700 dark:text-orange-300 bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-900",
+  marketing: "text-pink-700 dark:text-pink-300 bg-pink-50 dark:bg-pink-950/40 border-pink-200 dark:border-pink-900",
 }
 
 function buildPreviewContext(

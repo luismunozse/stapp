@@ -33,6 +33,8 @@ export function NieveNavidad({ className }: { className?: string }) {
     <div
       aria-hidden="true"
       className={cn(
+        // Son copos de adorno, no texto.
+        // eslint-disable-next-line stapp/texto-con-transparencia
         "navidad-nieve pointer-events-none absolute inset-0 overflow-hidden text-primary/25 dark:text-white/40",
         className
       )}

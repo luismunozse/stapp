@@ -39,10 +39,10 @@ export function SyncStatusIndicator() {
           ${!isOnline
             ? "bg-yellow-500/90 text-yellow-950"
             : atencion > 0
-              ? "bg-red-500/90 text-white"
+              ? "bg-red-700 text-white"
               : isSyncing
-                ? "bg-blue-500/90 text-white"
-                : "bg-primary/90 text-primary-foreground"
+                ? "bg-blue-700 text-white"
+                : "bg-primary text-primary-foreground"
           }
         `}
       >

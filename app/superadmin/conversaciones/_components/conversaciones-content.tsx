@@ -163,7 +163,7 @@ export function ConversacionesContent() {
                     <p className="text-sm whitespace-pre-wrap">{msg.contenido}</p>
                     <div className={cn(
                       "flex items-center gap-2 mt-1 text-xs",
-                      msg.tipo === "USER" ? "text-primary-foreground/60" : "text-muted-foreground"
+                      msg.tipo === "USER" ? "text-primary-foreground" : "text-muted-foreground"
                     )}>
                       <Clock className="w-2.5 h-2.5" />
                       {new Date(msg.created_at).toLocaleTimeString("es-AR", {

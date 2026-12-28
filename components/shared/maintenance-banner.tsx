@@ -14,15 +14,15 @@ interface MaintenanceBannerProps {
 }
 
 const severityStyles: Record<Severity, string> = {
-  INFO: "bg-blue-500 text-white border-blue-600 hover:bg-blue-600/40",
+  INFO: "bg-blue-700 text-white border-blue-800",
   WARNING: "bg-amber-500 text-amber-950 border-amber-600",
-  CRITICAL: "bg-red-500 text-white border-red-600",
+  CRITICAL: "bg-red-700 text-white border-red-800",
 }
 
 const severityDismissHover: Record<Severity, string> = {
-  INFO: "hover:bg-blue-600/40",
+  INFO: "hover:bg-white/20",
   WARNING: "hover:bg-amber-600/40",
-  CRITICAL: "hover:bg-red-600/40",
+  CRITICAL: "hover:bg-white/20",
 }
 
 const severityIcons: Record<Severity, typeof Wrench> = {

@@ -553,7 +553,7 @@ export function InventarioList({ allowImport = true, onAnalisis }: InventarioLis
         item.proveedor ? (
           <span className="text-xs text-muted-foreground truncate block max-w-[140px]">{item.proveedor}</span>
         ) : (
-          <span className="text-xs text-muted-foreground/50">—</span>
+          <span className="text-xs text-muted-foreground">—</span>
         ),
     },
     {

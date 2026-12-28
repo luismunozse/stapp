@@ -268,7 +268,7 @@ export function SubscriptionRequiredView({
                         key={feature.text}
                         className={cn(
                           "flex items-start gap-2 text-sm",
-                          !feature.included && "text-muted-foreground/50"
+                          !feature.included && "text-muted-foreground"
                         )}
                       >
                         {feature.included ? (

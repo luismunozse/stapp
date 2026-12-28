@@ -359,7 +359,7 @@ export default function OrganizacionesPage() {
             {org.email}
           </span>
         ) : (
-          <span className="text-muted-foreground/40 text-xs">Sin datos</span>
+          <span className="text-muted-foreground text-xs">Sin datos</span>
         ),
     },
     {
@@ -372,7 +372,7 @@ export default function OrganizacionesPage() {
           {org.telefono}
         </span>
       ) : (
-        <span className="text-muted-foreground/40 text-xs">Sin datos</span>
+        <span className="text-muted-foreground text-xs">Sin datos</span>
       ),
     },
     {

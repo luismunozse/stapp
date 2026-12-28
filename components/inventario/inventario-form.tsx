@@ -2043,7 +2043,7 @@ export function InventarioForm({
                       12 dígitos detectados. Para EAN-13 agregá dígito verificador:{" "}
                       <button
                         type="button"
-                        className="font-mono underline text-primary hover:text-primary/80"
+                        className="font-mono underline text-primary hover:no-underline"
                         onClick={() => setValue("barcode", v + check, { shouldDirty: true, shouldValidate: true })}
                       >
                         {v + check}

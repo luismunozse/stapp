@@ -159,6 +159,33 @@ const stappPlugin = {
         };
       },
     },
+    "texto-con-transparencia": {
+      meta: {
+        type: "problem",
+        docs: { description: "Prohíbe texto con transparencia sobre los colores que no la aguantan" },
+        messages: {
+          transparente:
+            "\"{{clase}}\" queda por debajo de 4,5 de contraste. Usá el color entero (text-muted-foreground); para restarle peso, font-normal o tachado.",
+        },
+        schema: [],
+      },
+      create(context) {
+        const TRANSPARENTE = /(?:^|[\s"'`:])(text-(?:muted-foreground|primary-foreground|primary)\/\d+)/;
+        const revisar = (node, texto) => {
+          const m = typeof texto === "string" && texto.match(TRANSPARENTE);
+          if (!m) return;
+          let p = node.parent;
+          while (p && p.type !== "JSXOpeningElement") p = p.parent;
+          // Un componente sin contenido es un ícono o un adorno, no texto.
+          if (p?.selfClosing) return;
+          context.report({ node, messageId: "transparente", data: { clase: m[1] } });
+        };
+        return {
+          Literal: (node) => revisar(node, node.value),
+          TemplateElement: (node) => revisar(node, node.value.raw),
+        };
+      },
+    },
   },
 };
 
@@ -184,6 +211,7 @@ const eslintConfig = [
     plugins: { stapp: stappPlugin },
     rules: {
       "stapp/texto-minimo-12px": "error",
+      "stapp/texto-con-transparencia": "error",
       "stapp/palabras-prohibidas": "error",
       "stapp/montos-con-money-input": "error",
       "stapp/respuesta-sin-controlar": "error",

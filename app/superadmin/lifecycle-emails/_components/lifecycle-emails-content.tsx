@@ -239,7 +239,7 @@ export function LifecycleEmailsContent() {
                           )}
                         </div>
                         <p className="text-xs text-muted-foreground mt-1">{t.description}</p>
-                        <p className="text-xs text-muted-foreground/70 mt-1 font-mono">{t.type}</p>
+                        <p className="text-xs text-muted-foreground mt-1 font-mono">{t.type}</p>
                       </div>
                       <div className="flex flex-col sm:flex-row gap-1 shrink-0">
                         <Button

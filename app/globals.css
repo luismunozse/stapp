@@ -340,6 +340,10 @@
   .recharts-cartesian-axis-tick-value {
     fill: hsl(var(--muted-foreground));
   }
+  /* El color de la serie no se lee como texto; el cuadradito ya la identifica. */
+  .recharts-legend-item-text {
+    color: hsl(var(--foreground)) !important;
+  }
   .recharts-rectangle.recharts-tooltip-cursor {
     fill: hsl(var(--muted));
   }
