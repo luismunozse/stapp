@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { PLANTILLAS_CATALOG } from "@/lib/whatsapp/plantillas-catalog"
+import { whatsappConectado } from "@/lib/whatsapp/conectado"
 import { z } from "zod"
 import { ESTADOS_AVISABLES, normalizarOmitidos } from "@/lib/notifications/avisos-estado"
 
@@ -42,10 +43,15 @@ export async function GET() {
     // Sin la fila, las plantillas saldrían vacías y el siguiente "Guardar" borraría las del taller.
     if (dbError || !org) throw dbError ?? new Error("Organización no encontrada")
 
+    // Prendido no alcanza: sin un WhatsApp conectado los avisos quedan sin enviar. Es un dato extra,
+    // así que si falla la lectura no tumba la pantalla.
+    const conectado = await whatsappConectado(organizationId!).catch(() => null)
+
     return NextResponse.json({
       organizationName: org?.nombre_mostrar || org?.nombre || "",
       notificacionesEmail: org?.notificaciones_email,
       notificacionesWhatsapp: org?.notificaciones_whatsapp,
+      whatsappConectado: conectado,
       diasRecordatorio: org?.dias_recordatorio,
       notifStockBajo: org?.notif_stock_bajo ?? true,
       plantillasWhatsapp: org?.plantillas_whatsapp ?? {},

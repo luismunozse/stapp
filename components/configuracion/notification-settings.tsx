@@ -18,6 +18,8 @@ import { leerApi } from "@/lib/pedir-api"
 interface NotificationConfig {
   notificacionesEmail: boolean
   notificacionesWhatsapp: boolean
+  /** Solo lectura. null: no se pudo averiguar. */
+  whatsappConectado?: boolean | null
   diasRecordatorio: number
   notifStockBajo: boolean
   avisosEstadoOmitidos: string[]
@@ -182,8 +184,17 @@ export function NotificationSettings({ allowEdit = true }: NotificationSettingsP
             <div className="min-w-0">
               <Label htmlFor="aviso-whatsapp" className="text-sm sm:text-base">WhatsApp</Label>
               <p className="text-xs sm:text-sm text-muted-foreground">
-                Botón con plantillas de mensajes en órdenes
+                Mensajes al cliente cuando cambia su orden
               </p>
+              {config.notificacionesWhatsapp && config.whatsappConectado === false && (
+                <p className="mt-1 text-xs sm:text-sm text-warning-text">
+                  Tu WhatsApp no está conectado, así que los mensajes no salen solos: quedan en el historial de cada orden
+                  para que los mandes vos.{" "}
+                  <Link href="/configuracion/whatsapp" className="font-medium underline">
+                    Conectar WhatsApp
+                  </Link>
+                </p>
+              )}
             </div>
           </div>
           <label className={`relative inline-flex items-center shrink-0 ${allowEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}>
