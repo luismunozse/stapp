@@ -1,12 +1,14 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import Link from "next/link"
 import { Download } from "lucide-react"
 import { toast } from "sonner"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { nombreDeDescarga } from "@/lib/account-deletion/nombre-descarga"
 import { GRACE_DAYS } from "@/lib/account-deletion/state"
 import type { DeletionInfo } from "@/lib/account-deletion/types"
 import { ReauthFields, EMPTY_REAUTH, isReauthComplete, toReauthPayload, reauthErrorMessage, type ReauthValue } from "./reauth-fields"
@@ -26,12 +28,6 @@ const NETWORK_MESSAGE = "Error de conexión. Reintentá en unos segundos."
 const GENERIC_MESSAGE = "No pudimos eliminar el taller. Reintentá más tarde."
 const BACKUP_FAILED_MESSAGE = "No pudimos descargar el respaldo. Reintentá, o tildá la casilla si no lo necesitás."
 const NATIVE_HINT = "Cuando hayas guardado el archivo, tildá la casilla."
-
-// Nombre del archivo según Content-Disposition (trae la fecha); si no viene, uno genérico.
-function filenameFrom(res: Response, slug: string): string {
-  const match = /filename="?([^";]+)"?/i.exec(res.headers.get("Content-Disposition") ?? "")
-  return match?.[1]?.trim() || `respaldo-${slug}.zip`
-}
 
 // Targets táctiles de 44px en pantallas coarse (WebView de la APK), igual que el Dialog base.
 const TOUCH = "[@media(pointer:coarse)]:h-11"
@@ -93,7 +89,7 @@ export function EliminarTallerDialog({ open, onOpenChange, info }: Props) {
       // Import dinámico: csv-export arrastra exceljs y solo lo necesitamos al descargar.
       const { triggerDownload } = await import("@/lib/csv-export")
       const { Capacitor } = await import("@capacitor/core")
-      await triggerDownload(blob, filenameFrom(res, info.slug))
+      await triggerDownload(blob, nombreDeDescarga(res, `respaldo-${info.slug}.zip`))
       if (!vigente()) return
       if (Capacitor.isNativePlatform()) {
         // triggerDownload se traga los errores de escritura nativos y devuelve void: no podemos saber si salió bien.
@@ -163,8 +159,15 @@ export function EliminarTallerDialog({ open, onOpenChange, info }: Props) {
         <section className="space-y-2 rounded-md border p-3">
           <p className="text-sm font-medium">1. Descargá tu respaldo</p>
           <p className="text-sm text-muted-foreground">
-            ZIP con clientes, ventas, facturas, notas de crédito, cuenta corriente y comprobantes fiscales. Conservar la
-            documentación fiscal es obligación del taller: STApp no la guarda después de los {GRACE_DAYS} días.
+            ZIP con las planillas del taller: clientes, órdenes, inventario, ventas, facturas, caja y comprobantes fiscales.
+            Conservar la documentación fiscal es obligación del taller: STApp no la guarda después de los {GRACE_DAYS} días.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Las fotos y los archivos se bajan aparte, en{" "}
+            <Link href="/configuracion/mis-datos" className="font-medium text-primary underline">
+              Descargar mis datos
+            </Link>
+            .
           </p>
           <Button type="button" variant="outline" size="sm" className={TOUCH} onClick={descargarRespaldo} disabled={busy}>
             {downloading ? <AroCarga className="mr-2 h-4 w-4" /> : <Download className="mr-2 h-4 w-4" />}

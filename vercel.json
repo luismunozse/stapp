@@ -15,6 +15,12 @@
     "app/api/account/export/route.ts": {
       "maxDuration": 60
     },
+    "app/api/account/export/archivos/route.ts": {
+      "maxDuration": 60
+    },
+    "app/api/account/export/archivos/parte/route.ts": {
+      "maxDuration": 240
+    },
     "app/api/facturacion-electronica/emitir/route.ts": {
       "maxDuration": 60
     },

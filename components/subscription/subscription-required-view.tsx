@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { BusinessLogo } from "@/components/shared/business-logo"
 import { UpgradeModal } from "@/components/billing/upgrade-modal"
+import { DescargarMisDatos } from "@/components/configuracion/descargar-mis-datos"
 import { cn } from "@/lib/utils"
 
 interface SubscriptionRequiredViewProps {
@@ -18,6 +19,8 @@ interface SubscriptionRequiredViewProps {
   planNombre?: string
   hasAccess?: boolean
   daysRemaining?: number
+  /** Administrador del taller en su propia sesión: puede bajar todo, no solo las planillas sueltas. */
+  puedeDescargarTodo?: boolean
 }
 
 const reasonMessages = {
@@ -85,6 +88,7 @@ export function SubscriptionRequiredView({
   reason = "trial_expired",
   hasAccess = false,
   daysRemaining = 0,
+  puedeDescargarTodo = false,
 }: SubscriptionRequiredViewProps) {
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false)
   const [selectedPlanSlug, setSelectedPlanSlug] = useState<string>("profesional")
@@ -285,30 +289,42 @@ export function SubscriptionRequiredView({
         </div>
 
         {/* Portabilidad: exportar datos propios incluso con la cuenta bloqueada */}
-        <div className="mt-10 max-w-md mx-auto rounded-lg border bg-card p-5">
-          <h2 className="text-sm font-semibold mb-1">Exportá tus datos</h2>
-          <p className="text-sm text-muted-foreground mb-4">
-            Tus datos son tuyos. Descargalos cuando quieras, incluso con la
-            suscripción pausada.
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { entity: "clientes", label: "Clientes" },
-              { entity: "ordenes", label: "Órdenes" },
-              { entity: "ventas", label: "Ventas" },
-              { entity: "inventario", label: "Inventario" },
-            ].map((it) => (
-              <a
-                key={it.entity}
-                href={`/api/export/${it.entity}?format=xlsx`}
-                className="inline-flex items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted transition-colors"
-              >
-                <Download className="h-4 w-4" />
-                {it.label}
-              </a>
-            ))}
+        {puedeDescargarTodo ? (
+          <div className="mt-10 max-w-2xl mx-auto space-y-4">
+            <div>
+              <h2 className="text-sm font-semibold mb-1">Descargá tus datos</h2>
+              <p className="text-sm text-muted-foreground">
+                Tus datos son tuyos. Descargalos cuando quieras, incluso con la suscripción pausada.
+              </p>
+            </div>
+            <DescargarMisDatos />
           </div>
-        </div>
+        ) : (
+          <div className="mt-10 max-w-md mx-auto rounded-lg border bg-card p-5">
+            <h2 className="text-sm font-semibold mb-1">Exportá tus datos</h2>
+            <p className="text-sm text-muted-foreground mb-4">
+              Tus datos son tuyos. Descargalos cuando quieras, incluso con la
+              suscripción pausada.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { entity: "clientes", label: "Clientes" },
+                { entity: "ordenes", label: "Órdenes" },
+                { entity: "ventas", label: "Ventas" },
+                { entity: "inventario", label: "Inventario" },
+              ].map((it) => (
+                <a
+                  key={it.entity}
+                  href={`/api/export/${it.entity}?format=xlsx`}
+                  className="inline-flex items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted transition-colors"
+                >
+                  <Download className="h-4 w-4" />
+                  {it.label}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="text-center text-sm text-muted-foreground mt-8 space-y-1">
           <p>Tus datos están seguros — no los perdés al cambiar de plan.</p>

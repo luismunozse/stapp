@@ -45,6 +45,7 @@ export const panelRoutes: PanelRoute[] = [
   { ruta: "/configuracion/tipos-dispositivo", descripcion: "Tipos de equipo (qué se repara: fallas, accesorios y datos que se piden de cada uno)" },
   { ruta: "/configuracion/checklist", descripcion: "Checklists de recepción por tipo de dispositivo" },
   { ruta: "/configuracion/importaciones", descripcion: "Importación masiva de datos (Excel/CSV)" },
+  { ruta: "/configuracion/mis-datos", descripcion: "Descargar mis datos: ZIP con todas las planillas del taller, y las fotos y archivos por partes (solo administradores)" },
   { ruta: "/configuracion/kiosco", descripcion: "Modo kiosco (pantalla de estado y autoservicio)" },
   { ruta: "/configuracion/depositos", descripcion: "Depósitos de inventario (uno principal por sucursal)" },
   { ruta: "/configuracion/categorias-gasto", descripcion: "Categorías de gastos" },
