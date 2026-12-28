@@ -177,7 +177,17 @@ describe("buildReadme", () => {
 describe("buildOrganizationExportStream", () => {
   beforeEach(() => vi.clearAllMocks())
 
+  // Las que suma agregarDatosDelTaller (probado en export-datos.test.ts).
+  const TABLAS_DATOS = [
+    "users", "ordenes_servicio", "inventario", "proveedores", "cotizaciones", "ordenes_compra", "orden_eventos",
+    "cobros_orden", "orden_danos", "recepciones", "garantias", "garantias_venta", "reclamos_garantia", "vehiculos",
+    "movimientos_inventario", "inventario_series", "inventario_lotes", "proveedor_contactos", "servicios",
+    "movimientos_caja", "turnos",
+  ] as const
+  type TablasDatos = Record<(typeof TABLAS_DATOS)[number], ReturnType<typeof createChainMock>>
+
   const tables = (over: Record<string, ReturnType<typeof createChainMock>> = {}) => ({
+    ...(Object.fromEntries(TABLAS_DATOS.map((t) => [t, createChainMock([], null)])) as TablasDatos),
     clientes: createChainMock([{ id: "k1", nombre: "Ana" }], null),
     ventas: createChainMock([{ id: "v1", total: 100 }], null),
     items_venta: createChainMock([{ id: "i1", venta_id: "v1" }], null),
@@ -212,17 +222,46 @@ describe("buildOrganizationExportStream", () => {
 
     expect(Object.keys(files).sort()).toEqual([
       "LEEME.txt",
+      "caja_movimientos.csv",
       "clientes.csv",
+      "compras.csv",
+      "compras_items.csv",
       "comprobantes_fiscales.csv",
       "comprobantes_pdf/0001-1-c1.pdf",
       "cuenta_corriente.csv",
       "facturas.csv",
+      "garantias.csv",
+      "garantias_reclamos.csv",
+      "garantias_venta.csv",
+      "inventario.csv",
+      "inventario_lotes.csv",
+      "inventario_movimientos.csv",
+      "inventario_series.csv",
       "notas_credito.csv",
+      "ordenes.csv",
+      "ordenes_checklist.csv",
+      "ordenes_cobros.csv",
+      "ordenes_danos.csv",
+      "ordenes_historial.csv",
+      "ordenes_repuestos.csv",
+      "ordenes_servicios.csv",
       "pdfs-pendientes.csv",
+      "presupuestos.csv",
+      "presupuestos_items.csv",
+      "proveedores.csv",
+      "proveedores_contactos.csv",
+      "recepciones.csv",
+      "servicios.csv",
+      "turnos.csv",
+      "vehiculos.csv",
       "ventas.csv",
       "ventas_items.csv",
       "ventas_pagos.csv",
     ])
+    // El LEEME nombra cada planilla que viene en el ZIP.
+    for (const n of Object.keys(files).filter((f) => f.endsWith(".csv") && f !== "pdfs-pendientes.csv")) {
+      expect(strFromU8(files["LEEME.txt"])).toContain(n)
+    }
     expect(strFromU8(files["comprobantes_fiscales.csv"])).toContain("-50")
     expect(strFromU8(files["comprobantes_fiscales.csv"])).not.toContain("'-50")
     expect(strFromU8(files["facturas.csv"])).not.toContain("ordenes_servicio")
@@ -306,7 +345,7 @@ describe("buildOrganizationExportStream", () => {
     const t = tables()
     mockSupabaseFrom(t)
     await new Response(buildOrganizationExportStream({ id: "o1", nombre: "Taller", slug: "taller" })).arrayBuffer()
-    for (const name of ["clientes", "ventas", "facturas", "notas_credito", "cuenta_corriente", "comprobantes_fiscales"] as const) {
+    for (const name of ["clientes", "ventas", "facturas", "notas_credito", "cuenta_corriente", "comprobantes_fiscales", ...TABLAS_DATOS] as const) {
       expect(t[name].eq).toHaveBeenCalledWith("organization_id", "o1")
     }
     expect(String(t.facturas.select.mock.calls[0][0])).not.toContain("ordenes_servicio")
