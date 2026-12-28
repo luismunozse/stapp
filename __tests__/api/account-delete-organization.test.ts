@@ -78,11 +78,11 @@ describe("POST /api/account/delete-organization", () => {
 
   it("si falla la cancelación responde 502 con el mensaje del spec y NO cambia el estado de la org", async () => {
     const { orgChain, subs } = setup()
-    vi.mocked(cancelOrganizationSubscriptions).mockResolvedValueOnce({ ok: false, failed: ["REBILL"], canceled: ["MERCADOPAGO"] })
+    vi.mocked(cancelOrganizationSubscriptions).mockResolvedValueOnce({ ok: false, failed: ["CREEM"], canceled: ["MERCADOPAGO"] })
     const { status, body: b } = await parseResponse(await POST(body()))
     expect(status).toBe(502)
     expect(b.error).toBe("No pudimos cancelar tu suscripción, reintentá o escribí a soporte")
-    expect(b.providers).toEqual(["REBILL"])
+    expect(b.providers).toEqual(["CREEM"])
     expect(orgChain.update).not.toHaveBeenCalled()
     expect(subs.update).not.toHaveBeenCalled()
     expect(notifyAdminsOrgDeleted).not.toHaveBeenCalled()

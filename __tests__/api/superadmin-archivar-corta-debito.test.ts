@@ -17,7 +17,6 @@ vi.mock("@/lib/superadmin-audit", () => ({
 }))
 vi.mock("@/lib/mercadopago", () => mp)
 vi.mock("@/lib/creem", () => creem)
-vi.mock("@/lib/rebill", () => ({ cancelRebillSubscription: vi.fn(), getRebillSubscription: vi.fn() }))
 
 import { DELETE } from "@/app/api/superadmin/organizations/[id]/route"
 import { POST as ARCHIVAR_LOTE } from "@/app/api/superadmin/organizations/bulk-delete/route"
@@ -29,7 +28,7 @@ const org = (id: string, over = {}) => ({
 const sub = (id: string, over = {}) => ({
   id: `s-${id}`, organization_id: id, status: "ACTIVE", current_period_end: "2099-01-01T00:00:00.000Z",
   cancel_at_period_end: false, canceled_at: null, mercadopago_preapproval_id: null,
-  rebill_subscription_id: null, creem_subscription_id: null, ...over,
+  creem_subscription_id: null, ...over,
 })
 const montar = (orgs: any[], subs: any[], opciones = {}) =>
   montarSupabaseEnMemoria({ organizations: orgs, subscriptions: subs, subscription_history: [] }, opciones)
