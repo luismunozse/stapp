@@ -147,7 +147,7 @@ export function GenerarFacturaModal({ open, onOpenChange, onSuccess }: GenerarFa
                 <p className="py-6 text-center text-sm text-muted-foreground">Cargando...</p>
               ) : fallo ? null : ordenesFiltradas.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  No hay órdenes sin remito
+                  {ordenes.length > 0 ? `Ninguna orden coincide con "${search.trim()}"` : "No hay órdenes sin remito"}
                 </p>
               ) : (
                 ordenesFiltradas.map((o) => (
@@ -180,7 +180,7 @@ export function GenerarFacturaModal({ open, onOpenChange, onSuccess }: GenerarFa
                 <p className="py-6 text-center text-sm text-muted-foreground">Cargando...</p>
               ) : fallo ? null : ventasFiltradas.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  No hay ventas sin remito
+                  {ventas.length > 0 ? `Ninguna venta coincide con "${search.trim()}"` : "No hay ventas sin remito"}
                 </p>
               ) : (
                 ventasFiltradas.map((v) => (

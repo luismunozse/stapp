@@ -25,15 +25,19 @@ export function useGlobalSearch() {
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<SearchResult>({ clientes: [], ordenes: [] })
   const [loading, setLoading] = useState(false)
+  /** La última búsqueda falló: no es lo mismo que no haber encontrado nada. */
+  const [error, setError] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const search = useCallback((q: string) => {
     setQuery(q)
+    setError(false)
 
     // Cancelar búsqueda anterior
     if (abortRef.current) {
       abortRef.current.abort()
+      abortRef.current = null
     }
     if (timerRef.current) {
       clearTimeout(timerRef.current)
@@ -66,14 +70,17 @@ export function useGlobalSearch() {
         if (err instanceof DOMException && err.name === "AbortError") return
         console.error("Search error:", err)
         setResults({ clientes: [], ordenes: [] })
+        setError(true)
       } finally {
-        setLoading(false)
+        // Una búsqueda cancelada no apaga el "Buscando…" de la que la reemplazó.
+        if (abortRef.current === controller) setLoading(false)
       }
     }, 300)
   }, [])
 
   const clear = useCallback(() => {
     setQuery("")
+    setError(false)
     setResults({ clientes: [], ordenes: [] })
     setLoading(false)
     if (timerRef.current) clearTimeout(timerRef.current)
@@ -82,5 +89,5 @@ export function useGlobalSearch() {
 
   const hasResults = results.clientes.length > 0 || results.ordenes.length > 0
 
-  return { query, results, loading, hasResults, search, clear }
+  return { query, results, loading, error, hasResults, search, clear }
 }

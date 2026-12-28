@@ -73,6 +73,7 @@ let alta: "responde" | "corta" | "en-vuelo"
 /** Venta que el servidor ya tiene con la clave consultada. */
 let registrada: typeof VENTA | null
 let cajaAbierta: boolean
+let cajaFalla: boolean
 
 beforeEach(() => {
   push.mockClear()
@@ -87,6 +88,7 @@ beforeEach(() => {
   alta = "responde"
   registrada = null
   cajaAbierta = true
+  cajaFalla = false
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -94,6 +96,7 @@ beforeEach(() => {
       if (url.startsWith("/api/configuracion/operativa")) return json(200, { ivaRegimen: "EXENTO", ivaTasa: 0 })
       if (url.startsWith("/api/configuracion/recargos-metodo")) return json(200, { recargos: [] })
       if (url.startsWith("/api/operadores")) return json(200, [])
+      if (url.startsWith("/api/caja/sesiones") && cajaFalla) return json(500, { error: "x" })
       if (url.startsWith("/api/caja/sesiones")) return json(200, { sesion: cajaAbierta ? { id: "s1" } : null })
       if (url.startsWith("/api/inventario/check-stock")) return json(200, { stock: { p1: 5 }, precios: { p1: 100 }, monedas: { p1: null } })
       if (url.startsWith("/api/clientes/cl1/cuenta-corriente")) return json(200, { saldo: 0 })
@@ -282,5 +285,31 @@ describe("POS: F5 con el cobro abierto", () => {
     await recargar(vista)
     expect(carrito()).toHaveLength(0)
     expect(screen.queryByText(/Venta registrada/)).not.toBeInTheDocument()
+  })
+})
+
+describe("POS: si no se puede leer el estado de la caja", () => {
+  const volverALaVentana = () => act(async () => { window.dispatchEvent(new Event("focus")) })
+
+  it("no dice que está cerrada", async () => {
+    cajaFalla = true
+    await montar()
+    expect(screen.queryByText(/Caja cerrada/)).not.toBeInTheDocument()
+  })
+
+  it("se queda con lo último que supo", async () => {
+    cajaAbierta = false
+    await montar()
+    expect(screen.getByText(/Caja cerrada/)).toBeInTheDocument()
+    cajaFalla = true
+    await volverALaVentana()
+    expect(screen.getByText(/Caja cerrada/)).toBeInTheDocument()
+    cajaFalla = false
+    cajaAbierta = true
+    await volverALaVentana()
+    expect(screen.queryByText(/Caja cerrada/)).not.toBeInTheDocument()
+    cajaFalla = true
+    await volverALaVentana()
+    expect(screen.queryByText(/Caja cerrada/)).not.toBeInTheDocument()
   })
 })

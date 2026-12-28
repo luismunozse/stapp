@@ -1,11 +1,13 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { UserCog, Clock, CheckCircle, AlertCircle } from "lucide-react"
+import { UserCog, Clock, CheckCircle } from "lucide-react"
 import { EmptyState } from "@/components/ui/empty-state"
 import { StatCard } from "@/components/dashboard/stat-card"
 import {
@@ -48,7 +50,7 @@ interface PerformanceData {
 export function PerformanceTecnicos() {
   const [data, setData] = useState<PerformanceData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
 
   useEffect(() => {
     fetchData()
@@ -57,15 +59,11 @@ export function PerformanceTecnicos() {
   const fetchData = async () => {
     try {
       setLoading(true)
-      const response = await fetch("/api/reportes/performance-tecnicos")
-      if (!response.ok) {
-        const errData = await response.json().catch(() => null)
-        throw new Error(errData?.error || "Error al cargar datos")
-      }
-      const result = await response.json()
+      setError(null)
+      const result = await leerApi("/api/reportes/performance-tecnicos")
       setData(result)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error desconocido")
+      setError(err)
     } finally {
       setLoading(false)
     }
@@ -99,12 +97,7 @@ export function PerformanceTecnicos() {
     return (
       <Card>
         <CardContent className="py-4">
-          <EmptyState
-            icon={AlertCircle}
-            title={error ? "Error al cargar datos" : "Sin datos disponibles"}
-            description={error || "No hay datos de técnicos para mostrar"}
-            variant={error ? "error" : "search"}
-          />
+          <ErrorDeCarga que="el reporte de técnicos" error={error} onReintentar={() => void fetchData()} />
         </CardContent>
       </Card>
     )

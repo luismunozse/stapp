@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useId, type ReactNode } from
 import { useRouter } from "next/navigation"
 import { Search, User, ClipboardList, Settings, type LucideIcon } from "lucide-react"
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
 import { useGlobalSearch } from "@/hooks/use-global-search"
 import { OrderStatusBadge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
@@ -48,7 +49,7 @@ function aEntrada(prefijo: string, item: NavItem): Entrada {
 export function GlobalSearch({ navItems, acciones }: GlobalSearchProps) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
-  const { query, results, loading, hasResults, search, clear } = useGlobalSearch()
+  const { query, results, loading, error, hasResults, search, clear } = useGlobalSearch()
   const [selectedIndex, setSelectedIndex] = useState(0)
   const listboxId = useId()
   // Quien ve Configuración en el menú puede ir a sus ajustes.
@@ -232,7 +233,15 @@ export function GlobalSearch({ navItems, acciones }: GlobalSearchProps) {
           {buscando && loading && (
             <p className="px-4 py-3 text-center text-sm text-muted-foreground">Buscando clientes y órdenes…</p>
           )}
-          {buscando && !loading && !hasResults && planas.length === 0 && (
+          {buscando && !loading && error && (
+            <div role="alert" className="flex flex-wrap items-center justify-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+              No pudimos buscar clientes ni órdenes.
+              <Button variant="outline" size="sm" onClick={() => search(query)}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+          {buscando && !loading && !error && !hasResults && planas.length === 0 && (
             <p className="px-4 py-3 text-center text-sm text-muted-foreground">
               No encontramos nada para &quot;{query}&quot;
             </p>

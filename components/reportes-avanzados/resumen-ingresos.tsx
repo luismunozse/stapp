@@ -1,6 +1,8 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
+import { leerApi } from "@/lib/pedir-api"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { DollarSign, Wrench, ShoppingBag, Smartphone } from "lucide-react"
@@ -97,7 +99,9 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
   const te = useTextosEquipo()
   const [data, setData] = useState<ResumenData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  // Al cambiar de filtro, una respuesta vieja que llega tarde se descarta.
+  const pedidoRef = useRef(0)
   const [mesSeleccionado, setMesSeleccionado] = useState<string | null>(null)
 
   useEffect(() => {
@@ -106,21 +110,22 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
   }, [desde, hasta])
 
   const fetchData = async () => {
+    const pedido = ++pedidoRef.current
     try {
       setLoading(true)
+      setError(null)
       const query = desde && hasta ? `desde=${desde}&hasta=${hasta}` : "meses=6"
-      const response = await fetch(`/api/reportes/resumen-ingresos?${query}`)
-      if (!response.ok) throw new Error("Error al cargar datos")
-      const result = await response.json()
+      const result = await leerApi(`/api/reportes/resumen-ingresos?${query}`)
+      if (pedido !== pedidoRef.current) return
       setData(result)
       // Default: mes más reciente con ingresos, o el último del período
       const meses = (result.porMetodoPago || []) as ResumenData["porMetodoPago"]
       const conIngresos = [...meses].reverse().find((m) => m.total > 0)
       setMesSeleccionado((conIngresos || meses[meses.length - 1])?.mesKey ?? null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error desconocido")
+      if (pedido === pedidoRef.current) setError(err)
     } finally {
-      setLoading(false)
+      if (pedido === pedidoRef.current) setLoading(false)
     }
   }
 
@@ -152,8 +157,8 @@ export function ResumenIngresos({ desde, hasta }: ResumenIngresosProps = {}) {
   if (error || !data) {
     return (
       <Card>
-        <CardContent className="py-8 text-center text-muted-foreground">
-          {error || "No hay datos disponibles"}
+        <CardContent className="py-4">
+          <ErrorDeCarga que="los ingresos" error={error} onReintentar={() => void fetchData()} />
         </CardContent>
       </Card>
     )

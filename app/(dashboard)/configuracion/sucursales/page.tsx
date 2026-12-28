@@ -15,7 +15,7 @@ import { Plus, Pencil, Trash2, Store, Star } from "lucide-react"
 import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
-import { leerApi } from "@/lib/pedir-api"
+import { leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
 
 interface Sucursal {
   id: string
@@ -137,15 +137,12 @@ export default function SucursalesPage() {
     if (!archiveId) return
     setSaving(true)
     try {
-      const res = await fetch(`/api/sucursales/${archiveId}`, { method: "DELETE" })
-      if (!res.ok) {
-        const d = await res.json()
-        // HAS_DATA (409): sugiere desactivar en vez de archivar.
-        toast.error(d.error || "No se pudo archivar la sucursal")
-        return
-      }
+      await pedirApi(`/api/sucursales/${archiveId}`, { method: "DELETE" }, "No se pudo archivar la sucursal")
       setArchiveId(null)
       fetchSucursales()
+    } catch (err) {
+      // HAS_DATA (409): el mensaje del servidor sugiere desactivar en vez de archivar.
+      toast.error(mensajeDeError(err, "No se pudo archivar la sucursal"))
     } finally {
       setSaving(false)
     }

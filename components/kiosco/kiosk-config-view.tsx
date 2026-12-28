@@ -24,7 +24,8 @@ import { useModal } from "@/contexts/modal-context"
 import { ESTADO_ORDEN_UI } from "@/lib/estado-orden-ui"
 import { AroCarga } from "@/components/ui/spinner"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
-import { mensajeDeError, pedirApi } from "@/lib/pedir-api"
+import { ErrorDeApi, leerApi, mensajeDeError, pedirApi } from "@/lib/pedir-api"
+import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 
 const ESTADOS_DISPONIBLES = (
   ["RECIBIDO", "EN_DIAGNOSTICO", "PRESUPUESTADO", "APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO", "REPARADO"] as const
@@ -84,6 +85,7 @@ export function KioskConfigView() {
   const te = useTextosEquipo()
   const [tokens, setTokens] = useState<KioskToken[]>([])
   const [loading, setLoading] = useState(true)
+  const [errorCarga, setErrorCarga] = useState<unknown>(null)
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState("")
   const [copied, setCopied] = useState<string | null>(null)
@@ -96,13 +98,10 @@ export function KioskConfigView() {
   const fetchTokens = async () => {
     setLoading(true)
     try {
-      const res = await fetch("/api/kiosco")
-      if (res.ok) {
-        const data = await res.json()
-        setTokens(data)
-      }
+      setTokens(await leerApi("/api/kiosco"))
+      setErrorCarga(null)
     } catch (err) {
-      console.error("Error fetching tokens:", err)
+      setErrorCarga(err)
     } finally {
       setLoading(false)
     }
@@ -116,26 +115,23 @@ export function KioskConfigView() {
     if (!newName.trim()) return
     setCreating(true)
     try {
-      const res = await fetch("/api/kiosco", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newName, config: DEFAULT_CONFIG }),
-      })
-
-      if (!res.ok) {
-        const data = await res.json()
-        if (data.code === "PREMIUM_REQUIRED") {
-          await showError("Esta función requiere el plan Profesional.")
-        } else {
-          await showError(data.error || "Error al crear kiosco")
-        }
-        return
-      }
-
+      await pedirApi(
+        "/api/kiosco",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: newName, config: DEFAULT_CONFIG }),
+        },
+        "No se pudo crear la pantalla."
+      )
       setNewName("")
       fetchTokens()
     } catch (err) {
-      console.error("Error creating token:", err)
+      await showError(
+        err instanceof ErrorDeApi && err.datos.code === "PREMIUM_REQUIRED"
+          ? "Esta función requiere el plan Profesional."
+          : mensajeDeError(err, "No se pudo crear la pantalla.")
+      )
     } finally {
       setCreating(false)
     }
@@ -206,23 +202,19 @@ export function KioskConfigView() {
   const handleSave = async (id: string) => {
     setSaving(id)
     try {
-      const res = await fetch(`/api/kiosco/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: editNames[id],
-          config: editConfigs[id],
-        }),
-      })
-      if (res.ok) {
-        fetchTokens()
-        setExpandedId(null)
-      } else {
-        const data = await res.json()
-        await showError(data.error || "Error al guardar")
-      }
+      await pedirApi(
+        `/api/kiosco/${id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: editNames[id], config: editConfigs[id] }),
+        },
+        "No se pudieron guardar los cambios."
+      )
+      fetchTokens()
+      setExpandedId(null)
     } catch (err) {
-      console.error("Error saving config:", err)
+      await showError(mensajeDeError(err, "No se pudieron guardar los cambios."))
     } finally {
       setSaving(null)
     }
@@ -280,13 +272,17 @@ export function KioskConfigView() {
         </CardContent>
       </Card>
 
+      {!!errorCarga && !loading && (
+        <ErrorDeCarga que="las pantallas" error={errorCarga} conDatos={tokens.length > 0} onReintentar={fetchTokens} />
+      )}
+
       {/* Token list */}
       {loading ? (
         <div className="text-center py-8 text-muted-foreground">
           <AroCarga className="h-6 w-6 mx-auto mb-2" />
           Cargando...
         </div>
-      ) : tokens.length === 0 ? (
+      ) : tokens.length === 0 ? errorCarga ? null : (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
             <Monitor className="h-8 w-8 mx-auto mb-2 opacity-50" />

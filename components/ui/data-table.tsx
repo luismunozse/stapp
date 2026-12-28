@@ -65,6 +65,8 @@ export interface DataTableProps<T> {
   keyExtractor: (item: T) => string
   loading?: boolean
   emptyMessage?: string
+  /** Botón del estado vacío, por ejemplo "Limpiar filtros". */
+  emptyAction?: { label: string; onClick: () => void }
   // Sorting
   sortKey?: string
   sortDirection?: "asc" | "desc"
@@ -112,6 +114,7 @@ export function DataTable<T>({
   keyExtractor,
   loading = false,
   emptyMessage = "No hay datos para mostrar",
+  emptyAction,
   sortKey,
   sortDirection,
   onSort,
@@ -209,7 +212,8 @@ export function DataTable<T>({
               <EmptyState
                 icon={FileX}
                 title={emptyMessage}
-                description="Probá ajustar los filtros o creá un nuevo registro"
+                description={emptyAction ? undefined : "Probá ajustar los filtros o creá un nuevo registro"}
+                action={emptyAction}
               />
             </div>
           ) : (
@@ -312,7 +316,8 @@ export function DataTable<T>({
                     <EmptyState
                       icon={FileX}
                       title={emptyMessage}
-                      description="Probá ajustar los filtros o creá un nuevo registro"
+                      description={emptyAction ? undefined : "Probá ajustar los filtros o creá un nuevo registro"}
+                      action={emptyAction}
                     />
                   </td>
                 </tr>
