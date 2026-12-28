@@ -117,8 +117,9 @@ export function ClienteDetalleHeader({
         </div>
       </div>
 
-      <div className={`grid ${deudaOculta ? "grid-cols-2" : "grid-cols-3"} gap-2 sm:gap-3 mt-1 lg:mt-4`}>
-        {!deudaOculta && <Card><CardContent className="p-3 text-center">
+      {/* En el celular los montos se llevan el ancho: en tres columnas iguales se salían del recuadro. */}
+      <div className={`grid ${deudaOculta ? "grid-cols-2" : "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:grid-cols-3"} gap-2 sm:gap-3 mt-1 lg:mt-4`}>
+        {!deudaOculta && <Card><CardContent className="px-2 py-3 sm:p-3 text-center">
           <div className="text-xs text-muted-foreground">Debe</div>
           {resumen.debe === null && deudaError ? (
             <div
@@ -128,7 +129,7 @@ export function ClienteDetalleHeader({
               No disponible
             </div>
           ) : (
-            <div className={`text-base sm:text-lg font-bold tabular-nums ${TONE_CLASS[resumen.debeTone]}`}>
+            <div className={`text-sm sm:text-lg font-bold tabular-nums break-words ${TONE_CLASS[resumen.debeTone]}`}>
               {resumen.debe === null ? "—" : formatPrice(resumen.debe)}
             </div>
           )}
@@ -136,7 +137,7 @@ export function ClienteDetalleHeader({
             <div className="text-xs text-muted-foreground">en esta sucursal</div>
           )}
         </CardContent></Card>}
-        <Card><CardContent className="p-3 text-center">
+        <Card><CardContent className="px-2 py-3 sm:p-3 text-center">
           <div className="text-xs text-muted-foreground">A favor</div>
           {saldoError ? (
             <div
@@ -146,14 +147,14 @@ export function ClienteDetalleHeader({
               No disponible
             </div>
           ) : (
-            <div className={`text-base sm:text-lg font-bold tabular-nums ${TONE_CLASS[resumen.aFavorTone]}`}>
+            <div className={`text-sm sm:text-lg font-bold tabular-nums break-words ${TONE_CLASS[resumen.aFavorTone]}`}>
               {saldoConocido ? formatPrice(resumen.aFavor) : "—"}
             </div>
           )}
         </CardContent></Card>
-        <Card><CardContent className="p-3 text-center">
+        <Card><CardContent className="px-2 py-3 sm:p-3 text-center">
           <div className="text-xs text-muted-foreground"># Órdenes</div>
-          <div className="text-base sm:text-lg font-bold tabular-nums">{totalOrdenes ?? "—"}</div>
+          <div className="text-sm sm:text-lg font-bold tabular-nums">{totalOrdenes ?? "—"}</div>
         </CardContent></Card>
       </div>
     </div>

@@ -344,25 +344,25 @@ export function TecnicoComisiones({ tecnicoId, tecnicoNombre, porcentajeDefault,
           {presetBtn("30d", "Últimos 30 días")}
           {presetBtn("custom", "Personalizado")}
         </div>
-        <div className="flex gap-2 items-end">
-          <div className="space-y-1">
+        <div className="flex flex-wrap gap-2 items-end max-sm:w-full">
+          <div className="space-y-1 max-sm:min-w-[8.5rem] max-sm:flex-1">
             <Label htmlFor="comisiones-desde" className="text-xs text-muted-foreground">Desde</Label>
             <Input
               id="comisiones-desde"
               type="date"
               value={desde}
               onChange={(e) => { setDesde(e.target.value); setPreset("custom") }}
-              className="h-9 w-[150px]"
+              className="h-9 w-full sm:w-[150px]"
             />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 max-sm:min-w-[8.5rem] max-sm:flex-1">
             <Label htmlFor="comisiones-hasta" className="text-xs text-muted-foreground">Hasta</Label>
             <Input
               id="comisiones-hasta"
               type="date"
               value={hasta}
               onChange={(e) => { setHasta(e.target.value); setPreset("custom") }}
-              className="h-9 w-[150px]"
+              className="h-9 w-full sm:w-[150px]"
             />
           </div>
           <Button variant="outline" size="sm" onClick={exportCSV} disabled={items.length === 0}>
