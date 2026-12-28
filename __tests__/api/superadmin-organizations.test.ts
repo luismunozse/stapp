@@ -35,7 +35,7 @@ describe("DELETE /api/superadmin/organizations/[id]", () => {
       ...createChainMock({ id: "o1", nombre: "GuruTech", slug: "guru-tech", deleted_at: null }),
       update: vi.fn().mockReturnValue(updateChain),
     }
-    mockSupabaseFrom({ organizations: orgChain as any, audit_logs: createChainMock(null, null) })
+    mockSupabaseFrom({ organizations: orgChain as any, audit_logs: createChainMock(null, null), subscriptions: createChainMock(null, null) })
 
     const res = await DELETE(req("http://localhost/api/superadmin/organizations/o1"), ctx("o1"))
     const { status, body } = await parseResponse(res)
@@ -131,7 +131,7 @@ describe("POST /api/superadmin/organizations/[id]/restore", () => {
       ...createChainMock({ id: "o1", slug: "guru-tech", deleted_at: "2026-06-01T00:00:00Z" }),
       update: vi.fn().mockReturnValue(updateChain),
     }
-    mockSupabaseFrom({ organizations: orgChain as any, audit_logs: createChainMock(null, null) })
+    mockSupabaseFrom({ organizations: orgChain as any, audit_logs: createChainMock(null, null), subscriptions: createChainMock(null, null) })
 
     const r = new Request("http://localhost/api/superadmin/organizations/o1/restore", { method: "POST" })
     const res = await RESTORE(r, { params: Promise.resolve({ id: "o1" }) })

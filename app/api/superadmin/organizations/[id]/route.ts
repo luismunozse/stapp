@@ -4,6 +4,7 @@ import { requireSuperadmin } from "@/lib/superadmin-auth"
 import { supabaseAdmin, STORAGE_BUCKETS } from "@/lib/supabase"
 import { safeParseBody } from "@/lib/api-utils"
 import { createSuperadminAuditLogger } from "@/lib/superadmin-audit"
+import { cortarDebitoAntesDeArchivar } from "@/lib/superadmin/cortar-debito"
 import { purgeOrganization } from "@/lib/account-deletion/purge-organization"
 import type { OrganizationDetailResponse, PaymentWithOrg } from "@/types/superadmin"
 
@@ -201,7 +202,8 @@ export async function GET(
 /**
  * DELETE /api/superadmin/organizations/[id]
  * Por defecto ARCHIVA (soft-delete: setea deleted_at). El tenant queda inaccesible
- * pero los datos se preservan y se pueden restaurar.
+ * pero los datos se preservan y se pueden restaurar. Antes corta el débito
+ * automático: si el proveedor falla, no se archiva.
  * Borrado permanente (CASCADE + limpieza de storage): solo con ?hard=true y
  * confirmSlug === slug de la org en el body.
  */
@@ -256,6 +258,15 @@ export async function DELETE(
       })
       if (!intento.ok) return intento.respuesta
 
+      const debito = await cortarDebitoAntesDeArchivar(id, email)
+      if (!debito.ok) {
+        await intento.completar({ error: "baja_en_proveedor", motivo: debito.motivo }, "fallido")
+        return NextResponse.json(
+          { error: `${debito.motivo} La organización no se archivó; reintentá.` },
+          { status: 502 }
+        )
+      }
+
       const { data: archivedRows, error: archiveError } = await supabaseAdmin
         .from("organizations")
         .update({
@@ -268,9 +279,13 @@ export async function DELETE(
         .select("id")
 
       if (archiveError) {
-        await intento.completar({ error: archiveError.message }, "fallido")
+        await intento.completar({ error: archiveError.message, debito_cortado: debito.canceled }, "fallido")
         console.error("Error archiving organization:", archiveError)
-        return NextResponse.json({ error: "Error al archivar la organización" }, { status: 500 })
+        const error =
+          debito.canceled.length > 0
+            ? "El débito automático ya se canceló, pero la organización no se archivó; reintentá."
+            : "Error al archivar la organización"
+        return NextResponse.json({ error }, { status: 500 })
       }
       if (!archivedRows || archivedRows.length === 0) {
         await intento.completar({ error: "ya archivada" }, "fallido")
@@ -278,7 +293,7 @@ export async function DELETE(
         return NextResponse.json({ error: "La organización ya está archivada" }, { status: 409 })
       }
 
-      await intento.completar()
+      await intento.completar({ debito_cortado: debito.canceled })
 
       return NextResponse.json({
         success: true,

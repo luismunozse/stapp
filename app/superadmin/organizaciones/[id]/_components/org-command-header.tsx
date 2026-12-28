@@ -68,7 +68,9 @@ export function OrgCommandHeader({ organization, subscription }: OrgCommandHeade
 
           {/* Right: status badges */}
           <div className="flex flex-wrap items-center gap-2">
-            {organization.activo ? (
+            {organization.deleted_at ? (
+              <Badge variant="secondary">Archivada</Badge>
+            ) : organization.activo ? (
               <Badge variant="successSoft" showIcon>
                 Activo
               </Badge>
