@@ -89,8 +89,6 @@ interface PosVentaExitoProps {
   plantillaCorta?: string
   countryCode?: string | null
   buildManualWhatsAppUrl: (phone: string, venta: any) => string
-  /** Solo ADMIN genera remitos (POST /api/facturacion/generar responde 403 al resto). */
-  puedeGenerarRemito?: boolean
 }
 
 // Enter cierra el overlay, salvo que el foco esté en algo que ya usa Enter.
@@ -106,7 +104,6 @@ export function PosVentaExito({
   plantillaCorta,
   countryCode,
   buildManualWhatsAppUrl,
-  puedeGenerarRemito = false,
 }: PosVentaExitoProps) {
   const { formatPrice } = useCurrency()
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -217,8 +214,7 @@ export function PosVentaExito({
     printer.impreso !== null ||
     !!comprobante ||
     !!facturacion.error ||
-    !!remito.error ||
-    (ofrecerRemito && !puedeGenerarRemito)
+    !!remito.error
 
   return (
     <div
@@ -405,11 +401,6 @@ export function PosVentaExito({
                 )}
                 {facturacion.error && <EstadoItem tono="error">{facturacion.error}</EstadoItem>}
                 {remito.error && <EstadoItem tono="error">{remito.error}</EstadoItem>}
-                {ofrecerRemito && !puedeGenerarRemito && (
-                  <EstadoItem tono="ok">
-                    El ticket muestra el saldo pendiente. El remito lo genera un administrador desde Ventas.
-                  </EstadoItem>
-                )}
               </ul>
 
               <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2">
@@ -417,7 +408,7 @@ export function PosVentaExito({
                   <Printer className="mr-2 h-4 w-4" />
                   {printer.connected ? "Reimprimir" : "Imprimir"}
                 </Button>
-                {ofrecerRemito && puedeGenerarRemito && (
+                {ofrecerRemito && (
                   <Button
                     variant="outline"
                     className="h-11"

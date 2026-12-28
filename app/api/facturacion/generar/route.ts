@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { requireAdmin } from "@/lib/auth-utils"
+import { requirePosAccess, soloVeSusVentas } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { getNextInvoiceNumber } from "@/lib/counters"
 import { remitoActivo } from "@/lib/facturacion/remito-activo"
@@ -30,15 +30,10 @@ function isFunctionMissingError(err: unknown): boolean {
 
 export async function POST(request: Request) {
   try {
-    const { error, organizationId, role } = await requireAdmin()
+    // El remito de una venta lo genera quien puede vender (el que vende fiado
+    // lo entrega en el mostrador); el de una orden sigue siendo solo de ADMIN.
+    const { error, organizationId, role, userId } = await requirePosAccess()
     if (error) return error
-
-    if (role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "Solo administradores pueden generar remitos" },
-        { status: 403 }
-      )
-    }
 
     const body = await request.json()
     const parsedBody = generarFacturaSchema.parse(body)
@@ -47,7 +42,17 @@ export async function POST(request: Request) {
       return await generarFacturaDesdeVenta({
         ventaId: parsedBody.ventaId,
         organizationId: organizationId!,
+        // Quien no es ADMIN solo ve sus ventas (como /api/ventas/[id]/pdf): las
+        // de otro vendedor no existen para él.
+        soloDelVendedor: soloVeSusVentas(role) ? userId : null,
       })
+    }
+
+    if (role !== "ADMIN") {
+      return NextResponse.json(
+        { error: "Solo administradores pueden generar remitos de órdenes" },
+        { status: 403 }
+      )
     }
 
     const { ordenId } = parsedBody
@@ -454,8 +459,10 @@ async function crearFacturaJsFallback(opts: {
 async function generarFacturaDesdeVenta(opts: {
   ventaId: string
   organizationId: string
+  /** userId del vendedor cuando el que pide no es ADMIN: solo sus ventas. */
+  soloDelVendedor: string | null
 }): Promise<NextResponse> {
-  const { ventaId, organizationId } = opts
+  const { ventaId, organizationId, soloDelVendedor } = opts
 
   const { data: venta, error: ventaError } = await supabaseAdmin
     .from("ventas")
@@ -470,6 +477,7 @@ async function generarFacturaDesdeVenta(opts: {
       monto_abonado,
       estado_pago,
       organization_id,
+      vendedor_id,
       cliente_nombre,
       items_venta (
         inventario_id,
@@ -484,7 +492,7 @@ async function generarFacturaDesdeVenta(opts: {
     .eq("organization_id", organizationId)
     .single()
 
-  if (ventaError || !venta) {
+  if (ventaError || !venta || (soloDelVendedor && venta.vendedor_id !== soloDelVendedor)) {
     return NextResponse.json({ error: "Venta no encontrada" }, { status: 404 })
   }
 

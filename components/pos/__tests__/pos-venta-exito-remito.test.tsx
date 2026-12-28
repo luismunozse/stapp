@@ -44,10 +44,10 @@ describe("PosVentaExito — remito de una venta con saldo pendiente", () => {
     vi.stubGlobal("open", vi.fn(() => pestana))
   })
 
-  it("un admin genera el remito y lo abre en la pestaña abierta en el click", async () => {
+  it("genera el remito y lo abre en la pestaña abierta en el click", async () => {
     const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: "f1" }) }))
     vi.stubGlobal("fetch", fetchMock)
-    setup({ puedeGenerarRemito: true })
+    setup()
 
     fireEvent.click(screen.getByRole("button", { name: /remito/i }))
 
@@ -65,7 +65,7 @@ describe("PosVentaExito — remito de una venta con saldo pendiente", () => {
 
   it("si el servidor rechaza, cierra la pestaña y muestra el error", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, json: async () => ({ error: "Ya existe un remito para esta venta" }) })))
-    setup({ puedeGenerarRemito: true })
+    setup()
 
     fireEvent.click(screen.getByRole("button", { name: /remito/i }))
 
@@ -73,14 +73,8 @@ describe("PosVentaExito — remito de una venta con saldo pendiente", () => {
     expect(pestana.close).toHaveBeenCalled()
   })
 
-  it("quien no es admin no ve el botón y se le explica dónde está el saldo", () => {
-    setup({ puedeGenerarRemito: false })
-    expect(screen.queryByRole("button", { name: /remito/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/el remito lo genera un administrador/i)).toBeInTheDocument()
-  })
-
   it("una venta cobrada entera no ofrece remito", () => {
-    setup({ puedeGenerarRemito: true, venta: { ...VENTA_FIADA, saldoPendiente: 0, pagos: [{ metodoPago: "EFECTIVO", monto: 1500 }] } })
+    setup({ venta: { ...VENTA_FIADA, saldoPendiente: 0, pagos: [{ metodoPago: "EFECTIVO", monto: 1500 }] } })
     expect(screen.queryByRole("button", { name: /remito/i })).not.toBeInTheDocument()
   })
 })

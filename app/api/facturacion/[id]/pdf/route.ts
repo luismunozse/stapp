@@ -1,6 +1,6 @@
 import { pagosDeRemitoOrden, cobrosDeOrdenes, porFechaDesc } from "@/lib/facturacion/pagos-remito"
 import { NextResponse } from "next/server"
-import { requireAdmin } from "@/lib/auth-utils"
+import { requirePosAccess, soloVeSusVentas } from "@/lib/auth-utils"
 import { supabaseAdmin } from "@/lib/supabase"
 import { sucursalParaLectura } from "@/lib/sucursal"
 import { generateFacturaPDF } from "@/lib/pdf"
@@ -58,7 +58,7 @@ function fetchFacturaVenta(
     .select(`
       *,
       ventas!inner (
-        id, numero_venta, cliente_nombre, descuento, redondeo_monto, organization_id, sucursal_id, created_at,
+        id, numero_venta, cliente_nombre, descuento, redondeo_monto, organization_id, sucursal_id, vendedor_id, created_at,
         organizations (${orgCols})
       ),
       pagos_parciales (*)
@@ -108,7 +108,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { error, organizationId, session, role } = await requireAdmin()
+    // Quien vende ve el remito de sus ventas (lo imprime al entregar con saldo
+    // pendiente); los remitos de órdenes siguen siendo solo de ADMIN.
+    const { error, organizationId, session, role, userId } = await requirePosAccess()
     if (error) return error
 
     const filtro = await sucursalParaLectura({
@@ -131,6 +133,10 @@ export async function GET(
     }
 
     let pdfData: Record<string, any>
+
+    if (base.orden_id && role !== "ADMIN") {
+      return NextResponse.json({ error: "Acceso denegado" }, { status: 403 })
+    }
 
     if (base.orden_id) {
       let { data: factura, error: dbError } = await fetchFacturaOrden(id, organizationId!, sid, verTodas, 2)
@@ -224,7 +230,7 @@ export async function GET(
           ;({ data: factura, error: dbError } = await fetchFacturaVenta(id, organizationId!, sid, verTodas, 0))
         }
       }
-      if (dbError || !factura) {
+      if (dbError || !factura || (soloVeSusVentas(role) && factura.ventas.vendedor_id !== userId)) {
         return NextResponse.json({ error: "Remito no encontrado" }, { status: 404 })
       }
       const org = factura.ventas.organizations

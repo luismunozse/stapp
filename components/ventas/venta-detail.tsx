@@ -390,7 +390,9 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
         </Button>
         {venta.estado === "COMPLETADA" && (
           <>
-            {isAdmin && !venta.facturaId && (
+            {/* El remito de una venta lo genera cualquiera que vende (la API
+                solo le deja tocar sus propias ventas, que son las que ve acá). */}
+            {!venta.facturaId ? (
               <Button
                 variant="outline"
                 onClick={handleGenerarFactura}
@@ -398,6 +400,14 @@ export function VentaDetail({ ventaId }: VentaDetailProps) {
               >
                 <FileText className="mr-2 h-4 w-4" />
                 {generandoFactura ? "Generando..." : "Generar remito"}
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                onClick={() => window.open(`/api/facturacion/${venta.facturaId}/pdf`, "_blank")}
+              >
+                <FileText className="mr-2 h-4 w-4" />
+                Remito
               </Button>
             )}
             {isAdmin && (
