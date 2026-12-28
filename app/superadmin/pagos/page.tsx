@@ -26,6 +26,7 @@ import { DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { useSuperadminFetch } from "@/hooks/use-superadmin-fetch"
 import { useLastUpdated } from "@/hooks/use-last-updated"
 import { LastUpdated } from "@/components/superadmin/last-updated"
+import { PROVEEDORES_DE_PAGO, nombreDeProveedor } from "@/lib/superadmin/proveedores-de-pago"
 import type { PaymentWithOrg, PaymentStats } from "@/types/superadmin"
 import { formatMonto, formatMontosPorMoneda, type MontoPorMoneda } from "@/lib/superadmin-montos"
 import { ReconcileMpCard } from "./_components/reconcile-mp-card"
@@ -239,7 +240,7 @@ export default function PagosPage() {
       key: "payment_provider",
       header: "Proveedor",
       hideOnMobile: true,
-      render: (payment) => payment.payment_provider || "-",
+      render: (payment) => (payment.payment_provider ? nombreDeProveedor(payment.payment_provider) : "-"),
     },
     {
       key: "provider_payment_id",
@@ -337,7 +338,7 @@ export default function PagosPage() {
                 <TrendingUp className="h-5 w-5 text-success-text" />
               </div>
               <div>
-                <div className="text-xs text-muted-foreground">MRR</div>
+                <div className="text-xs text-muted-foreground">Cobrado este mes</div>
                 <div className="text-xl font-bold">
                   {formatMontosPorMoneda(stats?.mrrPorMoneda)}
                 </div>
@@ -482,9 +483,9 @@ export default function PagosPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos los proveedores</SelectItem>
-                <SelectItem value="MANUAL">Manual</SelectItem>
-                <SelectItem value="MERCADOPAGO">MercadoPago</SelectItem>
-                <SelectItem value="REBILL">Rebill</SelectItem>
+                {Object.entries(PROVEEDORES_DE_PAGO).map(([valor, nombre]) => (
+                  <SelectItem key={valor} value={valor}>{nombre}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <div className="flex items-center gap-2">
