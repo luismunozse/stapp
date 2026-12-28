@@ -133,6 +133,7 @@ export default function WaitlistPage() {
               <div className="relative flex-1 sm:flex-initial">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
+                  aria-label="Buscar email"
                   placeholder="Buscar email..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -191,6 +192,7 @@ export default function WaitlistPage() {
                   <tr className="border-b bg-muted/50">
                     <th className="w-12 px-4 py-3 text-left">
                       <input
+                        aria-label="Seleccionar todos"
                         type="checkbox"
                         checked={filtered.length > 0 && selectedIds.length === filtered.length}
                         onChange={handleSelectAll}
@@ -251,6 +253,7 @@ export default function WaitlistPage() {
                         >
                           <td className="px-4 py-3">
                             <input
+                              aria-label={`Seleccionar ${entry.email}`}
                               type="checkbox"
                               checked={isSelected}
                               onChange={() => handleSelectRow(entry.id)}

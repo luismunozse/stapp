@@ -84,7 +84,6 @@ export function ImportHistory({ entityType }: ImportHistoryProps) {
     {
       key: 'createdAt',
       header: 'Fecha',
-      sortable: true,
       render: (imp) => formatDate(imp.createdAt),
     },
     {

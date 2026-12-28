@@ -116,13 +116,13 @@ export function StatCard({
           {change.pct.toLocaleString("es-AR")}% vs. {change.comparacion ?? "mes anterior"}
         </p>
       ) : change === null ? (
-        <p className="mt-2 text-xs text-muted-foreground/60">
+        <p className="mt-2 text-xs text-muted-foreground">
           — sin datos anteriores
         </p>
       ) : null}
 
       {href && (
-        <p className="mt-2 text-xs text-muted-foreground/0 transition-colors duration-200 group-hover:text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground opacity-0 transition-opacity duration-200 group-hover:opacity-100 [a:focus-visible_&]:opacity-100">
           Ver detalle →
         </p>
       )}

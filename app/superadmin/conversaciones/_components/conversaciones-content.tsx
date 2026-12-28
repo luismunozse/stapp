@@ -163,7 +163,7 @@ export function ConversacionesContent() {
                     <p className="text-sm whitespace-pre-wrap">{msg.contenido}</p>
                     <div className={cn(
                       "flex items-center gap-2 mt-1 text-xs",
-                      msg.tipo === "USER" ? "text-primary-foreground/60" : "text-muted-foreground"
+                      msg.tipo === "USER" ? "text-primary-foreground" : "text-muted-foreground"
                     )}>
                       <Clock className="w-2.5 h-2.5" />
                       {new Date(msg.created_at).toLocaleTimeString("es-AR", {
@@ -209,7 +209,7 @@ export function ConversacionesContent() {
       {/* Filter */}
       <div className="flex gap-3">
         <Select value={filtro} onValueChange={(valor) => { setFiltro(valor); setPage(1) }}>
-          <SelectTrigger className="w-[200px]">
+          <SelectTrigger aria-label="Filtrar conversaciones" className="w-[200px]">
             <Filter className="w-4 h-4 mr-2" />
             <SelectValue />
           </SelectTrigger>
@@ -255,9 +255,10 @@ export function ConversacionesContent() {
           ) : (
             <div className="space-y-2">
               {conversaciones.map((conv) => (
-                <div
+                <button
+                  type="button"
                   key={conv.id}
-                  className="flex items-center gap-4 p-3 rounded-lg border hover:bg-muted/50 cursor-pointer transition-colors"
+                  className="flex w-full items-center gap-4 p-3 text-left rounded-lg border hover:bg-muted/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => handleSelectConv(conv.id)}
                 >
                   {/* Icon */}
@@ -309,7 +310,7 @@ export function ConversacionesContent() {
                       })}
                     </span>
                   </div>
-                </div>
+                </button>
               ))}
               <DataTablePagination page={page} pageSize={PAGE_SIZE} total={total} dataLength={conversaciones.length} onPageChange={setPage} />
             </div>

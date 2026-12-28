@@ -245,16 +245,18 @@ export function ChangelogContent() {
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Título</Label>
+              <Label htmlFor="changelog-titulo">Título</Label>
               <Input
+                id="changelog-titulo"
                 placeholder="Ej.: Nueva función de reportes"
                 value={form.titulo}
                 onChange={e => setForm(f => ({ ...f, titulo: e.target.value }))}
               />
             </div>
             <div className="space-y-2">
-              <Label>Descripción</Label>
+              <Label htmlFor="changelog-descripcion">Descripción</Label>
               <Textarea
+                id="changelog-descripcion"
                 placeholder="Describí la novedad..."
                 value={form.descripcion}
                 onChange={e => setForm(f => ({ ...f, descripcion: e.target.value }))}
@@ -263,9 +265,9 @@ export function ChangelogContent() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Tipo</Label>
+                <Label htmlFor="changelog-tipo">Tipo</Label>
                 <Select value={form.tipo} onValueChange={v => setForm(f => ({ ...f, tipo: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="changelog-tipo"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="NUEVA_FUNCION">Nueva función</SelectItem>
                     <SelectItem value="MEJORA">Mejora</SelectItem>
@@ -274,9 +276,9 @@ export function ChangelogContent() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Importante</Label>
+                <Label htmlFor="changelog-importante">Importante</Label>
                 <Select value={form.importante ? "si" : "no"} onValueChange={v => setForm(f => ({ ...f, importante: v === "si" }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="changelog-importante"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="no">No</SelectItem>
                     <SelectItem value="si">Sí, destacado</SelectItem>

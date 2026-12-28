@@ -88,7 +88,7 @@ export function PosHeldSales({
                 </div>
 
                 {sale.nota && (
-                  <div className="text-xs italic text-muted-foreground/80">
+                  <div className="text-xs italic text-muted-foreground">
                     "{sale.nota}"
                   </div>
                 )}

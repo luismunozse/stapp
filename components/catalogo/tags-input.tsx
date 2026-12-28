@@ -10,6 +10,8 @@ interface TagsInputProps {
   suggestions?: string[]
   maxLength?: number
   placeholder?: string
+  /** Nombre del campo para el lector de pantalla. */
+  label?: string
 }
 
 export function TagsInput({
@@ -18,6 +20,7 @@ export function TagsInput({
   suggestions = [],
   maxLength = 40,
   placeholder = "Agregar etiqueta…",
+  label = "Etiquetas",
 }: TagsInputProps) {
   const [draft, setDraft] = useState("")
 
@@ -73,6 +76,7 @@ export function TagsInput({
           </span>
         ))}
         <Input
+          aria-label={label}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKeyDown}

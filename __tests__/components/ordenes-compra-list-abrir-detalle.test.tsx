@@ -63,7 +63,8 @@ describe("OrdenesCompraList — abrir el detalle", () => {
   it("navega al detalle al hacer click en la fila", async () => {
     renderList()
 
-    fireEvent.click(await screen.findByText("OC-0001"))
+    // El número es un enlace y navega solo; el resto de la fila es el atajo.
+    fireEvent.click(await screen.findByText("Repuestos del Sur"))
 
     expect(push).toHaveBeenCalledWith("/ordenes-compra/oc1")
   })

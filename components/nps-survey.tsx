@@ -138,6 +138,7 @@ export function NpsSurvey() {
 
             <div className="py-4">
               <Textarea
+                aria-label="Tu opinión (opcional)"
                 placeholder="Tu opinión nos ayuda a mejorar (opcional)..."
                 value={comentario}
                 onChange={(e) => setComentario(e.target.value)}

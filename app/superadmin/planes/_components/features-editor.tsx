@@ -68,6 +68,7 @@ export function FeaturesEditor({ features, onChange, disabled }: FeaturesEditorP
       {/* Input para agregar */}
       <div className="flex gap-2">
         <Input
+          aria-label="Función nueva del plan"
           placeholder="Ej: Reportes avanzados"
           value={newFeature}
           onChange={(e) => setNewFeature(e.target.value)}

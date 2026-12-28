@@ -122,7 +122,7 @@ export default function MaintenanceBannerPage() {
                   : "El aviso está oculto"}
               </p>
             </div>
-            <Switch checked={active} onCheckedChange={setActive} />
+            <Switch aria-label="Banner activo" checked={active} onCheckedChange={setActive} />
           </div>
 
           {/* Severity */}

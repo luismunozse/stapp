@@ -214,7 +214,6 @@ export function VentasList() {
     {
       key: "numeroVenta",
       header: "# Venta",
-      sortable: true,
       render: (venta) => (
         <span className="font-mono font-medium text-primary">
           V{String(venta.numeroVenta).padStart(4, "0")}
@@ -224,14 +223,12 @@ export function VentasList() {
     {
       key: "createdAt",
       header: "Fecha",
-      sortable: true,
       hideOnMobile: true,
       render: (venta) => formatDate(venta.createdAt),
     },
     {
       key: "clienteNombre",
       header: "Cliente",
-      sortable: true,
       render: (venta) => (
         <div>
           <div className="font-medium">{venta.clienteNombre}</div>
@@ -264,7 +261,6 @@ export function VentasList() {
     {
       key: "total",
       header: "Total",
-      sortable: true,
       render: (venta) => (
         <span className="font-medium">{formatPrice(venta.total)}</span>
       ),
@@ -384,12 +380,12 @@ export function VentasList() {
             variant="outline"
             size="default"
           />
-          <Link href="/pos">
-            <Button>
+          <Button asChild>
+            <Link href="/pos">
               <Monitor className="mr-2 h-4 w-4" />
               Ir al POS
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       </div>
 
@@ -741,7 +737,6 @@ export function VentasList() {
                       key={venta.id}
                       venta={venta}
                       busqueda={debouncedSearch}
-                      onClick={() => router.push(`/ventas/${venta.id}`)}
                     />
                   ))}
                 </ListaAnimada>

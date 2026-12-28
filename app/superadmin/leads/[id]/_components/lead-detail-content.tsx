@@ -265,9 +265,9 @@ export function LeadDetailContent({ leadId }: { leadId: string }) {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">Estado</label>
+                <label htmlFor="lead-detail-estado" className="text-xs font-medium text-muted-foreground">Estado</label>
                 <Select value={estado} onValueChange={setEstado}>
-                  <SelectTrigger>
+                  <SelectTrigger id="lead-detail-estado">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -280,8 +280,9 @@ export function LeadDetailContent({ leadId }: { leadId: string }) {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">Notas internas</label>
+                <label htmlFor="lead-detail-notas-internas" className="text-xs font-medium text-muted-foreground">Notas internas</label>
                 <Textarea
+                  id="lead-detail-notas-internas"
                   value={notas}
                   onChange={(e) => setNotas(e.target.value)}
                   placeholder="Agregar notas sobre este lead..."
@@ -381,7 +382,7 @@ export function LeadDetailContent({ leadId }: { leadId: string }) {
                           <p className="text-sm whitespace-pre-wrap">{msg.contenido}</p>
                           <div className={cn(
                             "flex items-center gap-2 mt-1 text-xs",
-                            msg.tipo === "USER" ? "text-primary-foreground/60" : "text-muted-foreground"
+                            msg.tipo === "USER" ? "text-primary-foreground" : "text-muted-foreground"
                           )}>
                             <Clock className="w-2.5 h-2.5" />
                             {new Date(msg.created_at).toLocaleTimeString("es-AR", {

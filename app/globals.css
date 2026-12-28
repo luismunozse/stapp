@@ -340,6 +340,10 @@
   .recharts-cartesian-axis-tick-value {
     fill: hsl(var(--muted-foreground));
   }
+  /* El color de la serie no se lee como texto; el cuadradito ya la identifica. */
+  .recharts-legend-item-text {
+    color: hsl(var(--foreground)) !important;
+  }
   .recharts-rectangle.recharts-tooltip-cursor {
     fill: hsl(var(--muted));
   }
@@ -452,6 +456,7 @@
 @media (pointer: coarse) {
   /* Aumentar área de tap en dispositivos táctiles */
   button:not(.no-touch-min):not([role="switch"]),
+  a[data-boton]:not(.no-touch-min),
   [role="button"]:not(.no-touch-min),
   input[type="checkbox"],
   input[type="radio"],
@@ -564,6 +569,7 @@ a,
 /* Touch device polish */
 @media (pointer: coarse) {
   button[data-touch-icon],
+  a[data-touch-icon],
   [role="button"][data-touch-icon] {
     min-width: 44px;
     min-height: 44px;

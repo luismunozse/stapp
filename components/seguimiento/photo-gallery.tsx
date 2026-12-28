@@ -1,7 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { Camera, ChevronLeft, ChevronRight, X } from "lucide-react"
+import { Camera } from "lucide-react"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 
 interface Photo {
@@ -36,6 +37,27 @@ const tipoColors: Record<string, string> = {
   ENTREGA: "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300",
 }
 
+function tituloDe(foto: Photo): string {
+  return foto.descripcion || tipoLabels[foto.tipo] || "Foto"
+}
+
+/** Una foto que se amplía. El botón es de verdad: una <img onClick> no se abre con el teclado. */
+function Miniatura({ src, alt, className, onAmpliar }: { src: string; alt: string; className: string; onAmpliar: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onAmpliar}
+      aria-label={`Ampliar foto: ${alt}`}
+      className={cn(
+        "block w-full overflow-hidden transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        className
+      )}
+    >
+      <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+    </button>
+  )
+}
+
 export function PhotoGallery({ photos }: PhotoGalleryProps) {
   const [lightboxPhoto, setLightboxPhoto] = useState<Photo | null>(null)
   const allPhotos = [...photos.INGRESO, ...photos.REPARACION, ...photos.ENTREGA]
@@ -58,11 +80,11 @@ export function PhotoGallery({ photos }: PhotoGalleryProps) {
             <span className={cn("text-xs font-medium px-2 py-0.5 rounded", tipoColors.INGRESO)}>
               Antes
             </span>
-            <img
+            <Miniatura
               src={photos.INGRESO[0].url}
               alt="Antes de la reparación"
-              className="mt-2 rounded-lg w-full h-48 object-cover cursor-pointer hover:opacity-90 transition-opacity"
-              onClick={() => setLightboxPhoto(photos.INGRESO[0])}
+              className="mt-2 h-48 rounded-lg"
+              onAmpliar={() => setLightboxPhoto(photos.INGRESO[0])}
             />
           </div>
           <div>
@@ -72,11 +94,11 @@ export function PhotoGallery({ photos }: PhotoGalleryProps) {
             {(() => {
               const afterPhoto = photos.ENTREGA[0] || photos.REPARACION[0]
               return (
-                <img
+                <Miniatura
                   src={afterPhoto.url}
                   alt="Después de la reparación"
-                  className="mt-2 rounded-lg w-full h-48 object-cover cursor-pointer hover:opacity-90 transition-opacity"
-                  onClick={() => setLightboxPhoto(afterPhoto)}
+                  className="mt-2 h-48 rounded-lg"
+                  onAmpliar={() => setLightboxPhoto(afterPhoto)}
                 />
               )
             })()}
@@ -96,13 +118,12 @@ export function PhotoGallery({ photos }: PhotoGalleryProps) {
             </span>
             <div className="grid grid-cols-3 gap-2 mt-2">
               {tipoPhotos.map((photo) => (
-                <img
+                <Miniatura
                   key={photo.id}
                   src={photo.url}
                   alt={photo.descripcion || tipoLabels[tipo]}
-                  className="rounded-md h-24 w-full object-cover cursor-pointer hover:opacity-90 transition-opacity"
-                  onClick={() => setLightboxPhoto(photo)}
-                  loading="lazy"
+                  className="h-24 rounded-md"
+                  onAmpliar={() => setLightboxPhoto(photo)}
                 />
               ))}
             </div>
@@ -110,26 +131,19 @@ export function PhotoGallery({ photos }: PhotoGalleryProps) {
         )
       })}
 
-      {/* Lightbox */}
-      {lightboxPhoto && (
-        <div
-          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center"
-          onClick={() => setLightboxPhoto(null)}
-        >
-          <button aria-label="Cerrar foto"
-            className="absolute top-4 right-4 p-2 text-white hover:bg-white/20 rounded-full"
-            onClick={() => setLightboxPhoto(null)}
-          >
-            <X className="h-6 w-6" />
-          </button>
-          <img
-            src={lightboxPhoto.url}
-            alt={lightboxPhoto.descripcion || "Foto"}
-            className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg"
-            onClick={(e) => e.stopPropagation()}
-          />
-        </div>
-      )}
+      {/* Foto ampliada */}
+      <Dialog open={!!lightboxPhoto} onOpenChange={(abierta) => !abierta && setLightboxPhoto(null)}>
+        {lightboxPhoto && (
+          <DialogContent mobileSheet={false} aria-describedby={undefined} className="max-w-4xl gap-3 p-3">
+            <DialogTitle className="pr-10 text-sm leading-6">{tituloDe(lightboxPhoto)}</DialogTitle>
+            <img
+              src={lightboxPhoto.url}
+              alt={tituloDe(lightboxPhoto)}
+              className="mx-auto max-h-[calc(100dvh-8rem)] max-w-full rounded-md object-contain"
+            />
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   )
 }

@@ -291,17 +291,15 @@ export default function PlanesPage() {
 
               {/* Actions */}
               <div className="flex items-center gap-2 pt-2">
-                <Link href={`/superadmin/planes/${plan.id}`} className="flex-1">
-                  <Button variant="outline" className="w-full gap-2">
+                <Button asChild variant="outline" className="flex-1 gap-2">
+                  <Link href={`/superadmin/planes/${plan.id}`}>
                     <Edit className="h-4 w-4" />
                     Editar
-                  </Button>
-                </Link>
-                <Link href={`/superadmin/planes/${plan.id}/historial`}>
-                  <IconButton label="Ver historial del plan" variant="ghost">
-                    <History className="h-4 w-4" />
-                  </IconButton>
-                </Link>
+                  </Link>
+                </Button>
+                <IconButton label="Ver historial del plan" variant="ghost" href={`/superadmin/planes/${plan.id}/historial`}>
+                  <History className="h-4 w-4" />
+                </IconButton>
                 <Button
                   variant={plan.activo ? "destructive" : "default"}
                   size="icon"
@@ -331,12 +329,12 @@ export default function PlanesPage() {
             <p className="text-sm text-muted-foreground mb-4">
               Creá tu primer plan de suscripción
             </p>
-            <Link href="/superadmin/planes/nuevo">
-              <Button>
+            <Button asChild>
+              <Link href="/superadmin/planes/nuevo">
                 <Plus className="h-4 w-4 mr-2" />
                 Crear plan
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </CardContent>
         </Card>
       )}

@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { estadoConfig } from "@/components/cotizaciones/estado-config"
 import { StatusPill } from "@/components/ui/status-pill"
 import { DataTable, type Column } from "@/components/ui/data-table"
+import { EnlaceFila } from "@/components/ui/enlace-fila"
 import { useCurrency } from "@/contexts/currency-context"
 
 function EstadoBadge({ estado }: { estado: string }) {
@@ -60,7 +61,7 @@ export function ClienteCotizaciones({ clienteId }: Props) {
     {
       key: "numeroCotizacion",
       header: "N°",
-      render: (c) => <span className="font-medium">{numeroVisible(c.numeroCotizacion)}</span>,
+      render: (c) => <EnlaceFila href={`/cotizaciones/${c.id}`} className="font-medium hover:underline">{numeroVisible(c.numeroCotizacion)}</EnlaceFila>,
     },
     {
       key: "estado",
@@ -105,7 +106,7 @@ export function ClienteCotizaciones({ clienteId }: Props) {
           renderMobileCard={(c) => (
             <div className="space-y-1.5">
               <div className="flex items-start justify-between gap-2">
-                <div className="font-medium text-sm">{numeroVisible(c.numeroCotizacion)}</div>
+                <EnlaceFila href={`/cotizaciones/${c.id}`} className="font-medium text-sm">{numeroVisible(c.numeroCotizacion)}</EnlaceFila>
                 <EstadoBadge estado={c.estado} />
               </div>
               <div className="flex items-center justify-between text-xs text-muted-foreground">

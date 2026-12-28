@@ -177,13 +177,14 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
               if (it.tipo === "BOOLEAN") {
                 return (
                   <div key={it.id} className="flex items-center justify-between py-1">
-                    <Label className="text-sm">
+                    <span className="text-sm font-medium leading-none">
                       {it.label}
                       {it.requerido && <span className="text-destructive-text ml-1">*</span>}
-                    </Label>
-                    <div className="flex gap-1">
+                    </span>
+                    <div role="group" aria-label={it.label} className="flex gap-1">
                       <Button
                         type="button"
+                        aria-pressed={v === true}
                         variant={v === true ? "default" : "outline"}
                         size="sm"
                         onClick={() => setItemValue(it.id, true)}
@@ -193,6 +194,7 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
                       </Button>
                       <Button
                         type="button"
+                        aria-pressed={v === false}
                         variant={v === false ? "default" : "outline"}
                         size="sm"
                         onClick={() => setItemValue(it.id, false)}
@@ -212,6 +214,7 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
                       {it.requerido && <span className="text-destructive-text ml-1">*</span>}
                     </Label>
                     <Input
+                      aria-label={it.label}
                       value={(v as string) || ""}
                       onChange={(e) => setItemValue(it.id, e.target.value)}
                       disabled={disabled}
@@ -233,7 +236,7 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
                       onValueChange={(nv) => setItemValue(it.id, nv === "__none" ? "" : nv)}
                       disabled={disabled}
                     >
-                      <SelectTrigger className="mt-1 h-8">
+                      <SelectTrigger aria-label={it.label} className="mt-1 h-8">
                         <SelectValue placeholder="Seleccionar..." />
                       </SelectTrigger>
                       <SelectContent>
@@ -253,8 +256,9 @@ export function ChecklistPicker({ tipoDispositivoId, value, onChange, disabled }
       ))}
 
       <div>
-        <Label className="text-sm">Observaciones</Label>
+        <Label htmlFor="checklist-picker-observaciones" className="text-sm">Observaciones</Label>
         <Textarea
+          id="checklist-picker-observaciones"
           value={value?.notas || ""}
           onChange={(e) =>
             value && onChange({ ...value, notas: e.target.value })

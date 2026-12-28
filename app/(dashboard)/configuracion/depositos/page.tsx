@@ -241,6 +241,7 @@ export default function DepositosPage() {
                 </div>
               </div>
               <Switch
+                aria-label="Depósito principal"
                 checked={principal}
                 onCheckedChange={setPrincipal}
                 disabled={!!editing && editing.principal}
@@ -254,7 +255,7 @@ export default function DepositosPage() {
                     Desactivado no aparece en selectores ni recibe nuevas transferencias.
                   </div>
                 </div>
-                <Switch checked={activo} onCheckedChange={setActivo} />
+                <Switch aria-label="Depósito activo" checked={activo} onCheckedChange={setActivo} />
               </div>
             )}
             {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}

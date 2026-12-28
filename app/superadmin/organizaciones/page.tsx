@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/ui/page-shell"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { EnlaceFila } from "@/components/ui/enlace-fila"
 import { DataTable, Column } from "@/components/ui/data-table"
 import { Search, Eye, Power, PowerOff, Building2, Download, CheckCircle, XCircle, X, Phone, AlertTriangle, Users, CreditCard, CalendarPlus, TrendingUp, ExternalLink, Trash2, Copy, MoreHorizontal } from "lucide-react"
 import {
@@ -323,7 +324,7 @@ export default function OrganizacionesPage() {
             />
             <div>
               <div className="font-medium flex items-center gap-1.5">
-                <span>{org.nombre}</span>
+                <EnlaceFila href={`/superadmin/organizaciones/${org.id}`} className="hover:underline">{org.nombre}</EnlaceFila>
                 {org.possibleDuplicates && org.possibleDuplicates.length > 0 && (
                   <span
                     title={dupTitle}
@@ -359,7 +360,7 @@ export default function OrganizacionesPage() {
             {org.email}
           </span>
         ) : (
-          <span className="text-muted-foreground/40 text-xs">Sin datos</span>
+          <span className="text-muted-foreground text-xs">Sin datos</span>
         ),
     },
     {
@@ -372,7 +373,7 @@ export default function OrganizacionesPage() {
           {org.telefono}
         </span>
       ) : (
-        <span className="text-muted-foreground/40 text-xs">Sin datos</span>
+        <span className="text-muted-foreground text-xs">Sin datos</span>
       ),
     },
     {
@@ -461,7 +462,7 @@ export default function OrganizacionesPage() {
       key: "actions",
       header: "Acciones",
       render: (org) => (
-        <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+        <div role="presentation" className="flex gap-1" onClick={(e) => e.stopPropagation()}>
           <Button
             size="sm"
             variant="ghost"
@@ -664,6 +665,7 @@ export default function OrganizacionesPage() {
             <div className="flex-1 relative max-w-sm">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label="Buscar por nombre, slug o email"
                 placeholder="Buscar por nombre, slug o email..."
                 value={search}
                 onChange={(e) => handleSearchChange(e.target.value)}
@@ -673,6 +675,7 @@ export default function OrganizacionesPage() {
             <div className="flex-1 relative max-w-sm">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label="Email del admin (registro)"
                 placeholder="Email del admin (registro)..."
                 value={adminEmail}
                 onChange={(e) => handleAdminEmailChange(e.target.value)}
@@ -687,7 +690,7 @@ export default function OrganizacionesPage() {
                   setPage(1)
                 }}
               >
-                <SelectTrigger className="w-[150px]">
+                <SelectTrigger aria-label="Estado" className="w-[150px]">
                   <SelectValue placeholder="Todos los estados" />
                 </SelectTrigger>
                 <SelectContent>
@@ -705,7 +708,7 @@ export default function OrganizacionesPage() {
                   setPage(1)
                 }}
               >
-                <SelectTrigger className="w-[150px]">
+                <SelectTrigger aria-label="Plan" className="w-[150px]">
                   <SelectValue placeholder="Todos los planes" />
                 </SelectTrigger>
                 <SelectContent>
@@ -966,7 +969,7 @@ export default function OrganizacionesPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-destructive-text" />
-              Archivar {selectedIds.length} organizaciones
+              Archivar {selectedIds.length} {selectedIds.length === 1 ? "organización" : "organizaciones"}
             </DialogTitle>
             <DialogDescription>
               Estás por archivar {selectedIds.length} organización{selectedIds.length > 1 ? "es" : ""}: sus

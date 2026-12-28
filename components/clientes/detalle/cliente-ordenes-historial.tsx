@@ -8,6 +8,7 @@ import { leerApi } from "@/lib/pedir-api"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { OrderStatusBadge } from "@/components/ui/badge"
 import { DataTable, type Column } from "@/components/ui/data-table"
+import { EnlaceFila } from "@/components/ui/enlace-fila"
 import { useCurrency } from "@/contexts/currency-context"
 import { useTextosEquipo } from "@/hooks/use-textos-equipo"
 
@@ -50,7 +51,7 @@ export function OrdenesHistorial({ filtro }: { filtro: string }) {
     {
       key: "numeroOrden",
       header: "Orden",
-      render: (o) => <span className="font-medium">#{o.numeroOrden}</span>,
+      render: (o) => <EnlaceFila href={`/ordenes/${o.id}`} className="font-medium hover:underline">#{o.numeroOrden}</EnlaceFila>,
     },
     {
       key: "dispositivo",
@@ -99,7 +100,7 @@ export function OrdenesHistorial({ filtro }: { filtro: string }) {
           renderMobileCard={(o) => (
             <div className="space-y-1.5">
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 break-words font-medium text-sm">#{o.numeroOrden} · {o.dispositivo}</div>
+                <EnlaceFila href={`/ordenes/${o.id}`} className="min-w-0 break-words font-medium text-sm">#{o.numeroOrden} · {o.dispositivo}</EnlaceFila>
                 <OrderStatusBadge status={o.estado} showIcon className="shrink-0" />
               </div>
               <div className="flex items-center justify-between text-xs text-muted-foreground">

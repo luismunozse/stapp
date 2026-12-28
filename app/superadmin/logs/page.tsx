@@ -1271,6 +1271,7 @@ export default function LogsPage() {
                 <div className="relative flex-1 max-w-sm">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
+                    aria-label="Buscar por usuario, email, org, IP"
                     placeholder="Buscar por usuario, email, org, IP..."
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
@@ -1284,7 +1285,7 @@ export default function LogsPage() {
                     setPage(1)
                   }}
                 >
-                  <SelectTrigger className="w-[180px]">
+                  <SelectTrigger aria-label="Acción" className="w-[180px]">
                     <SelectValue placeholder="Todas las acciones" />
                   </SelectTrigger>
                   <SelectContent>
@@ -1303,7 +1304,7 @@ export default function LogsPage() {
                     setPage(1)
                   }}
                 >
-                  <SelectTrigger className="w-[180px]">
+                  <SelectTrigger aria-label="Entidad" className="w-[180px]">
                     <SelectValue placeholder="Todas las entidades" />
                   </SelectTrigger>
                   <SelectContent>
@@ -1323,7 +1324,7 @@ export default function LogsPage() {
                       setPage(1)
                     }}
                   >
-                    <SelectTrigger className="w-[200px]">
+                    <SelectTrigger aria-label="Organización" className="w-[200px]">
                       <SelectValue placeholder="Todas las orgs" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1341,6 +1342,7 @@ export default function LogsPage() {
                     Desde:
                   </span>
                   <Input
+                    aria-label="Desde"
                     type="date"
                     value={dateFrom}
                     onChange={(e) => {
@@ -1355,6 +1357,7 @@ export default function LogsPage() {
                     Hasta:
                   </span>
                   <Input
+                    aria-label="Hasta"
                     type="date"
                     value={dateTo}
                     onChange={(e) => {
@@ -1504,8 +1507,9 @@ export default function LogsPage() {
                 <h4 className="text-sm font-medium mb-3">Alertas de actividad por usuario</h4>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Umbral de eventos</Label>
+                    <Label htmlFor="logs-umbral-de-eventos" className="text-xs">Umbral de eventos</Label>
                     <Input
+                      id="logs-umbral-de-eventos"
                       type="number"
                       min={10}
                       max={10000}
@@ -1514,8 +1518,9 @@ export default function LogsPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Ventana (horas)</Label>
+                    <Label htmlFor="logs-ventana" className="text-xs">Ventana (horas)</Label>
                     <Input
+                      id="logs-ventana"
                       type="number"
                       min={1}
                       max={168}
@@ -1533,8 +1538,9 @@ export default function LogsPage() {
                 <h4 className="text-sm font-medium mb-3">Alertas de logins fallidos</h4>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Umbral de intentos</Label>
+                    <Label htmlFor="logs-umbral-de-intentos" className="text-xs">Umbral de intentos</Label>
                     <Input
+                      id="logs-umbral-de-intentos"
                       type="number"
                       min={1}
                       max={1000}
@@ -1543,8 +1549,9 @@ export default function LogsPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Ventana (horas)</Label>
+                    <Label htmlFor="logs-ventana-2" className="text-xs">Ventana (horas)</Label>
                     <Input
+                      id="logs-ventana-2"
                       type="number"
                       min={1}
                       max={168}
@@ -1558,8 +1565,9 @@ export default function LogsPage() {
               <div>
                 <h4 className="text-sm font-medium mb-3">Política de retención</h4>
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Días en caliente</Label>
+                  <Label htmlFor="logs-dias-en-caliente" className="text-xs">Días en caliente</Label>
                   <Input
+                    id="logs-dias-en-caliente"
                     type="number"
                     min={30}
                     max={365}

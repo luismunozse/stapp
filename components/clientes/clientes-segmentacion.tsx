@@ -6,6 +6,7 @@ import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { leerApi } from "@/lib/pedir-api"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { TarjetaBoton } from "@/components/ui/tarjeta-boton"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -97,9 +98,10 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
                 const seg = data.segmentacion[key] || { count: 0, totalGastado: 0 }
                 const isSelected = selectedSegment === key
                 return (
-                  <Card
+                  <TarjetaBoton
                     key={key}
-                    className={`cursor-pointer transition-all ${config.color} ${
+                    elegida={isSelected}
+                    className={`transition-all ${config.color} ${
                       isSelected ? "ring-2 ring-primary" : "hover:shadow-md"
                     }`}
                     onClick={() => setSelectedSegment(isSelected ? null : key)}
@@ -110,9 +112,9 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
                         <span className="text-xs font-semibold">{config.label}</span>
                       </div>
                       <div className="text-lg font-bold">{seg.count}</div>
-                      <div className="text-xs opacity-75">{formatPrice(seg.totalGastado)}</div>
+                      <div className="text-xs">{formatPrice(seg.totalGastado)}</div>
                     </CardContent>
-                  </Card>
+                  </TarjetaBoton>
                 )
               })}
             </div>
@@ -252,6 +254,7 @@ export function ClientesSegmentacion({ open, onOpenChange }: Props) {
                               {c.telefono && (
                                 <a
                                   href={formatWhatsAppLink(c.telefono)}
+                                  aria-label={`Escribir por WhatsApp a ${c.nombre}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="inline-flex items-center gap-1 text-xs text-success-text hover:underline"

@@ -105,6 +105,7 @@ export function PaymentHistory({ payments }: PaymentHistoryProps) {
                     variant="ghost"
                     size="sm"
                     asChild
+                    aria-label="Ver comprobante"
                     className="h-8 w-8 p-0"
                   >
                     <a

@@ -51,7 +51,7 @@ export function ChatMessage({ message }: ChatMessageProps) {
         <span
           className={cn(
             "text-xs mt-1 block",
-            isUser ? "text-primary-foreground/70 text-right" : "text-muted-foreground"
+            isUser ? "text-primary-foreground text-right" : "text-muted-foreground"
           )}
         >
           {message.timestamp.toLocaleTimeString("es-AR", {

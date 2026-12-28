@@ -18,6 +18,7 @@ import { CuentaCorrienteDialog } from "@/components/clientes/cuenta-corriente-di
 import { CobrarMultipleDialog } from "@/components/ordenes/cobrar-multiple-dialog"
 import { ImportModal } from "@/components/import/import-modal"
 import { ExportButton } from "@/components/export/export-button"
+import { EnlaceFila } from "@/components/ui/enlace-fila"
 import { ClienteMobileCard } from "./cliente-mobile-card"
 import { usePuedeCobrar } from "@/hooks/use-puede-cobrar"
 import { TipoPrecioBadge } from "./tipo-precio-badge"
@@ -225,7 +226,7 @@ export function ClientesList({ allowImport = true, onSegmentacion }: ClientesLis
           </div>
           <div>
             <div className="font-medium flex items-center gap-2">
-              {cliente.nombre}
+              <EnlaceFila href={`/clientes/${cliente.id}`} className="hover:underline">{cliente.nombre}</EnlaceFila>
               {cliente.tipoCliente === "EMPRESA" && (
                 <span className="text-xs font-medium px-1.5 py-0.5 rounded bg-warning/10 text-warning-700">
                   Empresa

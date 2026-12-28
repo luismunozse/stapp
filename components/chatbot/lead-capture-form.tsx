@@ -56,12 +56,14 @@ export function LeadCaptureForm({ sessionId, conversacionId, onCaptured }: LeadC
     <div className="my-3 rounded-xl border bg-muted/40 p-3 space-y-2">
       <p className="text-sm font-medium">Dejanos tus datos y te contactamos 👇</p>
       <Input
+        aria-label="Tu nombre"
         value={nombre}
         onChange={(e) => setNombre(e.target.value)}
         placeholder="Tu nombre"
         disabled={submitting}
       />
       <Input
+        aria-label="Tu WhatsApp"
         value={whatsapp}
         onChange={(e) => setWhatsapp(e.target.value)}
         placeholder="Tu WhatsApp"

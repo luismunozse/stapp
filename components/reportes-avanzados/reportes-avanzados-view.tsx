@@ -176,50 +176,50 @@ export function ReportesAvanzadosView({
           <TabsList className="inline-flex w-auto min-w-full lg:grid lg:grid-cols-10">
             <TabsTrigger value="tecnicos" className="gap-2">
               <BarChart3 className="h-4 w-4" />
-              <span className="hidden sm:inline">Técnicos</span>
+              <span>Técnicos</span>
             </TabsTrigger>
             <TabsTrigger value="vendedores" className="gap-2">
               <ShoppingCart className="h-4 w-4" />
-              <span className="hidden sm:inline">Vendedores</span>
+              <span>Vendedores</span>
             </TabsTrigger>
             {verTopClientes && (
               <TabsTrigger value="clientes" className="gap-2">
                 <Users className="h-4 w-4" />
-                <span className="hidden sm:inline">Clientes</span>
+                <span>Clientes</span>
               </TabsTrigger>
             )}
             <TabsTrigger value="inventario" className="gap-2">
               <Package className="h-4 w-4" />
-              <span className="hidden sm:inline">Inventario</span>
+              <span>Inventario</span>
             </TabsTrigger>
             <TabsTrigger value="tiempo-reparacion" className="gap-2">
               <Clock className="h-4 w-4" />
-              <span className="hidden sm:inline">Tiempos</span>
+              <span>Tiempos</span>
               {bloqueado("tiempo-reparacion") && <Lock className="h-3 w-3 text-warning-text" aria-label="Plan Profesional" />}
             </TabsTrigger>
             <TabsTrigger value="tasa-retorno" className="gap-2">
               <Users className="h-4 w-4" />
-              <span className="hidden sm:inline">Retorno</span>
+              <span>Retorno</span>
               {bloqueado("tasa-retorno") && <Lock className="h-3 w-3 text-warning-text" aria-label="Plan Profesional" />}
             </TabsTrigger>
             <TabsTrigger value="fallas" className="gap-2">
               <AlertTriangle className="h-4 w-4" />
-              <span className="hidden sm:inline">Fallas</span>
+              <span>Fallas</span>
               {bloqueado("fallas") && <Lock className="h-3 w-3 text-warning-text" aria-label="Plan Profesional" />}
             </TabsTrigger>
             <TabsTrigger value="rentabilidad" className="gap-2">
               <DollarSign className="h-4 w-4" />
-              <span className="hidden sm:inline">Rentabilidad</span>
+              <span>Rentabilidad</span>
               {bloqueado("rentabilidad") && <Lock className="h-3 w-3 text-warning-text" aria-label="Plan Profesional" />}
             </TabsTrigger>
             <TabsTrigger value="rentabilidad-tecnicos" className="gap-2">
               <DollarSign className="h-4 w-4" />
-              <span className="hidden sm:inline">Rentab. técnico</span>
+              <span>Rentab. técnico</span>
               {bloqueado("rentabilidad-tecnicos") && <Lock className="h-3 w-3 text-warning-text" aria-label="Plan Profesional" />}
             </TabsTrigger>
             <TabsTrigger value="prediccion" className="gap-2">
               <Boxes className="h-4 w-4" />
-              <span className="hidden sm:inline">Predicción</span>
+              <span>Predicción</span>
               {bloqueado("prediccion") && <Lock className="h-3 w-3 text-warning-text" aria-label="Plan Profesional" />}
             </TabsTrigger>
           </TabsList>

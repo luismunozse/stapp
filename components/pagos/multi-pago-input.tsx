@@ -195,7 +195,7 @@ export function MultiPagoInput({
             {esCuentaCorriente && (
               <div className="text-xs p-2 rounded bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
                 <span className="text-muted-foreground">Saldo disponible: </span>
-                <span className="font-semibold text-blue-600">{formatPrice(saldoCuenta)}</span>
+                <span className="font-semibold text-info-text">{formatPrice(saldoCuenta)}</span>
                 {pago.monto > saldoCuenta && (
                   <div className="text-destructive-text mt-1">
                     El monto excede el saldo disponible
@@ -237,6 +237,7 @@ export function MultiPagoInput({
               <div>
                 <Label className="text-xs">Cuotas</Label>
                 <Input
+                  aria-label="Cuotas"
                   type="text"
                   inputMode="numeric"
                   min={1}
@@ -286,6 +287,7 @@ export function MultiPagoInput({
               <div>
                 <Label className="text-xs">Nro. de referencia</Label>
                 <Input
+                  aria-label="Nro. de referencia"
                   value={pago.referencia}
                   onChange={(e) => updatePago(index, { referencia: e.target.value })}
                   placeholder={

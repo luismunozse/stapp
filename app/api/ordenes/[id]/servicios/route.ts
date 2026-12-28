@@ -3,37 +3,9 @@ import { requireAuth } from "@/lib/auth-utils"
 import { actorDeSesion, cargarOrdenEnAlcance } from "@/lib/ordenes/alcance"
 import { bloqueoLineasOrdenCerrada } from "@/lib/ordenes/lineas-orden-cerrada"
 import { supabaseAdmin } from "@/lib/supabase"
-import { convertirALocal, type MonedaExtranjera } from "@/lib/currency/convert"
-import { conCotizacionDeOrden, cotizacionParaOrden, respuestaErrorDivisa } from "@/lib/currency/orden-divisa.server"
 import { z } from "zod"
 import { rejectIfPractica } from "@/lib/onboarding/practica"
-import { buscarVariante, leerVariantes, nombreConVariante } from "@/lib/servicios/variantes"
-
-const lineaSchema = z.discriminatedUnion("tipo", [
-  z.object({
-    tipo: z.literal("catalogo"),
-    servicioId: z.string().min(1),
-    cantidad: z.number().int().positive("La cantidad debe ser mayor a cero"),
-    precioUnitario: z.number().min(0).optional(),
-    // Servicio del catálogo con precio en divisa: precio en esa divisa que gana
-    // sobre el del catálogo (precioUnitario se ignora en ese caso).
-    precioOrigen: z.number().min(0).optional(),
-    // Variante de precio del servicio (448): su precio es el default y su
-    // nombre se suma al de la línea ("Cambio de pantalla – iPhone 12").
-    variante: z.string().trim().min(1).max(80).optional(),
-    incluidoEnPresupuesto: z.boolean().default(false),
-  }),
-  z.object({
-    tipo: z.literal("manual"),
-    nombre: z.string().min(1, "El nombre es requerido").max(120),
-    cantidad: z.number().int().positive("La cantidad debe ser mayor a cero"),
-    precioUnitario: z.number().min(0, "El precio no puede ser negativo"),
-    guardarEnCatalogo: z.boolean().default(false),
-    incluidoEnPresupuesto: z.boolean().default(false),
-    // Multimoneda S6: con moneda, precioUnitario viene en esa divisa.
-    moneda: z.enum(["USD", "EUR"]).optional(),
-  }),
-])
+import { agregarLineaServicio, lineaServicioSchema } from "@/lib/servicios/agregar-linea-orden.server"
 
 function lineaDTO(l: any) {
   return {
@@ -59,7 +31,7 @@ export async function POST(
     if (error) return error
 
     const { id: ordenId } = await params
-    const parsed = lineaSchema.parse(await request.json())
+    const parsed = lineaServicioSchema.parse(await request.json())
 
     // The order must belong to the org and be within the caller's scope. The RPC below
     // only knows the organization, so this is where a service line is kept off an order
@@ -73,104 +45,9 @@ export async function POST(
     const practica = await rejectIfPractica(ordenId, organizationId!)
     if (practica) return practica
 
-    // Snapshot de nombre y precio. Si viene del catálogo, se leen de ahí, pero
-    // el precio enviado gana: el catálogo es un default, no una atadura. Esta
-    // resolución queda fuera del RPC porque no es parte de la condición de
-    // carrera: solo lee el catálogo, no toca la orden.
-    let nombre: string
-    let precioUnitario: number
-    let servicioId: string | null = null
-    // Divisa de la línea y su precio en esa divisa (S6); null = moneda local.
-    let moneda: MonedaExtranjera | null = null
-    let precioOrigen: number | null = null
-
-    if (parsed.tipo === "catalogo") {
-      const { data: servicio } = await supabaseAdmin
-        .from("servicios")
-        .select("id, nombre, precio, moneda, variantes")
-        .eq("id", parsed.servicioId)
-        .eq("organization_id", organizationId!)
-        .is("deleted_at", null)
-        .single()
-
-      if (!servicio) {
-        return NextResponse.json({ error: "Servicio no encontrado" }, { status: 404 })
-      }
-
-      let precioCatalogo = Number(servicio.precio)
-      nombre = servicio.nombre
-      if (parsed.variante) {
-        const variante = buscarVariante(leerVariantes(servicio.variantes), parsed.variante)
-        if (!variante) {
-          return NextResponse.json(
-            { error: `El servicio ya no tiene la variante "${parsed.variante}". Volvé a abrir el formulario.` },
-            { status: 400 }
-          )
-        }
-        precioCatalogo = variante.precio
-        nombre = nombreConVariante(servicio.nombre, variante.nombre)
-      }
-
-      servicioId = servicio.id
-      if (servicio.moneda) {
-        moneda = servicio.moneda as MonedaExtranjera
-        precioOrigen = parsed.precioOrigen ?? precioCatalogo
-        precioUnitario = 0 // se calcula con la cotización de la orden
-      } else {
-        precioUnitario = parsed.precioUnitario ?? precioCatalogo
-      }
-    } else {
-      nombre = parsed.nombre
-      precioUnitario = parsed.precioUnitario
-      if (parsed.moneda) {
-        moneda = parsed.moneda
-        precioOrigen = parsed.precioUnitario
-      }
-    }
-
-    // Insert + suma + sincronización de costo_final en una única transacción,
-    // con SELECT ... FOR UPDATE sobre la orden: ver migration 301. Antes esto
-    // era un SELECT-then-decide-then-UPDATE en JS (cada llamada de supabase-js
-    // es su propia transacción), lo que dejaba una condición de carrera entre
-    // altas concurrentes sobre la misma orden.
-    const base = {
-      p_orden_id: ordenId,
-      p_organization_id: organizationId!,
-      p_servicio_id: servicioId,
-      p_nombre: nombre,
-      p_cantidad: parsed.cantidad,
-      // Ya está dentro de una cotización de la orden: no suma aparte (421).
-      p_incluido_en_presupuesto: parsed.incluidoEnPresupuesto,
-    }
-    let result: any
-    if (moneda && precioOrigen != null) {
-      const cot = await cotizacionParaOrden({ ordenId, organizationId: organizationId!, moneda, nombre })
-      if (!cot.ok) return cot.respuesta
-      const origen = precioOrigen
-      const divisa = moneda
-      result = await conCotizacionDeOrden(cot.cotizacion, async (c) => {
-        const r = await supabaseAdmin.rpc("agregar_servicio_orden", {
-          ...base,
-          p_precio_unitario: convertirALocal(origen, c.tipoCambio, c.unidad),
-          p_moneda: divisa,
-          p_precio_origen: origen,
-          p_tipo_cambio: c.tipoCambio,
-          p_tipo_cambio_fuente: c.fuente,
-        })
-        if (r.error) throw r.error
-        return r.data
-      })
-      const enDivisa = respuestaErrorDivisa(result)
-      if (enDivisa) return enDivisa
-    } else {
-      const r = await supabaseAdmin.rpc("agregar_servicio_orden", { ...base, p_precio_unitario: precioUnitario })
-      if (r.error) throw r.error
-      result = r.data
-    }
-
-    if (result?.error) {
-      return NextResponse.json({ error: result.error }, { status: 404 })
-    }
+    const linea = await agregarLineaServicio({ ordenId, organizationId: organizationId!, linea: parsed })
+    if (!linea.ok) return linea.respuesta
+    const { result, nombre, precioUnitario, moneda, precioOrigen } = linea
 
     // Alta oportunista en el catálogo: permite construirlo trabajando, sin
     // configuración previa. Un fallo acá no invalida la línea ya creada.

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { IconButton } from "@/components/ui/icon-button"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -14,7 +14,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  X,
   Bug,
   Lightbulb,
   HelpCircle,
@@ -22,6 +21,7 @@ import {
   Trash2,
 } from "lucide-react"
 import { AroCarga } from "@/components/ui/spinner"
+import { useModal } from "@/contexts/modal-context"
 
 interface TicketCreateDialogProps {
   onClose: () => void
@@ -42,6 +42,20 @@ export function TicketCreateDialog({ onClose, onSuccess }: TicketCreateDialogPro
   const [imagenes, setImagenes] = useState<{ data: string; mime: string; preview: string }[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
+  const { confirm } = useModal()
+
+  const pedirCierre = async () => {
+    if (loading) return
+    const hayAlgo = asunto.trim() || descripcion.trim() || imagenes.length > 0
+    if (hayAlgo && !(await confirm({
+      title: "¿Cerrar sin enviar?",
+      description: "Se pierde lo que escribiste.",
+      confirmText: "Cerrar sin enviar",
+      cancelText: "Seguir escribiendo",
+      variant: "warning",
+    }))) return
+    onClose()
+  }
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files
@@ -116,16 +130,17 @@ export function TicketCreateDialog({ onClose, onSuccess }: TicketCreateDialogPro
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-background rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-4 border-b">
-          <h2 className="text-lg font-semibold">Nuevo ticket de soporte</h2>
-          <IconButton label="Cerrar" variant="ghost" onClick={onClose}>
-            <X className="h-4 w-4" />
-          </IconButton>
-        </div>
+    <Dialog open onOpenChange={(abierto) => !abierto && void pedirCierre()}>
+      <DialogContent
+        aria-describedby={undefined}
+        // Tocar afuera no cierra: era fácil perder el mensaje sin querer.
+        onInteractOutside={(e) => e.preventDefault()}
+      >
+        <DialogHeader>
+          <DialogTitle>Nuevo ticket de soporte</DialogTitle>
+        </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="p-4 space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {/* Tipo de ticket */}
           <div className="space-y-2">
             <p id="ticket-tipo" className="text-sm font-medium leading-none">Tipo de consulta *</p>
@@ -237,11 +252,11 @@ export function TicketCreateDialog({ onClose, onSuccess }: TicketCreateDialogPro
           </div>
 
           {error && (
-            <p className="text-sm text-destructive-text">{error}</p>
+            <p role="alert" className="text-sm text-destructive-text">{error}</p>
           )}
 
           <div className="flex gap-2 justify-end pt-2">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={() => void pedirCierre()} disabled={loading}>
               Cancelar
             </Button>
             <Button type="submit" disabled={loading || !tipo || !asunto || !descripcion}>
@@ -256,7 +271,7 @@ export function TicketCreateDialog({ onClose, onSuccess }: TicketCreateDialogPro
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

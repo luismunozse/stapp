@@ -124,7 +124,7 @@ export function FeatureUsageContent() {
                 year: "numeric",
                 timeZone: DEFAULT_TIMEZONE,
               })}
-              <span className="text-muted-foreground/60">· cron diario 3 AM</span>
+              <span className="text-muted-foreground">· cron diario 3 AM</span>
             </p>
         )
       }
@@ -255,7 +255,7 @@ export function FeatureUsageContent() {
               <div className="flex gap-2 mt-2">
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input placeholder="Buscar organización..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
+                  <Input aria-label="Buscar organización" placeholder="Buscar organización..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
                 </div>
                 <Button variant="outline" size="sm" onClick={() => setSortBy(s => s === "adoption" ? "ordenes" : s === "ordenes" ? "nombre" : "adoption")}>
                   <ArrowUpDown className="h-4 w-4 mr-1" />
@@ -267,8 +267,10 @@ export function FeatureUsageContent() {
               <div className="space-y-2 max-h-[600px] overflow-y-auto">
                 {filteredOrgs.map(org => (
                   <div key={org.id}>
-                    <div
-                      className="flex items-center justify-between py-3 px-3 border rounded-lg hover:bg-muted/50 transition-colors cursor-pointer"
+                    <button
+                      type="button"
+                      aria-expanded={expandedOrg === org.id}
+                      className="flex w-full items-center justify-between py-3 px-3 text-left border rounded-lg hover:bg-muted/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       onClick={() => setExpandedOrg(expandedOrg === org.id ? null : org.id)}
                     >
                       <div className="min-w-0 flex-1">
@@ -294,7 +296,7 @@ export function FeatureUsageContent() {
                           </span>
                         </div>
                       </div>
-                    </div>
+                    </button>
 
                     {/* Expanded: feature detail */}
                     {expandedOrg === org.id && (

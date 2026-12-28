@@ -35,6 +35,8 @@ export function NievePanelNavidad() {
           className={cn(
             "absolute inset-y-0",
             i % 2 === 1 && "hidden sm:block",
+            // Son copos de adorno, no texto.
+            // eslint-disable-next-line stapp/texto-con-transparencia
             i % 3 === 0 ? "text-sky-500/60 dark:text-white/70" : "text-primary/50 dark:text-primary/80"
           )}
           style={{ left: `${left}%`, animationDuration: `${duracion}s`, animationDelay: `${desfase}s` }}

@@ -129,7 +129,7 @@ function NotificationItem({
           </p>
         </button>
           <div className="flex items-center gap-2 mt-1">
-            <p className="text-xs text-muted-foreground/70">
+            <p className="text-xs text-muted-foreground">
               {timeAgo(notification.created_at, timezone)}
             </p>
             {(bodyIsLong || titleIsLong) && (

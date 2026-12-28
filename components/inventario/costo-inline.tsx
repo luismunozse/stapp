@@ -77,6 +77,8 @@ export function CostoInline({ itemId, costo, moneda, onGuardado }: CostoInlinePr
   }
 
   return (
+    // El clic no es una acción: frena el de la fila, que abre el producto.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events
     <form
       className="flex items-center justify-end gap-1"
       onClick={(e) => e.stopPropagation()}

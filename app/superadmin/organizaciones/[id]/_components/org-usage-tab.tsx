@@ -88,7 +88,8 @@ export function OrgUsageTab({ usage, ordersHistory = [] }: OrgUsageTabProps) {
                 Storage usado: {(usage.storage_used_mb || 0).toFixed(2)} MB
               </div>
               <div className="text-sm text-muted-foreground">
-                Período inicio: {formatDate(usage.periodo_inicio)}
+                {/* La base guarda el comienzo del mes en UTC. */}
+                Período inicio: {formatDate(usage.periodo_inicio, "UTC")}
               </div>
             </div>
           )}

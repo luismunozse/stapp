@@ -24,38 +24,38 @@ export function CtaBand() {
             días gratis. Sin tarjeta.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link
-              href="/registro?plan=profesional"
-              className="w-full sm:w-auto"
-              onClick={() =>
-                track("landing_cta_click", { cta: "final_band", label: "Probar gratis" })
-              }
+            <Button
+              asChild
+              size="lg"
+              className="group h-14 w-full rounded-full bg-white px-10 py-6 text-lg text-primary shadow-lg hover:bg-white/90 sm:w-auto"
             >
-              <Button
-                size="lg"
-                className="group h-14 w-full rounded-full bg-white px-10 py-6 text-lg text-primary shadow-lg hover:bg-white/90 sm:w-auto"
+              <Link
+                href="/registro?plan=profesional"
+                onClick={() =>
+                  track("landing_cta_click", { cta: "final_band", label: "Probar gratis" })
+                }
               >
                 Probar gratis
                 <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
-              </Button>
-            </Link>
-            <a
-              href={WHATSAPP_DEMO_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full sm:w-auto"
-              onClick={() =>
-                track("landing_cta_click", { cta: "final_band_demo", label: "Agendar una demo" })
-              }
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="lg"
+              variant="outline"
+              className="h-14 w-full rounded-full border-white/40 bg-transparent px-8 py-6 text-lg text-primary-foreground hover:bg-white/10 hover:text-primary-foreground sm:w-auto"
             >
-              <Button
-                size="lg"
-                variant="outline"
-                className="h-14 w-full rounded-full border-white/40 bg-transparent px-8 py-6 text-lg text-primary-foreground hover:bg-white/10 hover:text-primary-foreground sm:w-auto"
+              <a
+                href={WHATSAPP_DEMO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() =>
+                  track("landing_cta_click", { cta: "final_band_demo", label: "Agendar una demo" })
+                }
               >
                 Agendar una demo
-              </Button>
-            </a>
+              </a>
+            </Button>
           </div>
         </div>
       </div>

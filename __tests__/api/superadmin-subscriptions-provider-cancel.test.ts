@@ -47,7 +47,6 @@ const sub = (over: Record<string, unknown>) => ({
   canceled_at: null,
   payment_provider: "MERCADOPAGO",
   mercadopago_preapproval_id: "pre-1",
-  rebill_subscription_id: null,
   creem_subscription_id: null,
   ...over,
 })
@@ -112,12 +111,6 @@ describe("superadmin: cancelación del débito automático de MercadoPago", () =
       const res = await bulk(post({ action, organizationIds: ["o1", "o2"], immediate: true }))
       expect(await res.json()).toMatchObject({ successCount: 1, errorCount: 1 })
       expect(creem.cancelCreemSubscription).toHaveBeenCalledWith("sub_2")
-    })
-
-    it("un id viejo de Rebill no traba la acción", async () => {
-      montarSupabaseEnMemoria({ subscriptions: [conCreem({ rebill_subscription_id: "rb_vieja" })] })
-      const res = await cancel(post({ organizationId: "o1", immediate: true }))
-      expect(res.status).toBe(200)
     })
   })
 

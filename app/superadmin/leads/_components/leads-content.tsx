@@ -20,6 +20,7 @@ import {
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { EnlaceFila } from "@/components/ui/enlace-fila"
 import { PageShell } from "@/components/ui/page-shell"
 import { DataTablePagination } from "@/components/ui/data-table"
 import { Input } from "@/components/ui/input"
@@ -200,6 +201,7 @@ export function LeadsContent() {
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
+                aria-label="Buscar por nombre, email, teléfono"
                 placeholder="Buscar por nombre, email, teléfono..."
                 value={search}
                 onChange={(e) => filtrar(setSearch)(e.target.value)}
@@ -208,7 +210,7 @@ export function LeadsContent() {
               />
             </div>
             <Select value={estado} onValueChange={filtrar(setEstado)}>
-              <SelectTrigger className="w-full sm:w-[160px]">
+              <SelectTrigger aria-label="Estado" className="w-full sm:w-[160px]">
                 <Filter className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Estado" />
               </SelectTrigger>
@@ -222,7 +224,7 @@ export function LeadsContent() {
               </SelectContent>
             </Select>
             <Select value={origen} onValueChange={filtrar(setOrigen)}>
-              <SelectTrigger className="w-full sm:w-[140px]">
+              <SelectTrigger aria-label="Origen" className="w-full sm:w-[140px]">
                 <SelectValue placeholder="Origen" />
               </SelectTrigger>
               <SelectContent>
@@ -233,7 +235,7 @@ export function LeadsContent() {
               </SelectContent>
             </Select>
             <Select value={urgencia} onValueChange={filtrar(setUrgencia)}>
-              <SelectTrigger className="w-full sm:w-[140px]">
+              <SelectTrigger aria-label="Urgencia" className="w-full sm:w-[140px]">
                 <Flame className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Urgencia" />
               </SelectTrigger>
@@ -245,7 +247,7 @@ export function LeadsContent() {
               </SelectContent>
             </Select>
             <Select value={minScore} onValueChange={filtrar(setMinScore)}>
-              <SelectTrigger className="w-full sm:w-[140px]">
+              <SelectTrigger aria-label="Puntaje mínimo" className="w-full sm:w-[140px]">
                 <Sparkles className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Score mín." />
               </SelectTrigger>
@@ -258,7 +260,7 @@ export function LeadsContent() {
               </SelectContent>
             </Select>
             <Select value={sort} onValueChange={filtrar(setSort)}>
-              <SelectTrigger className="w-full sm:w-[160px]">
+              <SelectTrigger aria-label="Ordenar por" className="w-full sm:w-[160px]">
                 <TrendingUp className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Ordenar" />
               </SelectTrigger>
@@ -295,8 +297,7 @@ export function LeadsContent() {
               {leads.map((lead) => (
                 <div
                   key={lead.id}
-                  className="flex items-center gap-4 p-3 rounded-lg border hover:bg-muted/50 cursor-pointer transition-colors"
-                  onClick={() => router.push(`/superadmin/leads/${lead.id}`)}
+                  className="relative flex items-center gap-4 p-3 rounded-lg border hover:bg-muted/50 transition-colors"
                 >
                   {/* Avatar */}
                   <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm flex-shrink-0">
@@ -306,13 +307,13 @@ export function LeadsContent() {
                   {/* Info */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      {lead.nombre ? (
-                        <span className="font-medium truncate">{lead.nombre}</span>
-                      ) : lead.email ? (
-                        <span className="font-medium truncate">{lead.email.split("@")[0]}</span>
-                      ) : (
-                        <span className="font-medium italic text-muted-foreground">Sin nombre</span>
-                      )}
+                      <EnlaceFila
+                        estirado
+                        href={`/superadmin/leads/${lead.id}`}
+                        className={cn("font-medium truncate", !lead.nombre && !lead.email && "italic text-muted-foreground")}
+                      >
+                        {lead.nombre || lead.email?.split("@")[0] || "Sin nombre"}
+                      </EnlaceFila>
                       <Badge variant="outline" className={cn("text-xs px-1.5 py-0 font-semibold", scoreBadgeClass(lead.score))}>
                         <Sparkles className="w-2.5 h-2.5 mr-0.5" />
                         {lead.score}
@@ -366,7 +367,7 @@ export function LeadsContent() {
                         {lead.resumen_conversacion}
                       </p>
                     ) : lead.interes ? (
-                      <p className="text-xs text-muted-foreground/80 mt-0.5 truncate italic" title={lead.interes}>
+                      <p className="text-xs text-muted-foreground mt-0.5 truncate italic" title={lead.interes}>
                         “{lead.interes}”
                       </p>
                     ) : null}
@@ -389,7 +390,7 @@ export function LeadsContent() {
                         Chat
                       </Badge>
                     )}
-                    <Eye className="w-4 h-4 text-muted-foreground" aria-label="Ver detalle" />
+                    <Eye className="w-4 h-4 text-muted-foreground" aria-hidden />
                   </div>
                 </div>
               ))}

@@ -185,8 +185,7 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
                 return (
                   <li
                     key={it.id}
-                    onClick={() => toggle(it.id)}
-                    className={`flex items-center gap-3 p-2.5 rounded-md border cursor-pointer transition-colors ${
+                    className={`relative flex items-center gap-3 p-2.5 rounded-md border cursor-pointer transition-colors ${
                       isSel ? "border-primary bg-primary/5" : "hover:bg-muted/50"
                     }`}
                   >
@@ -195,12 +194,9 @@ export function CatalogoImportInventarioDialog({ open, onClose, onImported, cate
                       role="checkbox"
                       aria-checked={isSel}
                       aria-label={`Seleccionar ${it.nombre}`}
-                      onClick={(e) => {
-                        // La fila entera también alterna: sin esto se marcaría y desmarcaría a la vez.
-                        e.stopPropagation()
-                        toggle(it.id)
-                      }}
-                      className={`h-5 w-5 rounded border-2 flex items-center justify-center shrink-0 ${
+                      onClick={() => toggle(it.id)}
+                      // Su área cubre la fila: se puede tocar en cualquier parte.
+                      className={`h-5 w-5 rounded border-2 after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring flex items-center justify-center shrink-0 ${
                         isSel ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"
                       }`}
                     >

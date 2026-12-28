@@ -37,6 +37,13 @@ describe("DataTable accesible", () => {
     expect(onSort).toHaveBeenCalledWith("codigo")
   })
 
+  it("no ofrece ordenar si la lista no sabe ordenarse", () => {
+    montar()
+
+    const encabezado = screen.getByRole("columnheader", { name: "Código" })
+    expect(within(encabezado).queryByRole("button")).toBeNull()
+  })
+
   it("las casillas dicen qué seleccionan", () => {
     montar({ selectable: true, onSelectionChange: vi.fn(), rowLabel: (f) => `orden ${f.codigo}` })
     expect(screen.getByRole("checkbox", { name: "Seleccionar todas las filas" })).toBeInTheDocument()

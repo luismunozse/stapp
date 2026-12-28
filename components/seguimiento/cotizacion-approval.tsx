@@ -288,16 +288,12 @@ export function CotizacionApproval({
         {/* Actions */}
         <div className="flex flex-col gap-2">
           {cotizacion.publicToken && (
-            <a
-              href={`/api/public/cotizaciones/${cotizacion.publicToken}/pdf`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <Button variant="outline" size="sm" className="w-full">
+            <Button asChild variant="outline" size="sm" className="w-full">
+              <a href={`/api/public/cotizaciones/${cotizacion.publicToken}/pdf`} target="_blank" rel="noopener noreferrer">
                 <Download className="mr-2 h-4 w-4" />
                 Descargar PDF del presupuesto
-              </Button>
-            </a>
+              </a>
+            </Button>
           )}
 
           {!isExpired && !showApproval && !showReject && (
@@ -332,6 +328,7 @@ export function CotizacionApproval({
             </p>
 
             <Textarea
+              aria-label="Motivo del rechazo (opcional)"
               placeholder="Motivo del rechazo (opcional)"
               value={rejectMotivo}
               onChange={(e) => setRejectMotivo(e.target.value)}

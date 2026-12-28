@@ -299,15 +299,11 @@ export default function PagosPage() {
             <Eye className="h-4 w-4" />
           </Button>
           {payment.receipt_url && isSafeUrl(payment.receipt_url) && (
-            <a
-              href={payment.receipt_url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <Button size="sm" variant="ghost" title="Ver recibo">
-                <ExternalLink className="h-4 w-4" />
-              </Button>
-            </a>
+            <Button asChild size="sm" variant="ghost">
+              <a href={payment.receipt_url} target="_blank" rel="noopener noreferrer" title="Ver recibo" aria-label="Ver recibo">
+                <ExternalLink className="h-4 w-4" aria-hidden />
+              </a>
+            </Button>
           )}
         </div>
       ),
@@ -457,6 +453,7 @@ export default function PagosPage() {
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label="Buscar organización"
                 placeholder="Buscar organización..."
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
@@ -470,7 +467,7 @@ export default function PagosPage() {
                 setPage(1)
               }}
             >
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger aria-label="Estado" className="w-[180px]">
                 <SelectValue placeholder="Todos los estados" />
               </SelectTrigger>
               <SelectContent>
@@ -488,7 +485,7 @@ export default function PagosPage() {
                 setPage(1)
               }}
             >
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger aria-label="Proveedor" className="w-[180px]">
                 <SelectValue placeholder="Todos los proveedores" />
               </SelectTrigger>
               <SelectContent>
@@ -501,6 +498,7 @@ export default function PagosPage() {
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">Desde:</span>
               <Input
+                aria-label="Desde"
                 type="date"
                 value={dateFrom}
                 onChange={(e) => {
@@ -513,6 +511,7 @@ export default function PagosPage() {
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">Hasta:</span>
               <Input
+                aria-label="Hasta"
                 type="date"
                 value={dateTo}
                 onChange={(e) => {

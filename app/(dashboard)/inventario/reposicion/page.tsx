@@ -289,17 +289,17 @@ export default function ReposicionPage() {
             return (
               <Card key={key}>
                 <CardHeader
-                  className="p-3 cursor-pointer hover:bg-muted/30"
-                  onClick={() => setExpandidos((p) => ({ ...p, [key]: !expanded }))}
+                  className="relative p-3 cursor-pointer hover:bg-muted/30"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 min-w-0">
-                      {/* El clic sube a la cabecera: el botón está para el teclado y el lector de pantalla. */}
+                      {/* Su área cubre la cabecera: la casilla va por encima. */}
                       <button
                         type="button"
                         aria-expanded={expanded}
                         aria-label={`${expanded ? "Ocultar" : "Mostrar"} ítems de ${g.proveedorNombre || "sin proveedor"}`}
-                        className="shrink-0 rounded"
+                        onClick={() => setExpandidos((p) => ({ ...p, [key]: !expanded }))}
+                        className="shrink-0 rounded after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
                       >
                         {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                       </button>
@@ -309,8 +309,7 @@ export default function ReposicionPage() {
                         checked={allSelected}
                         ref={(el) => { if (el) el.indeterminate = seleccionadosGrupo > 0 && !allSelected }}
                         onChange={(e) => toggleGrupo(key, e.target.checked)}
-                        onClick={(e) => e.stopPropagation()}
-                        className="h-4 w-4"
+                        className="relative z-10 h-4 w-4"
                       />
                       <Truck className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <CardTitle className="text-sm font-medium truncate">

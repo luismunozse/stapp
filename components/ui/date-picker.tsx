@@ -29,6 +29,8 @@ function useIsTouchDevice() {
   return isTouch
 }
 
+const PLACEHOLDER = "Seleccionar fecha"
+
 interface DatePickerProps {
   id?: string
   label?: string
@@ -47,7 +49,7 @@ export function DatePicker({
   label,
   value,
   onChange,
-  placeholder = "Seleccionar fecha",
+  placeholder = PLACEHOLDER,
   required,
   min,
   max,
@@ -56,6 +58,10 @@ export function DatePicker({
 }: DatePickerProps) {
   const [open, setOpen] = React.useState(false)
   const isTouch = useIsTouchDevice()
+  const idPropio = React.useId()
+  // Sin etiqueta propia ni de quien lo usa (que la une por el id), el placeholder
+  // dice de qué fecha es ("Ingreso desde").
+  const sinEtiqueta = !label && !id && placeholder !== PLACEHOLDER
 
   // Convertir string YYYY-MM-DD a Date
   const selectedDate = React.useMemo(() => {
@@ -104,8 +110,13 @@ export function DatePicker({
             {required && <span className="text-destructive-text ml-1">*</span>}
           </Label>
         )}
+        {/* Un campo de fecha del celular no muestra el placeholder: vacío no decía de qué era. */}
+        {sinEtiqueta && (
+          <Label htmlFor={id ?? idPropio} className="text-xs text-muted-foreground">{placeholder}</Label>
+        )}
         <Input
-          id={id}
+          id={id ?? idPropio}
+          aria-label={label || id || sinEtiqueta ? undefined : placeholder}
           type="date"
           value={value || ""}
           onChange={(e) => onChange?.(e.target.value)}
@@ -143,6 +154,7 @@ export function DatePicker({
             <CalendarIcon className="mr-2 h-4 w-4 text-muted-foreground" />
             {selectedDate ? (
               <span className="text-foreground">
+                {sinEtiqueta && <span className="sr-only">{placeholder}: </span>}
                 {format(selectedDate, "PPP", { locale: es })}
               </span>
             ) : (
@@ -241,6 +253,7 @@ export function DateRangePicker({
         <div className="flex items-center gap-2">
           <Input
             id={id}
+            aria-label={`${label ?? placeholder}: desde`}
             type="date"
             value={from || ""}
             onChange={(e) =>
@@ -252,6 +265,7 @@ export function DateRangePicker({
           />
           <span className="text-muted-foreground text-sm">—</span>
           <Input
+            aria-label={`${label ?? placeholder}: hasta`}
             type="date"
             value={to || ""}
             onChange={(e) =>

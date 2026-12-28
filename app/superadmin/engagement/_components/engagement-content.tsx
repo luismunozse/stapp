@@ -694,7 +694,7 @@ export function EngagementContent() {
                 <div className="flex gap-2 mt-2">
                   <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input placeholder="Buscar organización..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
+                    <Input aria-label="Buscar organización" placeholder="Buscar organización..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
                   </div>
                   <Button variant="outline" size="sm" onClick={() => setSortBy(s => s === "riesgo" ? "engagement" : s === "engagement" ? "ordenes" : "riesgo")}>
                     <ArrowUpDown className="h-4 w-4 mr-1" />
@@ -1088,15 +1088,17 @@ export function EngagementContent() {
             </p>
             <div className="space-y-4 py-2">
               <div className="space-y-2">
-                <Label>Título</Label>
+                <Label htmlFor="engagement-titulo">Título</Label>
                 <Input
+                  id="engagement-titulo"
                   value={broadcastMsg.title}
                   onChange={e => setBroadcastMsg(m => ({ ...m, title: e.target.value }))}
                 />
               </div>
               <div className="space-y-2">
-                <Label>Mensaje</Label>
+                <Label htmlFor="engagement-mensaje">Mensaje</Label>
                 <Textarea
+                  id="engagement-mensaje"
                   value={broadcastMsg.message}
                   onChange={e => setBroadcastMsg(m => ({ ...m, message: e.target.value }))}
                   rows={3}
@@ -1124,8 +1126,9 @@ export function EngagementContent() {
             </DialogHeader>
             <div className="space-y-4 py-2">
               <div className="space-y-2">
-                <Label>Días a extender</Label>
+                <Label htmlFor="engagement-dias-a-extender">Días a extender</Label>
                 <Input
+                  id="engagement-dias-a-extender"
                   type="number"
                   min={1}
                   max={90}
@@ -1135,8 +1138,9 @@ export function EngagementContent() {
                 <p className="text-xs text-muted-foreground">Máximo 90 días</p>
               </div>
               <div className="space-y-2">
-                <Label>Motivo (opcional)</Label>
+                <Label htmlFor="engagement-motivo">Motivo (opcional)</Label>
                 <Textarea
+                  id="engagement-motivo"
                   placeholder="Ej: cliente prometedor, pidió más tiempo para evaluar..."
                   value={trialForm.motivo}
                   onChange={e => setTrialForm(f => ({ ...f, motivo: e.target.value }))}

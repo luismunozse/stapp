@@ -192,6 +192,19 @@ describe("ImportarPreciosPage — borrador local", () => {
     expect(body.options.onlyIncreasePrices).toBe(true)
   })
 
+  it("la fila de encabezados se elige con el teclado y dice cuál está elegida", async () => {
+    renderPage()
+    await subirArchivo()
+
+    const segunda = screen.getByRole("button", { name: /^Usar la fila 2 como encabezados/ })
+    const primera = screen.getByRole("button", { name: /^Usar la fila 1 como encabezados/ })
+    fireEvent.click(primera)
+    expect(primera).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(segunda)
+    expect(segunda).toHaveAttribute("aria-pressed", "true")
+    expect(primera).toHaveAttribute("aria-pressed", "false")
+  })
+
   it("usa el auto-detect cuando el mapeo restaurado no entra en la planilla nueva", async () => {
     // Otra planilla, menos columnas: los indices guardados apuntan a columnas
     // que ya no existen. Restaurarlos manda a la API un mapeo que no significa
