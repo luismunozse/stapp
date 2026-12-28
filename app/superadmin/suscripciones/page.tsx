@@ -86,7 +86,7 @@ interface SubsResponse {
     trialing: number
     expiredTrials: number
     canceled: number
-    past_due?: number
+    past_due: number
   }
 }
 
@@ -121,7 +121,7 @@ export default function SuscripcionesPage() {
   const [page, setPage] = useState(1)
   const [exportando, setExportando] = useState(false)
   const [total, setTotal] = useState(0)
-  const [counts, setCounts] = useState({ active: 0, trialing: 0, expiredTrials: 0, canceled: 0 })
+  const [counts, setCounts] = useState({ active: 0, trialing: 0, expiredTrials: 0, past_due: 0, canceled: 0 })
 
   // Seleccion bulk
   const [selectedKeys, setSelectedIds] = useState<Set<string>>(new Set())
@@ -387,7 +387,7 @@ export default function SuscripcionesPage() {
         return <Badge variant="secondary">Trial</Badge>
       }
       case "PAST_DUE":
-        return <Badge variant="destructive">Pago pendiente</Badge>
+        return <Badge variant="destructive">Pago vencido</Badge>
       case "CANCELED":
         return <Badge variant="destructive">Cancelada</Badge>
       default:
@@ -545,12 +545,13 @@ export default function SuscripcionesPage() {
     >
 
       {/* Stats */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-6">
         <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Activas</p><p className="text-2xl font-bold text-success-text">{counts.active}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">En trial</p><p className="text-2xl font-bold text-blue-600">{counts.trialing}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Trials vencidos</p><p className="text-2xl font-bold text-destructive-text">{counts.expiredTrials}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Pago vencido</p><p className="text-2xl font-bold text-destructive-text">{counts.past_due}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Canceladas</p><p className="text-2xl font-bold text-warning-text">{counts.canceled}</p></CardContent></Card>
-        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Total</p><p className="text-2xl font-bold">{counts.active + counts.trialing + counts.expiredTrials + counts.canceled}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Total</p><p className="text-2xl font-bold">{counts.active + counts.trialing + counts.expiredTrials + counts.past_due + counts.canceled}</p></CardContent></Card>
       </div>
 
       {/* Bulk actions bar */}
@@ -591,7 +592,7 @@ export default function SuscripcionesPage() {
                 <SelectItem value="all">Todos los estados</SelectItem>
                 <SelectItem value="active">Activas</SelectItem>
                 <SelectItem value="trialing">En prueba</SelectItem>
-                <SelectItem value="past_due">Pago pendiente</SelectItem>
+                <SelectItem value="past_due">Pago vencido</SelectItem>
                 <SelectItem value="canceled">Canceladas</SelectItem>
               </SelectContent>
             </Select>

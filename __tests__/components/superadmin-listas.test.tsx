@@ -84,7 +84,7 @@ describe("exportar trae todas las páginas", () => {
       id: `s${o.id}`, status: "ACTIVE", payment_provider: null, billing_period: null, trial_end: null, current_period_end: null,
       cancel_at_period_end: false, created_at: "2026-10-01T10:00:00Z", plans: { id: "f", nombre: "Free", slug: "free", tipo: "FREE" }, organization: o,
     }))
-    red((url) => paginar(url, "subscriptions", subscriptions, { counts: { active: 250, trialing: 0, expiredTrials: 0, canceled: 0 } }))
+    red((url) => paginar(url, "subscriptions", subscriptions, { counts: { active: 250, trialing: 0, expiredTrials: 0, past_due: 0, canceled: 0 } }))
     render(<SuscripcionesPage />)
     await screen.findAllByText("Taller 0")
     await exportar()

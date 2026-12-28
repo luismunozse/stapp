@@ -966,7 +966,7 @@ export default function OrganizacionesPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-destructive-text" />
-              Archivar {selectedIds.length} organizaciones
+              Archivar {selectedIds.length} {selectedIds.length === 1 ? "organización" : "organizaciones"}
             </DialogTitle>
             <DialogDescription>
               Estás por archivar {selectedIds.length} organización{selectedIds.length > 1 ? "es" : ""}: sus
