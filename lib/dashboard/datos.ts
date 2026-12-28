@@ -4,6 +4,7 @@ import { contarReclamosAbiertos, resumenGarantiasPorVencer } from "@/lib/garanti
 import { ordenesYaCobradas, type FacturaDeOrden } from "@/lib/reportes/facturas-sin-cobro"
 import { traerTodas } from "@/lib/supabase-paginar"
 import { ESTADOS_ORDEN } from "@/lib/estado-orden-ui"
+import type { BloqueInicio } from "@/lib/dashboard/fallas"
 import { mismosDiasDelMesAnterior } from "@/lib/finanzas/comparacion-periodo"
 import {
   DEFAULT_TIMEZONE,
@@ -60,10 +61,9 @@ export function remitosSinCobro<T extends { orden_id: string }>(
 const ESTADOS_EN_CURSO = ["RECIBIDO", "EN_DIAGNOSTICO", "PRESUPUESTADO", "APROBADO", "EN_REPARACION", "ESPERANDO_REPUESTO"]
 const ESTADOS_TERMINADOS = ["REPARADO", "ENTREGADO", "ENTREGADO_SIN_REPARACION", "ENTREGADO_SIN_COBRO"]
 
-async function contar(consulta: any): Promise<number> {
+async function contar(consulta: any): Promise<{ total: number; error: unknown }> {
   const { count, error } = await consulta
-  if (error) console.error("Dashboard: no se pudieron contar las órdenes:", error)
-  return count ?? 0
+  return { total: count ?? 0, error }
 }
 
 /** La página cuenta filas: se arma una por orden contada, sin traerlas de la base. */
@@ -74,6 +74,13 @@ export async function consultarDatosDashboard(
   alcance: AlcanceOrdenes,
   timeZone: string = DEFAULT_TIMEZONE
 ) {
+  // Lo que no se pudo leer: la página no lo muestra como cero ni guarda el resultado.
+  const fallas = new Set<BloqueInicio>()
+  const anotarFalla = (bloque: BloqueInicio, error: unknown) => {
+    if (!error) return
+    console.error(`Dashboard: no se pudo leer "${bloque}":`, error)
+    fallas.add(bloque)
+  }
   // Order-derived queries follow the caller's order read scope. The scope is also
   // part of the cache key of the page's unstable_cache (it is an argument).
   // The builders are deliberately loosely typed: a select string held in a variable
@@ -103,9 +110,11 @@ export async function consultarDatosDashboard(
   const contarOrdenes = (): any => ordenesQ("id", { count: "exact", head: true })
   const ordenesPorEstadoQ = async () => {
     const porEstado = await Promise.all(
-      ESTADOS_ORDEN.map(async (estado) =>
-        repetir(await contar(contarOrdenes().eq("estado", estado)), { estado: estado as string })
-      )
+      ESTADOS_ORDEN.map(async (estado) => {
+        const { total, error } = await contar(contarOrdenes().eq("estado", estado))
+        anotarFalla("graficos", error)
+        return repetir(total, { estado: estado as string })
+      })
     )
     return { data: porEstado.flat() }
   }
@@ -114,13 +123,15 @@ export async function consultarDatosDashboard(
     const { data: usuarios, error } = await traerTodas<{ id: string; nombre: string | null }>(() =>
       supabaseAdmin.from("users").select("id, nombre").eq("organization_id", organizationId).order("id")
     )
-    if (error) console.error("Dashboard: no se pudieron leer los técnicos:", error)
+    anotarFalla("graficos", error)
     const porTecnico = await Promise.all(
       usuarios.map(async ({ id, nombre }) => {
         const [enCurso, terminadas] = await Promise.all(
-          [ESTADOS_EN_CURSO, ESTADOS_TERMINADOS].map((estados) =>
-            contar(contarOrdenes().eq("tecnico_id", id).in("estado", estados))
-          )
+          [ESTADOS_EN_CURSO, ESTADOS_TERMINADOS].map(async (estados) => {
+            const { total, error } = await contar(contarOrdenes().eq("tecnico_id", id).in("estado", estados))
+            anotarFalla("graficos", error)
+            return total
+          })
         )
         const fila = { tecnico_id: id, users: { nombre } }
         return [
@@ -150,7 +161,7 @@ export async function consultarDatosDashboard(
   // "Reclamos abiertos" del strip del ADMIN: el total de la pestaña Reclamos
   // abiertos de /garantias (misma consulta). Arranca ya y se espera al final.
   const reclamosAbiertosQ = contarReclamosAbiertos(organizationId, alcance).catch((err) => {
-    console.error("Dashboard: no se pudieron contar los reclamos abiertos:", err)
+    anotarFalla("reclamos", err)
     return 0
   })
 
@@ -178,8 +189,8 @@ export async function consultarDatosDashboard(
   const ordenesYaCobradasQ = Promise.all([facturasMesQ, facturas7DiasQ, facturasHoyQ, facturasMesAnteriorQ])
     .then((rs) => ordenesYaCobradas(organizationId, rs.flatMap((r) => (r.data ?? []) as FacturaDeOrden[])))
     .catch((err) => {
-      // La página igual descarta las que tienen un cobro en el mismo período.
-      console.error("Dashboard: no se pudieron leer los cobros de los remitos:", err)
+      // Sin esto un remito ya cobrado podría contarse dos veces.
+      anotarFalla("ingresos", err)
       return new Set<string>()
     })
 
@@ -229,7 +240,7 @@ export async function consultarDatosDashboard(
     // pestaña "Por vencer" de /garantias, así el número coincide con la lista.
     // Una falla no tumba el dashboard: las otras lecturas tampoco lanzan.
     resumenGarantiasPorVencer(organizationId, alcance).catch((err) => {
-      console.error("Dashboard: no se pudieron contar las garantías por vencer:", err)
+      anotarFalla("garantias", err)
       return { total: 0, primeras: [] }
     }),
     ordenesPorEstadoQ(),
@@ -358,7 +369,34 @@ export async function consultarDatosDashboard(
   const reclamosAbiertos = await reclamosAbiertosQ
   const ordenesCobradas = await ordenesYaCobradasQ
 
+  const leidos: Array<[BloqueInicio, { error?: unknown }[]]> = [
+    ["ordenes", [totalOrdenesResult, ordenesPendientesResult, ordenesRecientesResult]],
+    ["clientes", [totalClientesResult]],
+    ["stock", [itemsBajoStockResult]],
+    ["cobros", [ordenesPendienteCobroResult]],
+    ["vencidas", [ordenesFechaVencidaResult]],
+    [
+      "ingresos",
+      [
+        ingresosMensualesResult, ventasMesResult, cobrosOrdenMesResult,
+        facturasHoyResult, ventasHoyResult, cobrosOrdenHoyResult,
+        ingresosUltimos7DiasResult, ventasUltimos7DiasResult, cobrosOrdenUltimos7DiasResult,
+      ],
+    ],
+    [
+      "comparacion",
+      [
+        ordenesMesAnteriorResult, ingresosMesAnteriorResult, ventasMesAnteriorResult,
+        cobrosMesAnteriorResult, clientesMesAnteriorResult,
+      ],
+    ],
+  ]
+  for (const [bloque, resultados] of leidos) {
+    anotarFalla(bloque, resultados.find((r) => r.error)?.error)
+  }
+
   return {
+    fallas: [...fallas],
     totalOrdenesResult,
     ordenesPendientesResult,
     totalClientesResult,
@@ -390,3 +428,15 @@ export async function consultarDatosDashboard(
   }
 }
 
+export type DatosDashboard = Awaited<ReturnType<typeof consultarDatosDashboard>>
+
+/**
+ * Lo tira la función que se guarda en caché: Next no guarda lo que falla, y la
+ * página igual muestra lo que sí se leyó.
+ */
+export class DatosIncompletos extends Error {
+  constructor(readonly datos: DatosDashboard) {
+    super(`Inicio: no se pudo leer ${datos.fallas.join(", ")}`)
+    this.name = "DatosIncompletos"
+  }
+}

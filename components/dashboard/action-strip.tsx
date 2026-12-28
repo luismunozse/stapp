@@ -134,7 +134,17 @@ const TONE_CHIP: Record<
 // Component
 // ---------------------------------------------------------------------------
 
-export function ActionStrip({ items }: { items: ActionItem[] }) {
+export function ActionStrip({ items, incompleto = false }: { items: ActionItem[]; incompleto?: boolean }) {
+  // Sin haber podido revisar todo no se afirma que está en orden.
+  if (items.length === 0 && incompleto) {
+    return (
+      <Card className="flex items-center gap-2.5 px-4 py-3 text-sm text-muted-foreground">
+        <AlertTriangle className="h-4 w-4 shrink-0 text-warning-text" aria-hidden />
+        <span>No pudimos revisar todo: puede haber algo pendiente.</span>
+      </Card>
+    )
+  }
+
   if (items.length === 0) {
     return (
       <Card className="flex items-center gap-2.5 px-4 py-3 text-sm text-muted-foreground">
