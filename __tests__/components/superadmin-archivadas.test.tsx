@@ -95,6 +95,19 @@ describe("acciones en lote", () => {
     expect(toast.success).not.toHaveBeenCalled()
   })
 
+  it("archivar un solo taller no habla en plural", async () => {
+    await lista()
+    const titulo = async () => (await screen.findByRole("dialog")).querySelector("h2")
+    elegir("Taller A")
+    fireEvent.click(screen.getByRole("button", { name: /Archivar seleccionados/ }))
+    expect(await titulo()).toHaveTextContent(/^Archivar 1 organización$/)
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    elegir("Taller B")
+    fireEvent.click(screen.getByRole("button", { name: /Archivar seleccionados/ }))
+    expect(await titulo()).toHaveTextContent(/^Archivar 2 organizaciones$/)
+  })
+
   it("se pueden listar las archivadas", async () => {
     await lista()
     const estados = screen.getAllByRole("combobox")[0]

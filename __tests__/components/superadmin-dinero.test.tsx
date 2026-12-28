@@ -30,7 +30,7 @@ function red(rutas: (url: string, init?: RequestInit) => unknown) {
   return mock
 }
 const abrir = (el: HTMLElement) => fireEvent.keyDown(el, { key: "ArrowDown" })
-const counts = { active: 2, trialing: 0, expiredTrials: 0, canceled: 0 }
+const counts = { active: 2, trialing: 0, expiredTrials: 0, past_due: 0, canceled: 0 }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -87,6 +87,20 @@ describe("Suscripciones", () => {
     const dialogo = await screen.findByRole("dialog")
     return { dialogo, ejecutar: () => fireEvent.click(within(dialogo).getByRole("button", { name: /Ejecutar/ })) }
   }
+
+  it("los talleres con el pago vencido tienen su tarjeta y suman al total", async () => {
+    const vencida = { ...sub("c", "Taller C"), status: "PAST_DUE" }
+    red(() => ({ subscriptions: [vencida], total: 398, counts: { active: 360, trialing: 24, expiredTrials: 6, canceled: 0, past_due: 8 } }))
+    render(<SuscripcionesPage />)
+    await screen.findAllByText("Taller C")
+    const tarjeta = (titulo: string) => screen.getAllByText(titulo).find((e) => e.tagName === "P")?.parentElement
+    expect(tarjeta("Pago vencido")).toHaveTextContent("8")
+    expect(tarjeta("Total")).toHaveTextContent("398")
+    // La fila y el filtro lo llaman igual que la tarjeta.
+    expect(screen.queryByText("Pago pendiente")).not.toBeInTheDocument()
+    abrir(screen.getAllByRole("combobox").find((c) => /estados/.test(c.textContent || ""))!)
+    expect(await screen.findByRole("option", { name: "Pago vencido" })).toBeInTheDocument()
+  })
 
   it("Creem se lee como Creem", async () => {
     red(() => lista)
