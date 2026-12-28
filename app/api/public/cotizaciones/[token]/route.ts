@@ -58,6 +58,7 @@ export async function GET(
           tipo_dispositivo,
           marca,
           problema_reportado,
+          diagnostico,
           clientes (nombre, telefono, email),
           organizations (
             id, nombre, nombre_mostrar, telefono, direccion, logo_url, moneda, zona_horaria

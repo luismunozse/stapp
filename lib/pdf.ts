@@ -241,6 +241,8 @@ interface CotizacionPDFData {
   diagnosticoTecnico?: string | null
   causaDano?: string | null
   presentadoAnte?: string | null
+  /** El diagnóstico cargado en la orden, cuando el presupuesto no trae uno propio. */
+  diagnosticoOrden?: string | null
   items: CotizacionItem[]
   subtotal: number
   iva: number
@@ -348,6 +350,13 @@ export async function generateCotizacionPDF(data: CotizacionPDFData): Promise<Bu
   const pages: (typeof page)[] = [page]
 
   let cursor = pageH - 35
+  // Pasa a una hoja nueva si lo que sigue no entra arriba del pie.
+  const asegurarEspacio = (alto: number) => {
+    if (cursor - alto >= minY) return
+    page = pdfDoc.addPage([pageW, pageH])
+    pages.push(page)
+    cursor = pageH - 30
+  }
   let logoOffset = 0
 
   // Logo + Company info - vertically centered together
@@ -564,6 +573,39 @@ export async function generateCotizacionPDF(data: CotizacionPDFData): Promise<Bu
   // Va antes de la tabla porque en un informe es el cuerpo del documento, y en
   // un presupuesto con dictamen es el encabezado del detalle.
   const tieneDictamen = !!data.veredicto
+  const diagnostico = (data.diagnosticoTecnico || data.diagnosticoOrden || "").trim()
+
+  // Corta el texto en lineas que entren en el ancho util, respetando los
+  // renglones que ya traiga.
+  const wrap = (texto: string, maxW: number): string[] => {
+    const salida: string[] = []
+    for (const renglon of texto.split(/\r?\n/)) {
+      let linea = ""
+      for (const palabra of renglon.trim().split(/\s+/)) {
+        const tentativa = linea ? `${linea} ${palabra}` : palabra
+        if (helvetica.widthOfTextAtSize(tentativa, TYPE.body) > maxW && linea) {
+          salida.push(linea)
+          linea = palabra
+        } else {
+          linea = tentativa
+        }
+      }
+      if (linea) salida.push(linea)
+    }
+    return salida
+  }
+
+  // Un diagnostico largo (hasta 4000 caracteres segun el schema) no entra debajo
+  // de las tarjetas: sin el salto de pagina se dibujaba fuera de la hoja y
+  // desaparecia en silencio.
+  const dibujarDiagnostico = () => {
+    for (const linea of wrap(diagnostico, contentWidth - 20)) {
+      asegurarEspacio(13)
+      page.drawText(linea, { x: marginL + 10, y: cursor, size: TYPE.body, font: helvetica, color: MONO.ink })
+      cursor -= 13
+    }
+  }
+
   if (tieneDictamen || data.presentadoAnte) {
     const VEREDICTO_LABEL: Record<string, string> = {
       REPARABLE: "Reparable",
@@ -578,24 +620,6 @@ export async function generateCotizacionPDF(data: CotizacionPDFData): Promise<Bu
       USO_INDEBIDO: "Uso indebido",
       FALLA_FABRICA: "Falla de fábrica",
       DESCONOCIDA: "Desconocida",
-    }
-
-    // Corta el texto en lineas que entren en el ancho util. Si mas adelante se
-    // factoriza un wrapper compartido en este archivo, reemplazar por ese.
-    const wrap = (texto: string, maxW: number): string[] => {
-      const salida: string[] = []
-      let linea = ""
-      for (const palabra of texto.split(/\s+/)) {
-        const tentativa = linea ? `${linea} ${palabra}` : palabra
-        if (helvetica.widthOfTextAtSize(tentativa, TYPE.body) > maxW && linea) {
-          salida.push(linea)
-          linea = palabra
-        } else {
-          linea = tentativa
-        }
-      }
-      if (linea) salida.push(linea)
-      return salida
     }
 
     const labelX = marginL + 10
@@ -624,31 +648,26 @@ export async function generateCotizacionPDF(data: CotizacionPDFData): Promise<Bu
       cursor -= 17
     }
 
-    if (data.diagnosticoTecnico) {
+    if (diagnostico) {
       page.drawText("Diagnóstico", { x: labelX, y: cursor, size: TYPE.small, font: helvetica, color: MONO.label })
       cursor -= 15
-      for (const linea of wrap(data.diagnosticoTecnico, contentWidth - 20)) {
-        // Mismo idiom de paginado que la tabla de items (linea ~577): nueva
-        // pagina, se registra en `pages` para el footer, y se resetea el
-        // cursor al mismo piso (pageH - 30) contra el mismo limite (minY) que
-        // usa el resto del archivo. Sin esto, un diagnostico largo (hasta
-        // 4000 caracteres segun el schema) se dibuja fuera de la hoja y
-        // desaparece en silencio en cuanto el texto no entra debajo de las
-        // tarjetas — sin este chequeo no habia ningun piso.
-        if (cursor - 13 < minY) {
-          page = pdfDoc.addPage([pageW, pageH])
-          pages.push(page)
-          cursor = pageH - 30
-        }
-        page.drawText(linea, { x: labelX, y: cursor, size: TYPE.body, font: helvetica, color: MONO.ink })
-        cursor -= 13
-      }
+      dibujarDiagnostico()
     }
 
+    cursor -= 14
+  } else if (diagnostico) {
+    drawSectionLabel(page, helveticaBold, "DIAGNÓSTICO", marginL + 10, cursor)
+    cursor -= 4
+    drawRule(page, marginL, pageW - marginR, cursor)
+    cursor -= 16
+    dibujarDiagnostico()
     cursor -= 14
   }
 
   if (!esInformeTecnico) {
+    // El encabezado de la tabla no puede quedar solo al pie: tiene que entrar con su primer ítem.
+    asegurarEspacio(49 + 26)
+
     // ====== ITEMS TABLE ======
     // Table column positions (right edge for right-aligned columns)
     const colDesc = marginL + 10
@@ -735,6 +754,10 @@ export async function generateCotizacionPDF(data: CotizacionPDFData): Promise<Bu
 
     cursor -= 12
 
+    // Los totales van juntos y con el aviso de validez: partidos no se entienden.
+    const renglonesTotales = 1 + (descGlobalAmount > 0 ? 1 : 0) + (ivaPct > 0 ? 1 : 0)
+    asegurarEspacio(24 + renglonesTotales * 18 + 5 + 35 + (fechaVencimiento ? 34 : 0))
+
     // ====== DETALLE / TOTALES ======
     // Full-width label:value rows with hairlines, closing in the sole
     // allowed fill (MONO.totalBg) — same treatment as factura/venta/devolución.
@@ -778,6 +801,7 @@ export async function generateCotizacionPDF(data: CotizacionPDFData): Promise<Bu
   // reserved for the total bar) — the border alone carries the emphasis.
   if (fechaVencimiento) {
     const bannerH = 24
+    asegurarEspacio(bannerH)
     page.drawRectangle({ x: marginL, y: cursor - bannerH, width: contentWidth, height: bannerH, borderColor: MONO.rule, borderWidth: RULE_WIDTH })
     const validText = `Presupuesto válido hasta el ${fechaVencimiento}`
     const validW = helveticaBold.widthOfTextAtSize(validText, TYPE.body)
@@ -932,6 +956,7 @@ export async function generateCotizacionPDF(data: CotizacionPDFData): Promise<Bu
     }
     if (nLine) notaLines.push(nLine)
     const displayedNotaLines = notaLines.slice(0, 4)
+    asegurarEspacio(24 + displayedNotaLines.length * 12)
 
     drawSectionLabel(page, helveticaBold, "OBSERVACIONES", marginL + 10, cursor - 10)
     let nY = cursor - 24
@@ -958,6 +983,7 @@ export async function generateCotizacionPDF(data: CotizacionPDFData): Promise<Bu
     }
     if (tLine) tLines.push(tLine)
     const displayedTerminos = tLines.slice(0, 8)
+    asegurarEspacio(21 + displayedTerminos.length * 10)
 
     page.drawText("TÉRMINOS Y CONDICIONES", { x: marginL + 10, y: cursor - 9, size: TYPE.sectionLabel, font: helveticaBold, color: MONO.faint })
     let tY = cursor - 21
@@ -975,6 +1001,7 @@ export async function generateCotizacionPDF(data: CotizacionPDFData): Promise<Bu
     const sigBoxW = 200
     const sigBoxH = 85
     const sigBoxX = pageW - marginR - sigBoxW
+    asegurarEspacio(sigBoxH)
 
     page.drawRectangle({ x: sigBoxX, y: cursor - sigBoxH, width: sigBoxW, height: sigBoxH, borderColor: MONO.rule, borderWidth: RULE_WIDTH })
     drawSectionLabel(page, helveticaBold, "Firma del cliente", sigBoxX + 12, cursor - 12)

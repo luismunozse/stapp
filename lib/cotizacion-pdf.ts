@@ -88,6 +88,14 @@ export async function buildCotizacionPdfExtras(cotizacion: any) {
     vocabulario = { equipo: term.equipo, serie: term.serie }
   }
 
+  // El diagnóstico que el técnico cargó en la orden. Es el mismo que el cliente
+  // ya lee en el seguimiento. Si el presupuesto trae uno propio manda ese, y sin
+  // revisar no puede haber diagnóstico.
+  const diagnosticoOrden: string | null =
+    cotizacion?.diagnostico_tecnico || condiciones?.diagnostico || sinRevisar
+      ? null
+      : cotizacion?.ordenes_servicio?.diagnostico?.trim() || null
+
   // Los cuatro campos del informe viajan por aca porque las cuatro rutas que
   // emiten el documento -PDF interno, envio por mail, PDF publico y JSON
   // publico- hacen spread de este objeto. Agregarlos en cada ruta seria
@@ -101,6 +109,7 @@ export async function buildCotizacionPdfExtras(cotizacion: any) {
     vocabulario,
     veredicto: cotizacion?.veredicto ?? null,
     diagnosticoTecnico: cotizacion?.diagnostico_tecnico ?? null,
+    diagnosticoOrden,
     causaDano: cotizacion?.causa_dano ?? null,
     presentadoAnte: cotizacion?.presentado_ante ?? null,
   }

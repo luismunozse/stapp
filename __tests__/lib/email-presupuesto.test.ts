@@ -66,6 +66,17 @@ describe("correo del presupuesto", () => {
     expect(enviado().html).toContain(`/cotizacion/${TOKEN}`)
   })
 
+  it("muestra el diagnóstico, escapado y con sus renglones", async () => {
+    await sendCotizacionEmail({ ...base, numeroOrden: 7, diagnostico: "Pantalla rota\nBatería <b>al 60%</b>" })
+    expect(enviado().html).toContain("Diagnóstico")
+    expect(enviado().html).toContain("Pantalla rota<br>Batería &lt;b&gt;al 60%&lt;/b&gt;")
+  })
+
+  it("sin diagnóstico no deja el título suelto", async () => {
+    await sendCotizacionEmail({ ...base, diagnostico: null })
+    expect(enviado().html).not.toContain("Diagnóstico")
+  })
+
   it("escapa el nombre del taller en el HTML y no rompe el remitente", async () => {
     await sendCotizacionEmail({ ...base, nombreTaller: `Taller <b>"Uno"</b>` })
     expect(enviado().html).not.toContain("<b>")

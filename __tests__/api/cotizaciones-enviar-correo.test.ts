@@ -6,6 +6,7 @@ vi.mock("@/lib/subscriptions", () => ({ hasPlanFeature: vi.fn().mockResolvedValu
 vi.mock("@/lib/pdf", () => ({ generateCotizacionPDF: vi.fn().mockResolvedValue(Buffer.from("pdf")) }))
 vi.mock("@/lib/email", () => ({ sendCotizacionEmail }))
 
+import { generateCotizacionPDF } from "@/lib/pdf"
 import { POST } from "@/app/api/cotizaciones/[id]/enviar/route"
 
 describe("POST /api/cotizaciones/[id]/enviar: datos del correo", () => {
@@ -32,5 +33,26 @@ describe("POST /api/cotizaciones/[id]/enviar: datos del correo", () => {
     expect(sendCotizacionEmail.mock.calls[0][0]).toMatchObject({
       nombreTaller: "Centro SRL", slug: "centro", publicToken: "t".repeat(32), emailTaller: "hola@centro.com", esInforme: false,
     })
+  })
+
+  it("con orden, el diagnóstico que cargó el técnico va en el correo y en el PDF", async () => {
+    const cadena = createChainMock({
+      id: "c1", estado: "BORRADOR", tipo: "ORDEN", organization_id: "org-1", orden_id: "o1", public_token: "t".repeat(32),
+      numero_cotizacion: "P-1", total: 100, sectores_cliente: null, clientes: null, items_cotizacion: [{ id: "i1", descripcion: "x" }],
+      ordenes_servicio: {
+        id: "o1", numero_orden: 57, dispositivo: "iPhone 13", problema_reportado: "Pantalla rota", diagnostico: "Display roto",
+        clientes: { nombre: "Ana", email: "ana@test.com" }, organizations: { id: "org-1", nombre: "Centro", slug: "centro" },
+      },
+    })
+    mockSupabaseFrom({
+      cotizaciones: cadena, items_cotizacion: createChainMock([]), ordenes_servicio: createChainMock({ id: "o1", estado: "PRESUPUESTADO" }),
+    })
+    const { status } = await parseResponse(
+      await POST(new Request("http://localhost/x", { method: "POST" }), { params: Promise.resolve({ id: "c1" }) }),
+    )
+    expect(status).toBe(200)
+    expect(cadena.select.mock.calls[0][0]).toMatch(/ordenes_servicio![^(]*\([^(]*\bdiagnostico\b/)
+    expect(sendCotizacionEmail.mock.calls[0][0].diagnostico).toBe("Display roto")
+    expect(vi.mocked(generateCotizacionPDF).mock.calls[0][0].diagnosticoOrden).toBe("Display roto")
   })
 })

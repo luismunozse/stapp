@@ -34,7 +34,7 @@ export async function POST(
       .select(`
         *,
         ordenes_servicio!cotizaciones_orden_id_fkey (
-          id, numero_orden, dispositivo, problema_reportado, organization_id, sucursal_id, tecnico_id,
+          id, numero_orden, dispositivo, problema_reportado, diagnostico, organization_id, sucursal_id, tecnico_id,
           clientes (*),
           organizations (id, nombre, nombre_mostrar, slug, email, telefono, direccion, logo_url, moneda, zona_horaria)
         ),
@@ -163,6 +163,7 @@ export async function POST(
       publicToken: cotizacion.public_token,
       emailTaller: org?.email,
       telefonoTaller: org?.telefono,
+      diagnostico: pdfExtras.diagnosticoTecnico || pdfExtras.diagnosticoOrden,
       esInforme: esInforme({
         cantidadItems: cotizacion.items_cotizacion?.length || 0,
         veredicto: cotizacion.veredicto,
