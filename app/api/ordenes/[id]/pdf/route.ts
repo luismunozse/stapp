@@ -11,6 +11,7 @@ import { getTerminologia } from "@/lib/terminologia-server"
 import { construirTrabajos } from "@/lib/ordenes/trabajos-orden"
 import { resolveOrdenPapel } from "@/lib/orden-papel"
 import { listarDanosOrden } from "@/lib/ordenes/danos-server"
+import { aplicadoNotasCreditoDeOrden, NOTAS_CREDITO_APLICADO_EMBED } from "@/lib/ordenes/pendiente"
 
 export async function GET(
   request: Request,
@@ -54,7 +55,8 @@ export async function GET(
         ),
         garantias (
           dias_validez, fecha_vencimiento, notas
-        )
+        ),
+        ${NOTAS_CREDITO_APLICADO_EMBED}
       `,
     })
     if ("error" in cargada) return cargada.error
@@ -296,6 +298,7 @@ export async function GET(
       totalCobrado: typeof orden.total_cobrado === "number" ? orden.total_cobrado : null,
       estadoCobro: safeString(orden.estado_cobro),
       descuentoCobro: typeof orden.descuento_cobro === "number" ? orden.descuento_cobro : null,
+      aplicadoNotasCredito: aplicadoNotasCreditoDeOrden(orden),
       motivoSinCobro: safeString(orden.motivo_sin_cobro),
       telefonoContacto: verTelefono ? safeString(orden.telefono_contacto) : "",
       metadataCampos,

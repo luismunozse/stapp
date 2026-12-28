@@ -53,6 +53,9 @@ import { ORDEN_PAGE_POINTS } from "@/lib/orden-papel"
 import { MONO, drawRule, drawPatternLock, isPatternLockCode } from "@/lib/pdf-style"
 import { fetchLogo, marcoLogo } from "@/lib/pdf-logo"
 import { detallePresupuesto } from "@/lib/ordenes/trabajo-a-realizar"
+import { montosIngreso } from "@/lib/ordenes/montos-ingreso"
+import { redondearMonto } from "@/lib/ordenes/pagos-informados"
+import { pendienteOrden } from "@/lib/ordenes/pendiente"
 import { formatCurrencyValue, type CurrencyCode, DEFAULT_CURRENCY } from "@/lib/currency"
 import { formatDateValue, getZonedParts, DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { getTaxIdLabel, getPersonalIdLabel } from "@/lib/countries"
@@ -940,6 +943,7 @@ export async function generateOrdenCompactPDF(
         amountRow(totalLabel, fmtMoney(totalValue), { labelFont: bold, amountFont: condBold, size: (M.body + 1.5) * f })
       }
       if (data.descuentoCobro) amountRow("Descuento", `-${fmtMoney(data.descuentoCobro)}`, { color: MONO.label })
+      if (data.aplicadoNotasCredito) amountRow("Nota de crédito", `-${fmtMoney(data.aplicadoNotasCredito)}`, { color: MONO.label })
 
       if (totalValue != null || data.motivoSinCobro) {
         const saldoLabel = data.costoFinal != null ? "SALDO" : "SALDO ESTIMADO"
@@ -947,7 +951,12 @@ export async function generateOrdenCompactPDF(
         if (data.motivoSinCobro) {
           saldoText = `SIN COBRO — ${cap("rowtext", motivoSinCobro)}`
         } else {
-          const saldo = Math.max((totalValue as number) - (data.descuentoCobro ?? 0) - (data.totalCobrado ?? 0), 0)
+          const saldo = Math.max(redondearMonto(pendienteOrden({
+            costoFinal: totalValue as number,
+            descuentoCobro: data.descuentoCobro ?? 0,
+            totalCobrado: data.totalCobrado ?? 0,
+            aplicadoNotasCredito: data.aplicadoNotasCredito ?? 0,
+          })), 0)
           saldoText = saldo <= 0 ? `${fmtMoney(0)} — PAGADO` : fmtMoney(saldo)
         }
         // Band: the label on the left, the amount on the right; a long text (SIN COBRO — reason) wraps under it.
@@ -986,9 +995,9 @@ export async function generateOrdenCompactPDF(
         )
       }
     } else if (data.presupuesto || data.sena) {
-      const presup = Number(data.presupuesto) || 0
-      const sena = Number(data.sena) || 0
-      section("Presupuesto")
+      // Si no entra, se recorta el medio de pago y nunca el rótulo del monto.
+      const m = montosIngreso({ ...data, metodoPagoSena: cap("rowtext", metodoSena) })
+      section(m.final ? "Importe" : "Presupuesto")
       // "Trabajo a realizar" ocupa el lugar de la etiqueta genérica; recortado porque la hoja es de
       // alto fijo. Con varios trabajos (uno por línea) se lista cada uno y el monto va en su propia
       // fila de total: el presupuesto es uno solo, no un precio por trabajo.
@@ -996,14 +1005,18 @@ export async function generateOrdenCompactPDF(
       const trabajosPresup = detallePresupuesto(data.trabajoARealizar, data.trabajos).map((t) => cutText(safe(t), 70))
       if (trabajosPresup.length > 1) {
         for (const t of trabajosPresup) para(`• ${t}`, reg, F.body, MONO.ink)
-        amountRow("Presupuesto total", fmtMoney(presup))
+        amountRow(m.final ? "Total final" : "Presupuesto total", fmtMoney(m.total))
+      } else if (m.final) {
+        if (trabajosPresup[0]) para(trabajosPresup[0], reg, F.body, MONO.ink)
+        amountRow("Total final", fmtMoney(m.total))
       } else {
-        amountRow(trabajosPresup[0] || "Presupuesto estimado", fmtMoney(presup))
+        amountRow(trabajosPresup[0] || "Presupuesto estimado", fmtMoney(m.total))
       }
-      amountRow(`Seña abonada${metodoSena ? " · " + cap("rowtext", metodoSena) : ""}`, fmtMoney(sena))
+      amountRow(m.etiquetaCobrado, fmtMoney(m.cobrado))
       drawRule(page, left, right, y - gp(1) - lost, { color: MONO.ink, thickness: 1.2 })
       y -= gp(4) + lost
-      amountRow("Saldo estimado", fmtMoney(Math.max(presup - sena, 0)), { labelFont: bold, amountFont: condBold, size: (M.body + 1.5) * f })
+      const saldoTexto = m.final && m.saldo <= 0 ? `${fmtMoney(0)} — PAGADO` : fmtMoney(m.saldo)
+      amountRow(m.final ? "Saldo" : "Saldo estimado", saldoTexto, { labelFont: bold, amountFont: condBold, size: (M.body + 1.5) * f })
     }
 
     const fechaPrometida = fmtDate(data.fechaPrometida)
