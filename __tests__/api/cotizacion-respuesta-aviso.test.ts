@@ -16,7 +16,7 @@ import { POST as rechazar } from "@/app/api/public/cotizaciones/[token]/rechazar
 const TOKEN = "e".repeat(32)
 const FIRMA = { firmaAprobacion: "data:image/png;base64,abc", firmaMime: "image/png" }
 const usuario = (id: string, rol: string, extra: Record<string, unknown> = {}) => ({
-  id, rol, organization_id: "org-1", deleted_at: null, acceso_bloqueado_at: null, ...extra,
+  id, rol, organization_id: "org-1", deleted_at: null, acceso_bloqueado_at: null, created_at: "2026-01-01", ...extra,
 })
 
 function montar(cotizacion: Record<string, unknown> = {}, orden: Record<string, unknown> = {}) {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { supabaseAdmin, STORAGE_BUCKETS } from "@/lib/supabase"
 import { aplicarAprobacionCotizacionAOrden } from "@/lib/cotizacion-aprobar-orden"
 import { esInforme } from "@/lib/cotizacion-informe"
+import { autorDeReserva } from "@/lib/cotizaciones/autor-reserva"
 import { errorDeAprobacion } from "@/lib/cotizaciones/error-aprobacion"
 import { z } from "zod"
 import { getOrderByPublicToken } from "@/lib/public-token"
@@ -43,7 +44,7 @@ export async function POST(
     // Verify cotizacion belongs to this order and is ENVIADA
     const { data: cotizacion, error: cotError } = await supabaseAdmin
       .from("cotizaciones")
-      .select("id, estado, total, public_token, veredicto")
+      .select("id, estado, total, public_token, veredicto, created_by")
       .eq("id", data.cotizacionId)
       .eq("orden_id", orden.id)
       .single()
@@ -88,7 +89,7 @@ export async function POST(
     const { error: rpcError } = await supabaseAdmin.rpc("aprobar_cotizacion_atomica", {
       p_org_id: orden.organization_id,
       p_cotizacion_id: cotizacion.id,
-      p_user_id: "system-public",
+      p_user_id: await autorDeReserva(orden.organization_id, cotizacion.created_by),
       p_firma: data.firmaAprobacion,
       p_firma_mime: data.firmaMime,
     })
