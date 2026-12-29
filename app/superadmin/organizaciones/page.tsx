@@ -36,6 +36,7 @@ import type { OrganizationListItem, OrganizationsKpis } from "@/types/superadmin
 import { getEffectivePlanLabel, isEffectivelyPremium, isTrialExpired, isActiveExpired } from "@/lib/subscription-status"
 import { AroCarga } from "@/components/ui/spinner"
 import { toast } from "sonner"
+import { TalleresElegidos } from "@/components/superadmin/talleres-elegidos"
 
 const PAGE_SIZE = 20
 
@@ -53,17 +54,6 @@ interface OrgsResponse {
   organizations: OrganizationListItem[]
   total: number
   kpis?: OrganizationsKpis
-}
-
-/** Los talleres de una acción en lote, por nombre: una cantidad sola no deja ver un error. */
-function TalleresElegidos({ orgs }: { orgs: { id: string; nombre: string }[] }) {
-  return (
-    <ul className="max-h-40 list-disc space-y-0.5 overflow-y-auto pl-5 text-sm">
-      {orgs.map((org) => (
-        <li key={org.id}>{org.nombre}</li>
-      ))}
-    </ul>
-  )
 }
 
 export default function OrganizacionesPage() {

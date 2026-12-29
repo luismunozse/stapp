@@ -115,6 +115,17 @@ describe("Suscripciones", () => {
     expect(within(dialogo).getByText("Taller B")).toBeInTheDocument()
   })
 
+  it("dos talleres con el mismo nombre se distinguen por la dirección", async () => {
+    red(() => ({ ...lista, subscriptions: [sub("gurutech", "GuruTech"), sub("guru-tech", "GuruTech")] }))
+    render(<SuscripcionesPage />)
+    await screen.findAllByText("GuruTech")
+    fireEvent.click(screen.getAllByRole("checkbox")[1])
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }))
+    const dialogo = await screen.findByRole("dialog")
+    expect(within(dialogo).getByText("guru-tech.stapp.com.ar")).toBeInTheDocument()
+    expect(within(dialogo).queryByText("gurutech.stapp.com.ar")).not.toBeInTheDocument()
+  })
+
   it("si alguna falla avisa cuál y no festeja", async () => {
     lote({ success: true, message: "1 operaciones exitosas, 1 errores", successCount: 1, errorCount: 1, skippedCount: 0, fallidas: ["b"] })
     const { ejecutar } = await cancelarLosDos()
