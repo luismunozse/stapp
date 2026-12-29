@@ -329,7 +329,7 @@ export function TipoConfigEditor({ tipoId, tipoNombre, config, onSave, onClose }
                     <button aria-label="Eliminar campo"
                       type="button"
                       onClick={() => removeCampoExtra(idx)}
-                      className="text-destructive-text hover:text-destructive-text/80"
+                      className="text-destructive-text hover:text-destructive-text"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

@@ -1351,7 +1351,7 @@ export function OrdenDetail({ ordenId }: OrdenDetailProps) {
                 <div className="flex items-center gap-1.5 bg-muted rounded-md px-3 py-2 text-xs break-all mb-3">
                   <span className="flex-1 text-muted-foreground truncate">{seguimientoUrl}</span>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button variant="outline" size="sm" className="flex-1" onClick={handleCopyLink}>
                     {linkCopied ? <Check className="h-4 w-4 mr-1.5 text-success-text" /> : <Copy className="h-4 w-4 mr-1.5" />}
                     {linkCopied ? "Copiado" : "Copiar"}

@@ -737,7 +737,7 @@ export function CotizacionPublica({ token }: { token: string }) {
             </Button>
             <Button
               variant="outline"
-              className="w-full text-destructive-text hover:text-destructive-text/80 border-destructive/25 hover:bg-destructive/10"
+              className="w-full text-destructive-text hover:text-destructive-text border-destructive/25 hover:bg-destructive/10"
               onClick={() => setShowReject(true)}
             >
               <XCircle className="mr-2 h-4 w-4" />

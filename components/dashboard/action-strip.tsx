@@ -114,7 +114,7 @@ const TONE_CHIP: Record<
     box: "bg-destructive/10 border-destructive/25",
     hover: "hover:bg-destructive/15 active:bg-destructive/20",
     head: "text-destructive-text",
-    sub: "text-destructive-text/85",
+    sub: "text-destructive-text",
   },
   warning: {
     box: "bg-warning-50 border-warning/30 dark:bg-warning-100/40 dark:border-warning/20",

@@ -129,6 +129,7 @@ const config: Config = {
       // `text-destructive` y compañía usan el token de texto: el de relleno está
       // pensado para llevar letra encima y, como letra, en oscuro no llega a AA.
       textColor: {
+        primary: { DEFAULT: "hsl(var(--primary-text))" },
         destructive: { DEFAULT: "hsl(var(--destructive-text))" },
         success: { DEFAULT: "hsl(var(--success-text))" },
         warning: { DEFAULT: "hsl(var(--warning-text))" },

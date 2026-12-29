@@ -37,7 +37,7 @@ const TONE: Record<
     box: "bg-destructive/10 border-destructive/25",
     hover: "hover:bg-destructive/15",
     head: "text-destructive-text",
-    sub: "text-destructive-text/85",
+    sub: "text-destructive-text",
   },
   success: {
     box: "bg-success-50 border-success/30 dark:bg-success-100/40 dark:border-success/20",

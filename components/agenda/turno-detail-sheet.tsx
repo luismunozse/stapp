@@ -286,7 +286,7 @@ export function TurnoDetailSheet({ open, onClose, turno, onChanged, onEdit, solo
             {!tieneOrden && !soloEstado && (
               <Button
                 variant="ghost"
-                className="text-destructive-text hover:text-destructive-text/80"
+                className="text-destructive-text hover:text-destructive-text"
                 onClick={handleEliminar}
                 disabled={busy}
               >
