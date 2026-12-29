@@ -83,7 +83,10 @@ async function elegir(nombre: string) {
     fireEvent.click(primero(screen.getAllByRole("button", { name: /Cliente \(F7\)|Mayorista|Ana/ })))
   }
   fireEvent.change(primero(screen.getAllByLabelText("Buscar cliente")), { target: { value: "a" } })
-  fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${nombre}.*\\d{3}$`) }))
+  // Por el teléfono, que solo está en la lista. Buscar el botón por rol recorre todo el POS:
+  // con la máquina cargada, una sola consulta tarda más que el segundo de espera.
+  const { telefono } = CLIENTES.find((c) => c.nombre === nombre)!
+  fireEvent.click(await screen.findByText(telefono))
   await waitFor(() => expect(cobro().cliente).toBe(nombre))
 }
 async function abrir() {
