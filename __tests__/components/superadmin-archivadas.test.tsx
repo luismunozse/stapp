@@ -70,6 +70,15 @@ describe("acciones en lote", () => {
     expect(cuerpo(pedidos("bulk-toggle", "POST")[0])).toEqual({ ids: ["a"], activo: false, motivo: "falta de pago" })
   })
 
+  it.each([/Desactivar seleccionados/, /Archivar seleccionados/])("%s muestra la dirección de cada taller", async (accion) => {
+    await lista()
+    elegir("Taller B")
+    fireEvent.click(screen.getByRole("button", { name: accion }))
+    const dialogo = await screen.findByRole("dialog")
+    expect(within(dialogo).getByText("b.stapp.com.ar")).toBeInTheDocument()
+    expect(within(dialogo).queryByText("a.stapp.com.ar")).not.toBeInTheDocument()
+  })
+
   it("al cambiar de página, lo elegido en la otra no queda en la acción", async () => {
     await lista()
     elegir("Taller A")
