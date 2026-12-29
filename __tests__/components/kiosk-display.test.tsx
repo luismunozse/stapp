@@ -48,6 +48,11 @@ describe("KioskDisplay — más de una página", () => {
     expect(screen.queryByText(/Página/)).not.toBeInTheDocument()
   })
 
+  it.each([[1, "1 orden activa"], [3, "3 órdenes activas"]])("al pie, con %i dice «%s»", async (cantidad, texto) => {
+    await mostrar(ordenes(cantidad))
+    expect(screen.getByRole("contentinfo")).toHaveTextContent(new RegExp(`· ${texto}$`))
+  })
+
   it("agrupado: lo listo va primero, incluye las sin falla y también rota", async () => {
     await mostrar([...ordenes(30), ...ordenes(1, "SIN_FALLA_DETECTADA"), ...ordenes(1, "REPARADO")], {
       display_mode: "grouped", auto_paginate_seconds: 0,

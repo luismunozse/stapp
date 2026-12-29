@@ -209,7 +209,7 @@ export function LiquidarComisionesDialog({
                   {todasSeleccionadas ? "Deseleccionar todas" : "Seleccionar todas"}
                 </button>
                 <span>
-                  {pendientes.length} comisión{pendientes.length !== 1 ? "es" : ""}
+                  {cuantos(pendientes.length, "comisión", "comisiones")}
                 </span>
               </div>
               {preseleccionRecortada && (

@@ -5,6 +5,7 @@ import { Maximize, Minimize, RefreshCw, WifiOff, ChevronLeft, ChevronRight } fro
 import { cn } from "@/lib/utils"
 import { DEFAULT_TIMEZONE } from "@/lib/timezone"
 import { getEstadoOrdenUi } from "@/lib/estado-orden-ui"
+import { cuantos } from "@/lib/ordenes/cuantos"
 import { StatusPill } from "@/components/ui/status-pill"
 
 interface KioskOrder {
@@ -494,7 +495,7 @@ export function KioskDisplay({ token }: KioskDisplayProps) {
 
       {/* Footer */}
       <footer className="fixed bottom-0 left-0 right-0 px-6 py-2 text-center text-xs text-gray-400 bg-gray-950/80 backdrop-blur-sm">
-        Powered by STApp · {ordenes.length} orden{ordenes.length !== 1 ? "es" : ""} activa{ordenes.length !== 1 ? "s" : ""}
+        Powered by STApp · {cuantos(ordenes.length, "orden activa", "órdenes activas")}
       </footer>
     </div>
   )

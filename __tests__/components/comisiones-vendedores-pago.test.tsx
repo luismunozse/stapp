@@ -222,6 +222,11 @@ describe("LiquidarComisionesDialog", () => {
       <LiquidarComisionesDialog open onOpenChange={vi.fn()} vendedorId="v1" vendedorNombre="Ana" onLiquidated={onLiquidated} />
     )
 
+  it("writes the plural without the accent of the singular", () => {
+    renderDialog()
+    expect(screen.getByText("2 comisiones")).toBeInTheDocument()
+  })
+
   it("posts every preselected row with its amount", async () => {
     global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ pagoId: "p1" }) }) as any
     const onLiquidated = vi.fn()

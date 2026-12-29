@@ -10,6 +10,7 @@ import { esViolacionKitEnGrupo, MENSAJE_KIT_EN_GRUPO } from "@/lib/variantes"
 import { validarMonedaEscritura } from "@/lib/currency/catalogo"
 import { cargarConfigMoneda } from "@/lib/currency/tipo-cambio.server"
 import { validarTasaIvaProducto } from "@/lib/inventario-iva"
+import { cuantos } from "@/lib/ordenes/cuantos"
 import { z } from "zod"
 
 const inventarioSchema = z.object({
@@ -391,9 +392,9 @@ export async function DELETE(
 
     if (total > 0) {
       const detalles: string[] = []
-      if (refs.ordenesServicio) detalles.push(`${refs.ordenesServicio} orden${refs.ordenesServicio === 1 ? "" : "es"} de servicio`)
-      if (refs.devoluciones) detalles.push(`${refs.devoluciones} devolución${refs.devoluciones === 1 ? "" : "es"}`)
-      if (refs.ordenesCompra) detalles.push(`${refs.ordenesCompra} orden${refs.ordenesCompra === 1 ? "" : "es"} de compra`)
+      if (refs.ordenesServicio) detalles.push(cuantos(refs.ordenesServicio, "orden de servicio", "órdenes de servicio"))
+      if (refs.devoluciones) detalles.push(cuantos(refs.devoluciones, "devolución", "devoluciones"))
+      if (refs.ordenesCompra) detalles.push(cuantos(refs.ordenesCompra, "orden de compra", "órdenes de compra"))
       return NextResponse.json(
         {
           error: `Este item está en uso en ${detalles.join(", ")}. No se puede eliminar permanentemente; podés archivarlo.`,
