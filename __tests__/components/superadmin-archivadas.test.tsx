@@ -79,6 +79,18 @@ describe("acciones en lote", () => {
     expect(within(dialogo).queryByText("a.stapp.com.ar")).not.toBeInTheDocument()
   })
 
+  it.each([[/Desactivar seleccionados/, "desactivar"], [/Archivar seleccionados/, "archivar"]])("%s escribe bien el singular y el plural", async (accion, verbo) => {
+    await lista()
+    elegir("Taller A")
+    fireEvent.click(screen.getByRole("button", { name: accion }))
+    expect(await screen.findByRole("dialog")).toHaveTextContent(new RegExp(`${verbo} 1 organización[.:]`))
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    elegir("Taller B")
+    fireEvent.click(screen.getByRole("button", { name: accion }))
+    expect(await screen.findByRole("dialog")).toHaveTextContent(new RegExp(`${verbo} 2 organizaciones[.:]`))
+  })
+
   it("al cambiar de página, lo elegido en la otra no queda en la acción", async () => {
     await lista()
     elegir("Taller A")

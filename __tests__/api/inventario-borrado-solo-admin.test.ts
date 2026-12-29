@@ -30,6 +30,25 @@ describe("borrado físico de inventario: solo ADMIN", () => {
     expect(inventario.select).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [1, "1 orden de servicio, 1 devolución, 1 orden de compra"],
+    [2, "2 órdenes de servicio, 2 devoluciones, 2 órdenes de compra"],
+  ])("si está en uso, dice dónde (%i de cada uno)", async (n, detalle) => {
+    mockAuthSuccess({ role: "ADMIN" })
+    mockSupabaseFrom({
+      inventario: createChainMock({ id: "inv-1", organization_id: "org-1", deleted_at: null }),
+      repuestos_orden: createChainMock(null, null, n),
+      items_devolucion: createChainMock(null, null, n),
+      items_orden_compra: createChainMock(null, null, n),
+    })
+    const res = await deleteItem(json("http://localhost:3000/api/inventario/inv-1", "DELETE"), {
+      params: Promise.resolve({ id: "inv-1" }),
+    })
+    const { status, body } = await parseResponse(res)
+    expect(status).toBe(409)
+    expect(body.error).toContain(`en uso en ${detalle}.`)
+  })
+
   it("un vendedor no puede usar el borrado masivo", async () => {
     mockAuthSuccess({ role: "VENDEDOR" })
     const inventario = createChainMock(null)

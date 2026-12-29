@@ -29,6 +29,7 @@ import { Label } from "@/components/ui/label"
 import { formatDate } from "@/lib/utils"
 import type { CSVColumn } from "@/lib/csv-export"
 import { exportarLista } from "@/lib/superadmin/exportar-lista"
+import { cuantos } from "@/lib/ordenes/cuantos"
 import { useSuperadminFetch, useSuperadminMutation } from "@/hooks/use-superadmin-fetch"
 import { useLastUpdated } from "@/hooks/use-last-updated"
 import { LastUpdated } from "@/components/superadmin/last-updated"
@@ -869,7 +870,7 @@ export default function OrganizacionesPage() {
               Confirmar desactivación
             </DialogTitle>
             <DialogDescription>
-              Estás por desactivar {selectedIds.length} organización{selectedIds.length > 1 ? "es" : ""}.
+              Estás por desactivar {cuantos(selectedIds.length, "organización", "organizaciones")}.
               Los usuarios de estas organizaciones perderán acceso al sistema.
               Esta acción se puede revertir. El motivo queda registrado en el audit log.
             </DialogDescription>
@@ -962,7 +963,7 @@ export default function OrganizacionesPage() {
               Archivar {selectedIds.length} {selectedIds.length === 1 ? "organización" : "organizaciones"}
             </DialogTitle>
             <DialogDescription>
-              Estás por archivar {selectedIds.length} organización{selectedIds.length > 1 ? "es" : ""}: sus
+              Estás por archivar {cuantos(selectedIds.length, "organización", "organizaciones")}: sus
               usuarios pierden el acceso y se cancela su débito automático. Los datos se conservan: las
               encontrás con el filtro &quot;Archivadas&quot; y cada una se puede restaurar desde su detalle.
             </DialogDescription>
