@@ -57,6 +57,7 @@ import { toast } from "sonner"
 import { AroCarga } from "@/components/ui/spinner"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { leerApi } from "@/lib/pedir-api"
+import { AvisoCancelacionInmediata } from "@/components/superadmin/aviso-cancelacion-inmediata"
 
 const PAGE_SIZE = 20
 
@@ -653,11 +654,7 @@ export default function SuscripcionesPage() {
                 <p className="text-sm text-muted-foreground">Si no se marca, se cancelará al final del período actual</p>
               </div>
             </div>
-            {cancelImmediate && (
-              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950 text-destructive-text text-sm">
-                La organización va a perder el acceso al plan Profesional de inmediato.
-              </div>
-            )}
+            {cancelImmediate && <AvisoCancelacionInmediata />}
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => setCancelModal({ open: false, orgId: "", orgName: "" })} disabled={mutating}>Volver</Button>
               <Button variant="destructive" onClick={handleCancel} disabled={mutating}>
@@ -863,8 +860,8 @@ export default function SuscripcionesPage() {
             )}
             {bulkModal.action === "cancel" && (
               <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950 text-destructive-text text-sm">
-                Pierden el plan Profesional en el momento, aunque tengan días pagos, y se corta su débito automático.
-                El débito no se puede reactivar desde acá.
+                Quedan bloqueados en el momento, aunque tengan días pagos: nadie de su equipo puede usar el sistema.
+                También se corta su débito automático, que no se puede reactivar desde acá.
               </div>
             )}
             <div className="flex gap-3 justify-end">
