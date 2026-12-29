@@ -99,9 +99,13 @@ export default function OrganizacionDetallePage({ params }: PageProps) {
             <Badge className="text-sm px-3 py-0.5">
               {subscription.plans?.nombre ?? "Plan"}
             </Badge>
-            <Badge variant={subscription.status === "ACTIVE" ? "default" : "secondary"}>
-              {subscription.status}
-            </Badge>
+            {subscription.status === "CANCELED" ? (
+              <Badge variant="destructive">Cancelada</Badge>
+            ) : (
+              <Badge variant={subscription.status === "ACTIVE" ? "default" : "secondary"}>
+                {subscription.status}
+              </Badge>
+            )}
             {subscription.billing_period && (
               <Badge variant="outline">{subscription.billing_period}</Badge>
             )}
@@ -111,6 +115,7 @@ export default function OrganizacionDetallePage({ params }: PageProps) {
               </Badge>
             )}
             {(() => {
+              if (subscription.status === "CANCELED") return null
               const endDate = subscription.trial_end ?? subscription.current_period_end
               if (!endDate) return null
               const daysLeft = Math.ceil(

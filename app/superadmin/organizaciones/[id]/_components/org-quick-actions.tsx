@@ -38,6 +38,7 @@ import {
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import type { OrganizationDetail, SubscriptionWithPlan, PlanWithUsage } from "@/types/superadmin"
 import { AroCarga } from "@/components/ui/spinner"
+import { AvisoCancelacionInmediata } from "@/components/superadmin/aviso-cancelacion-inmediata"
 
 interface OrgQuickActionsProps {
   organization: OrganizationDetail
@@ -503,6 +504,7 @@ export function OrgQuickActions({
               Cancelar inmediatamente (sin esperar al fin del período)
             </Label>
           </div>
+          {cancelImmediate && <AvisoCancelacionInmediata />}
 
           <DialogFooter className="gap-2 sm:gap-0">
             <Button

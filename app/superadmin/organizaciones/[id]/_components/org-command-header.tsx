@@ -18,6 +18,8 @@ export function OrgCommandHeader({ organization, subscription }: OrgCommandHeade
   ].filter(Boolean)
 
   const planName = subscription?.plans?.nombre ?? "Free"
+  // Cancelada en el momento: el taller está bloqueado aunque la organización siga activa.
+  const cancelada = subscription?.status === "CANCELED"
 
   const isTrialing =
     subscription?.status === "TRIALING" && !!subscription.trial_end
@@ -70,15 +72,23 @@ export function OrgCommandHeader({ organization, subscription }: OrgCommandHeade
           <div className="flex flex-wrap items-center gap-2">
             {organization.deleted_at ? (
               <Badge variant="secondary">Archivada</Badge>
-            ) : organization.activo ? (
-              <Badge variant="successSoft" showIcon>
-                Activo
-              </Badge>
-            ) : (
+            ) : !organization.activo ? (
               <Badge variant="secondary">Suspendido</Badge>
+            ) : (
+              !cancelada && (
+                <Badge variant="successSoft" showIcon>
+                  Activo
+                </Badge>
+              )
             )}
 
-            <Badge variant="outline">{planName}</Badge>
+            {cancelada ? (
+              <Badge variant="destructiveSoft" showIcon>
+                Suscripción cancelada
+              </Badge>
+            ) : (
+              <Badge variant="outline">{planName}</Badge>
+            )}
 
             {trialBadge}
 
