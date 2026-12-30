@@ -61,7 +61,7 @@ describe("Avisos de suscripción y la barra de arriba", () => {
   it("el panel pone todos los avisos en ese lugar", () => {
     const layout = readFileSync("app/(dashboard)/layout.tsx", "utf8")
     const dentro = layout.match(/<AvisosBajoLaBarra>([\s\S]*?)<\/AvisosBajoLaBarra>/)?.[1] ?? ""
-    for (const aviso of ["<MaintenanceBanner", "<TrialBanner", "<TrialCountdownBanner", "<UsageWarningBanner"]) {
+    for (const aviso of ["<MaintenanceBanner", "<TrialBanner", "<TrialCountdownBanner", "<AvisoPagoUnicoBanner", "<UsageWarningBanner"]) {
       expect(dentro).toContain(aviso)
       expect(layout.split(aviso)).toHaveLength(2)
     }

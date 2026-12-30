@@ -4,6 +4,7 @@
 
 import { CONTACT_EMAIL } from "@/lib/contact"
 import { SIGUE_EN_FREE } from "@/lib/emails/fin-de-prueba"
+import { escapeHtml } from "@/lib/escape-html"
 
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "stapp.com.ar"
 
@@ -144,6 +145,8 @@ export type LifecycleEmailType =
   | "WIN_BACK_7"
   | "WIN_BACK_30"
   | "MILESTONE"
+  | "PAGO_UNICO_VENCE_5"
+  | "PAGO_UNICO_VENCE_1"
 
 // ============================================
 // TEMPLATES
@@ -155,6 +158,10 @@ interface LifecycleEmailData {
   slug: string
   diasRestantes?: number
   milestone?: { tipo: string; valor: number }
+  /** Pago único por vencer: "hoy", "mañana" o "el 4 de enero". */
+  vence?: string
+  /** Hasta cuándo sigue con el plan completo si no renueva, con el mismo formato. */
+  margenHasta?: string
 }
 
 export function getLifecycleEmail(type: LifecycleEmailType, data: LifecycleEmailData): { subject: string; html: string } {
@@ -458,6 +465,45 @@ export function getLifecycleEmail(type: LifecycleEmailType, data: LifecycleEmail
           `,
         }),
       }
+
+    case "PAGO_UNICO_VENCE_5":
+    case "PAGO_UNICO_VENCE_1": {
+      const ultimoDia = type === "PAGO_UNICO_VENCE_1"
+      return {
+        subject: `Tu plan Profesional vence ${data.vence}`,
+        html: baseTemplate({
+          preheader: "Renovalo y seguís trabajando igual, sin perder días.",
+          headerGradient: ultimoDia
+            ? "linear-gradient(135deg, #f97316 0%, #c2410c 100%)"
+            : "linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)",
+          content: `
+            <h1 class="text-heading" style="color: #1f2937; font-size: 24px; font-weight: 700; text-align: center; margin: 0 0 16px 0;">
+              Tu plan vence ${data.vence}
+            </h1>
+            <p class="text-body" style="color: #4b5563; font-size: 16px; text-align: center; margin: 0;">
+              Hola <strong>${escapeHtml(data.nombre)}</strong>, el plan Profesional de <strong>${escapeHtml(data.organizacion)}</strong> vence ${data.vence}. Como pagás cada vez, no se renueva solo. Si pagás ahora no perdés días: lo nuevo empieza cuando termina lo que ya pagaste.
+            </p>
+
+            ${button(`${appUrl}/configuracion/billing?renovar=true`, "Renovar mi plan", ultimoDia ? "#c2410c" : "#2563eb")}
+
+            <table class="email-card" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 24px 0;">
+              <tr>
+                <td class="email-card" style="background-color: #f9fafb; padding: 20px; border-radius: 12px; border: 1px solid #e5e7eb;">
+                  <p class="text-heading" style="color: #1f2937; font-size: 15px; font-weight: 600; margin: 0 0 4px 0;">Si no renovás</p>
+                  <p class="text-body" style="color: #4b5563; font-size: 14px; margin: 0;">
+                    Seguís con el plan completo hasta ${data.margenHasta}. Después tu cuenta pasa al plan Free, con todos tus datos. En el plan Free te queda: ${SIGUE_EN_FREE}.
+                  </p>
+                </td>
+              </tr>
+            </table>
+
+            <p class="text-body" style="color: #4b5563; font-size: 14px; text-align: center; margin: 0;">
+              ¿Preferís no estar pendiente? En la misma pantalla podés activar el débito automático. Si ya pagaste y todavía no se acreditó, no hace falta que hagas nada.
+            </p>
+          `,
+        }),
+      }
+    }
 
     default:
       return {

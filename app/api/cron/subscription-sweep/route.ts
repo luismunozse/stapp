@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server"
 import { supabaseAdmin } from "@/lib/supabase"
 import { requireCronAuth } from "@/lib/cron-auth"
-import { camposDeBajaAFree } from "@/lib/subscriptions/baja-a-free"
-import { esAdhesionSinCobro, inicioAdhesion, venceLaGracia } from "@/lib/subscriptions/sweep-rules"
+import { camposDeBajaAFree, pasarAFreePagoUnico } from "@/lib/subscriptions/baja-a-free"
+import { esAdhesionSinCobro, esPagoUnico, inicioAdhesion, venceLaGracia } from "@/lib/subscriptions/sweep-rules"
 
 // Cron diario: barre subscriptions ACTIVE con current_period_end vencido.
 //   - Cancelada por el taller → plan Free
 //   - MANUAL  → downgrade plan a Free (admin no renovó → asumimos churn)
-//   - MERCADOPAGO/REBILL/CREEM → status PAST_DUE (esperamos resolución webhook)
+//   - Pago único de MERCADOPAGO → 3 días de margen y plan Free (no renovó)
+//   - Débito automático/REBILL/CREEM → status PAST_DUE (esperamos resolución webhook)
 //
 // Cada UPDATE repite como guarda lo que se leyó (status y fecha vencida): entre
 // el SELECT y el UPDATE puede entrar el webhook de un pago, y sin la guarda el
@@ -48,6 +49,7 @@ export async function GET(request: Request) {
     const nowIso = new Date().toISOString()
     const results = {
       downgradedManual: 0,
+      downgradedPagoUnico: 0,
       markedPastDue: 0,
       canceledAtPeriodEnd: 0,
       skipped: 0,
@@ -185,6 +187,26 @@ export async function GET(request: Request) {
           })
         ) {
           results.skipped++
+          continue
+        }
+
+        if (esPagoUnico({ paymentProvider: sub.payment_provider, tienePreapproval: !!sub.mercadopago_preapproval_id })) {
+          try {
+            const paso = await pasarAFreePagoUnico(
+              {
+                id: sub.id,
+                organizationId: sub.organization_id,
+                planId: sub.plan_id,
+                currentPeriodEnd: sub.current_period_end,
+              },
+              { ahora: new Date(nowIso), origen: "cron", planFreeId: freePlan.id }
+            )
+            if (paso) results.downgradedPagoUnico++
+            else results.skipped++
+          } catch (err) {
+            console.error(`[subscription-sweep] FAIL pago único ${slug}:`, err)
+            results.failed++
+          }
           continue
         }
 

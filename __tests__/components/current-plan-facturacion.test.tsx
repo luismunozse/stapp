@@ -10,7 +10,7 @@ vi.mock("@/contexts/currency-context", () => ({
 // se prueba acá, pero sin ellos no compila.
 const CALLBACKS = {
   onUpgrade: () => {},
-  onManage: () => {},
+  onRenovar: () => {},
   onCancel: () => {},
   onActivarDebito: () => {},
 }

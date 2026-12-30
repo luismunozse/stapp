@@ -47,7 +47,7 @@ function renderPlan(
     <CurrentPlan
       subscription={{ ...BASE, ...overrides }}
       onUpgrade={vi.fn()}
-      onManage={vi.fn()}
+      onRenovar={vi.fn()}
       onCancel={vi.fn()}
       onActivarDebito={onActivarDebito}
     />

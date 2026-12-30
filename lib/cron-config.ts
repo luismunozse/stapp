@@ -105,7 +105,7 @@ export const CRON_JOBS: CronJobDefinition[] = [
     name: "Subscription Sweep",
     path: "/api/cron/subscription-sweep",
     schedule: "6:00 AM",
-    description: "Downgradea MANUAL vencidas y marca externas PAST_DUE",
+    description: "Pasa a Free los pagos manuales y únicos vencidos, y marca PAST_DUE los débitos que fallaron",
   },
   {
     id: "whatsapp-health",

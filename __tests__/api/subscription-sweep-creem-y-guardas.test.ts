@@ -83,7 +83,9 @@ describe("GET /api/cron/subscription-sweep — Creem y guardas", () => {
   })
 
   it("PAST_DUE solo si sigue ACTIVE y vencida al momento de escribir", async () => {
-    const chains = mockBarrido([sub({})])
+    const chains = mockBarrido([
+      sub({ mercadopago_preapproval_id: "pre-1", current_period_end: "2026-08-01T12:00:00.000Z" }),
+    ])
 
     await GET(new Request("http://localhost/api/cron/subscription-sweep"))
 

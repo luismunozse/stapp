@@ -183,6 +183,8 @@ const EMAIL_TYPE_LABELS: Record<string, string> = {
   TRIAL_LAST_CHANCE: "Última oportunidad",
   WIN_BACK_7: "Win-back 7d",
   WIN_BACK_30: "Win-back 30d",
+  PAGO_UNICO_VENCE_5: "Plan vence en 5 días",
+  PAGO_UNICO_VENCE_1: "Plan vence en 1 día",
 }
 
 const EMAIL_GROUP_LABELS: Record<string, string> = {
@@ -520,7 +522,7 @@ export function EngagementContent() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">{data.summary.churnRate}%</div>
-                <p className="text-xs text-muted-foreground mt-1">{data.summary.churnedThisMonth} cancelaciones formales</p>
+                <p className="text-xs text-muted-foreground mt-1">{data.summary.churnedThisMonth} cancelaron o no renovaron</p>
                 {data.summary.churnRate === 0 && (
                   <p className="text-xs text-warning-text mt-0.5">No refleja inactividad</p>
                 )}

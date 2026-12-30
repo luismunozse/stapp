@@ -15,6 +15,7 @@ import { getMpRejectionInfo, type MpRejectionInfo } from "@/lib/mp-status-detail
 import { STAppSpinner } from "@/components/shared/stapp-spinner"
 import { ErrorDeCarga } from "@/components/ui/error-de-carga"
 import { leerApi } from "@/lib/pedir-api"
+import { avisoPagoUnico, volvioDePagar } from "@/lib/subscriptions/pago-unico"
 
 interface Plan {
   id: string
@@ -52,6 +53,7 @@ function BillingContent() {
   const [modalIntent, setModalIntent] = useState<{
     modo: "unico" | "automatico"
     planSlug?: string
+    renovando?: boolean
   }>({ modo: "unico" })
   const [cancelLoading, setCancelLoading] = useState(false)
   const [rejectionInfo, setRejectionInfo] = useState<MpRejectionInfo | null>(null)
@@ -91,6 +93,23 @@ function BillingContent() {
     setModalIntent({ modo: "unico" })
     setUpgradeModalOpen(true)
   }
+
+  const abrirRenovacion = () => {
+    setModalIntent({ modo: "unico", planSlug: subscription?.planSlug, renovando: true })
+    setUpgradeModalOpen(true)
+  }
+
+  // Enlace del correo y del aviso del panel. Se decide con la suscripción leída:
+  // un correo viejo no le abre el pago a quien ya renovó. El parámetro se saca
+  // para que tocar otra vez el aviso funcione y recargar no reabra la ventana.
+  const pideRenovar = searchParams.get("renovar") === "true"
+  useEffect(() => {
+    if (!pideRenovar || !subscription) return
+    window.history.replaceState(null, "", window.location.pathname)
+    if (avisoPagoUnico(subscription, new Date())) abrirRenovacion()
+    else if (subscription.planTipo === "FREE") abrirContratacion()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pideRenovar, subscription])
 
   const abrirAdhesion = () => {
     setModalIntent({ modo: "automatico", planSlug: subscription?.planSlug })
@@ -224,7 +243,8 @@ function BillingContent() {
         <CurrentPlan
           subscription={subscription}
           onUpgrade={abrirContratacion}
-          onManage={() => {}}
+          onRenovar={abrirRenovacion}
+          volvioDePagar={volvioDePagar(searchParams)}
           onCancel={handleCancelSubscription}
           onActivarDebito={abrirAdhesion}
         />
@@ -252,6 +272,7 @@ function BillingContent() {
         open={upgradeModalOpen}
         onClose={() => setUpgradeModalOpen(false)}
         modoCobroInicial={modalIntent.modo}
+        renovando={modalIntent.renovando}
         {...(modalIntent.planSlug ? { planSlug: modalIntent.planSlug } : {})}
       />
     </PageShell>

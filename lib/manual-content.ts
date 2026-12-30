@@ -1333,6 +1333,10 @@ export const manualSections: ManualSection[] = [
         body: "Los pagos se procesan a través de MercadoPago, aceptando tarjetas de crédito, débito, efectivo y otros medios de pago disponibles en Argentina.",
       },
       {
+        subtitle: "Vencimiento y renovación",
+        body: "Con débito automático el plan se renueva solo. Si pagás cada vez, te avisamos por correo y en el panel 5 días antes y el último día. Podés renovar antes de que venza sin perder días: lo nuevo empieza cuando termina lo que ya pagaste. Si se te pasa la fecha, tenés 3 días más con el plan completo; después tu cuenta pasa al plan Free, con todos tus datos, y cuando pagás vuelve a Profesional.",
+      },
+      {
         subtitle: "Cancelación",
         body: "Podés cancelar tu suscripción en cualquier momento sin penalidades. Mantenés el plan Profesional hasta el final del período ya facturado y después tu cuenta pasa al plan Free, con todos tus datos.",
       },

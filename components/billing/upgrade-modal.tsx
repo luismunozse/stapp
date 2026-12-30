@@ -31,6 +31,8 @@ interface UpgradeModalProps {
    * empuja nada: refleja la decisión que ya tomó.
    */
   modoCobroInicial?: "unico" | "automatico"
+  /** Ya tiene el plan y paga el período que sigue. */
+  renovando?: boolean
 }
 
 export function UpgradeModal({
@@ -38,6 +40,7 @@ export function UpgradeModal({
   onClose,
   planSlug = "profesional",
   modoCobroInicial = "unico",
+  renovando = false,
 }: UpgradeModalProps) {
   const { showError } = useModal()
   const [billingPeriod, setBillingPeriod] = useState<"MONTHLY" | "YEARLY">("MONTHLY")
@@ -211,10 +214,14 @@ export function UpgradeModal({
               <div className="p-1.5 rounded-lg bg-primary/10">
                 <Crown className="h-5 w-5 text-primary" />
               </div>
-              <DialogTitle className="text-xl">Activar plan {planName}</DialogTitle>
+              <DialogTitle className="text-xl">
+                {renovando ? "Renovar" : "Activar"} plan {planName}
+              </DialogTitle>
             </div>
             <DialogDescription className="text-sm">
-              Desbloqueá todo el potencial de STApp
+              {renovando
+                ? "Si todavía no venció, lo nuevo empieza cuando termina lo que ya pagaste."
+                : "Desbloqueá todo el potencial de STApp"}
             </DialogDescription>
           </DialogHeader>
         </div>
