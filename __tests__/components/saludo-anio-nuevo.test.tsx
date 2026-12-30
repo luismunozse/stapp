@@ -49,6 +49,8 @@ describe("Saludo de Año Nuevo en la barra", () => {
     usuario.id = `u${++numero}`
     localStorage.clear()
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
+    // jsdom no carga imágenes ni tiene decode.
+    HTMLImageElement.prototype.decode = () => Promise.resolve()
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }))
     vi.useFakeTimers()
     vi.setSystemTime(new Date("2026-12-31T12:00:00-03:00"))
@@ -81,12 +83,18 @@ describe("Saludo de Año Nuevo en la barra", () => {
     expect(carta.queryByText("Luis")).toBeNull()
   })
 
-  it("la escena es solo adorno: sin canvas igual está el 2027 y el lector de pantalla la saltea", () => {
+  it.each([
+    ["sin gráficos 3D", () => Promise.resolve()],
+    ["sin poder cargar la foto", () => Promise.reject(new Error("sin conexión"))],
+  ])("%s igual está el 2027, y el lector de pantalla lo saltea", async (_caso, decode) => {
+    HTMLImageElement.prototype.decode = decode
     const { container } = render(pagina())
     fireEvent.click(botones(container).escritorio!)
     const carta = screen.getByRole("dialog")
-    const escena = carta.querySelector("canvas")!.closest('[aria-hidden="true"]')!
-    expect(escena.querySelector(".anio-nuevo svg")).not.toBeNull()
+    await act(async () => {})
+    const escena = carta.querySelector('img[src="/anio-nuevo/taller.webp"]')!.closest('[aria-hidden="true"]')!
+    expect(escena.querySelector("#anio-numero")).not.toBeNull()
+    expect(escena.querySelector("canvas")).toBeNull()
     expect(carta.querySelector("h2")!.closest('[aria-hidden="true"]')).toBeNull()
   })
 

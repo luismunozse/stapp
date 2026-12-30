@@ -1,70 +1,60 @@
 /**
- * Fuegos artificiales para un canvas: cohetes, explosiones con gravedad y roce,
- * estelas y brasas que titilan. Sin librerías. Las medidas van en píxeles CSS y
- * el azar es sembrado, así que el show es siempre el mismo.
+ * La física del saludo de Año Nuevo: bengalas que escriben el 2027, cohetes,
+ * explosiones con roce y gravedad, brasas, humo y la luz que tiran sobre la
+ * escena. No dibuja nada: de eso se ocupa lib/fuegos-webgl.ts. Las medidas van
+ * en píxeles CSS (y hacia abajo) y el azar es sembrado: el show es siempre igual.
  */
 
-export const MAXIMO_CHISPAS = 1200
-/** Segundo en que el 2027 queda formado y salen los primeros. */
-export const MEDIANOCHE = 2
+export const MAXIMO_CHISPAS = 7000
+export const MAXIMO_LUCES = 6
+export const MAXIMO_HUMO = 10
+/** Datos por chispa al volcarla: dónde estaba, dónde está, color y punta. */
+export const DATOS_POR_CHISPA = 8
 
-type Tipo = "sauce" | "peonia" | "anillo" | "crisantemo"
-type Color = readonly [number, number, number]
+/** Se apaga el 2026, se escribe el 2027 y a la medianoche salen los fuegos. */
+export const APAGA_VIEJO = 0.8
+export const ESCRIBE_DESDE = 1.15
+export const MEDIANOCHE = 2.9
 
-const ORO: Color = [255, 196, 92]
-const CHAMPAN: Color = [255, 236, 200]
-const AZUL: Color = [96, 165, 250]
-const ROSA: Color = [255, 122, 150]
-const TURQUESA: Color = [94, 234, 212]
-const PALETA = [ORO, AZUL, ROSA, TURQUESA, CHAMPAN]
+export type Punto = { x: number; y: number }
+type RGB = readonly [number, number, number]
+type Tipo = "sauce" | "peonia" | "crisantemo" | "palma" | "doble" | "titilante"
 
-export interface Chispa {
-  x: number
-  y: number
-  vx: number
-  vy: number
-  edad: number
-  dura: number
-  color: Color
-  grosor: number
-  roce: number
-  peso: number
-  /** Cuánto de su velocidad se ve como estela, en segundos. */
-  estela: number
-  titila: boolean
-  brasas?: boolean
-}
+// Luz lineal, no color de pantalla: puede pasar de 1.
+const BLANCO: RGB = [1, 0.86, 0.66]
+const ORO: RGB = [1, 0.52, 0.14]
+const AMBAR: RGB = [1, 0.34, 0.05]
+const PLATA: RGB = [0.8, 0.88, 1]
+const ROJO: RGB = [1, 0.07, 0.05]
+const AZUL: RGB = [0.1, 0.24, 1]
+const VERDE: RGB = [0.1, 1, 0.24]
+const VIOLETA: RGB = [0.62, 0.12, 1]
+const TURQUESA: RGB = [0.06, 0.8, 0.75]
 
-interface Cohete {
-  /** Altura en la que explota. */
-  destino: number
-  x: number
-  y: number
-  edad: number
-  tipo: Tipo
-  color: Color
-  tamano: number
-}
-
-const SUBIDA = 0.75
-
-// [segundo en que explota, x e y como fracción del cielo, tipo, color, tamaño]
-const SHOW: [number, number, number, Tipo, Color, number][] = [
-  [2.0, 0.17, 0.42, "sauce", ORO, 1.15],
-  [2.05, 0.83, 0.42, "sauce", ORO, 1.15],
-  [2.7, 0.34, 0.68, "peonia", AZUL, 0.95],
-  [3.1, 0.72, 0.62, "crisantemo", ROSA, 1],
-  [3.6, 0.13, 0.24, "peonia", TURQUESA, 0.7],
-  [3.9, 0.53, 0.7, "anillo", CHAMPAN, 0.95],
-  [4.4, 0.88, 0.26, "peonia", AZUL, 0.75],
-  [4.9, 0.27, 0.5, "crisantemo", ORO, 1.05],
-  [5.5, 0.68, 0.64, "anillo", TURQUESA, 0.95],
-  [6.3, 0.2, 0.46, "sauce", ORO, 1.2],
-  [6.4, 0.8, 0.46, "sauce", CHAMPAN, 1.2],
-  [6.55, 0.5, 0.62, "peonia", ROSA, 1.15],
+// [segundo en que explota, x e y como fracción del cielo, tipo, color, color final, tamaño]
+const SHOW: [number, number, number, Tipo, RGB, RGB, number][] = [
+  [2.9, 0.15, 0.5, "sauce", BLANCO, ORO, 1.15],
+  [3.0, 0.8, 0.47, "sauce", BLANCO, ORO, 1.15],
+  [3.7, 0.52, 0.66, "crisantemo", ORO, ROJO, 1],
+  [4.25, 0.16, 0.66, "peonia", AZUL, PLATA, 0.8],
+  [4.6, 0.8, 0.7, "doble", VERDE, VIOLETA, 0.9],
+  [5.3, 0.36, 0.5, "palma", BLANCO, ORO, 1.1],
+  [5.9, 0.7, 0.5, "titilante", PLATA, PLATA, 0.95],
+  [6.4, 0.14, 0.36, "crisantemo", ORO, TURQUESA, 0.9],
+  [6.9, 0.52, 0.7, "peonia", ROJO, ORO, 0.85],
+  [7.9, 0.2, 0.52, "sauce", BLANCO, ORO, 1.25],
+  [8.0, 0.77, 0.5, "sauce", BLANCO, ORO, 1.25],
+  [8.15, 0.49, 0.62, "doble", ORO, ROJO, 1.2],
 ]
+const SUBIDA = 0.95
+/** Lo que tardan en borrarse las últimas estelas, ya sin chispas. */
+const ENFRIADO = 1.5
 
-function azarSembrado(semilla: number) {
+interface Cohete { x0: number; x: number; y: number; destino: number; edad: number; tipo: Tipo; color: RGB; final: RGB; tamano: number }
+export interface Luz { x: number; y: number; color: RGB; fuerza: number }
+export interface Humo { x: number; y: number; radio: number; edad: number; semilla: number }
+
+export function azarSembrado(semilla: number) {
   let a = semilla
   return () => {
     a = (a + 0x6d2b79f5) | 0
@@ -74,34 +64,69 @@ function azarSembrado(semilla: number) {
   }
 }
 
+const TITILA = 1
+const DEJA_BRASAS = 2
+/** Sale de una explosión: tiene punta encendida. Las brasas y el polvo, casi no. */
+const ESTRELLA = 4
+const COLUMNAS = ["x", "y", "px", "py", "vx", "vy", "vz", "edad", "dura", "roce", "peso", "brillo", "r", "g", "b", "r2", "g2", "b2", "rasgos"] as const
+type Columna = (typeof COLUMNAS)[number]
+
 export class FuegosArtificiales {
-  chispas: Chispa[] = []
+  cantidad = 0
   tiempo = 0
-  /** Cuánto ilumina el cielo en este instante, de 0 a 1. */
-  luz = 0
+  luces: Luz[] = []
+  humo: Humo[] = []
+  // Miles de chispas: en columnas de números, para no crear objetos en cada cuadro.
+  private c = Object.fromEntries(COLUMNAS.map((n) => [n, new Float32Array(MAXIMO_CHISPAS)])) as Record<Columna, Float32Array>
   private cohetes: Cohete[] = []
-  private fogonazos: { x: number; y: number; radio: number; edad: number }[] = []
   private siguiente = 0
   private toques = 0
+  private apagado = 0
   private azar = azarSembrado(2027)
+  private viejo: Punto[] = []
+  private nuevo: Punto[][] = []
 
-  /** `horizonte`: hasta dónde llega el cielo, medido desde arriba. */
-  constructor(private medidas: { ancho: number; alto: number; horizonte: number }) {}
+  /** `horizonte`: la orilla del río, medida desde arriba. */
+  constructor(private medidas: { ancho: number; horizonte: number }) {}
 
-  medir(medidas: { ancho: number; alto: number; horizonte: number }) {
+  medir(medidas: { ancho: number; horizonte: number }) {
     this.medidas = medidas
   }
 
+  /** Los trazos por los que se deshace el 2026 y pasan las bengalas del 2027. */
+  conNumeros(viejo: Punto[][], nuevo: Punto[][]) {
+    this.viejo = viejo.flat()
+    this.nuevo = nuevo
+  }
+
   get terminado() {
-    return this.siguiente >= SHOW.length && this.cohetes.length === 0 && this.chispas.length === 0 && this.luz === 0
+    return this.apagado > ENFRIADO
+  }
+
+  /** Cuánto queda encendido del 2026, de 1 a 0. */
+  get brilloViejo() {
+    return 1 - tramo(this.tiempo, APAGA_VIEJO, APAGA_VIEJO + 0.55)
+  }
+
+  /** Hasta dónde llegaron las bengalas en cada número, de 0 a 1. */
+  get escrito() {
+    return tramo(this.tiempo, ESCRIBE_DESDE, MEDIANOCHE - 0.1)
+  }
+
+  /** Medida base de todo: el cielo del celular es bajo y ancho. */
+  private get escala() {
+    return Math.min(this.medidas.ancho / 440, this.medidas.horizonte / 330)
   }
 
   /** Uno más, a pedido: explota justo en ese punto. */
   lanzar(x: number, y: number) {
-    if (this.cohetes.length >= 8) return
-    const n = this.toques++
-    const tipos: Tipo[] = ["peonia", "crisantemo", "anillo", "sauce"]
-    this.subir(x, y, tipos[n % tipos.length], PALETA[n % PALETA.length], 0.95)
+    if (this.cohetes.length >= 6) return
+    this.apagado = 0
+    const opciones: [Tipo, RGB, RGB][] = [
+      ["crisantemo", ORO, AZUL], ["peonia", ROJO, ORO], ["sauce", BLANCO, ORO], ["doble", VIOLETA, VERDE], ["palma", BLANCO, ORO], ["titilante", PLATA, PLATA],
+    ]
+    const [tipo, color, final] = opciones[this.toques++ % opciones.length]
+    this.subir(x, y, tipo, color, final, 0.95)
   }
 
   avanzar(segundos: number) {
@@ -109,245 +134,203 @@ export class FuegosArtificiales {
     const dt = Math.min(segundos, 0.1)
     this.tiempo += dt
     const { ancho, horizonte } = this.medidas
+    const e = this.escala
+    const azar = this.azar
 
     while (this.siguiente < SHOW.length && this.tiempo >= SHOW[this.siguiente][0] - SUBIDA) {
-      const [, x, y, tipo, color, tamano] = SHOW[this.siguiente++]
-      this.subir(x * ancho, y * horizonte, tipo, color, tamano)
+      const [, x, y, tipo, color, final, tamano] = SHOW[this.siguiente++]
+      this.subir(x * ancho, y * horizonte * 0.86, tipo, color, final, tamano)
+    }
+
+    // El 2026 se cae en brasas.
+    if (this.viejo.length && this.tiempo > APAGA_VIEJO && this.tiempo < APAGA_VIEJO + 0.5) {
+      for (let i = this.cuantas(420, dt); i > 0; i--) {
+        const p = this.viejo[Math.floor(azar() * this.viejo.length)]
+        this.agregar(p.x, p.y, (azar() - 0.5) * 30 * e, (azar() - 0.7) * 30 * e, 0, 0.5 + azar() * 0.9, 0.05, 90 * e, 0.5, ORO, AMBAR, TITILA)
+      }
+    }
+
+    // Cuatro bengalas escriben a la vez, una por número.
+    const punta = this.escrito
+    if (punta > 0 && punta < 1) {
+      for (const trazo of this.nuevo) {
+        const lugar = punta * (trazo.length - 1)
+        const a = trazo[Math.floor(lugar)]
+        const b = trazo[Math.min(trazo.length - 1, Math.floor(lugar) + 1)]
+        const x = a.x + (b.x - a.x) * (lugar % 1)
+        const y = a.y + (b.y - a.y) * (lugar % 1)
+        for (let i = this.cuantas(620, dt); i > 0; i--) {
+          const angulo = azar() * Math.PI * 2
+          const v = (50 + azar() ** 2 * 260) * e
+          this.agregar(x, y, Math.cos(angulo) * v, Math.sin(angulo) * v, 0, 0.08 + azar() ** 2 * 0.42, 0.03 / e, 130 * e, 1.1, BLANCO, ORO, 0)
+        }
+      }
     }
 
     this.cohetes = this.cohetes.filter((c) => {
       c.edad += dt
       const p = Math.min(c.edad / SUBIDA, 1)
-      const frenado = 1 - (1 - p) ** 2.2
-      c.y = horizonte + (c.destino - horizonte) * frenado
+      c.y = horizonte + (c.destino - horizonte) * (1 - (1 - p) ** 1.9)
+      const x = c.x0 + (c.x - c.x0) * p + Math.sin(c.edad * 21) * 0.7 * e
       if (p < 1) {
-        for (let i = 0; i < 3; i++) {
-          this.agregar({
-            x: c.x + (this.azar() - 0.5) * 1.6, y: c.y + this.azar() * 7, vx: (this.azar() - 0.5) * 16, vy: 20 + this.azar() * 30,
-            edad: 0, dura: 0.15 + this.azar() * 0.4, color: ORO, grosor: 0.7, roce: 1, peso: 30, estela: 0.03, titila: false,
-          })
+        const fuerza = 1 - p * 0.75
+        for (let i = this.cuantas(260 * fuerza + 30, dt); i > 0; i--) {
+          this.agregar(x, c.y + azar() * 5 * e, (azar() - 0.5) * 18 * e, (20 + azar() * 50) * e, 0, 0.12 + azar() * 0.45, 0.02, 50 * e, 0.55 * fuerza + 0.1, BLANCO, AMBAR, 0)
         }
         return true
       }
-      this.explotar(c)
+      this.explotar(c, e)
       return false
     })
 
-    const brasas: Chispa[] = []
-    this.chispas = this.chispas.filter((c) => {
-      c.edad += dt
-      if (c.edad >= c.dura) return false
-      const freno = Math.exp(-c.roce * dt)
-      c.vx *= freno
-      c.vy = c.vy * freno + c.peso * dt
-      c.x += c.vx * dt
-      c.y += c.vy * dt
-      // El sauce va soltando brasas que quedan flotando.
-      if (c.brasas && this.azar() < dt * 5) {
-        brasas.push({
-          ...c, vx: c.vx * 0.12, vy: c.vy * 0.12, edad: 0.2, dura: 0.5 + this.azar() * 0.6,
-          grosor: 0.8, peso: 14, estela: 0, titila: true, brasas: false,
-        })
-      }
-      return true
-    })
-    brasas.forEach((b) => this.agregar(b))
-    this.fogonazos = this.fogonazos.filter((f) => (f.edad += dt) < 0.28)
-    this.luz *= Math.exp(-3.5 * dt)
-    if (this.luz < 0.01) this.luz = 0
-  }
-
-  private subir(x: number, y: number, tipo: Tipo, color: Color, tamano: number) {
-    this.cohetes.push({ destino: y, x, y: this.medidas.horizonte, edad: 0, tipo, color, tamano })
-  }
-
-  private agregar(chispa: Chispa) {
-    if (this.chispas.length < MAXIMO_CHISPAS) this.chispas.push(chispa)
-  }
-
-  private explotar({ x, y, tipo, color, tamano }: Cohete) {
-    const { ancho, horizonte } = this.medidas
-    const radio = Math.min(ancho * 0.24, horizonte * 0.42) * tamano
-    // En el celular el cielo es más chico y alcanza con menos.
-    const cantidad = Math.round((tipo === "anillo" ? 64 : tipo === "sauce" ? 90 : 130) * (ancho < 380 ? 0.7 : 1))
-    const roce = tipo === "sauce" ? 1.5 : 2.4
-    this.luz = Math.min(1, this.luz + 0.55 * tamano)
-    this.fogonazos.push({ x, y, radio, edad: 0 })
-
-    for (let i = 0; i < cantidad; i++) {
-      const angulo = (i / cantidad) * Math.PI * 2 + this.azar() * 0.25
-      // En la esfera hay más chispas que se ven cerca del borde que en el centro.
-      const alcance = tipo === "anillo" ? 0.94 + this.azar() * 0.06 : Math.sqrt(1 - this.azar() ** 2 * 0.96) * (0.82 + this.azar() * 0.18)
-      const velocidad = radio * roce * alcance
-      const sauce = tipo === "sauce"
-      this.agregar({
-        x, y,
-        vx: Math.cos(angulo) * velocidad,
-        vy: Math.sin(angulo) * velocidad,
-        edad: 0,
-        dura: (sauce ? 1.7 : 1.05) + this.azar() * (sauce ? 0.7 : 0.45),
-        color: tipo === "crisantemo" && i % 3 === 0 ? CHAMPAN : color,
-        grosor: sauce ? 1.1 : 1.4,
-        roce,
-        peso: (sauce ? 0.5 : 0.28) * radio,
-        estela: sauce ? 0.24 : tipo === "crisantemo" ? 0.16 : 0.1,
-        titila: sauce || tipo === "crisantemo",
-        brasas: sauce,
-      })
+    this.mover(dt, e)
+    for (const l of this.luces) l.fuerza *= Math.exp(-dt * 2.1)
+    this.luces = this.luces.filter((l) => l.fuerza > 0.012)
+    for (const h of this.humo) {
+      h.edad += dt
+      h.x += 7 * e * dt
+      h.radio += (26 * e * dt) / (1 + h.edad)
     }
-    if (tipo === "peonia" || tipo === "anillo") {
-      // Segunda explosión adentro de la primera.
-      const adentro = Math.round(cantidad * (tipo === "anillo" ? 0.8 : 0.25))
-      for (let i = 0; i < adentro; i++) {
-        const angulo = this.azar() * Math.PI * 2
-        const velocidad = radio * 2.4 * Math.sqrt(this.azar()) * 0.5
-        this.agregar({
-          x, y, vx: Math.cos(angulo) * velocidad, vy: Math.sin(angulo) * velocidad, edad: 0,
-          dura: 0.7 + this.azar() * 0.4, color: tipo === "anillo" ? ORO : CHAMPAN, grosor: 1.1, roce: 2.4, peso: 0.2 * radio, estela: 0.05, titila: true,
-        })
+    this.humo = this.humo.filter((h) => h.edad < 4)
+    const activo = this.siguiente < SHOW.length || this.cohetes.length || this.cantidad || this.luces.length || this.humo.length
+    this.apagado = activo ? 0 : this.apagado + dt
+  }
+
+  /** Emisión pareja aunque cambien los cuadros por segundo; en el celular, menos. */
+  private cuantas(porSegundo: number, dt: number) {
+    const n = porSegundo * dt * (this.medidas.ancho < 380 ? 0.6 : 1)
+    return Math.floor(n) + (this.azar() < n % 1 ? 1 : 0)
+  }
+
+  private mover(dt: number, e: number) {
+    const { x, y, px, py, vx, vy, vz, edad, dura, roce, peso, rasgos } = this.c
+    const azar = this.azar
+    for (let i = 0; i < this.cantidad; i++) {
+      edad[i] += dt
+      if (edad[i] >= dura[i]) {
+        const ultimo = --this.cantidad
+        for (const n of COLUMNAS) this.c[n][i] = this.c[n][ultimo]
+        i--
+        continue
+      }
+      px[i] = x[i]
+      py[i] = y[i]
+      // El roce crece con la velocidad: salen disparadas y enseguida flotan.
+      const v = Math.hypot(vx[i], vy[i], vz[i])
+      const freno = 1 / (1 + roce[i] * v * dt)
+      vx[i] = vx[i] * freno + 3 * e * dt
+      vy[i] = vy[i] * freno + peso[i] * dt
+      vz[i] *= freno
+      x[i] += vx[i] * dt
+      y[i] += vy[i] * dt
+      if (rasgos[i] & DEJA_BRASAS && edad[i] > 0.25 && azar() < dt * 7) {
+        this.agregar(x[i], y[i], vx[i] * 0.1, vy[i] * 0.1, 0, 0.3 + azar() * 0.7, 0.02, 14 * e, 0.42, ORO, AMBAR, TITILA)
       }
     }
+  }
+
+  private subir(x: number, y: number, tipo: Tipo, color: RGB, final: RGB, tamano: number) {
+    this.cohetes.push({ x0: x + (this.azar() - 0.5) * 34 * this.escala, x, y: this.medidas.horizonte, destino: y, edad: 0, tipo, color, final, tamano })
+  }
+
+  private agregar(x: number, y: number, vx: number, vy: number, vz: number, dura: number, roce: number, peso: number, brillo: number, a: RGB, b: RGB, rasgos: number) {
+    if (this.cantidad >= MAXIMO_CHISPAS) return
+    const i = this.cantidad++
+    const c = this.c
+    c.x[i] = c.px[i] = x
+    c.y[i] = c.py[i] = y
+    c.vx[i] = vx
+    c.vy[i] = vy
+    c.vz[i] = vz
+    c.edad[i] = 0
+    c.dura[i] = dura
+    c.roce[i] = roce
+    c.peso[i] = peso
+    c.brillo[i] = brillo
+    c.r[i] = a[0]
+    c.g[i] = a[1]
+    c.b[i] = a[2]
+    c.r2[i] = b[0]
+    c.g2[i] = b[1]
+    c.b2[i] = b[2]
+    c.rasgos[i] = rasgos
+  }
+
+  private explotar({ x, y, tipo, color, final, tamano }: Cohete, e: number) {
+    const azar = this.azar
+    const t = e * tamano * 0.72
+    const roce = 0.022 / t
+    const peso = 62 * e
+    const pocas = this.medidas.ancho < 380 ? 0.65 : 1
+    // Sale en todas las direcciones de una esfera, vista de frente.
+    const esfera = (cantidad: number, fuerza: number, parejo: number, disparo: (vx: number, vy: number, vz: number) => void) => {
+      for (let i = 0; i < cantidad * pocas; i++) {
+        const vz = azar() * 2 - 1
+        const angulo = azar() * Math.PI * 2
+        const v = 900 * t * fuerza * (parejo + azar() * (1 - parejo))
+        const plano = Math.sqrt(1 - vz * vz) * v
+        disparo(Math.cos(angulo) * plano, Math.sin(angulo) * plano, vz * v)
+      }
+    }
+    if (tipo === "sauce") {
+      esfera(260, 1, 0.62, (vx, vy, vz) => this.agregar(x, y, vx, vy, vz, 1.9 + azar() * 1.1, roce, peso * 1.15, 1, color, final, ESTRELLA | DEJA_BRASAS))
+    } else if (tipo === "peonia") {
+      esfera(260, 0.95, 0.86, (vx, vy, vz) => this.agregar(x, y, vx, vy, vz, 1.1 + azar() * 0.5, roce, peso * 0.7, 1.25, color, final, ESTRELLA))
+    } else if (tipo === "crisantemo") {
+      esfera(240, 1, 0.8, (vx, vy, vz) => this.agregar(x, y, vx, vy, vz, 1.4 + azar() * 0.6, roce, peso * 0.8, 1.15, color, final, ESTRELLA | TITILA))
+    } else if (tipo === "doble") {
+      esfera(200, 1, 0.9, (vx, vy, vz) => this.agregar(x, y, vx, vy, vz, 1.3 + azar() * 0.4, roce, peso * 0.7, 1.2, color, color, ESTRELLA))
+      esfera(120, 0.3, 0.8, (vx, vy, vz) => this.agregar(x, y, vx, vy, vz, 1.2 + azar() * 0.4, roce * 1.3, peso * 0.7, 1.2, final, final, ESTRELLA))
+    } else if (tipo === "titilante") {
+      esfera(260, 0.9, 0.7, (vx, vy, vz) => this.agregar(x, y, vx, vy, vz, 1.5 + azar() * 0.9, roce, peso * 0.6, 0.85, color, final, ESTRELLA | TITILA))
+    } else {
+      // Palmera: pocos brazos gruesos, cada uno un racimo.
+      const brazos = 13
+      for (let k = 0; k < brazos; k++) {
+        const angulo = (k / brazos) * Math.PI * 2 + azar() * 0.3
+        const largo = 0.75 + azar() * 0.3
+        for (let i = 0; i < 20 * pocas; i++) {
+          const v = 900 * t * largo * (0.72 + azar() * 0.28)
+          const a = angulo + (azar() - 0.5) * 0.09
+          this.agregar(x, y, Math.cos(a) * v, Math.sin(a) * v, (azar() - 0.5) * v * 0.2, 1.5 + azar() * 0.9, roce, peso * 1.1, 1, color, final, ESTRELLA | DEJA_BRASAS)
+        }
+      }
+    }
+    const mezcla = [0, 1, 2].map((i) => (color[i] + final[i]) / 2) as unknown as RGB
+    this.luces.push({ x, y, color: mezcla, fuerza: tamano })
+    if (this.luces.length > MAXIMO_LUCES) this.luces.shift()
+    this.humo.push({ x, y, radio: 46 * t, edad: 0, semilla: azar() * 50 })
+    if (this.humo.length > MAXIMO_HUMO) this.humo.shift()
   }
 
   /**
-   * El reflejo en el río: cada chispa deja un destello acostado, corrido por el
-   * agua. Copiar el cielo dado vuelta queda parecido, pero traba el celular.
+   * Escribe cada chispa: de dónde venía, dónde está, su color y cuánto se le ve
+   * la punta. Devuelve cuántas hay.
    */
-  reflejar(ctx: CanvasRenderingContext2D, hondo: number) {
-    const { ancho, horizonte } = this.medidas
-    ctx.globalCompositeOperation = "lighter"
-    const grosor = Math.max(0.8, hondo / 38)
-    for (let i = 0; i < this.chispas.length; i += 2) {
-      const c = this.chispas[i]
-      const altura = (horizonte - c.y) / horizonte
-      if (altura <= 0) continue
-      const y = horizonte + altura * hondo * 1.15
-      if (y > horizonte + hondo) continue
-      const largo = ancho * 0.014 * (0.6 + altura)
-      ctx.globalAlpha = 0.55 * (1 - c.edad / c.dura)
-      ctx.fillStyle = tinta(c.color)
-      ctx.fillRect(c.x - largo / 2 + Math.sin(this.tiempo * 3 + y * 0.9) * 2.5, y, largo, grosor)
+  volcar(salida: Float32Array): number {
+    const { x, y, px, py, edad, dura, brillo, r, g, b, r2, g2, b2, rasgos } = this.c
+    const azar = this.azar
+    for (let i = 0, k = 0; i < this.cantidad; i++) {
+      const p = edad[i] / dura[i]
+      // Prenden en un instante, cambian de color a mitad de camino y se consumen.
+      const cambio = tramo(p, 0.3, 0.55)
+      let luz = brillo[i] * Math.pow(1 - p, 0.65) * (0.7 + azar() * 0.6)
+      if (rasgos[i] & ESTRELLA) luz *= 0.12 + 0.88 * tramo(edad[i], 0, 0.32)
+      if (rasgos[i] & TITILA && p > 0.42) luz *= azar() < 0.32 ? 2.4 : 0.12
+      salida[k++] = px[i]
+      salida[k++] = py[i]
+      salida[k++] = x[i]
+      salida[k++] = y[i]
+      salida[k++] = (r[i] + (r2[i] - r[i]) * cambio) * luz
+      salida[k++] = (g[i] + (g2[i] - g[i]) * cambio) * luz
+      salida[k++] = (b[i] + (b2[i] - b[i]) * cambio) * luz
+      salida[k++] = rasgos[i] & ESTRELLA ? 1 : 0.3
     }
-    ctx.globalAlpha = 1
-    ctx.globalCompositeOperation = "source-over"
-  }
-
-  dibujar(ctx: CanvasRenderingContext2D) {
-    ctx.globalCompositeOperation = "lighter"
-    ctx.lineCap = "round"
-    for (const c of this.cohetes) {
-      halo(ctx, c.x, c.y, 7, CHAMPAN, 0.9)
-    }
-    for (const f of this.fogonazos) {
-      const p = f.edad / 0.28
-      halo(ctx, f.x, f.y, f.radio * (0.5 + p * 0.7), CHAMPAN, 0.8 * (1 - p) ** 2)
-    }
-    for (const c of this.chispas) {
-      const p = c.edad / c.dura
-      let brillo = p < 0.55 ? 1 : 1 - (p - 0.55) / 0.45
-      // Recién salidas están encimadas: a pleno harían una pelota blanca.
-      if (c.edad < 0.18) brillo *= 0.12 + 0.88 * (c.edad / 0.18) ** 2
-      if (c.titila && p > 0.45) brillo *= Math.sin(c.edad * 45 + c.x) > -0.1 ? 1 : 0.15
-      if (brillo <= 0.02) continue
-      if (c.estela > 0) {
-        ctx.globalAlpha = brillo * 0.45
-        // Nace casi blanca y toma su color al enfriarse.
-        ctx.strokeStyle = p < 0.15 ? "#fff6e0" : tinta(c.color)
-        ctx.lineWidth = c.grosor
-        ctx.beginPath()
-        ctx.moveTo(c.x - c.vx * c.estela, c.y - c.vy * c.estela)
-        ctx.lineTo(c.x, c.y)
-        ctx.stroke()
-      }
-      halo(ctx, c.x, c.y, c.grosor * 3.4, c.color, brillo)
-    }
-    ctx.globalAlpha = 1
-    ctx.globalCompositeOperation = "source-over"
+    return this.cantidad
   }
 }
 
-const tintas = new Map<Color, string>()
-function tinta(color: Color) {
-  let texto = tintas.get(color)
-  if (!texto) tintas.set(color, (texto = `rgb(${color.join(" ")})`))
-  return texto
-}
-
-// El resplandor se dibuja una vez por color y después se estampa: con cientos de
-// chispas, un degradado por cada una traba el celular.
-const sellos = new Map<Color, HTMLCanvasElement>()
-
-export function halo(ctx: CanvasRenderingContext2D, x: number, y: number, radio: number, color: Color, brillo: number) {
-  let sello = sellos.get(color)
-  if (!sello) {
-    sello = document.createElement("canvas")
-    sello.width = sello.height = 32
-    const s = sello.getContext("2d")!
-    const luz = s.createRadialGradient(16, 16, 0, 16, 16, 16)
-    const [r, g, b] = color
-    luz.addColorStop(0, "rgb(255 255 255 / 1)")
-    luz.addColorStop(0.22, `rgb(${r} ${g} ${b} / 0.9)`)
-    luz.addColorStop(0.5, `rgb(${r} ${g} ${b} / 0.18)`)
-    luz.addColorStop(1, `rgb(${r} ${g} ${b} / 0)`)
-    s.fillStyle = luz
-    s.fillRect(0, 0, 32, 32)
-    sellos.set(color, sello)
-  }
-  ctx.globalAlpha = brillo
-  ctx.drawImage(sello, x - radio, y - radio, radio * 2, radio * 2)
-}
-
-/** Chispa del número: sale del 2026, salta y cae en su lugar del 2027. */
-interface Viajera {
-  desde: { x: number; y: number }
-  salto: { x: number; y: number }
-  hasta: { x: number; y: number }
-  espera: number
-  grosor: number
-}
-
-const PLATA: Color = [170, 200, 255]
-const DESARMA = 0.8
-
-/** El 2026 se deshace en chispas que forman el 2027 justo a la medianoche. */
-export class CambioDeNumero {
-  private viajeras: Viajera[]
-
-  constructor(desde: { x: number; y: number }[], hasta: { x: number; y: number }[]) {
-    const azar = azarSembrado(26)
-    const cx = hasta.reduce((s, p) => s + p.x, 0) / hasta.length
-    const cy = hasta.reduce((s, p) => s + p.y, 0) / hasta.length
-    const ancho = Math.max(...hasta.map((p) => p.x)) - Math.min(...hasta.map((p) => p.x))
-    this.viajeras = hasta.map((destino, i) => {
-      const origen = desde[i % desde.length]
-      const angulo = Math.atan2(origen.y - cy, origen.x - cx) + (azar() - 0.5) * 1.6
-      const fuerza = ancho * (0.15 + azar() * 0.55)
-      return {
-        desde: origen,
-        salto: { x: origen.x + Math.cos(angulo) * fuerza, y: origen.y + Math.sin(angulo) * fuerza * 0.8 },
-        hasta: destino,
-        espera: azar() * 0.22,
-        grosor: 1.6 + azar() * 1.5,
-      }
-    })
-  }
-
-  dibujar(ctx: CanvasRenderingContext2D, tiempo: number) {
-    if (tiempo < DESARMA || tiempo > MEDIANOCHE + 0.45) return
-    ctx.globalCompositeOperation = "lighter"
-    const dura = MEDIANOCHE - DESARMA - 0.22
-    const apagado = Math.min(1, Math.max(0, (MEDIANOCHE + 0.45 - tiempo) / 0.45))
-    for (const v of this.viajeras) {
-      const p = Math.min(1, Math.max(0, (tiempo - DESARMA - v.espera) / dura))
-      // Salta rápido, queda un instante en el aire y cae con fuerza en su lugar.
-      const t = p < 0.4 ? 0.5 * (1 - (1 - p / 0.4) ** 3) : 0.5 + 0.5 * ((p - 0.4) / 0.6) ** 2.6
-      const q = 1 - t
-      const x = q * q * v.desde.x + 2 * q * t * v.salto.x + t * t * v.hasta.x
-      const y = q * q * v.desde.y + 2 * q * t * v.salto.y + t * t * v.hasta.y
-      const titilar = 0.75 + 0.25 * Math.sin(tiempo * 30 + v.salto.x)
-      halo(ctx, x, y, v.grosor * 1.7, p < 0.35 ? PLATA : ORO, apagado * titilar)
-    }
-    ctx.globalAlpha = 1
-    ctx.globalCompositeOperation = "source-over"
-  }
+function tramo(v: number, desde: number, hasta: number) {
+  const p = Math.min(1, Math.max(0, (v - desde) / (hasta - desde)))
+  return p * p * (3 - 2 * p)
 }
