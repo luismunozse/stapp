@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase"
-import { periodoPagoVigente, venceLaGracia } from "@/lib/subscriptions/sweep-rules"
-import { camposDeBajaAFree, idDelPlanFree } from "@/lib/subscriptions/baja-a-free"
+import { esPagoUnico, periodoPagoVigente, venceLaGracia } from "@/lib/subscriptions/sweep-rules"
+import { camposDeBajaAFree, idDelPlanFree, pasarAFreePagoUnico } from "@/lib/subscriptions/baja-a-free"
 import { FREE_PLAN_LIMITS_FALLBACK } from "@/lib/plan-copy"
 import { usoDelMes } from "@/lib/uso-del-mes"
 
@@ -555,8 +555,10 @@ export async function hasValidAccess(organizationId: string): Promise<{
   // queda Premium para siempre (no hay webhook que la mueva a PAST_DUE).
   //   - MANUAL vencido → downgrade a Free (el admin la setea a mano; si no
   //     renovó, asumimos churn → mantiene acceso a plan gratis).
-  //   - MERCADOPAGO/REBILL vencido → PAST_DUE y bloqueo (esperamos que el
-  //     webhook resuelva el cobro; no descartar histórico de pago).
+  //   - Pago único de MERCADOPAGO vencido → 3 días con el plan completo y
+  //     después Free: nadie intentó cobrarle, solo no renovó.
+  //   - Débito automático/CREEM/REBILL vencido → PAST_DUE y bloqueo (esperamos
+  //     que el webhook resuelva el cobro; no descartar histórico de pago).
   if (
     subscription.status === "ACTIVE" &&
     subscription.planTipo === "PREMIUM" &&
@@ -578,6 +580,23 @@ export async function hasValidAccess(organizationId: string): Promise<{
         proveedor: subscription.paymentProvider,
       })
     ) {
+      return { hasAccess: true, trialInfo }
+    }
+    if (esPagoUnico({ paymentProvider: subscription.paymentProvider, tienePreapproval: subscription.autoDebito })) {
+      try {
+        await pasarAFreePagoUnico(
+          {
+            id: subscription.id,
+            organizationId,
+            planId: subscription.planId,
+            currentPeriodEnd: subscription.currentPeriodEnd,
+          },
+          { ahora: new Date(), origen: "acceso" }
+        )
+      } catch (error) {
+        // Entra igual, sin las funciones del plan; el barrido diario lo reintenta.
+        console.error("[Subscriptions] Error al pasar a Free un pago único vencido:", error)
+      }
       return { hasAccess: true, trialInfo }
     }
     await markPastDue(organizationId)

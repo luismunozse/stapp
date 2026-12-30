@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase"
+import { DIAS_GRACIA_PAGO_UNICO } from "@/lib/subscriptions/sweep-rules"
 
 /**
  * Una suscripción cancelada termina en el plan Free, no bloqueada: es lo que
@@ -71,4 +72,52 @@ export async function pasarAFreePorAviso(
   if (Array.isArray(data) && data.length === 0) {
     throw new Error(`La suscripción ${sub.id} cambió mientras se procesaba la baja`)
   }
+}
+
+/**
+ * Pasa a Free un pago único que venció y no se renovó en su margen. Lo usan el
+ * barrido diario y el control de acceso: el que llega primero lo cambia y lo
+ * anota.
+ *
+ * Devuelve false si no tocó nada: entre la lectura y la escritura pagó, activó
+ * el débito automático o ya lo había pasado el otro proceso.
+ */
+export async function pasarAFreePagoUnico(
+  sub: { id: string; organizationId: string; planId: string; currentPeriodEnd: string | null },
+  opciones: { ahora: Date; origen: "cron" | "acceso"; planFreeId?: string }
+): Promise<boolean> {
+  const ahoraIso = opciones.ahora.toISOString()
+  const vencidaAntesDe = new Date(opciones.ahora.getTime() - DIAS_GRACIA_PAGO_UNICO * 86_400_000).toISOString()
+  const planFreeId = opciones.planFreeId ?? (await idDelPlanFree())
+
+  const { data, error } = await supabaseAdmin
+    .from("subscriptions")
+    .update({ ...camposDeBajaAFree(planFreeId, ahoraIso), canceled_at: ahoraIso })
+    .eq("id", sub.id)
+    .eq("status", "ACTIVE")
+    .eq("payment_provider", "MERCADOPAGO")
+    .is("mercadopago_preapproval_id", null)
+    .lte("current_period_end", vencidaAntesDe)
+    .select("id")
+  if (error) throw error
+  if (!data?.length) return false
+
+  const { error: historyError } = await supabaseAdmin.from("subscription_history").insert({
+    subscription_id: sub.id,
+    organization_id: sub.organizationId,
+    action: "DOWNGRADED",
+    previous_status: "ACTIVE",
+    new_status: "ACTIVE",
+    details: {
+      reason: "pago_unico_vencido",
+      origen: opciones.origen,
+      previous_plan_id: sub.planId,
+      new_plan_id: planFreeId,
+      expired_at: sub.currentPeriodEnd,
+      grace_days: DIAS_GRACIA_PAGO_UNICO,
+    },
+    performed_by: opciones.origen === "cron" ? "system:cron" : "system:acceso",
+  })
+  if (historyError) console.error(`[suscripciones] ${sub.id} pasó a Free pero no quedó en el historial:`, historyError)
+  return true
 }

@@ -14,7 +14,7 @@ type FilaCancelacion = {
 }
 
 /**
- * Talleres que cancelaron y ya no tienen el plan pago.
+ * Talleres que cancelaron, o no renovaron un pago único, y ya no tienen el plan pago.
  *
  * Al terminar lo pagado pasan a Free (ACTIVE), así que no alcanza con mirar
  * status = CANCELED. Los distingue `canceled_at`, que se borra al volver a

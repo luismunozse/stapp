@@ -5,6 +5,7 @@ import { AvisosBajoLaBarra } from "@/components/layout/avisos-bajo-la-barra"
 import { GuardiaDeCambios } from "@/components/layout/guardia-de-cambios"
 import { TrialBanner } from "@/components/subscription/trial-banner"
 import { TrialCountdownBanner } from "@/components/billing/trial-countdown-banner"
+import { AvisoPagoUnicoBanner } from "@/components/billing/aviso-pago-unico"
 import { UsageWarningBanner } from "@/components/subscription/usage-warning-banner"
 import { PolicyChangeModal } from "@/components/subscription/policy-change-modal"
 import { SkipLinks } from "@/components/shared/skip-links"
@@ -24,6 +25,7 @@ import { auth } from "@/lib/auth"
 import { isSuperadminEmail } from "@/lib/superadmin-auth"
 import { canUseAsistente } from "@/lib/asistente/access"
 import { hasValidAccess, getTrialInfo, getSubscriptionInfo } from "@/lib/subscriptions"
+import { avisoPagoUnico, cuando } from "@/lib/subscriptions/pago-unico"
 import { supabaseAdmin } from "@/lib/supabase"
 import { debeVerAvisoCambioPolitica } from "@/lib/politica-trial"
 import { redirect } from "next/navigation"
@@ -38,7 +40,12 @@ const getCachedAccessInfo = unstable_cache(
       getTrialInfo(organizationId),
       getSubscriptionInfo(organizationId),
     ])
-    return { accessResult, trialInfo, planNombre: subscription?.planNombre || "Profesional" }
+    return {
+      accessResult,
+      trialInfo,
+      planNombre: subscription?.planNombre || "Profesional",
+      avisoPago: avisoPagoUnico(subscription, new Date()),
+    }
   },
   ["access-info", "by-org"],
   { revalidate: 60, tags: ["subscription"] }
@@ -67,6 +74,7 @@ async function leerAcceso(organizationId: string) {
       accessResult: { hasAccess: true, reason: undefined },
       trialInfo: { isInTrial: false, isPaid: false, daysRemaining: 0 },
       planNombre: "",
+      avisoPago: null,
       leido: false,
     }
   }
@@ -100,7 +108,7 @@ export default async function DashboardLayout({
   const superadmin = isSuperadminEmail(session.user.email) && session.user.isSuperadmin === true
 
   // Verificar acceso válido con caché (trial no expirado o suscripción activa)
-  const { accessResult, trialInfo, planNombre, leido } = await leerAcceso(organizationId)
+  const { accessResult, trialInfo, planNombre, avisoPago, leido } = await leerAcceso(organizationId)
 
   if (!accessResult.hasAccess && !superadmin) {
     // Redirigir a página de trial expirado/bloqueo
@@ -126,6 +134,9 @@ export default async function DashboardLayout({
   // El aviso de cambio de políticas es sólo para cuentas previas al cambio:
   // las nuevas ya aceptaron la política vigente al registrarse.
   const showPolicyChange = showTrialBanner && debeVerAvisoCambioPolitica(orgData?.created_at)
+
+  const ahora = new Date()
+  const zonaHoraria = orgData?.zona_horaria || undefined
 
   // Banner de mantenimiento global (gestionado por superadmin)
   const maintenanceBanner = await getMaintenanceBanner()
@@ -185,6 +196,15 @@ export default async function DashboardLayout({
               )}
               {/* Prueba vencida o plan Free. Durante la prueba ya avisa TrialBanner. */}
               {leido && esAdmin && !enPrueba && !sinAvisosDePlan && <TrialCountdownBanner />}
+              {/* Vence un pago único: nadie le cobra solo. */}
+              {avisoPago && esAdmin && !sinAvisosDePlan && (
+                <AvisoPagoUnicoBanner
+                  tipo={avisoPago.tipo}
+                  vence={cuando(avisoPago.vence, ahora, zonaHoraria)}
+                  margenHasta={cuando(avisoPago.margenHasta, ahora, zonaHoraria)}
+                  ultimoDia={avisoPago.ultimoDia}
+                />
+              )}
               {/* Aviso de uso cuando se acerca a límites del plan Free (>=80%). */}
               {leido && !enPrueba && !sinAvisosDePlan && <UsageWarningBanner />}
             </AvisosBajoLaBarra>

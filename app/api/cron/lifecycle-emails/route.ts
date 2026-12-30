@@ -5,6 +5,7 @@ import { buildTrialDay25Email, buildTrialDay28Email } from "@/lib/emails/fin-de-
 import { resolveTemplate } from "@/lib/emails/template-resolver"
 import { requireCronAuth } from "@/lib/cron-auth"
 import { fetchAllRows } from "@/lib/fetch-all-rows"
+import { cuando, DIAS_AVISO_PAGO_UNICO, margenHasta } from "@/lib/subscriptions/pago-unico"
 
 const ENVIALOSIMPLE_API_URL = "https://backend.envialosimple.email/api/v1/mail/send"
 const EMAIL_FROM = process.env.EMAIL_FROM || "noreply@stapp.com.ar"
@@ -25,13 +26,15 @@ async function sendEmail(to: string, subject: string, html: string): Promise<boo
   }
 }
 
-async function wasAlreadySent(orgId: string, emailType: string): Promise<boolean> {
-  const { count } = await supabaseAdmin
+/** `desde` es para los correos que se repiten: solo cuenta los mandados desde esa fecha. */
+async function wasAlreadySent(orgId: string, emailType: string, desde?: string): Promise<boolean> {
+  const enviados = supabaseAdmin
     .from("lifecycle_emails")
     .select("id", { count: "exact", head: true })
     .eq("organization_id", orgId)
     .eq("email_type", emailType)
     .eq("status", "SENT")
+  const { count } = await (desde ? enviados.gte("sent_at", desde) : enviados)
   return (count || 0) > 0
 }
 
@@ -66,13 +69,14 @@ export async function GET(request: Request) {
       trialExpiring5: 0, trialExpiring1: 0, trialExpired: 0,
       winBack7: 0, winBack30: 0, milestones: 0,
       trialDay25Sent: 0, trialDay28Sent: 0,
+      pagoUnico5: 0, pagoUnico1: 0,
       skippedDraft: 0,
     }
 
     // Traer todas las orgs activas con sus admins en bulk
     const { data: allOrgs } = await supabaseAdmin
       .from("organizations")
-      .select("id, nombre, slug, created_at, notificaciones_whatsapp, notificaciones_email")
+      .select("id, nombre, slug, created_at, zona_horaria, notificaciones_whatsapp, notificaciones_email")
       .eq("activo", true)
       .is("deleted_at", null)
 
@@ -135,6 +139,58 @@ export async function GET(request: Request) {
       const sent = await sendEmail(admin.email, resolved.subject, resolved.html)
       await logEmail(org.id, loggedType, sent ? "SENT" : "FAILED", admin.id)
       return sent
+    }
+
+    // ============================================
+    // 0. VENCE UN PAGO ÚNICO (5 días y 1 día antes)
+    // ----------------------------------------------
+    // Nadie le cobra solo: si no se entera, a los días de margen pasa a Free.
+    // Va primero porque es el correo que más importa si la corrida se corta.
+    // Se repite en cada vencimiento, así que el "ya enviado" mira solo los del
+    // período que está por terminar.
+    // ============================================
+    const unDia = 24 * 60 * 60 * 1000
+    const { data: porVencer, error: porVencerError } = await supabaseAdmin
+      .from("subscriptions")
+      .select("organization_id, current_period_end")
+      .eq("status", "ACTIVE")
+      .eq("payment_provider", "MERCADOPAGO")
+      .is("mercadopago_preapproval_id", null)
+      .eq("cancel_at_period_end", false)
+      .gt("current_period_end", now.toISOString())
+      .lte("current_period_end", new Date(now.getTime() + DIAS_AVISO_PAGO_UNICO * unDia).toISOString())
+    if (porVencerError) console.error("[lifecycle-emails] No se pudieron leer los pagos por vencer:", porVencerError)
+
+    for (const sub of (porVencer || []) as { organization_id: string; current_period_end: string }[]) {
+      const org = allOrgs.find((o) => o.id === sub.organization_id)
+      if (!org || org.slug === "superadmin") continue
+
+      const vence = new Date(sub.current_period_end)
+      const ultimoDia = vence.getTime() - now.getTime() <= unDia
+      const tipo: LifecycleEmailType = ultimoDia ? "PAGO_UNICO_VENCE_1" : "PAGO_UNICO_VENCE_5"
+      const inicioDeAvisos = new Date(vence.getTime() - (DIAS_AVISO_PAGO_UNICO + 1) * unDia).toISOString()
+      if (await wasAlreadySent(org.id, tipo, inicioDeAvisos)) continue
+
+      let salio = false
+      for (const admin of (allAdmins || []).filter((a) => a.organization_id === org.id && a.email)) {
+        const data = {
+          nombre: admin.nombre,
+          organizacion: org.nombre,
+          slug: org.slug,
+          vence: cuando(vence.toISOString(), now, org.zona_horaria || undefined),
+          margenHasta: cuando(margenHasta(vence.toISOString()), now, org.zona_horaria || undefined),
+        }
+        const resolved = await resolveTemplate(tipo, data, () => getLifecycleEmail(tipo, data))
+        if (!resolved) {
+          await logEmail(org.id, tipo, "SKIPPED_DRAFT", admin.id)
+          results.skippedDraft++
+          continue
+        }
+        const sent = await sendEmail(admin.email, resolved.subject, resolved.html)
+        await logEmail(org.id, tipo, sent ? "SENT" : "FAILED", admin.id)
+        salio = salio || sent
+      }
+      if (salio) results[ultimoDia ? "pagoUnico1" : "pagoUnico5"]++
     }
 
     // ============================================

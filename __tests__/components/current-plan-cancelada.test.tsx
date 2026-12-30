@@ -8,7 +8,7 @@ vi.mock("@/contexts/currency-context", () => ({
 
 const CALLBACKS = {
   onUpgrade: () => {},
-  onManage: () => {},
+  onRenovar: () => {},
   onCancel: () => {},
   onActivarDebito: () => {},
 }

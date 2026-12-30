@@ -64,7 +64,11 @@ describe("gracia del débito automático en las features", () => {
     expect(await isPremium("org-1")).toBe(false)
   })
 
-  it("sin adhesión no hay gracia", async () => {
+  it("con pago único conserva el plan 3 días, no más", async () => {
+    mockSub(fila({ mercadopago_preapproval_id: null, current_period_end: hace(2) }))
+    expect(await hasPlanFeature("org-1", "whatsapp")).toBe(true)
+    expect(await isPremium("org-1")).toBe(true)
+
     mockSub(fila({ mercadopago_preapproval_id: null }))
 
     expect(await hasPlanFeature("org-1", "whatsapp")).toBe(false)
@@ -111,7 +115,7 @@ describe("guardas de los cambios de estado al leer el acceso", () => {
 
   it("PAST_DUE solo si la fecha sigue vencida al escribir", async () => {
     const subscriptions = mockSub(
-      fila({ mercadopago_preapproval_id: null, current_period_end: hace(1) })
+      fila({ current_period_end: hace(13) })
     )
 
     const r = await hasValidAccess("org-1")

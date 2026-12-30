@@ -9,6 +9,8 @@ export const EMAIL_SAMPLE_DATA = {
   organizacion: "TecnoFix Argentina",
   slug: "tecnofix",
   diasRestantes: 5,
+  vence: "el 14 de enero",
+  margenHasta: "el 17 de enero",
   accountAgeDays: 30,
   milestone: { tipo: "ordenes", valor: 100 },
   appUrl: `https://tecnofix.${ROOT_DOMAIN}`,
@@ -30,6 +32,8 @@ export const LIFECYCLE_TEMPLATE_TYPES = new Set<string>([
   "WIN_BACK_7",
   "WIN_BACK_30",
   "MILESTONE",
+  "PAGO_UNICO_VENCE_5",
+  "PAGO_UNICO_VENCE_1",
 ])
 
 /**

@@ -151,7 +151,7 @@ export async function GET() {
       {
         id: "canceled",
         nombre: "Cancelados",
-        descripcion: "Organizaciones que cancelaron su suscripción",
+        descripcion: "Organizaciones que cancelaron o no renovaron su plan",
         count: cancelados.length,
         orgs: formatOrgs(cancelados),
         color: "gray",

@@ -70,7 +70,24 @@ export function inicioAdhesion(sub: {
 export const DIAS_GRACIA_CREEM = 3
 
 /**
- * Si corresponde marcar PAST_DUE a una suscripcion con la fecha vencida.
+ * Con pago único renueva el taller, y a la mayoría solo se le pasa la fecha: de
+ * 40 bloqueos en seis meses, 28 pagaron dentro de los 3 días. En ese margen
+ * sigue con el plan completo; después pasa a Free (ver baja-a-free).
+ */
+export const DIAS_GRACIA_PAGO_UNICO = 3
+
+/** Pagó por MercadoPago sin adherirse al débito: nadie le va a cobrar solo. */
+export function esPagoUnico(input: {
+  paymentProvider: string | null | undefined
+  tienePreapproval: boolean
+}): boolean {
+  return input.paymentProvider === "MERCADOPAGO" && !input.tienePreapproval
+}
+
+/**
+ * Si a una suscripcion con la fecha vencida se le termino el margen. Lo que
+ * sigue depende del medio de pago: PAST_DUE (hay un cobro que fallo) o el plan
+ * Free (pago unico: nadie intento cobrarle).
  *
  * Con pago manual la fecha vencida significa exactamente eso: no pago. Con
  * debito automatico no, porque MercadoPago puede estar reintentando un cobro
@@ -82,7 +99,7 @@ export function venceLaGracia(input: {
   tienePreapproval: boolean
   currentPeriodEnd: string | null
   ahora: Date
-  /** payment_provider de la suscripcion. Solo cambia la cuenta para CREEM. */
+  /** payment_provider de la suscripcion. Sin adhesion, define los dias de margen. */
   proveedor?: string | null
 }): boolean {
   if (input.currentPeriodEnd === null) return false
@@ -91,7 +108,9 @@ export function venceLaGracia(input: {
     ? DIAS_GRACIA_PREAPPROVAL
     : input.proveedor === "CREEM"
       ? DIAS_GRACIA_CREEM
-      : 0
+      : esPagoUnico({ paymentProvider: input.proveedor, tienePreapproval: false })
+        ? DIAS_GRACIA_PAGO_UNICO
+        : 0
   if (diasGracia === 0) return true
 
   return diasDesde(input.currentPeriodEnd, input.ahora) > diasGracia

@@ -7,6 +7,7 @@ import { Progress } from "@/components/ui/progress"
 import { Crown, Calendar, AlertCircle, Clock, Sparkles } from "lucide-react"
 import type { SubscriptionInfo } from "@/lib/subscriptions"
 import { useCurrency } from "@/contexts/currency-context"
+import { avisoPagoUnico, cuando } from "@/lib/subscriptions/pago-unico"
 
 /**
  * Proveedores a los que se les puede ofrecer la adhesión al débito automático
@@ -24,17 +25,20 @@ const PROVEEDORES_ADHERIBLES = ["MERCADOPAGO", "MANUAL"]
 interface CurrentPlanProps {
   subscription: SubscriptionInfo | null
   onUpgrade: () => void
-  onManage: () => void
+  onRenovar: () => void
   onCancel: () => void
   onActivarDebito: () => void
+  /** Vuelve de pagar: el cobro puede no figurar todavía, no se ofrece renovar. */
+  volvioDePagar?: boolean
 }
 
 export function CurrentPlan({
   subscription,
   onUpgrade,
-  onManage,
+  onRenovar,
   onCancel,
   onActivarDebito,
+  volvioDePagar = false,
 }: CurrentPlanProps) {
   const { timezone } = useCurrency()
   if (!subscription) {
@@ -64,6 +68,9 @@ export function CurrentPlan({
   // Calcular días restantes de trial
   const trialEnd = subscription.trialEnd ? new Date(subscription.trialEnd) : null
   const now = new Date()
+  const aviso = avisoPagoUnico(subscription, now)
+  const vencido = aviso?.tipo === "vencido"
+  const ofreceRenovar = !!aviso && !volvioDePagar
   const daysRemaining = trialEnd
     ? Math.max(0, Math.ceil((trialEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
     : 0
@@ -112,8 +119,8 @@ export function CurrentPlan({
             </CardTitle>
             <CardDescription className="text-xs sm:text-sm">Tu plan actual</CardDescription>
           </div>
-          <Badge className={`text-xs shrink-0 ${statusColors[subscription.status]}`}>
-            {statusLabels[subscription.status]}
+          <Badge className={`text-xs shrink-0 ${statusColors[vencido ? "PAST_DUE" : subscription.status]}`}>
+            {vencido ? "Vencido" : statusLabels[subscription.status]}
           </Badge>
         </div>
       </CardHeader>
@@ -149,6 +156,11 @@ export function CurrentPlan({
               <span>Termina el {periodEnd}</span>
             ) : subscription.autoDebito ? (
               <span>Próxima facturación: {periodEnd}</span>
+            ) : vencido ? (
+              <span>
+                Venció {cuando(aviso.vence, now, timezone)}. Seguís con el plan completo hasta{" "}
+                {cuando(aviso.margenHasta, now, timezone)}. Después pasás al plan Free, con todos tus datos.
+              </span>
             ) : (
               <span>Vence el {periodEnd}. Renovás vos.</span>
             )}
@@ -191,8 +203,13 @@ export function CurrentPlan({
               Actualizar a Profesional
             </Button>
           )}
+          {ofreceRenovar && (
+            <Button onClick={onRenovar} size="sm">
+              Renovar
+            </Button>
+          )}
           {puedeAdherirse && (
-            <Button onClick={onActivarDebito} size="sm">
+            <Button onClick={onActivarDebito} size="sm" variant={ofreceRenovar ? "outline" : "default"}>
               <Calendar className="h-4 w-4 mr-2" />
               Activar débito automático
             </Button>
