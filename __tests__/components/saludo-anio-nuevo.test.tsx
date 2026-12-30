@@ -43,14 +43,17 @@ const botones = (c: HTMLElement) => ({
 
 let numero = 0
 
-describe("Saludo de Navidad en la barra", () => {
+describe("Saludo de Año Nuevo en la barra", () => {
   beforeEach(() => {
     // Uno distinto por prueba: lo leído también queda en memoria.
     usuario.id = `u${++numero}`
     localStorage.clear()
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
+    // jsdom no carga imágenes ni tiene decode.
+    HTMLImageElement.prototype.decode = () => Promise.resolve()
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }))
     vi.useFakeTimers()
-    vi.setSystemTime(new Date("2026-12-24T12:00:00-03:00"))
+    vi.setSystemTime(new Date("2026-12-31T12:00:00-03:00"))
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -66,16 +69,38 @@ describe("Saludo de Navidad en la barra", () => {
     expect(botones(container).menu).not.toBeNull()
   })
 
-  it("al tocarlo muestra el mensaje completo con la firma", () => {
+  it("al tocarlo muestra el mensaje completo, firmado por STApp", () => {
     const { container } = render(pagina())
     fireEvent.click(botones(container).escritorio!)
-    const carta = within(screen.getByRole("dialog"))
+    const carta = within(screen.getByRole("dialog", { name: "Gracias por elegir STApp" }))
     carta.getByText(
-      "Hoy quiero saludar a los que encuentran la falla que nadie encontraba, a los que explican tres veces lo mismo con paciencia y a los que se quedan un rato más para entregar a tiempo."
+      "Este año nos confiaron sus órdenes, sus clientes y las cuentas de su taller. Sabemos lo que eso vale y les agradecemos que nos hayan elegido para acompañarlos en el trabajo de todos los días."
     )
-    carta.getByText("Gracias por hacer tan bien su oficio y por sumar a STApp a su taller.")
-    carta.getByText(/¡Feliz Navidad!/)
-    carta.getByText("Luis")
+    carta.getByText(
+      "En 2027 vamos a seguir mejorando STApp para que cada día les resulte más simple. Les deseamos un año con salud, buen trabajo y tiempo para disfrutarlo."
+    )
+    carta.getByText(/¡Feliz 2027!/)
+    expect(carta.queryByText("Luis")).toBeNull()
+  })
+
+  it.each([
+    ["sin gráficos 3D", () => Promise.resolve()],
+    ["sin poder cargar la foto", () => Promise.reject(new Error("sin conexión"))],
+  ])("%s igual está el 2027, y el lector de pantalla lo saltea", async (_caso, decode) => {
+    HTMLImageElement.prototype.decode = decode
+    const { container } = render(pagina())
+    fireEvent.click(botones(container).escritorio!)
+    const carta = screen.getByRole("dialog")
+    await act(async () => {})
+    const escena = carta.querySelector('img[src="/anio-nuevo/taller.webp"]')!.closest('[aria-hidden="true"]')!
+    expect(escena.querySelector("#anio-numero")).not.toBeNull()
+    expect(escena.querySelector("canvas")).toBeNull()
+    expect(carta.querySelector("h2")!.closest('[aria-hidden="true"]')).toBeNull()
+  })
+
+  it("haber leído el de Navidad no cuenta como leído", () => {
+    localStorage.setItem(`stapp-saludo-navidad-2026:${usuario.id}`, "1")
+    expect(botones(render(pagina()).container).escritorio!.dataset.pendiente).toBe("true")
   })
 
   it("una vez leído deja de llamar la atención y en el celular pasa al menú", () => {
@@ -114,24 +139,37 @@ describe("Saludo de Navidad en la barra", () => {
     vi.restoreAllMocks()
   })
 
-  it("se va a la medianoche del 25 aunque la pantalla quede abierta", () => {
-    vi.setSystemTime(new Date("2026-12-25T23:59:30-03:00"))
+  it("aparece a la medianoche del 31 y se va a la del 6 aunque la pantalla quede abierta", () => {
+    vi.setSystemTime(new Date("2026-12-30T23:59:30-03:00"))
     const { container } = render(pagina())
-    expect(botones(container).escritorio).not.toBeNull()
+    const ninguno = { escritorio: null, celular: null, menu: null }
+    expect(botones(container)).toEqual(ninguno)
     act(() => void vi.advanceTimersByTime(31_000))
-    expect(botones(container)).toEqual({ escritorio: null, celular: null, menu: null })
+    expect(botones(container).escritorio).not.toBeNull()
+    act(() => void vi.advanceTimersByTime(7 * 24 * 60 * 60 * 1000 - 60_000))
+    expect(botones(container).escritorio).not.toBeNull()
+    act(() => void vi.advanceTimersByTime(60_000))
+    expect(botones(container)).toEqual(ninguno)
+  })
+
+  it("si la computadora estuvo suspendida, se corrige al volver", () => {
+    vi.setSystemTime(new Date("2026-12-30T20:00:00-03:00"))
+    const { container } = render(pagina())
+    vi.setSystemTime(new Date("2026-12-31T09:00:00-03:00"))
+    act(() => void document.dispatchEvent(new Event("visibilitychange")))
+    expect(botones(container).escritorio).not.toBeNull()
   })
 
   it("respeta la hora de cada taller", () => {
-    // 26/12 01:00 en Buenos Aires, 25/12 22:00 en México.
-    vi.setSystemTime(new Date("2026-12-26T01:00:00-03:00"))
-    expect(botones(render(pagina()).container).escritorio).toBeNull()
-    expect(botones(render(pagina("America/Mexico_City")).container).escritorio).not.toBeNull()
+    // 31/12 01:00 en Buenos Aires, 30/12 22:00 en México.
+    vi.setSystemTime(new Date("2026-12-31T01:00:00-03:00"))
+    expect(botones(render(pagina()).container).escritorio).not.toBeNull()
+    expect(botones(render(pagina("America/Mexico_City")).container).escritorio).toBeNull()
   })
 
-  it("no vuelve la Navidad que viene, y el servidor nunca lo dibuja", () => {
+  it("no vuelve el Año Nuevo que viene, y el servidor nunca lo dibuja", () => {
     expect(renderToString(pagina())).not.toContain("data-saludo")
-    vi.setSystemTime(new Date("2027-12-24T12:00:00-03:00"))
+    vi.setSystemTime(new Date("2027-12-31T12:00:00-03:00"))
     expect(botones(render(pagina()).container).escritorio).toBeNull()
   })
 

@@ -740,20 +740,6 @@ a,
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='14'%3E%3Cellipse cx='24' cy='7.5' rx='2' ry='2.8' fill='%23facc15'/%3E%3Cellipse cx='56' cy='7.5' rx='2' ry='2.8' fill='%233b82f6'/%3E%3C/svg%3E") repeat-x;
   animation-delay: -1.5s;
 }
-/* Sobre con el saludo de Navidad sin leer: se sacude un instante cada 7 s, cinco
-   veces, y queda quieto. */
-@keyframes navidad-sobre {
-  0%, 12%, 100% { transform: rotate(0deg); }
-  2% { transform: rotate(-14deg); }
-  4% { transform: rotate(12deg); }
-  6% { transform: rotate(-9deg); }
-  8% { transform: rotate(6deg); }
-  10% { transform: rotate(-3deg); }
-}
-.navidad-sobre {
-  transform-origin: 50% 80%;
-  animation: navidad-sobre 7s ease-in-out 1s 5;
-}
 /* Saludo al abrir la app instalada: entra, se queda y se desvanece. */
 @keyframes navidad-apertura {
   0% { opacity: 0; }
@@ -787,5 +773,52 @@ a,
   .navidad-nieve,
   .navidad-nieve-panel {
     display: none;
+  }
+}
+
+/* Saludo de Año Nuevo (components/shared/saludo-anio-nuevo.tsx). Lo dibujado es
+   el final: cada animación solo dice desde dónde llega, así con movimiento
+   reducido se ve directamente el 2027 con los fuegos encendidos. */
+/* Sobre sin leer: se sacude un instante cada 7 s, cinco veces, y queda quieto. */
+@keyframes anio-sobre {
+  0%, 12%, 100% { transform: rotate(0deg); }
+  2% { transform: rotate(-14deg); }
+  4% { transform: rotate(12deg); }
+  6% { transform: rotate(-9deg); }
+  8% { transform: rotate(6deg); }
+  10% { transform: rotate(-3deg); }
+}
+.anio-sobre {
+  transform-origin: 50% 80%;
+  animation: anio-sobre 7s ease-in-out 1s 5;
+}
+@keyframes anio-texto {
+  from { opacity: 0; transform: translateY(10px); }
+}
+/* El dibujo aparece sobre la foto ya cargada. */
+.anio-lienzo {
+  animation: navidad-aparecer 500ms ease-out;
+}
+.anio-pista {
+  animation: navidad-aparecer 900ms ease-out;
+}
+/* El mensaje entra por partes, sin hacer esperar para leerlo. */
+.anio-texto > *,
+.anio-texto > .contents > * {
+  animation: anio-texto 550ms cubic-bezier(0.22, 1, 0.36, 1) 120ms backwards;
+}
+.anio-texto > .contents {
+  animation: none;
+}
+.anio-texto > .contents > :nth-child(1) { animation-delay: 220ms; }
+.anio-texto > .contents > :nth-child(2) { animation-delay: 320ms; }
+.anio-texto > .contents > :nth-child(3) { animation-delay: 420ms; }
+@media (prefers-reduced-motion: reduce) {
+  .anio-sobre,
+  .anio-lienzo,
+  .anio-pista,
+  .anio-texto > *,
+  .anio-texto > .contents > * {
+    animation: none;
   }
 }
