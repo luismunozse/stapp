@@ -48,6 +48,7 @@ describe("Saludo de Año Nuevo en la barra", () => {
     // Uno distinto por prueba: lo leído también queda en memoria.
     usuario.id = `u${++numero}`
     localStorage.clear()
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }))
     vi.useFakeTimers()
     vi.setSystemTime(new Date("2026-12-31T12:00:00-03:00"))
@@ -80,12 +81,13 @@ describe("Saludo de Año Nuevo en la barra", () => {
     expect(carta.queryByText("Luis")).toBeNull()
   })
 
-  it("la animación no se la lee el lector de pantalla", () => {
+  it("la escena es solo adorno: sin canvas igual está el 2027 y el lector de pantalla la saltea", () => {
     const { container } = render(pagina())
     fireEvent.click(botones(container).escritorio!)
-    const digitos = document.querySelector(".anio-rueda")!
-    expect(digitos.textContent).toBe("67")
-    expect(digitos.closest('[aria-hidden="true"]')).not.toBeNull()
+    const carta = screen.getByRole("dialog")
+    const escena = carta.querySelector("canvas")!.closest('[aria-hidden="true"]')!
+    expect(escena.querySelector(".anio-nuevo svg")).not.toBeNull()
+    expect(carta.querySelector("h2")!.closest('[aria-hidden="true"]')).toBeNull()
   })
 
   it("haber leído el de Navidad no cuenta como leído", () => {
