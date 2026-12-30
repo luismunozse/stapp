@@ -23,8 +23,8 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { cn } from "@/lib/utils"
 import { BusinessLogo } from "@/components/shared/business-logo"
 import { GuirnaldaNavidad } from "@/components/shared/navidad"
-import { SaludoNavidadBoton, SaludoNavidadVentana } from "@/components/shared/saludo-navidad"
-import { useSaludoNavidad } from "@/hooks/use-saludo-navidad"
+import { SaludoAnioNuevoBoton, SaludoAnioNuevoVentana } from "@/components/shared/saludo-anio-nuevo"
+import { useSaludoAnioNuevo } from "@/hooks/use-saludo-anio-nuevo"
 import { useFocusTrap } from "@/hooks/use-focus-trap"
 import { useEscapeKey } from "@/hooks/use-escape-key"
 import { isNativePlatform } from "@/lib/capacitor"
@@ -87,7 +87,7 @@ export function Navbar({ zonaHoraria }: { zonaHoraria?: string | null }) {
   const nombreDeRol = NOMBRE_DE_ROL[userRole] ?? userRole
   const menuRef = useRef<HTMLDivElement>(null)
   const { collapsed, toggle } = useSidebar()
-  const saludo = useSaludoNavidad(zonaHoraria, session?.user?.id)
+  const saludo = useSaludoAnioNuevo(zonaHoraria, session?.user?.id)
 
   // El nombre y avatar los leemos directo del API en vez de session.user,
   // porque NextAuth v5 beta no refresca confiablemente useSession() después
@@ -408,7 +408,7 @@ export function Navbar({ zonaHoraria }: { zonaHoraria?: string | null }) {
         "px-2 py-1"
       )}>
         {saludo.vigente && (
-          <SaludoNavidadBoton variante="escritorio" pendiente={saludo.pendiente} onClick={saludo.abrir} />
+          <SaludoAnioNuevoBoton variante="escritorio" pendiente={saludo.pendiente} onClick={saludo.abrir} />
         )}
         <PlanBadge />
         <AsistenteNavButton variant="pill" />
@@ -507,8 +507,8 @@ export function Navbar({ zonaHoraria }: { zonaHoraria?: string | null }) {
           <div className="flex items-center gap-1 flex-shrink-0">
             {/* Solo buscar y avisos. Asistente, entregas y tema van en el menú:
                 con más íconos el título quedaba en "Presu…" a 360 px. */}
-            {/* El saludo de Navidad, solo hasta que lo lee; después queda en el menú. */}
-            {saludo.pendiente && <SaludoNavidadBoton variante="celular" pendiente onClick={saludo.abrir} />}
+            {/* El saludo de Año Nuevo, solo hasta que lo lee; después queda en el menú. */}
+            {saludo.pendiente && <SaludoAnioNuevoBoton variante="celular" pendiente onClick={saludo.abrir} />}
             <CommandPaletteTrigger variant="icon" />
             <NotificationBell />
             <button
@@ -569,7 +569,7 @@ export function Navbar({ zonaHoraria }: { zonaHoraria?: string | null }) {
                 lives on the trigger so it collapses with it. */}
             <SucursalSwitcher variant="block" />
             {saludo.vigente && (
-              <SaludoNavidadBoton
+              <SaludoAnioNuevoBoton
                 variante="menu"
                 pendiente={saludo.pendiente}
                 className="mt-2 -mb-1"
@@ -692,7 +692,7 @@ export function Navbar({ zonaHoraria }: { zonaHoraria?: string | null }) {
         </div>
       </div>
 
-      <SaludoNavidadVentana abierto={saludo.abierto} onOpenChange={saludo.setAbierto} />
+      <SaludoAnioNuevoVentana abierto={saludo.abierto} onOpenChange={saludo.setAbierto} />
 
       <BottomNavEditor
         open={bottomNavEditorOpen}

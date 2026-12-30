@@ -1,10 +1,10 @@
 "use client"
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
-import { finSaludoNavidad } from "@/lib/navidad"
+import { ventanaSaludoAnioNuevo } from "@/lib/anio-nuevo"
 
-const CLAVE = "stapp-saludo-navidad-2026"
-const EVENTO = "stapp:saludo-navidad-leido"
+const CLAVE = "stapp-saludo-anio-nuevo-2027"
+const EVENTO = "stapp:saludo-anio-nuevo-leido"
 // setTimeout con más de 2^31 ms dispara enseguida.
 const ESPERA_MAXIMA = 2 ** 31 - 1
 
@@ -30,28 +30,47 @@ function suscribirLeido(avisar: () => void) {
 }
 
 /**
- * Saludo de Navidad de la barra. Nunca se abre solo: `pendiente` solo sirve
+ * Saludo de Año Nuevo de la barra. Nunca se abre solo: `pendiente` solo sirve
  * para que el ícono llame la atención hasta que la persona lo abre una vez.
  */
-export function useSaludoNavidad(zonaHoraria?: string | null, usuarioId?: string) {
-  const fin = useMemo(() => finSaludoNavidad(zonaHoraria), [zonaHoraria])
+export function useSaludoAnioNuevo(zonaHoraria?: string | null, usuarioId?: string) {
+  const { inicio, fin } = useMemo(() => ventanaSaludoAnioNuevo(zonaHoraria), [zonaHoraria])
   const [abierto, setAbierto] = useState(false)
 
-  const suscribirFin = useCallback(
+  const suscribirVentana = useCallback(
     (avisar: () => void) => {
-      const falta = fin - Date.now()
-      if (falta <= 0) return () => {}
-      const reloj = setTimeout(avisar, Math.min(falta, ESPERA_MAXIMA))
-      // Con la compu suspendida el reloj se atrasa: se revisa al volver.
-      document.addEventListener("visibilitychange", avisar)
+      let reloj: ReturnType<typeof setTimeout> | undefined
+      // Se reprograma en cada borde: la pantalla puede quedar abierta desde
+      // antes de que empiece hasta después de que termine.
+      const programar = () => {
+        const ahora = Date.now()
+        const borde = ahora < inicio ? inicio : fin
+        if (borde <= ahora) return
+        reloj = setTimeout(revisar, Math.min(borde - ahora, ESPERA_MAXIMA))
+      }
+      // Con la compu suspendida el reloj se atrasa: también se revisa al volver.
+      const revisar = () => {
+        clearTimeout(reloj)
+        avisar()
+        programar()
+      }
+      programar()
+      document.addEventListener("visibilitychange", revisar)
       return () => {
         clearTimeout(reloj)
-        document.removeEventListener("visibilitychange", avisar)
+        document.removeEventListener("visibilitychange", revisar)
       }
     },
-    [fin]
+    [inicio, fin]
   )
-  const vigente = useSyncExternalStore(suscribirFin, () => Date.now() < fin, () => false)
+  const vigente = useSyncExternalStore(
+    suscribirVentana,
+    () => {
+      const ahora = Date.now()
+      return ahora >= inicio && ahora < fin
+    },
+    () => false
+  )
 
   const clave = `${CLAVE}:${usuarioId ?? ""}`
   const leido = useSyncExternalStore(suscribirLeido, () => estaLeido(clave), () => true)
